@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildDetailed } from './three-detail';
 import { isBike, specFor } from './bikes';
 import { DEF, defaultColor } from './furniture';
-import { buildMyItem } from './myitems';
+import { buildMyItem, myItem } from './myitems';
 import type { Furniture } from './model';
 import { fittedModel } from './models';
 import { buildBike, buildBikeGear } from './three-bikes';
@@ -476,7 +476,21 @@ export function elevation(f: Furniture): number {
  * The 3D object for a furniture item: a real model (GLB) when one has been added
  * for its kind, otherwise the built-in procedural model.
  */
-function myItem3D(f: Furniture, h: number): THREE.Group | null {
+function myItem3D(f: Furniture, h: number, floorHeight: number): THREE.Group | null {
+  const it = myItem(f.kind);
+  if (it?.like && DEF[it.like]) {
+    // drawn as the built-in piece it is, in its own size and colour
+    const like: Furniture = { ...f, kind: it.like, color: f.color ?? it.color };
+    const inner = buildDetailed(like, floorHeight) ?? buildBuiltIn(like, floorHeight);
+    inner.position.set(0, 0, 0); inner.rotation.set(0, 0, 0);
+    const box = new THREE.Box3().setFromObject(inner);
+    const bh = box.max.y - box.min.y;
+    if (bh > 0.05 && Math.abs(bh - it.h) > 0.02) inner.scale.y = it.h / box.max.y;
+    const outer = new THREE.Group();
+    outer.add(inner);
+    if (DEF[f.kind]?.wall) inner.position.y = elevation(f);
+    return outer;
+  }
   const g = buildMyItem(f.kind, f.w, f.d, h, f.color ?? defaultColor(f.kind));
   if (g && DEF[f.kind]?.wall) g.position.y = elevation(f);
   if (!g) return null;
@@ -498,7 +512,7 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
       custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling ? elevation(f) : 0;
       g = new THREE.Group();
       g.add(custom);
-    } else g = buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h) ?? buildBuiltIn(f, floorHeight);
+    } else g = buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h, floorHeight) ?? buildBuiltIn(f, floorHeight);
   }
   g.position.set(f.x, 0, f.y);
   g.rotation.y = (-f.rot * Math.PI) / 180;

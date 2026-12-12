@@ -373,7 +373,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
     case 'kitchen-tall': {
       const h = Math.min(2.2, floorHeight - 0.1);
       rb(g, w, 0.1, d - 0.08, 0.002, paint('#2b2d30'), 0, 0, -0.04);
-      cabinets(g, w, d, h - 0.1, 0.1, paint('#f3f1ec', 0.45));
+      cabinets(g, w, d, h - 0.1, 0.1, paint(f.color ?? '#f3f1ec', 0.45));
       break;
     }
     case 'island': {
@@ -406,16 +406,23 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       const h = Math.min(2.1, floorHeight - 0.1);
       rb(g, w, 0.08, d - 0.06, 0.002, paint('#2b2d30'), 0, 0, -0.03);
       const n = Math.max(1, Math.round(w / 0.5));
-      rb(g, w, h - 0.08, d - 0.02, 0.005, paint('#e9e6df', 0.6), 0, 0.08, -0.01);
+      const painted = f.color ? paint(f.color, 0.5) : null;
+      rb(g, w, h - 0.08, d - 0.02, 0.005, painted ?? paint('#e9e6df', 0.6), 0, 0.08, -0.01);
       for (let i = 0; i < n; i++) {
-        const x = -w / 2 + (w / n) * (i + 0.5);
-        rb(g, w / n - 0.006, h - 0.09, 0.02, 0.004, paint('#efece6', 0.45), x, 0.085, d / 2 - 0.01);
-        rb(g, 0.012, 0.3, 0.02, 0.005, wood('oak'), x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), h / 2 - 0.1, d / 2 + 0.01);
+        const x = -w / 2 + (w / n) * (i + 0.5), dw = w / n - 0.006;
+        rb(g, dw, h - 0.09, 0.02, 0.004, painted ?? paint('#efece6', 0.45), x, 0.085, d / 2 - 0.01);
+        if (painted) {
+          // shaker doors: a raised frame around two recessed panels, brass knobs by the meeting edges
+          const tone = paint(tint(f.color!, 0.06), 0.5);
+          const split = 0.085 + (h - 0.09) * 0.46;
+          for (const [y0, y1] of [[0.16, split - 0.04], [split + 0.04, h - 0.08]]) rb(g, dw - 0.14, y1 - y0, 0.008, 0.003, tone, x, y0, d / 2 + 0.003);
+          add(g, new THREE.SphereGeometry(0.016, 12, 8), metal('#b8955a', 0.3), x + (i % 2 ? -1 : 1) * (dw / 2 - 0.035), split, d / 2 + 0.02);
+        } else rb(g, 0.012, 0.3, 0.02, 0.005, wood('oak'), x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), h / 2 - 0.1, d / 2 + 0.01);
       }
       break;
     }
     case 'dresser': {
-      rb(g, w, 0.72, d, 0.01, wood('oak'), 0, 0.14, 0);
+      rb(g, w, 0.72, d, 0.01, f.color ? paint(f.color, 0.5) : wood('oak'), 0, 0.14, 0);
       taperedLegs(g, w, d, 0.14, 0.05, wood('walnut'), 0.018, 0.05);
       for (let i = 0; i < 3; i++) {
         rb(g, w - 0.04, 0.005, 0.006, 0.001, paint('#5a3a22'), 0, 0.37 + i * 0.22, d / 2);
@@ -468,7 +475,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       lampShade(g, 0.12, 0.2, 0.28, 1.3);
       break;
     case 'sideboard': {
-      rb(g, w, 0.56, d, 0.01, wood('walnut'), 0, 0.2, 0);
+      rb(g, w, 0.56, d, 0.01, f.color ? paint(f.color, 0.5) : wood('walnut'), 0, 0.2, 0);
       taperedLegs(g, w, d, 0.2, 0.06, wood('walnut'), 0.018, 0.04);
       for (let i = 1; i < 3; i++) rb(g, 0.004, 0.52, 0.006, 0.001, paint('#2f2016'), -w / 2 + (w / 3) * i, 0.22, d / 2);
       lathe(g, [[0, 0], [0.07, 0], [0.09, 0.12], [0.04, 0.3], [0.045, 0.32], [0, 0.31]], paint('#c98a9a', 0.3), -w * 0.3, 0.76, 0);

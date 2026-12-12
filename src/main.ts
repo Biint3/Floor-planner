@@ -592,6 +592,7 @@ function renderProps(): string {
   const colorRow = bike ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
   return `<div class="panel">${head(def ? `${def.label} <span class="muted">· ${def.da}</span>` : fu.kind)}
     <div class="prop-hero" style="--tint:${color}">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}<div><b>${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</b><span>${def?.h ? `${def.h.toFixed(2)} m high · ` : ''}rotated ${fu.rot}°</span></div></div>
+    ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
     ${extra}
     ${colorRow}
@@ -618,6 +619,7 @@ function bindProps(side: HTMLElement) {
   const q = <T extends HTMLElement>(s: string) => side.querySelector(s) as T | null;
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
+  q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id)!;
     q<HTMLInputElement>('.p-len')!.onchange = (e) => {

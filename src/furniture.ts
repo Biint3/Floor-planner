@@ -155,7 +155,10 @@ function chairsAround(w: number, d: number, round: boolean): string {
 export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string): string {
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
-  if (isMyItem(kind)) return myItemSymbol(kind, w, d);
+  if (isMyItem(kind)) {
+    const like = myItem(kind)?.like;
+    return like && DEF[like] && !isMyItem(like) ? symbol2D(like, w, d).replace(/\bm-(?:cab|wood-l|wood-d|wood|appl)\b/g, 'm-c') : myItemSymbol(kind, w, d);
+  }
   switch (kind) {
     case 'sofa':
     case 'sofa-bed': {

@@ -1,10 +1,11 @@
 // Dialog for adding furniture from a shop link, a 3D file or a photo ("My items").
 
 import * as THREE from 'three';
-import { FURNITURE_COLORS, type FurnitureCat } from './furniture';
+import { CATALOG, DEF, FURNITURE_COLORS, type FurnitureCat } from './furniture';
+import { isBike } from './bikes';
 import { uid } from './model';
 import { removeModel, setModel } from './models';
-import { deleteMyItem, imageToDataUrl, myItem, parseDimensions, parseProductPage, proxyFetch, saveMyItem, type MyItem } from './myitems';
+import { deleteMyItem, guessLike, imageToDataUrl, isMyItem, myItem, pickProductImage, productPhoto, parseDimensions, parseProductPage, proxyFetch, saveMyItem, type MyItem } from './myitems';
 import { esc, toast } from './plan';
 import { store } from './store';
 
@@ -37,6 +38,8 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
   let model: File | null = null;
   let modelUrl: string | undefined;
   let status = '';
+  let colorPicked = !!prev, likePicked = !!prev?.like;
+  if (!prev) it.like = undefined;
   const root = document.createElement('div');
   root.className = 'modal-backdrop';
   document.body.appendChild(root);
@@ -68,7 +71,8 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
             <label class="field"><span>Category</span><select data-k="cat">${CATS.map((c) => `<option ${c === it.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
             <label class="field check"><input type="checkbox" class="wall" ${it.wall ? 'checked' : ''}><span>Hangs on the wall</span></label>
           </div>
-          <div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${c === it.color ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}</div>
+          <label class="field"><span>Shown as</span><select class="like"><option value="">Block with the product photo</option>${CATALOG.filter((c) => !isMyItem(c.kind) && !isBike(c.kind) && !c.cat.startsWith('Bike')).map((c) => `<option value="${c.kind}" ${c.kind === it.like ? 'selected' : ''}>${esc(c.label)} · ${esc(c.da)} (in this size and colour)</option>`).join('')}</select></label>
+          <div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${c === it.color ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="mi-color" value="${it.color}" title="Custom colour (taken from the photo when read from a shop)"></div>
           <details class="mi-paste"><summary>Paste the size text instead</summary>
             <textarea class="dims" rows="3" placeholder="Bredde: 228 cm  Dybde: 95 cm  Højde: 83 cm"></textarea></details>
           <div class="mi-model">
@@ -97,7 +101,16 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
   const bind = () => {
     root.querySelector<HTMLButtonElement>('.close')!.onclick = close;
     root.querySelector<HTMLButtonElement>('.close2')!.onclick = close;
-    root.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => { b.onclick = () => { readFields(); it.color = b.dataset.c!; draw(); }; });
+    root.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => { b.onclick = () => { readFields(); it.color = b.dataset.c!; colorPicked = true; draw(); }; });
+    root.querySelector<HTMLInputElement>('.mi-color')!.onchange = (e) => { readFields(); it.color = (e.target as HTMLInputElement).value; colorPicked = true; draw(); };
+    root.querySelector<HTMLSelectElement>('.like')!.onchange = (e) => {
+      readFields();
+      const k = (e.target as HTMLSelectElement).value;
+      it.like = k; likePicked = true;
+      // a new shape with no size read yet takes that piece's usual size
+      if (k && DEF[k] && !it.url && !model) { it.w = DEF[k].w; it.d = DEF[k].d; it.h = DEF[k].h; }
+      draw();
+    };
     root.querySelector<HTMLTextAreaElement>('.dims')!.onchange = (e) => {
       readFields();
       const d = parseDimensions((e.target as HTMLTextAreaElement).value);
@@ -109,7 +122,9 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
       const f = (e.target as HTMLInputElement).files?.[0];
       if (!f) return;
       readFields();
-      it.image = await imageToDataUrl(f);
+      const ph = await productPhoto(f);
+      it.image = ph.image;
+      if (!colorPicked) it.color = ph.color;
       draw();
     };
     root.querySelector<HTMLInputElement>('.model-file')!.onchange = async (e) => {
@@ -140,6 +155,14 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
     if (!s) model = null;
   };
 
+  /** A size that looks like the shipping box rather than the product. */
+  const sizeWarning = () => {
+    const def = it.like ? DEF[it.like] : undefined;
+    if (def && (it.h < def.h * 0.45 || it.h > def.h * 2.2)) return ` The height (${cm(it.h)} cm) looks unusual for a ${def.label.toLowerCase()}: please check it against the product page.`;
+    if (Math.min(it.w, it.d, it.h) < 0.15 && it.like !== 'rug' && it.like !== 'rug-round') return ' One of the sizes is very small: check it isn’t the package size.';
+    return '';
+  };
+
   const readPage = async () => {
     if (!it.url) { status = 'Paste a product link first.'; draw(); return; }
     status = 'Reading the page…'; draw();
@@ -157,14 +180,22 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
       applyDims(info);
       const found: string[] = [];
       if (info.name) found.push('name');
-      if (info.image) {
-        try { it.image = await imageToDataUrl(await (await proxyFetch(info.image)).blob()); found.push('photo'); } catch { /* keep going */ }
+      if (info.images?.length) {
+        status = 'Reading the page… choosing the product photo'; draw();
+        const blob = await pickProductImage(info.images);
+        if (blob) {
+          const ph = await productPhoto(blob);
+          it.image = ph.image;
+          if (!colorPicked) it.color = ph.color;
+          found.push('photo and colour');
+        }
       }
+      if (info.name && !likePicked) it.like = guessLike(info.name) ?? '';
       if (info.w || info.d || info.h) found.push('size');
       modelUrl = info.model;
       if (info.model) found.push('3D model');
       status = found.length
-        ? `Found ${found.join(', ')}.${info.w && info.d && info.h ? '' : ' Check the size: some values were not on the page.'}`
+        ? `Found ${found.join(', ')}.${info.w && info.d && info.h ? '' : ' Check the size: some values were not on the page.'}${sizeWarning()}`
         : 'Nothing useful found on that page. Fill in the fields, or paste the size text below.';
     } catch (e) {
       status = `Could not read the page (${esc((e as Error).message)}). Fill in the size by hand or paste it below.`;
@@ -174,6 +205,7 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
 
   const save = async () => {
     if (!it.label.trim()) it.label = 'My item';
+    if (it.like === undefined) it.like = guessLike(it.label) ?? '';
     if (!it.source.trim()) it.source = it.url ? new URL(it.url).hostname.replace(/^www\./, '') : 'My item';
     try {
       if (!model && modelUrl) {
@@ -185,6 +217,8 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
       toast(`The 3D model could not be used: ${(e as Error).message}`);
     }
     saveMyItem(it);
+    // placed copies follow a corrected size
+    if (prev && (prev.w !== it.w || prev.d !== it.d)) store.mutate((p) => { for (const fl of p.floors) for (const fu of fl.furniture) if (fu.kind === it.kind) { fu.w = it.w; fu.d = it.d; } });
     store.setUI({ tool: 'furniture', furnitureKind: it.kind, furnitureBikeId: null }, 'furniture-kind');
     store.setUI({}, 'models');
     toast(`“${it.label}” is under My items. Click in the plan to place it.`);
