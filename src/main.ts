@@ -106,7 +106,7 @@ document.querySelector('#app')!.innerHTML = `
     <span class="status"></span>
   </div>
   <div class="bb-right">
-    <span class="hint three-only">Drag to orbit · Scroll to zoom</span>
+    <span class="hint three-only">Drag to orbit · Scroll to zoom · Click furniture to select, drag it to move, Del to delete</span>
     <div class="zoom plan-only"><button data-zoom="-">−</button><span class="zoom-label">100%</span><button data-zoom="+">+</button><button data-zoom="fit" title="Fit">⤢</button></div>
   </div>
 </footer>
@@ -117,7 +117,20 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const plan = new PlanView($('#plan'));
 loadMyItems();
 let three: ThreeView | null = null;
-const getThree = () => (three ??= new ThreeView($('#three')));
+const getThree = () => {
+  if (!three) {
+    three = new ThreeView($('#three'));
+    three.onItemAction = (a) => {
+      const sel = store.ui.selection;
+      const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
+      if (!fu) return;
+      if (a === 'del') deleteSelection();
+      else if (a === 'dup') duplicateSelection();
+      else store.mutate(() => { fu.rot = (((fu.rot + (a === 'right' ? 90 : -90)) % 360) + 360) % 360; });
+    };
+  }
+  return three;
+};
 
 // ------------------------------------------------------------------ top bar
 
@@ -209,7 +222,10 @@ function renderSide() {
   const f = store.floor;
   const sel = ui.selection;
   if (ui.view !== 'plan') {
-    side.innerHTML = renderViewPanel();
+    // in 3D, an item clicked in the scene shows its properties above the view settings
+    const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : '<p class="muted small hint-3d">Click furniture to select it, drag it to move it.</p>') + renderViewPanel();
+    if (item) bindProps(side);
     bindViewPanel(side);
     return;
   }

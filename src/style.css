@@ -464,3 +464,11 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::after { transform: translateX(14px); }
 .my-item-modal .mi-color { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+
+/* ---------- 3D: editing furniture ---------- */
+.item-bar { position: absolute; transform: translate(-50%, -100%); display: flex; gap: 2px; padding: 4px; background: rgba(255, 255, 255, .96); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(20, 24, 33, .16); z-index: 5; pointer-events: auto; }
+.item-bar[hidden] { display: none; }
+.item-bar button { border: 0; background: none; width: 32px; height: 30px; border-radius: 8px; font-size: 16px; cursor: pointer; color: #2b2d30; }
+.item-bar button:hover { background: #f0f2f6; }
+.item-bar button.del:hover { background: #fdecea; }
+.hint-3d { margin: 12px 14px 0; }
