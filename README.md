@@ -23,10 +23,10 @@ Click **Import** and drop a PDF, an image or a screenshot (pasting works too). P
 |---|---|
 | **Claude chat (no API key)** | Uses your Claude subscription instead of API credits. Click *Copy prompt* and *Copy image* (or *Download image*), paste both into a Claude chat (claude.ai, the desktop/mobile app or Claude Code) and paste Claude's JSON reply back into the wizard. The image is resized so no chat app rescales it, which keeps the pixel coordinates in the reply valid. |
 | **AI extraction** | Sends the cropped image to Claude (`claude-opus-5-5` by default) and returns walls, openings, labelled rooms and the scale. Needs an Anthropic API key, which you enter in the wizard or in Settings. |
-| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It finds wall strokes and merges them into walls. It recognises doors by their swing arc and leaf (which also gives the hinge and swing side) and windows by the glazing lines. Glazed facades are closed across the window bands. Use the threshold and thickness sliders, then press *Detect*. Room names aren't read, so type them into the room list. Danish names set the room type. |
+| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It finds wall strokes and merges them into walls. It recognises doors by their swing arc and leaf (which also gives the hinge and swing side) and windows by the glazing lines. Glazed facades are closed across the window bands. Use the threshold and thickness sliders, then press *Detect*. It also reads the plan's labels with offline OCR (tesseract.js with the Danish model, self-hosted under `public/ocr`, no network needed). Room names (Stue, Køkken, Værelse, Bad…) name and type the rooms. Printed dimensions ("3,45m") are matched with the wall-to-wall spans through them to set the scale automatically. "H:2,59m" sets the ceiling height. |
 | **Underlay only** | Places the image under the plan so you can trace it by hand. |
 
-**Scale:** enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.
+**Scale:** the trace sets it from the printed dimensions when enough of them agree. Otherwise enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.
 
 After the import, rename rooms if needed. Danish names set the room type automatically. Then use **Furnish all** and switch to 3D.
 
@@ -38,7 +38,7 @@ The key is stored only in your browser's localStorage. It is sent directly from 
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173 (copies the OCR engine into public/ocr first)
 npm run build      # typecheck + production build into dist/
 npm run preview
 ```

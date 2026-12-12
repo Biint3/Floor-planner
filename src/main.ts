@@ -2,8 +2,7 @@ import './style.css';
 import { furnishRoom } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { CATALOG, DEF, symbol2D } from './furniture';
-import { DEFAULT_MODEL } from './import/ai';
-import { openImportWizard } from './import/wizard';
+import { DEFAULT_MODEL } from './import/defaults';
 import {
   cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project,
@@ -119,6 +118,8 @@ titleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') titleInpu
 document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
   b.onclick = () => store.setUI({ view: b.dataset.view as ViewMode, selection: null }, 'view');
 });
+// The import wizard pulls in pdf.js, the Anthropic SDK and OCR: load it only when needed
+const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
 $('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
 

@@ -35,10 +35,10 @@ export async function prepare(src: string, maxEdge = 1800): Promise<Prepared> {
   const hist = new Uint32Array(256);
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], gg = data[i * 4 + 1], b = data[i * 4 + 2];
-    // Saturated colours (coloured room fills, logos) shouldn't read as walls
+    // Coloured room fills read by their brightest channel: light fills vanish, dark lines over them stay
     const sat = Math.max(r, gg, b) - Math.min(r, gg, b);
     let v = 0.299 * r + 0.587 * gg + 0.114 * b;
-    if (sat > 45) v = Math.max(v, 242);
+    if (sat > 45) v = Math.max(r, gg, b);
     gray[i] = v;
     hist[gray[i]]++;
   }
@@ -234,7 +234,7 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
   const T = Math.max(3, peak);
   const minLen = Math.max(T * 2.5, 12);
   const stubMin = Math.max(T * 1.2, 7);
-  const maxT = Math.max(8, T * 3.2, thickPeak * 1.8);
+  const maxT = Math.max(8, T * 4, thickPeak * 2.4);
   const hs = strips(mask, w, h, true, stubMin, maxT);
   const vs = strips(mask, w, h, false, stubMin, maxT);
   // Real wall pieces, plus short thick stubs (window/door jambs, piers) that only survive
@@ -406,7 +406,8 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     if (bestArc) return bestArc;
     if (lineCoverage(g) > 0.75) return { kind: 'window' };
     if (g.bridged) return len < T * 3 ? { kind: 'gap' } : null;
-    return { kind: len > T * 10.5 ? 'gap' : 'door' };
+    // Danish plans always draw door leaves; an opening without one is a passage
+    return { kind: 'gap' };
   };
 
   // Bridge dangling wall ends across glazing or door openings to the wall they point at.
@@ -462,18 +463,39 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
           for (const [qx, qy] of [[o.x1, o.y1], [o.x2, o.y2]]) {
             const along = hz ? Math.abs(qx - ex) : Math.abs(qy - ey);
             const side = hz ? Math.abs(qy - ey) : Math.abs(qx - ex);
-            if (along <= T * 2 && side > wl.t && side <= T * 8 && side < bd) { bd = side; best = [qx, qy]; }
+            if (along <= T * 0.8 && side > wl.t && side <= T * 8 && side < bd) { bd = side; best = [qx, qy]; }
           }
         }
-        if (!best) continue;
-        const [qx, qy] = best;
-        let nw: PxWall;
-        if (hz) {
-          if (end === 1) wl.x1 = qx; else wl.x2 = qx;
-          nw = { x1: qx, y1: Math.min(ey, qy), x2: qx, y2: Math.max(ey, qy), t: wl.t };
+        let nw: PxWall | null = null;
+        if (best) {
+          const [qx, qy] = best;
+          if (hz) {
+            if (end === 1) wl.x1 = qx; else wl.x2 = qx;
+            nw = { x1: qx, y1: Math.min(ey, qy), x2: qx, y2: Math.max(ey, qy), t: wl.t };
+          } else {
+            if (end === 1) wl.y1 = qy; else wl.y2 = qy;
+            nw = { x1: Math.min(ex, qx), y1: qy, x2: Math.max(ex, qx), y2: qy, t: wl.t };
+          }
         } else {
-          if (end === 1) wl.y1 = qy; else wl.y2 = qy;
-          nw = { x1: Math.min(ex, qx), y1: qy, x2: Math.max(ex, qx), y2: qy, t: wl.t };
+          // No end lines up: close straight across to the nearest parallel wall body beside us.
+          // Only for real walls; short stubs (shower screens, counters) stay free-standing.
+          if (wlen(wl) < T * 8) continue;
+          let hit: number | null = null, hd = Infinity;
+          for (const o of walls) {
+            if (o === wl || isH(o) !== hz) continue;
+            const oc = hz ? o.y1 : o.x1;
+            const s0 = hz ? Math.min(o.x1, o.x2) : Math.min(o.y1, o.y2), s1 = hz ? Math.max(o.x1, o.x2) : Math.max(o.y1, o.y2);
+            const eu = hz ? ex : ey, d = Math.abs(oc - (hz ? ey : ex));
+            if (eu > s0 + o.t / 2 && eu < s1 - o.t / 2 && d > wl.t && d <= T * 8 && d < hd) { hd = d; hit = oc; }
+          }
+          if (hit === null) continue;
+          nw = hz ? { x1: ex, y1: Math.min(ey, hit), x2: ex, y2: Math.max(ey, hit), t: wl.t }
+            : { x1: Math.min(ex, hit), y1: ey, x2: Math.max(ex, hit), y2: ey, t: wl.t };
+          // Only close across when the opening is clearly a door or window
+          const nh0 = isH(nw);
+          const g0: Gap = { horiz: nh0, c: nh0 ? nw.y1 : nw.x1, t: nw.t, from: (nh0 ? nw.x1 : nw.y1) + nw.t / 2, to: (nh0 ? nw.x2 : nw.y2) - nw.t / 2, bridged: true };
+          const f0 = classifyGap(g0);
+          if (!f0 || f0.kind === 'gap') continue;
         }
         extra.push(nw);
         // The closing piece may itself be a door or window
@@ -487,11 +509,38 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     snapEnds(walls);
   }
 
+  /**
+   * A gap can hold a door next to a glazed panel (terrace doors) or a door beside a step in the
+   * wall. If the whole gap isn't one door, look for a door swinging from one end and classify
+   * the rest on its own.
+   */
+  const splitGap = (g: Gap, depth = 0): { g: Gap; f: Found }[] => {
+    const whole = classifyGap(g);
+    if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
+    const len = g.to - g.from;
+    if (depth < 2 && len > T * 5) {
+      let best: { r: number; hinge: number; dir: number; side: number } | null = null, bs = 0.62;
+      for (const side of [1, -1]) for (const [hu, dir] of [[g.from, 1], [g.to, -1]] as const) {
+        for (let r = Math.max(T * 3, len * 0.2); r <= Math.min(len * 0.82, T * 17); r += 1.5) {
+          const sc = doorScore(g, hu, dir, side, r);
+          if (sc > bs) { bs = sc; best = { r, hinge: hu, dir, side }; }
+        }
+      }
+      if (best) {
+        const a = best.dir > 0 ? g.from : g.to - best.r, b = a + best.r;
+        const door: Gap = { ...g, from: a, to: b };
+        const rest: Gap = best.dir > 0 ? { ...g, from: b, to: g.to, bridged: true } : { ...g, from: g.from, to: a, bridged: true };
+        const out: { g: Gap; f: Found }[] = [{ g: door, f: { kind: 'door', hinge: best.hinge, side: best.side } }];
+        if (rest.to - rest.from >= T * 1.5) out.push(...splitGap(rest, depth + 1).filter((x) => x.f.kind !== 'gap'));
+        return out;
+      }
+    }
+    return whole ? [{ g, f: whole }] : [];
+  };
+
   // Classify openings: doors by their swing arc, windows by thin parallel lines in the wall band.
   const openings: PxOpening[] = [];
-  for (const g of gaps) {
-    const f = classifyGap(g);
-    if (!f) continue;
+  for (const { g, f } of gaps.flatMap((g0) => splitGap(g0))) {
     const c = (g.from + g.to) / 2;
     const wallIdx = walls.findIndex((wl) => (g.horiz
       ? isH(wl) && Math.abs(wl.y1 - g.c) < g.t && c > Math.min(wl.x1, wl.x2) && c < Math.max(wl.x1, wl.x2)

@@ -4,7 +4,8 @@ import { ROOM_TYPES, type RoomType } from '../model';
 // Floor-plan extraction with Claude vision + structured outputs.
 // Runs directly from the browser with the user's own API key (kept in localStorage only).
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+import { DEFAULT_MODEL } from './defaults';
+export { DEFAULT_MODEL };
 
 export interface AiWall { x1: number; y1: number; x2: number; y2: number; thickness_px: number; exterior: boolean }
 export interface AiOpening { kind: 'door' | 'double' | 'slider' | 'window' | 'gap'; x1: number; y1: number; x2: number; y2: number; swing_x: number; swing_y: number }

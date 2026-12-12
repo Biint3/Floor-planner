@@ -1,12 +1,13 @@
-import { floorNameFromLabel } from '../danish';
+import { floorNameFromLabel, roomTypeFromName } from '../danish';
 import { furnishFloor } from '../autofurnish';
-import { emptyFloor, emptyProject, polyArea, uid, type Floor, type Underlay } from '../model';
+import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Underlay } from '../model';
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
 import { store } from '../store';
 import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extractPlan, parseChatPlan, type AiPlan, type ExtractResult } from './ai';
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
+import { analyzeLabels, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
 import { findPlanRegion, maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
 
 type Method = 'ai' | 'chat' | 'trace' | 'underlay';
@@ -174,9 +175,11 @@ export function openImportWizard(onDone: () => void) {
               <label class="field"><span>Min wall thickness (px) <output name="mtv"></output></span><input type="range" name="minT" min="0" max="40" step="1" value="0"></label>
               <button class="btn detect">Detect walls</button>
               <div class="trace-stats muted small"></div>
+              <div class="ocr-status muted small"></div>
             </div>
             <div class="scale-box">
               <div class="field"><span>Scale</span>
+                <label class="radio-row scale-auto" hidden><input type="radio" name="scaleMode" value="auto"> From printed dimensions <span class="muted small scale-auto-info"></span></label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="area" checked> Known floor area (m²)</label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="points"> Measure a known length</label>
               </div>
@@ -203,7 +206,7 @@ export function openImportWizard(onDone: () => void) {
 
   let source: { src: string; w: number; h: number } | null = null;
   let cropped: { dataUrl: string; width: number; height: number } | null = null;
-  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number } | null = null;
+  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number; height?: number } | null = null;
   let abort: AbortController | null = null;
   let prepared: Prepared | null = null;
   let traced: TraceResult | null = null;
@@ -422,6 +425,42 @@ export function openImportWizard(onDone: () => void) {
     traced = null;
     updateOutputs();
     detect();
+    runOcr();
+  };
+
+  // Read room names, printed dimensions and ceiling height from the image (offline OCR)
+  let ocrWords: OcrWord[] | null = null;
+  let labels: LabelAnalysis | null = null;
+  let ocrFor: string | null = null;
+  const runOcr = async () => {
+    const src = cropped!.dataUrl;
+    if (ocrFor === src) { updateLabels(); return; }
+    ocrFor = src; ocrWords = null; labels = null;
+    const st = $('.ocr-status');
+    try {
+      const words = await readPlanText(src, (m) => { if (ocrFor === src) st.textContent = m; });
+      if (ocrFor !== src) return;
+      ocrWords = words;
+      updateLabels();
+    } catch (e) {
+      console.error(e);
+      if (ocrFor === src) st.textContent = 'Could not read the labels. Set the scale and name rooms by hand.';
+    }
+  };
+  const updateLabels = () => {
+    if (!ocrWords || !traced) return;
+    labels = analyzeLabels(ocrWords, traced.walls);
+    const parts = [];
+    parts.push(labels.rooms.length ? `Rooms read: ${labels.rooms.map((r) => esc(r.name)).join(', ')}` : 'No room names found');
+    if (labels.ceiling) parts.push(`ceiling height ${labels.ceiling.toFixed(2)} m`);
+    $('.ocr-status').innerHTML = parts.join(' · ');
+    const auto = $('.scale-auto');
+    auto.hidden = !labels.mpp;
+    if (labels.mpp) {
+      $('.scale-auto-info').textContent = `(${labels.dimsUsed} of ${labels.dimsFound} dimensions agree)`;
+      const r = root.querySelector('input[name=scaleMode][value=auto]') as HTMLInputElement;
+      if (!r.dataset.touched) { r.checked = true; r.dispatchEvent(new Event('change')); }
+    }
   };
   const detect = () => {
     if (!prepared) return;
@@ -438,11 +477,13 @@ export function openImportWizard(onDone: () => void) {
       });
     }
     traceStage.draw();
+    updateLabels();
     $('.trace-stats').innerHTML = `${traced.walls.length} wall segments · ${traced.openings.filter((o) => o.kind === 'window').length} windows · ${traced.openings.filter((o) => o.kind === 'door').length} doors<br><span class="legend"><i style="background:#2f6fed"></i>wall <i style="background:#18a0c8"></i>window <i style="background:#e08a1e"></i>door</span>`;
   };
   $('.detect').onclick = detect;
   const scaleMode = () => (root.querySelector('input[name=scaleMode]:checked') as HTMLInputElement).value;
-  root.querySelectorAll('input[name=scaleMode]').forEach((r) => r.addEventListener('change', () => {
+  root.querySelectorAll('input[name=scaleMode]').forEach((r) => r.addEventListener('change', (e) => {
+    if (e.isTrusted) (root.querySelector('input[name=scaleMode][value=auto]') as HTMLInputElement).dataset.touched = '1';
     const m = scaleMode();
     $('.scale-area').hidden = m !== 'area';
     $('.scale-points').hidden = m !== 'points';
@@ -454,7 +495,9 @@ export function openImportWizard(onDone: () => void) {
   $('.create').onclick = () => {
     if (!traced || !traced.walls.length) { toast('No walls detected yet – press "Detect walls" or adjust the threshold.'); return; }
     let mpp = 0;
-    if (scaleMode() === 'area') {
+    if (scaleMode() === 'auto' && labels?.mpp) {
+      mpp = labels.mpp;
+    } else if (scaleMode() === 'area') {
       const a = parseFloat(($('input[name=scaleArea]') as HTMLInputElement).value.replace(',', '.'));
       if (!(a > 0)) { toast('Enter the floor area in m² (printed in the brochure, e.g. "Boligareal 96 m²").'); return; }
       const guess = 0.01;
@@ -470,9 +513,23 @@ export function openImportWizard(onDone: () => void) {
     }
     const geo = geometryFromTrace(traced, mpp);
     const tmp: Floor = { ...emptyFloor('tmp'), walls: geo.walls, openings: geo.openings };
-    const polys = detectRooms(tmp, 1.2).sort((a, b) => polyArea(b) - polyArea(a));
-    geo.rooms = polys.map((poly, i) => ({ id: uid('r'), name: `Room ${i + 1}`, type: 'other', poly }));
-    pending = { geo, mpp, note: 'Rooms were detected from the walls. Rename them (Stue, Køkken, Værelse, Bad…) in the side panel and press "Furnish" to add furniture.' };
+    const polys = detectRooms(tmp, 0.8).sort((a, b) => polyArea(b) - polyArea(a));
+    // Name rooms from the labels printed inside them
+    const PRIORITY = ['living', 'kitchen', 'bedroom', 'bath', 'toilet', 'office', 'dining', 'entry', 'hall', 'utility', 'storage', 'deck', 'garage', 'stairs'];
+    let unnamed = 0;
+    geo.rooms = polys.map((poly) => {
+      const inside = (labels?.rooms ?? []).filter((l) => pointInPoly({ x: l.x * mpp, y: l.y * mpp }, poly));
+      if (!inside.length) return { id: uid('r'), name: `Room ${++unnamed}`, type: 'other' as const, poly };
+      const typed = inside.map((l) => ({ l, t: roomTypeFromName(l.name) })).sort((a, b) => PRIORITY.indexOf(a.t) - PRIORITY.indexOf(b.t));
+      return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly };
+    });
+    const named = geo.rooms.length - unnamed;
+    pending = {
+      geo, mpp, height: labels?.ceiling,
+      note: unnamed
+        ? `${named ? `${named} rooms were named from the plan. ` : ''}Name the remaining rooms (Stue, Køkken, Værelse, Bad…) in the side panel and press "Furnish" to add furniture.`
+        : 'All rooms were named from the labels on the plan.',
+    };
     showReview('Auto-traced');
   };
 
@@ -510,7 +567,7 @@ export function openImportWizard(onDone: () => void) {
       mpp: mpp * (cropped.width / small.width), opacity: 0.45, visible: true,
     };
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
-    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && (method() === 'ai' || method() === 'chat');
+    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() !== 'underlay';
     const toProject = targetSel.value === 'project';
     if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;
@@ -531,6 +588,7 @@ export function openImportWizard(onDone: () => void) {
       f.furniture.push(...geo.furniture);
       if (furnish) f.furniture.push(...furnishFloor(f, geo.rooms));
       f.underlay = underlay;
+      if (pending!.height) f.height = pending!.height;
       if (p.floors.length === 1 && pending!.label && /^(floor|ground)/i.test(f.name)) f.name = floorNameFromLabel(pending!.label);
       store.ui.floorIndex = idx;
       store.ui.view = 'plan';
