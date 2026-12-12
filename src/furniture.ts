@@ -3,9 +3,10 @@
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
 import type { BikeMount } from './model';
+import { isMyItem, myItem, myItemSymbol } from './myitems';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Other';
+  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Other' | 'My items';
 
 export interface FurnitureDef {
   kind: string;
@@ -55,6 +56,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'bed-single', label: 'Single bed', da: 'Enkeltseng', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
   { kind: 'bunk-bed', label: 'Bunk bed', da: 'Køjeseng', w: 0.98, d: 2.08, h: 1.6, cat: 'Bedroom' },
   { kind: 'nightstand', label: 'Nightstand', da: 'Natbord', w: 0.45, d: 0.4, h: 0.5, cat: 'Bedroom' },
+  { kind: 'bed-wall', label: 'Bed with wardrobe wall', da: 'Seng med skabsvæg', w: 3.4, d: 2.6, h: 2.4, cat: 'Bedroom' },
   { kind: 'wardrobe', label: 'Wardrobe', da: 'Garderobeskab', w: 1.2, d: 0.6, h: 2.1, cat: 'Bedroom' },
   { kind: 'dresser', label: 'Dresser', da: 'Kommode', w: 1.0, d: 0.5, h: 0.85, cat: 'Bedroom' },
   { kind: 'desk', label: 'Desk', da: 'Skrivebord', w: 1.4, d: 0.7, h: 0.75, cat: 'Bedroom' },
@@ -91,12 +93,12 @@ export const CATALOG: FurnitureDef[] = [
 /** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
 const KIND_COLOR: Record<string, string> = {
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
-  'bed-double': '#5d7f3a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
+  'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
   Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
-  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Other: '#e3ddd3',
+  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Other: '#e3ddd3', 'My items': '#d9cbb5',
 };
 /** Colour presets offered in the properties panel. */
 export const FURNITURE_COLORS: [string, string][] = [
@@ -104,7 +106,14 @@ export const FURNITURE_COLORS: [string, string][] = [
   ['#4f7aa0', 'Denim'], ['#2f3e5c', 'Navy'], ['#7a5a8c', 'Plum'], ['#c98a9a', 'Rose'], ['#e8e2d8', 'Linen'],
   ['#a89a8a', 'Taupe'], ['#8a8d92', 'Grey'], ['#3b3d41', 'Charcoal'], ['#ffffff', 'White'],
 ];
+/** Layout of the bed-wall unit across its width: side wardrobes, shelf niches and the bed between. */
+export function bedWallParts(w: number) {
+  const nw = 0.3;
+  const sw = Math.max(0.4, Math.min(0.9, (w - 1.6 - 2 * nw) / 2));
+  return { sw, nw, bw: Math.max(0.8, w - 2 * sw - 2 * nw) };
+}
 export function defaultColor(kind: string): string {
+  if (isMyItem(kind)) return myItem(kind)?.color ?? '#d9cbb5';
   const d = DEF[kind];
   return KIND_COLOR[kind] ?? (d ? CAT_COLOR[d.cat] : '#e7e2da');
 }
@@ -146,6 +155,7 @@ function chairsAround(w: number, d: number, round: boolean): string {
 export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string): string {
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
+  if (isMyItem(kind)) return myItemSymbol(kind, w, d);
   switch (kind) {
     case 'sofa':
     case 'sofa-bed': {
@@ -218,6 +228,24 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       s += r(x0 + 0.02, y0 + d * 0.62, w - 0.04, d * 0.34, 'class="m-c"', 0.06) + r(x0 + 0.02, y0 + d * 0.62, w - 0.04, 0.07, 'class="m-cd"', 0.03);
       s += r(x0 + 0.12, y0 + 0.1, pw, 0.34, 'class="m-pillow"', 0.08);
       if (kind === 'bed-double') s += r(0.03, y0 + 0.1, pw, 0.34, 'class="m-pillow"', 0.08);
+      return s;
+    }
+    case 'bed-wall': {
+      // tall wardrobes at both ends, open shelf niches, a bridge of cabinets above the bed
+      const { sw, nw, bw } = bedWallParts(w), cd = 0.6;
+      let s = '';
+      for (const sx of [-1, 1]) {
+        const xo = sx < 0 ? x0 : -x0 - sw;
+        s += r(xo, y0, sw, cd, 'class="m-wood-l"') + l(xo + sw / 2, y0, xo + sw / 2, y0 + cd) + l(xo + 0.04, y0 + cd - 0.05, xo + sw - 0.04, y0 + cd - 0.05);
+        const xn = sx < 0 ? x0 + sw : -x0 - sw - nw;
+        s += r(xn, y0, nw, 0.32, 'class="m-wood-l"') + r(xn + 0.03, y0 + 0.03, nw - 0.06, 0.26, 'class="m-wood"') + c(xn + nw / 2, y0 + 0.15, 0.06, 'class="m-lamp"');
+      }
+      s += `<rect x="${-bw / 2}" y="${y0}" width="${bw}" height="0.4" class="m-wood-l" opacity="0.45"/>`;
+      const by = y0 + 0.02, bd = Math.min(2.08, d - 0.02);
+      s += r(-bw / 2 + 0.04, by, bw - 0.08, bd, 'class="m-linen"', 0.06);
+      s += r(-bw / 2 + 0.04, by + bd * 0.6, bw - 0.08, bd * 0.4, 'class="m-c"', 0.06) + r(-bw / 2 + 0.04, by + bd * 0.6, bw - 0.08, 0.07, 'class="m-cd"', 0.03);
+      const pw = (bw - 0.4) / 2;
+      s += r(-bw / 2 + 0.14, by + 0.12, pw, 0.34, 'class="m-pillow"', 0.08) + r(0.06, by + 0.12, pw, 0.34, 'class="m-pillow"', 0.08);
       return s;
     }
     case 'nightstand':

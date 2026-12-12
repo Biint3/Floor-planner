@@ -183,3 +183,71 @@ export function floorTexture(kind: string): THREE.Texture {
     default: return woodTexture();
   }
 }
+
+/** Paper grid like the plan view: 1 m lines and fainter 25 cm lines, on a 4 m tile. */
+export function gridTexture() {
+  return cached('grid', () => canvasTex(1024, (g, s) => {
+    g.fillStyle = '#efece6'; g.fillRect(0, 0, s, s);
+    const m = s / 4;
+    g.fillStyle = 'rgba(120,112,98,.10)';
+    for (let i = 0; i < 16; i++) { g.fillRect(i * m / 4, 0, 1.5, s); g.fillRect(0, i * m / 4, s, 1.5); }
+    g.fillStyle = 'rgba(120,112,98,.22)';
+    for (let i = 0; i < 4; i++) { g.fillRect(i * m, 0, 2.5, s); g.fillRect(0, i * m, s, 2.5); }
+  }, 4));
+}
+
+/** Neutral woven fabric (near white, so a material colour tints it). */
+export function fabricTexture() {
+  return cached('fabric', () => {
+    const t = canvasTex(256, (g, s) => {
+      const r = rand(31);
+      g.fillStyle = '#f1f1f1'; g.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 2) for (let x = 0; x < s; x += 2) {
+        const v = 228 + Math.floor(r() * 27) - ((x + y) % 4 === 0 ? 10 : 0);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(x, y, 2, 2);
+      }
+    }, 1);
+    t.repeat.set(3, 3);
+    return t;
+  });
+}
+
+/** Fine wood grain without plank joints, for furniture. */
+export function grainTexture(base = '#c69462', vertical = false) {
+  return cached(`grain${base}${vertical}`, () => {
+    const t = canvasTex(512, (g, s) => {
+      const r = rand(41);
+      g.fillStyle = base; g.fillRect(0, 0, s, s);
+      if (vertical) { g.translate(s, 0); g.rotate(Math.PI / 2); }
+      for (let i = 0; i < 260; i++) {
+        const y = r() * s, amp = 0.4 + r() * 1.6, dark = r() < 0.65, wl = 90 + r() * 160, ph = r() * 7;
+        g.strokeStyle = dark ? `rgba(70,40,15,${0.03 + r() * 0.07})` : `rgba(255,240,210,${0.03 + r() * 0.06})`;
+        g.lineWidth = 0.5 + r() * 1.4;
+        g.beginPath();
+        for (let x = -8; x <= s + 8; x += 8) g.lineTo(x, y + Math.sin(x / wl + ph) * amp);
+        g.stroke();
+      }
+    }, 1);
+    t.repeat.set(1, 1);
+    return t;
+  });
+}
+
+/** Light stone / quartz worktop. */
+export function stoneTexture(base = '#e7e5e0') {
+  return cached('stone' + base, () => canvasTex(512, (g, s) => {
+    const r = rand(53);
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1800; i++) {
+      g.fillStyle = r() < 0.5 ? 'rgba(120,115,108,.10)' : 'rgba(255,255,255,.25)';
+      g.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2);
+    }
+    for (let i = 0; i < 6; i++) {
+      g.strokeStyle = 'rgba(150,145,138,.18)'; g.lineWidth = 1;
+      g.beginPath(); let x = r() * s, y = r() * s; g.moveTo(x, y);
+      for (let k = 0; k < 12; k++) { x += (r() - 0.3) * 60; y += (r() - 0.5) * 40; g.lineTo(x, y); }
+      g.stroke();
+    }
+  }, 1));
+}

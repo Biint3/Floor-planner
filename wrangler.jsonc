@@ -5,8 +5,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "floor-planner",
   "compatibility_date": "2026-12-01",
+  // Small Worker for /api/fetch (reads shop pages for "My items"); all other paths are static files.
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   }
 }
