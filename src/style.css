@@ -411,3 +411,26 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .fu-thumb .fu .m-rug-in { stroke-width: 0.02; stroke-dasharray: 0.03 0.05; }
 .fu-thumb .fu .m-burner { stroke-width: 0.015; }
 .fu-thumb .fu .arrow { stroke-width: 0.03; }
+
+/* ---------- My items ---------- */
+.fu-item .edit-mine { position: absolute; top: 2px; left: 5px; font-style: normal; font-size: 11px; color: var(--muted, #8a8d93); opacity: 0; transition: opacity .12s; }
+.fu-item:hover .edit-mine { opacity: 1; }
+.fu-item .edit-mine:hover { color: var(--accent); }
+.my-item-modal { width: min(680px, 94vw); padding-bottom: 16px; overflow-y: auto; }
+.my-item-modal > *:not(header) { margin-left: 20px; margin-right: 20px; }
+.mi-url { display: flex; gap: 8px; align-items: flex-end; }
+.mi-url .grow { flex: 1; }
+.mi-status { background: var(--accent-soft, #eef3ff); border-radius: 8px; padding: 7px 10px; margin-top: 10px; }
+.mi-body { display: grid; grid-template-columns: 150px 1fr; gap: 16px; margin-top: 14px; }
+.mi-photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--line2, #d6d7db); border-radius: 12px; padding: 10px; min-height: 150px; background: #fafafa; }
+.mi-photo img { max-width: 100%; max-height: 130px; border-radius: 8px; object-fit: contain; }
+.mi-fields { display: flex; flex-direction: column; gap: 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.field.check { flex-direction: row; align-items: center; gap: 6px; align-self: end; padding-bottom: 6px; }
+.mi-paste textarea { width: 100%; margin-top: 6px; font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.mi-model { display: flex; gap: 10px; align-items: center; }
+.mi-sources { margin-top: 14px; font-size: 12.5px; }
+.mi-sources ul { margin: 6px 0; padding-left: 18px; }
+.mi-sources li { margin: 3px 0; }
+.my-item-modal .btn-row { margin-top: 14px; }
+.my-item-modal summary { cursor: pointer; font-size: 12.5px; }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { buildDetailed } from './three-detail';
 import { isBike, specFor } from './bikes';
-import { DEF } from './furniture';
+import { DEF, defaultColor } from './furniture';
+import { buildMyItem } from './myitems';
 import type { Furniture } from './model';
 import { fittedModel } from './models';
 import { buildBike, buildBikeGear } from './three-bikes';
@@ -474,6 +476,15 @@ export function elevation(f: Furniture): number {
  * The 3D object for a furniture item: a real model (GLB) when one has been added
  * for its kind, otherwise the built-in procedural model.
  */
+function myItem3D(f: Furniture, h: number): THREE.Group | null {
+  const g = buildMyItem(f.kind, f.w, f.d, h, f.color ?? defaultColor(f.kind));
+  if (g && DEF[f.kind]?.wall) g.position.y = elevation(f);
+  if (!g) return null;
+  const outer = new THREE.Group();
+  outer.add(g);
+  return outer;
+}
+
 export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
   let g: THREE.Group | null = null;
   const def = DEF[f.kind];
@@ -487,7 +498,7 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
       custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling ? elevation(f) : 0;
       g = new THREE.Group();
       g.add(custom);
-    } else g = buildBikeGear(f, floorHeight) ?? buildBuiltIn(f, floorHeight);
+    } else g = buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h) ?? buildBuiltIn(f, floorHeight);
   }
   g.position.set(f.x, 0, f.y);
   g.rotation.y = (-f.rot * Math.PI) / 180;

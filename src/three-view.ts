@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import {
   bboxOf, endpointConnected, pointInPoly, polyArea, polyCentroid, projectOnSegment, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
@@ -9,7 +14,7 @@ import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
-import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } from './textures';
+import { boardTexture, brickTexture, floorTexture, grassTexture, gridTexture, roofTexture } from './textures';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -58,6 +63,8 @@ export class ThreeView {
   private grass: THREE.Mesh;
   private active = false;
   private raf = 0;
+  private composer: EffectComposer;
+  private ao: GTAOPass;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   private maxElev = 3;
   private mode: ViewMode = '3d';
@@ -76,10 +83,22 @@ export class ThreeView {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     el.append(this.renderer.domElement);
+    // Soft studio light from every direction, and reflections on glossy surfaces
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
+    // Ambient occlusion: contact shadows where furniture meets floors and walls
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = new GTAOPass(this.scene, this.camera, 512, 512);
+    this.ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 0.6, scale: 1.2 });
+    this.ao.blendIntensity = 0.9;
+    this.composer.addPass(this.ao);
+    this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -87,13 +106,15 @@ export class ThreeView {
     this.controls.screenSpacePanning = true;
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.radius = 4;
     this.scene.add(this.sun, this.sun.target, this.hemi, this.root);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.12 }));
+    const gridTex = gridTexture();
+    gridTex.repeat.set(100 / 4, 100 / 4);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: gridTex, roughness: 1, envMapIntensity: 0.6 }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.001;
     this.ground.receiveShadow = true;
@@ -121,6 +142,9 @@ export class ThreeView {
     const r = this.el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
     this.renderer.setSize(r.width, r.height, false);
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(r.width, r.height);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = r.width / r.height;
@@ -135,7 +159,8 @@ export class ThreeView {
     this.lastT = now;
     if (this.mode === 'walk') this.stepWalk(dt);
     else this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.mode === 'walk') this.renderer.render(this.scene, this.camera);
+    else this.composer.render();
   };
 
   // ------------------------------------------------------------ build
@@ -245,7 +270,7 @@ export class ThreeView {
     // Walls
     const facade = this.facadeMaterial();
     const inner = mat('#f3f1ed', 0.92);
-    const cap = mat('#9a958e', 0.9);
+    const cap = mat('#26272a', 0.85);
     void isTop;
     for (const w of f.walls) this.buildWall(g, f, w, H, foot, facade, inner, cap, mode);
 
@@ -298,7 +323,17 @@ export class ThreeView {
       m.rotation.y = ang;
       m.castShadow = true; m.receiveShadow = true;
       g.add(m);
+      // skirting boards on the inside faces
+      if (y0 === 0 && len > 0.1) for (const side of [1, -1]) {
+        if ((side === 1 && posOutside) || (side === -1 && negOutside)) continue;
+        const sk = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.012), skirting);
+        sk.position.set(w.a.x + d.x * u + n.x * side * (t / 2 + 0.006), 0.035, w.a.y + d.y * u + n.y * side * (t / 2 + 0.006));
+        sk.rotation.y = ang;
+        sk.receiveShadow = true;
+        g.add(sk);
+      }
     };
+    const skirting = mat('#ffffff', 0.5);
     for (const [s0, s1] of spans) {
       piece(s0 <= 1e-3 ? -extA : s0, s1 >= L - 1e-3 ? L + extB : s1, 0, H);
     }
@@ -427,9 +462,9 @@ export class ThreeView {
     const day = Math.max(0, Math.sin(el));
     const warm = 1 - Math.min(1, day * 2.2);
     this.sun.color.setRGB(1, 0.95 - warm * 0.35, 0.88 - warm * 0.55);
-    this.sun.intensity = el > 0 ? 0.6 + day * 2.6 : 0;
+    this.sun.intensity = el > 0 ? 0.4 + day * 1.7 : 0;
     const night = Math.min(1, Math.max(0, (h - 18.5) / 2.5, (6.5 - h) / 1.5));
-    this.hemi.intensity = 0.25 + day * 0.85 + (1 - night) * 0.1;
+    this.hemi.intensity = 0.15 + day * 0.45 + (1 - night) * 0.05;
     this.hemi.color.setRGB(1 - night * 0.5, 1 - night * 0.4, 1 - night * 0.1);
     for (const l of this.roomLights) l.intensity = night * 6 + (mode === 'interior' || mode === 'walk' ? 1.5 : 0);
     this.root.traverse((o) => {
@@ -440,11 +475,12 @@ export class ThreeView {
       const dayC = new THREE.Color('#cfe2f1'), dusk = new THREE.Color('#f0c7a2'), nightC = new THREE.Color('#1b2333');
       bg = dayC.clone().lerp(dusk, warm * (1 - night)).lerp(nightC, night);
     } else {
-      bg = new THREE.Color('#ffffff').lerp(new THREE.Color('#e9e7ee'), night * 0.6);
+      bg = new THREE.Color('#efece6').lerp(new THREE.Color('#d9d7e0'), night * 0.6);
     }
     this.scene.background = bg;
-    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 60, 160) : null;
-    this.renderer.toneMappingExposure = mode === 'exterior' ? 1.0 - night * 0.3 : 1.0;
+    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 60, 160) : new THREE.Fog(bg, 30, 70);
+    this.scene.environmentIntensity = 0.22 + day * 0.18;
+    this.renderer.toneMappingExposure = mode === 'exterior' ? 0.95 - night * 0.3 : 0.92;
   }
 
   // ------------------------------------------------------------ cameras

@@ -7,6 +7,8 @@ import { CATALOG, DEF, defaultColor, FURNITURE_COLORS, symbol2D } from './furnit
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
+import { loadMyItems } from './myitems';
+import { openMyItemDialog } from './myitems-ui';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
@@ -112,6 +114,7 @@ document.querySelector('#app')!.innerHTML = `
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const plan = new PlanView($('#plan'));
+loadMyItems();
 let three: ThreeView | null = null;
 const getThree = () => (three ??= new ThreeView($('#three')));
 
@@ -235,7 +238,7 @@ let catQuery = '';
 let openFloorRoom: string | null = null;
 
 const CAT_ICON: Record<string, string> = {
-  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Other: '🚗',
+  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Other: '🚗', 'My items': '★',
 };
 
 function selectionLabel(): string {
@@ -261,14 +264,14 @@ function thumb(kind: string, w: number, d: number, bikeId?: string, color?: stri
 
 function renderCatalog(): string {
   const ui = store.ui;
-  const cats = ['All', ...new Set(CATALOG.map((c) => c.cat))];
+  const cats = ['All', 'My items', ...new Set(CATALOG.map((c) => c.cat).filter((c) => c !== 'My items'))];
   const n = modelCount();
   const mine = myBikes();
   const item = (c: { kind: string; label: string; da: string; w: number; d: number; cat: string }, bikeId?: string, name?: string, sub?: string, color?: string) => `
     <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${bikeId ? `data-bike="${bikeId}"` : ''}
       data-search="${esc(`${name ?? c.label} ${c.da} ${c.cat} ${sub ?? ''}`.toLowerCase())}" style="--tint:${color ?? defaultColor(c.kind)}" title="${esc(name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
       <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, bikeId, color)}</div>
-      <span class="nm">${esc(name ?? c.label)}</span><span class="da">${esc(sub ?? c.da)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}</button>`;
+      <span class="nm">${esc(name ?? c.label)}</span><span class="da">${esc(sub ?? c.da)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
   const sections = cats.slice(1).map((cat) => {
     const items = CATALOG.filter((c) => c.cat === cat);
     let mineHtml = '';
@@ -276,6 +279,7 @@ function renderCatalog(): string {
       mineHtml = mine.map((m) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar, cat }, m.id, m.name, m.model.replace(/\s*\(.*\)$/, ''), m.color); }).join('');
     }
     return `<section class="cat-sec" data-cat="${cat}"><div class="cat"><span>${CAT_ICON[cat] ?? ''} ${cat}</span><em>${items.length + (cat === 'Bikes' ? mine.length : 0)}</em></div>
+      ${cat === 'My items' ? `<div class="my-bikes-row"><span class="muted small">${items.length ? 'Your own furniture, at its real size.' : 'Add furniture from IKEA or any shop link, a 3D file or a photo.'}</span><button class="btn small primary add-my-item">＋ Add</button></div>` : ''}
       ${cat === 'Bikes' ? `<div class="my-bikes-row"><span class="muted small">${mine.length ? 'My bikes come first, at their real size.' : 'Add your own bikes with their real sizes.'}</span><button class="btn small my-bikes">${mine.length ? 'Edit my bikes' : 'Add my bikes'}</button></div>` : ''}
       <div class="fu-grid">${mineHtml}${items.map((c) => item(c)).join('')}</div></section>`;
   }).join('');
@@ -304,7 +308,7 @@ function applyCatalogFilter(side: HTMLElement) {
       it.hidden = !ok;
       if (ok) any++;
     });
-    sec.hidden = !any && !(catOk && !q && sec.dataset.cat === 'Bikes');
+    sec.hidden = !any && !(catOk && !q && (sec.dataset.cat === 'Bikes' || sec.dataset.cat === 'My items'));
     shown += any;
   });
   const nr = side.querySelector<HTMLElement>('.no-results')!;
@@ -336,6 +340,8 @@ function bindCatalog(side: HTMLElement) {
     b.ondragend = () => document.body.classList.remove('dragging-fu');
   });
   side.querySelector('.my-bikes')?.addEventListener('click', openMyBikes);
+  side.querySelector('.add-my-item')?.addEventListener('click', () => openMyItemDialog());
+  side.querySelectorAll<HTMLElement>('.edit-mine').forEach((e) => e.addEventListener('click', (ev) => { ev.stopPropagation(); openMyItemDialog(e.dataset.edit); }));
   const inp = side.querySelector<HTMLInputElement>('.m-import')!;
   inp.onchange = async () => {
     const files = [...(inp.files ?? [])];
@@ -1080,4 +1086,4 @@ syncAll('init');
 plan.setTool(store.ui.tool);
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
-(window as unknown as { fp: unknown }).fp = { store, plan };
+(window as unknown as { fp: unknown }).fp = { store, plan, get three() { return three; } };

@@ -17,6 +17,8 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
   - A time-of-day slider moves the sun.
 - **Rooms:** automatic room detection from walls, Danish room-name recognition (Stue, Køkken/alrum, Værelse, Bad, Bryggers, Entré…), and auto-furnishing per room type. Open-plan rooms that combine a kitchen with a living area ("Stue / Køk. / Alrum", "Køkken/alrum") get a kitchen run, fridge, island with stools, sofa corner and, where there is room, a dining table near the kitchen. Furniture is kept inside the room outline, so L-shaped rooms work too.
 - **Furniture library:** about 70 items with English and Danish names (Sofa · Sofa, Brændeovn, Køjeseng, Opvaskemaskine, Knagerække, Barnevogn, Pendel…), each with a plan symbol and a built-in 3D model. Wall items such as radiators, coat hooks, bike hooks and shelves snap to the nearest wall and have a height above the floor.
+- **Detailed 3D furniture:** sofas, beds, chairs, tables, kitchens and bathroom pieces are modelled with rounded upholstery, fabric and wood-grain textures, stone worktops and ceramics, in the colour picked in the plan. *Bed with wardrobe wall* (Seng med skabsvæg) wraps a double bed in tall wardrobes, lit shelf niches, floating nightstands and a bridge of cabinets: a good fit for small bedrooms.
+- **My items:** add your own furniture from a shop link (IKEA, JYSK, ILVA, Bolia… – name, photo and width/depth/height are read from the page), from a 3D file (.glb, sized from the model) or from just a photo and a size; pasted size text such as "Bredde: 228 cm Dybde: 95 cm" also works. Items are kept in the browser under *My items*. Shops rarely offer their 3D models for download, so for the real look add a GLB from Sketchfab, Poly Haven or the maker; otherwise the item is shown as a block with its photo.
 - **Bikes and bike storage** (see below).
 - **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
@@ -79,6 +81,8 @@ The app is a static site, so it is served by a Cloudflare Worker with static ass
 
 - **From your computer:** `npm install`, `npx wrangler login` (opens the browser), then `npm run deploy`. It prints the `https://floor-planner.<your-subdomain>.workers.dev` address.
 - **Automatic deploys from GitHub:** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository, and use build command `npm run build` and deploy command `npx wrangler deploy`. Each push to the chosen branch then deploys.
+
+The Worker (`worker/index.js`) serves the built app and one small endpoint, `/api/fetch?url=…`, which reads shop pages, photos and 3D files for *My items* (browsers can't read other sites directly). It only answers the app itself, only fetches public http(s) addresses, only passes pages, images and 3D files, and caps downloads at 25 MB. `npm run dev` serves the same endpoint.
 
 ## Development
 
