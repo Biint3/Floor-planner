@@ -1,7 +1,12 @@
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { bikeFootprint, isBike, myBike } from './bikes';
-import { DEF, defaultColor, symbol2D } from './furniture';
+import { CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
+
+/** Chair grip in the plan: this far beyond the chair's centre, on its back rest. */
+const CHAIR_GRIP = 0.14;
+/** …and a little to the side, so it stays clear of the middle resize handle when tucked in. */
+const chairGripX = (fu: { w: number }) => -Math.min(0.18, fu.w * 0.2);
 import { ensureSharedDefs, floorOf } from './floors';
 import { wallSnap } from './wallsnap';
 import { moveItem, WallStop, wallsStop } from './collide';
@@ -22,6 +27,7 @@ type Drag =
   | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop }
   | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
   | { kind: 'fuRotate'; id: string; moved: boolean }
+  | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
   | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; moved: boolean }
   | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; moved: boolean }
   | { kind: 'roomVertex'; roomId: string; index: number; moved: boolean }
@@ -155,7 +161,7 @@ export class PlanView {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
       }
@@ -386,6 +392,11 @@ export class PlanView {
     s += `<rect class="fu-outline" x="${-hw}" y="${-hd}" width="${fu.w}" height="${fu.d}"/>`;
     const knobY = -hd - px(26);
     s += `<line class="rot-stem" x1="0" y1="${-hd}" x2="0" y2="${knobY}"/><circle class="rot-knob" cx="0" cy="${knobY}" r="${px(7)}"/>`;
+    if (hasChairs(fu.kind)) {
+      // round grip on the front chairs: drag it to tuck the chairs in or pull them out
+      const cy = hd + chairGapOf(fu) + CHAIR_GRIP;
+      s += `<circle class="chair-grip" cx="${chairGripX(fu)}" cy="${cy}" r="${px(7)}" style="cursor:${resizeCursor(0, 1, fu.rot)}"><title>Drag to tuck the chairs in or pull them out</title></circle>`;
+    }
     for (const [hx, hy] of HANDLES) {
       const cur = resizeCursor(hx, hy, fu.rot);
       s += `<rect class="rs-handle" x="${hx * hw - k / 2}" y="${hy * hd - k / 2}" width="${k}" height="${k}" rx="${px(2)}" style="cursor:${cur}"/>`;
@@ -393,13 +404,20 @@ export class PlanView {
     return s + '</g>';
   }
 
+  /** A point's distance along the item's own y axis (towards its front). */
+  private localY(fu: Furniture, p: Pt): number {
+    const a = (fu.rot * Math.PI) / 180;
+    return -(p.x - fu.x) * Math.sin(a) + (p.y - fu.y) * Math.cos(a);
+  }
+
   /** Which furniture handle (if any) is under the pointer. */
-  private hitHandle(fu: Furniture, p: Pt): { hx: number; hy: number } | 'rotate' | null {
+  private hitHandle(fu: Furniture, p: Pt): { hx: number; hy: number } | 'rotate' | 'chairs' | null {
     const a = (-fu.rot * Math.PI) / 180;
     const dx = p.x - fu.x, dy = p.y - fu.y;
     const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
     const tol = 9 / this.s;
     if (Math.hypot(lx, ly - (-fu.d / 2 - 26 / this.s)) < tol * 1.2) return 'rotate';
+    if (hasChairs(fu.kind) && Math.hypot(lx - chairGripX(fu), ly - (fu.d / 2 + chairGapOf(fu) + CHAIR_GRIP)) < tol * 1.2) return 'chairs';
     for (const [hx, hy] of HANDLES) if (Math.abs(lx - hx * fu.w / 2) < tol && Math.abs(ly - hy * fu.d / 2) < tol) return { hx, hy };
     return null;
   }
@@ -662,6 +680,8 @@ export class PlanView {
         store.checkpoint();
         this.drag = h === 'rotate'
           ? { kind: 'fuRotate', id: fu.id, moved: false }
+          : h === 'chairs'
+          ? { kind: 'fuChairs', id: fu.id, off: this.localY(fu, p) - (fu.d / 2 + chairGapOf(fu)), moved: false }
           : { kind: 'fuResize', id: fu.id, hx: h.hx, hy: h.hy, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot }, moved: false };
         return;
       }
@@ -749,6 +769,14 @@ export class PlanView {
           }
           fu.w = +next.w.toFixed(3); fu.d = +next.d.toFixed(3);
           fu.x = +next.x.toFixed(4); fu.y = +next.y.toFixed(4);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'fuChairs': {
+          const fu = f.furniture.find((x) => x.id === d.id);
+          if (!fu) return;
+          const step = e.shiftKey ? 0.01 : 0.05;
+          const g = snap(this.localY(fu, p) - d.off - fu.d / 2, step);
+          fu.chairGap = +Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, g)).toFixed(2);
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuRotate': {

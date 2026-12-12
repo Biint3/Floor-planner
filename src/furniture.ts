@@ -125,12 +125,21 @@ const r = (x: number, y: number, w: number, h: number, extra = '', rx = 0) =>
 const l = (x1: number, y1: number, x2: number, y2: number) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
 const c = (x: number, y: number, rad: number, extra = '') => `<circle cx="${x}" cy="${y}" r="${rad}" ${extra}/>`;
 
-function chairsAround(w: number, d: number, round: boolean): string {
+/** Tables and desks that come with their own chairs, and how far those stand out by default. */
+export const CHAIR_GAP: Record<string, number> = { 'dining-table': 0.15, 'dining-round': 0.15, desk: 0.16 };
+/** Range of the chair distance: fully tucked in to pulled well out. */
+export const CHAIR_GAP_RANGE = { min: -0.15, max: 0.6 };
+export const hasChairs = (kind: string) => kind in CHAIR_GAP;
+export function chairGapOf(f: { kind: string; chairGap?: number }): number {
+  return Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, f.chairGap ?? CHAIR_GAP[f.kind] ?? 0.15));
+}
+
+function chairsAround(w: number, d: number, round: boolean, gap: number): string {
   const cw = 0.42, cd = 0.4;
   let s = '';
   if (round) {
     const n = w > 1.3 ? 6 : 4;
-    const R = w / 2 + 0.12;
+    const R = w / 2 + gap;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.PI / 4;
       const x = Math.cos(a) * R, y = Math.sin(a) * R;
@@ -141,18 +150,21 @@ function chairsAround(w: number, d: number, round: boolean): string {
   const long = Math.max(1, Math.round((w - 0.2) / 0.6));
   for (let i = 0; i < long; i++) {
     const x = -w / 2 + (w / long) * (i + 0.5);
-    s += r(x - cw / 2, -d / 2 - cd + 0.08, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, -d / 2 - cd + 0.1, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
-    s += r(x - cw / 2, d / 2 - 0.08, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, d / 2 + cd - 0.17, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
+    // seat centre `gap` beyond the edge; the back rest is the darker strip on the outside
+    const yt = -d / 2 - gap - cd / 2, yb = d / 2 + gap - cd / 2;
+    s += r(x - cw / 2, yt, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, yt + 0.02, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
+    s += r(x - cw / 2, yb, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, yb + cd - 0.09, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
   }
   if (w > 1.5) {
-    s += r(-w / 2 - cd + 0.08, -cw / 2, cd, cw, 'class="m-chair"', 0.08);
-    s += r(w / 2 - 0.08, -cw / 2, cd, cw, 'class="m-chair"', 0.08);
+    s += r(-w / 2 - gap - cd / 2, -cw / 2, cd, cw, 'class="m-chair"', 0.08) + r(-w / 2 - gap - cd / 2 + 0.02, -cw / 2 + 0.04, 0.07, cw - 0.08, 'class="m-chair-d"', 0.03);
+    s += r(w / 2 + gap - cd / 2, -cw / 2, cd, cw, 'class="m-chair"', 0.08) + r(w / 2 + gap + cd / 2 - 0.09, -cw / 2 + 0.04, 0.07, cw - 0.08, 'class="m-chair-d"', 0.03);
   }
   return s;
 }
 
 /** SVG markup for a furniture symbol in local coordinates (metres). */
-export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string): string {
+export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string, chairGap?: number): string {
+  const gap = chairGapOf({ kind, chairGap });
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   if (isMyItem(kind)) {
@@ -201,9 +213,9 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       return s + c(0, 0, R0 * 0.12, 'class="m-leaf2"');
     }
     case 'dining-table':
-      return chairsAround(w, d, false) + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
+      return chairsAround(w, d, false, gap) + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
     case 'dining-round':
-      return chairsAround(w, d, true) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
+      return chairsAround(w, d, true, gap) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
     case 'chair':
       return r(x0, y0, w, d, 'class="m-chair"', 0.08) + r(x0 + 0.04, y0 + 0.02, w - 0.08, 0.08, 'class="m-chair-d"', 0.03);
     case 'stool':
@@ -263,7 +275,8 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       return s;
     }
     case 'desk':
-      return r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"') + r(-0.22, -y0 - 0.05, 0.44, 0.42, 'class="m-chair-d"', 0.08);
+      // desk chair drawn first, so a tucked-in chair disappears under the top
+      return r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
     case 'toilet':
       return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +
         `<ellipse cx="0" cy="${y0 + 0.18 + (d - 0.2) / 2}" rx="${w / 2 - 0.02}" ry="${(d - 0.2) / 2}" class="m-ceramic"/>` +

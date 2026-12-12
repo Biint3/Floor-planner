@@ -159,7 +159,8 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .tag text { fill: #fff; font-weight: 600; }
 .plan-svg .fu-outline { fill: none; stroke: var(--accent); stroke-width: 1.3; stroke-dasharray: 5 3; pointer-events: none; }
 .plan-svg .rs-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
-.plan-svg .rs-handle:hover, .plan-svg .rot-knob:hover { fill: var(--accent); }
+.plan-svg .rs-handle:hover, .plan-svg .rot-knob:hover, .plan-svg .chair-grip:hover { fill: var(--accent); }
+.plan-svg .chair-grip { fill: #fff; stroke: #e08a2e; stroke-width: 1.8; }
 .plan-svg .rot-stem { stroke: var(--accent); stroke-width: 1.2; }
 .plan-svg .rot-knob { fill: #fff; stroke: var(--accent); stroke-width: 1.6; cursor: grab; }
 .plan-svg .handle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; }
@@ -475,3 +476,6 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .item-bar button:hover { background: #f0f2f6; }
 .item-bar button.del:hover { background: #fdecea; }
 .hint-3d { margin: 12px 14px 0; }
+.chair-gap input[type=range] { width: 100%; }
+.range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted, #8a8d93); margin: -2px 0 6px; }
+.chair-gap .btn.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }

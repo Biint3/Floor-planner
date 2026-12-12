@@ -18,7 +18,7 @@ import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { boardTexture, brickTexture, floorTexture, grassTexture, gridTexture, roofTexture } from './textures';
 import { slopeZones } from './slopes';
-import { DEF } from './furniture';
+import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { applyPbr } from './pbr';
@@ -64,6 +64,7 @@ function selectionBox(g: THREE.Group, fu: { w: number; d: number }, color = '#2f
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h - y0 + 0.04, d)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
   edges.position.y = y0 + (h - y0 + 0.04) / 2;
   edges.renderOrder = 10;
+  edges.raycast = () => {}; // never catches clicks meant for the item (lines get a 1 m pick tolerance)
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false }));
   pad.rotation.x = -Math.PI / 2; pad.position.y = y0 + 0.012;
   pad.raycast = () => {};
@@ -134,6 +135,8 @@ export class ThreeView {
     /** set when a resize handle was grabbed */
     handle?: { hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number } };
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
+    /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
+    chairs?: { axis: THREE.Vector3; grab: THREE.Vector3; gap0: number; gap: number };
   } | null = null;
   private down: { x: number; y: number } | null = null;
   private bar: HTMLDivElement;
@@ -655,15 +658,15 @@ export class ThreeView {
   // ------------------------------------------------------------ editing furniture
 
   /** The furniture item under a screen point (current floor only). */
-  private pick(cx: number, cy: number): { id: string; g: THREE.Group; point: THREE.Vector3 } | null {
+  private pick(cx: number, cy: number): { id: string; g: THREE.Group; point: THREE.Vector3; chair?: THREE.Object3D } | null {
     if (!this.items.size) return null;
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
     const hits = this.ray.intersectObjects([...this.items.values()], true);
     for (const h of hits) {
-      let o: THREE.Object3D | null = h.object;
-      while (o && o.userData.fid === undefined) o = o.parent;
-      if (o) return { id: o.userData.fid, g: o as THREE.Group, point: h.point };
+      let o: THREE.Object3D | null = h.object, chair: THREE.Object3D | undefined;
+      while (o && o.userData.fid === undefined) { if (o.userData.chair) chair = o; o = o.parent; }
+      if (o) return { id: o.userData.fid, g: o as THREE.Group, point: h.point, chair };
     }
     return null;
   }
@@ -697,7 +700,7 @@ export class ThreeView {
       this.down = { x: e.clientX, y: e.clientY };
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
-      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)! } : this.pick(e.clientX, e.clientY);
+      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined } : this.pick(e.clientX, e.clientY);
       if (!hit) return;
       const fu = store.floor.furniture.find((x) => x.id === hit.id);
       if (!fu) return;
@@ -712,6 +715,12 @@ export class ThreeView {
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
         stop, free: !wallsStop(fu) || stop.stuck(fu),
       };
+      // a chair of the already selected table or desk: slide the chairs in or out instead
+      if (!handle && hit.chair && sel?.id === hit.id && hasChairs(fu.kind)) {
+        const c = hit.chair.userData.chair as { ax: number; az: number };
+        const gap = chairGapOf(fu);
+        this.drag.chairs = { axis: new THREE.Vector3(c.ax, 0, c.az), grab: hit.g.worldToLocal(p.clone()), gap0: gap, gap };
+      }
       canvas.style.cursor = handle ? 'nwse-resize' : 'grabbing';
       this.controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
@@ -732,6 +741,19 @@ export class ThreeView {
       const fu = store.floor.furniture.find((x) => x.id === d.id);
       if (!fu) return;
       if (d.handle) { this.resizeTo(d, fu, { x: p.x, y: p.z }, e); return; }
+      if (d.chairs) {
+        const c = d.chairs;
+        const delta = d.g.worldToLocal(p.clone()).sub(c.grab).dot(c.axis);
+        const step = e.shiftKey ? 0.01 : 0.05;
+        c.gap = Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, Math.round((c.gap0 + delta) / step) * step));
+        const dg = c.gap - c.gap0;
+        d.g.traverse((o) => {
+          const k = o.userData.chair as { ax: number; az: number; along: number; px: number; pz: number } | undefined;
+          if (k) o.position.set(k.px + k.ax * (k.along + dg), o.position.y, k.pz + k.az * (k.along + dg));
+        });
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
       canvas.style.cursor = 'grabbing';
       const step = e.shiftKey ? 0.01 : 0.05;
       let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
@@ -761,7 +783,10 @@ export class ThreeView {
       if (d) {
         this.drag = null;
         const to = d.g.userData.to as { x: number; y: number; rot: number; w?: number; d?: number } | undefined;
-        if (d.moved && to) {
+        if (d.moved && d.chairs) {
+          const gap = +d.chairs.gap.toFixed(2);
+          store.mutate(() => { const fu = store.floor.furniture.find((x) => x.id === d.id); if (fu) fu.chairGap = gap; });
+        } else if (d.moved && to) {
           store.mutate(() => {
             const fu = store.floor.furniture.find((x) => x.id === d.id);
             if (fu) {
