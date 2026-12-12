@@ -155,7 +155,7 @@ function strips(mask: Uint8Array, w: number, h: number, horizontal: boolean, min
   return done;
 }
 
-interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean }
+interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean; window?: boolean }
 
 function mergeCollinear(list: Strip[], maxGap: number, horiz: boolean, gaps: Gap[]): Strip[] {
   list.sort((p, q) => p.c - q.c || p.a - q.a);
@@ -420,7 +420,9 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
       const hz = isH(wl);
       for (const end of [1, 2] as const) {
         const ex = end === 1 ? wl.x1 : wl.x2, ey = end === 1 ? wl.y1 : wl.y2;
-        if (connected(wl, ex, ey)) continue;
+        // An end that meets another wall may still continue as glazing (a window right next to
+        // an inner wall); for those only a window counts as evidence.
+        const atCorner = connected(wl, ex, ey);
         const ox = end === 1 ? wl.x2 : wl.x1, oy = end === 1 ? wl.y2 : wl.y1;
         const dir = hz ? Math.sign(ex - ox) : Math.sign(ey - oy);
         if (!dir) continue;
@@ -443,7 +445,8 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
         }
         if (!target || bestD > maxBridge) continue;
         const g: Gap = { horiz: hz, c: ec, t: wl.t, from: Math.min(eu, stopU), to: Math.max(eu, stopU), bridged: true };
-        const f = classifyGap(g);
+        let f = classifyGap(g);
+        if (atCorner) { f = lineCoverage(g) > 0.75 ? { kind: 'window' } : null; g.window = true; }
         if (!f) continue;
         const newU = isH(target) !== hz ? (hz ? target.x1 : target.y1) : stopU;
         if (hz) { if (end === 1) wl.x1 = newU; else wl.x2 = newU; } else { if (end === 1) wl.y1 = newU; else wl.y2 = newU; }
@@ -515,6 +518,7 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
    * the rest on its own.
    */
   const splitGap = (g: Gap, depth = 0): { g: Gap; f: Found }[] => {
+    if (g.window) return [{ g, f: { kind: 'window' } }];
     const whole = classifyGap(g);
     if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
     const len = g.to - g.from;
@@ -651,4 +655,51 @@ export function findPlanRegion(p: Prepared): { x: number; y: number; w: number; 
   const x1 = Math.min(w, best.x1 + m), y1 = Math.min(h, best.y1 + m);
   const k = p.k;
   return { x: x0 * k, y: y0 * k, w: (x1 - x0) * k, h: (y1 - y0) * k };
+}
+
+/**
+ * Blank out printed text (room names, dimensions) found by OCR, so bold lettering is not
+ * traced as wall pieces. Dark runs that cross a word box completely (a wall passing behind
+ * the label) are kept. Boxes are in source-image pixels.
+ */
+/** OCR words safe to blank out: dimensions and real words of normal line height. OCR also
+ *  "reads" stair treads, door arcs and corner blocks as junk like "el—"; masking those
+ *  would erase walls. */
+export function maskableWords<T extends { text: string; conf: number; x0: number; y0: number; x1: number; y1: number }>(words: T[]): T[] {
+  const looksLikeText = (t: string) => /\d+[,.]\d+/.test(t) || /^[\p{L}.:/-]*\p{L}{3,}[\p{L}.:/-]*$/u.test(t);
+  const cand = words.filter((w) => w.conf >= 40 && looksLikeText(w.text.trim()));
+  const lineH = (w: T) => Math.min(w.x1 - w.x0, w.y1 - w.y0);
+  const hs = cand.map(lineH).sort((a, b) => a - b);
+  const med = hs[hs.length >> 1] ?? 0;
+  return cand.filter((w) => {
+    const s = lineH(w), l = Math.max(w.x1 - w.x0, w.y1 - w.y0), n = w.text.trim().length;
+    return s <= med * 1.8 && l <= s * n * 1.3;
+  });
+}
+
+export function maskText(p: Prepared, boxes: { x0: number; y0: number; x1: number; y1: number }[], threshold: number): Prepared {
+  const gray = p.gray.slice();
+  const { width: W, height: H } = p;
+  const dark = (x: number, y: number) => p.gray[y * W + x] < threshold;
+  for (const b of boxes) {
+    const x0 = Math.max(0, Math.floor(b.x0 / p.k) - 2), x1 = Math.min(W - 1, Math.ceil(b.x1 / p.k) + 2);
+    const y0 = Math.max(0, Math.floor(b.y0 / p.k) - 2), y1 = Math.min(H - 1, Math.ceil(b.y1 / p.k) + 2);
+    const bw = x1 - x0, bh = y1 - y0;
+    if (bw < 3 || bh < 3) continue;
+    const reach = 1;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!dark(x, y)) continue;
+      // horizontal run through (x, y): does it leave the box on both sides?
+      let l = x, r = x;
+      while (l > 0 && dark(l - 1, y) && x - l < bw + reach * 2) l--;
+      while (r < W - 1 && dark(r + 1, y) && r - x < bw + reach * 2) r++;
+      if (l < x0 - reach && r > x1 + reach) continue;
+      let t = y, d = y;
+      while (t > 0 && dark(x, t - 1) && y - t < bh + reach * 2) t--;
+      while (d < H - 1 && dark(x, d + 1) && d - y < bh + reach * 2) d++;
+      if (t < y0 - reach && d > y1 + reach) continue;
+      gray[y * W + x] = 255;
+    }
+  }
+  return { ...p, gray };
 }

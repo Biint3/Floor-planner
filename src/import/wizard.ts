@@ -8,7 +8,7 @@ import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extrac
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
 import { analyzeLabels, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
-import { findPlanRegion, maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
+import { findPlanRegion, maskPreview, maskableWords, maskText, prepare, trace, type Prepared, type TraceResult } from './trace';
 
 type Method = 'ai' | 'chat' | 'trace' | 'underlay';
 type Rect = { x: number; y: number; w: number; h: number };
@@ -421,6 +421,7 @@ export function openImportWizard(onDone: () => void) {
     show('trace');
     await traceStage.setImage(cropped!.dataUrl);
     prepared = await prepare(cropped!.dataUrl);
+    textMasked = false;
     thr.value = String(prepared.otsu);
     traced = null;
     updateOutputs();
@@ -432,20 +433,31 @@ export function openImportWizard(onDone: () => void) {
   let ocrWords: OcrWord[] | null = null;
   let labels: LabelAnalysis | null = null;
   let ocrFor: string | null = null;
+  let textMasked = false;
   const runOcr = async () => {
     const src = cropped!.dataUrl;
-    if (ocrFor === src) { updateLabels(); return; }
+    if (ocrFor === src) { applyTextMask(); return; }
     ocrFor = src; ocrWords = null; labels = null;
     const st = $('.ocr-status');
     try {
       const words = await readPlanText(src, (m) => { if (ocrFor === src) st.textContent = m; });
       if (ocrFor !== src) return;
       ocrWords = words;
-      updateLabels();
+      applyTextMask();
     } catch (e) {
       console.error(e);
       if (ocrFor === src) st.textContent = 'Could not read the labels. Set the scale and name rooms by hand.';
     }
+  };
+  // Trace again with the lettering blanked out, so bold labels don't become walls.
+  const applyTextMask = () => {
+    if (!ocrWords) return;
+    const boxes = maskableWords(ocrWords);
+    if (prepared && boxes.length && !textMasked) {
+      textMasked = true;
+      prepared = maskText(prepared, boxes, +thr.value);
+      detect();
+    } else updateLabels();
   };
   const updateLabels = () => {
     if (!ocrWords || !traced) return;

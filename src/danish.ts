@@ -6,7 +6,7 @@ const RULES: [RegExp, RoomType][] = [
   [/(gæste)?toilet|^wc\b|\bwc\b|gæste-?wc|powder/i, 'toilet'],
   [/bad(eværelse)?|bath|brus|shower/i, 'bath'],
   [/alrum|køkken[\s/-]*alrum|kitchen[\s/-]*family/i, 'kitchen'],
-  [/køkken|kitchen|kokken/i, 'kitchen'],
+  [/køkken|kitchen|kokken|(^|[^a-zæøå])køk(\.|$|[^a-zæøå])/i, 'kitchen'],
   [/spise(stue|køkken|plads|rum)?|dining/i, 'dining'],
   [/soveværelse|sovevær|sove|værelse|vaerelse|børneværelse|bedroom|master|vær\.|\bvær\b|gæsteværelse/i, 'bedroom'],
   [/stue|opholdsstue|dagligstue|tv-?stue|living|lounge|family/i, 'living'],
@@ -19,6 +19,16 @@ const RULES: [RegExp, RoomType][] = [
   [/garage|carport|udhus|skur|redskab|shed|cykelrum|cykelkælder|bike/i, 'garage'],
   [/trappe|stair/i, 'stairs'],
 ];
+
+/**
+ * Open-plan kitchen + living room ("Køkken / Stue", "Køk. / Alrum", "Køkken-alrum"):
+ * furnished with both a kitchen and a sofa area.
+ */
+export function isOpenPlanKitchen(name: string): boolean {
+  const kitchen = /køkken|kitchen|kokken|(^|[^a-zæøå])køk(\.|$|[^a-zæøå])|alrum/i.test(name);
+  const living = /stue|living|alrum|family|opholds|lounge/i.test(name);
+  return kitchen && living;
+}
 
 export function roomTypeFromName(name: string): RoomType {
   const n = name.trim();
