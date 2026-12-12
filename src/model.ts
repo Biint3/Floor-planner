@@ -42,6 +42,8 @@ export interface Room {
   name: string;
   type: RoomType;
   poly: Pt[];
+  /** Floor finish (oak, tiles…); the room type decides when unset. */
+  floor?: import('./floors').FloorKind;
   /** Area as printed in the source brochure, for comparison. */
   listedArea?: number;
 }

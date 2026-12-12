@@ -88,6 +88,27 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'car', label: 'Car', da: 'Bil', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
 ];
 
+/** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
+const KIND_COLOR: Record<string, string> = {
+  sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
+  'bed-double': '#5d7f3a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
+  car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
+};
+const CAT_COLOR: Record<FurnitureCat, string> = {
+  Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
+  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Other: '#e3ddd3',
+};
+/** Colour presets offered in the properties panel. */
+export const FURNITURE_COLORS: [string, string][] = [
+  ['#7b4a3a', 'Cognac'], ['#b5543c', 'Terracotta'], ['#d8a03a', 'Mustard'], ['#5d7f3a', 'Olive'], ['#3f7d6e', 'Teal'],
+  ['#4f7aa0', 'Denim'], ['#2f3e5c', 'Navy'], ['#7a5a8c', 'Plum'], ['#c98a9a', 'Rose'], ['#e8e2d8', 'Linen'],
+  ['#a89a8a', 'Taupe'], ['#8a8d92', 'Grey'], ['#3b3d41', 'Charcoal'], ['#ffffff', 'White'],
+];
+export function defaultColor(kind: string): string {
+  const d = DEF[kind];
+  return KIND_COLOR[kind] ?? (d ? CAT_COLOR[d.cat] : '#e7e2da');
+}
+
 export const DEF: Record<string, FurnitureDef> = Object.fromEntries(CATALOG.map((d) => [d.kind, d]));
 
 const r = (x: number, y: number, w: number, h: number, extra = '', rx = 0) =>
@@ -104,19 +125,19 @@ function chairsAround(w: number, d: number, round: boolean): string {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.PI / 4;
       const x = Math.cos(a) * R, y = Math.sin(a) * R;
-      s += `<g transform="translate(${x} ${y}) rotate(${(a * 180) / Math.PI + 90})">${r(-cw / 2, -cd / 2, cw, cd, '', 0.06)}</g>`;
+      s += `<g transform="translate(${x} ${y}) rotate(${(a * 180) / Math.PI + 90})">${r(-cw / 2, -cd / 2, cw, cd, 'class="m-chair"', 0.08)}${r(-cw / 2 + 0.04, -cd / 2 + 0.02, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03)}</g>`;
     }
     return s;
   }
   const long = Math.max(1, Math.round((w - 0.2) / 0.6));
   for (let i = 0; i < long; i++) {
     const x = -w / 2 + (w / long) * (i + 0.5);
-    s += r(x - cw / 2, -d / 2 - cd + 0.08, cw, cd, '', 0.06);
-    s += r(x - cw / 2, d / 2 - 0.08, cw, cd, '', 0.06);
+    s += r(x - cw / 2, -d / 2 - cd + 0.08, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, -d / 2 - cd + 0.1, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
+    s += r(x - cw / 2, d / 2 - 0.08, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, d / 2 + cd - 0.17, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
   }
   if (w > 1.5) {
-    s += r(-w / 2 - cd + 0.08, -cw / 2, cd, cw, '', 0.06);
-    s += r(w / 2 - 0.08, -cw / 2, cd, cw, '', 0.06);
+    s += r(-w / 2 - cd + 0.08, -cw / 2, cd, cw, 'class="m-chair"', 0.08);
+    s += r(w / 2 - 0.08, -cw / 2, cd, cw, 'class="m-chair"', 0.08);
   }
   return s;
 }
@@ -127,96 +148,110 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   switch (kind) {
     case 'sofa':
-    case 'sofa-bed':
-      return r(x0, y0, w, d, '', 0.08) + r(x0 + 0.04, y0 + 0.04, w - 0.08, 0.2, '', 0.05) +
-        r(x0 + 0.04, y0 + 0.24, 0.18, d - 0.28, '', 0.05) + r(-x0 - 0.22, y0 + 0.24, 0.18, d - 0.28, '', 0.05) +
-        l(0, y0 + 0.26, 0, -y0 - 0.06);
-    case 'armchair':
-      return r(x0, y0, w, d, '', 0.12) + r(x0 + 0.08, y0 + 0.08, w - 0.16, d * 0.25, '', 0.06) +
-        r(x0 + 0.14, y0 + d * 0.38, w - 0.28, d * 0.5, '', 0.08);
-    case 'coffee-round':
-    case 'rug-round':
-      return c(0, 0, Math.min(w, d) / 2, kind === 'rug-round' ? 'class="soft"' : '');
-    case 'rug':
-      return r(x0, y0, w, d, 'class="soft"', 0.02);
-    case 'coffee-table':
-      return r(x0, y0, w, d, '', 0.05);
-    case 'tv-unit':
-      return r(x0, y0, w, d) + r(-w * 0.32, y0 + 0.08, w * 0.64, 0.05, 'class="dark"');
-    case 'bookshelf':
-    case 'kitchen-tall':
-      return r(x0, y0, w, d) + l(x0, y0, -x0, -y0) + l(-x0, y0, x0, -y0);
-    case 'plant': {
-      let s = c(0, 0, Math.min(w, d) * 0.22);
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const R = Math.min(w, d) / 2;
-        s += `<path d="M0 0 Q ${Math.cos(a + 0.4) * R * 0.7} ${Math.sin(a + 0.4) * R * 0.7} ${Math.cos(a) * R} ${Math.sin(a) * R}" fill="none"/>`;
-      }
+    case 'sofa-bed': {
+      const n = w > 2.3 ? 3 : 2, aw = 0.2, sw = (w - aw * 2 - 0.04) / n;
+      let s = r(x0, y0, w, d, 'class="m-cd"', 0.1) + r(x0 + 0.03, y0 + 0.03, w - 0.06, 0.22, 'class="m-c"', 0.07);
+      for (let i = 0; i < n; i++) s += r(x0 + aw + 0.02 + sw * i + 0.01, y0 + 0.26, sw - 0.02, d - 0.3, 'class="m-cl"', 0.06);
+      s += r(x0 + 0.03, y0 + 0.08, aw - 0.02, d - 0.12, 'class="m-c"', 0.07) + r(-x0 - aw - 0.01, y0 + 0.08, aw - 0.02, d - 0.12, 'class="m-c"', 0.07);
+      s += r(x0 + aw + 0.08, y0 + 0.2, 0.32, 0.16, 'class="m-pillow"', 0.05);
       return s;
     }
+    case 'armchair':
+      return r(x0, y0, w, d, 'class="m-cd"', 0.14) + r(x0 + 0.04, y0 + 0.04, w - 0.08, d * 0.26, 'class="m-c"', 0.08) +
+        r(x0 + 0.14, y0 + d * 0.3, w - 0.28, d * 0.62, 'class="m-cl"', 0.1);
+    case 'coffee-round':
+      return c(0, 0, Math.min(w, d) / 2, 'class="m-wood"') + c(0, 0, Math.min(w, d) / 2 - 0.05, 'class="m-wood-l"');
+    case 'rug-round':
+      return c(0, 0, Math.min(w, d) / 2, 'class="m-c"') + c(0, 0, Math.min(w, d) / 2 - 0.1, 'class="m-rug-in"');
+    case 'rug':
+      return r(x0, y0, w, d, 'class="m-c"', 0.03) + r(x0 + 0.1, y0 + 0.1, w - 0.2, d - 0.2, 'class="m-rug-in"', 0.02);
+    case 'coffee-table':
+      return r(x0, y0, w, d, 'class="m-wood"', 0.05) + r(x0 + 0.04, y0 + 0.04, w - 0.08, d - 0.08, 'class="m-wood-l"', 0.03);
+    case 'tv-unit':
+      return r(x0, y0, w, d, 'class="m-wood-d"') + r(-w * 0.32, y0 + 0.08, w * 0.64, 0.05, 'class="m-screen"');
+    case 'bookshelf': {
+      let s = r(x0, y0, w, d, 'class="m-wood"');
+      const cols = ['#c0563b', '#3f6c8f', '#e0b04a', '#5b8a4f', '#7a5a8c', '#d98a5a', '#2f4858'];
+      let x = x0 + 0.03, i = 0;
+      while (x < -x0 - 0.06) { const bw = 0.03 + ((i * 7) % 5) * 0.008; s += r(x, y0 + 0.04, Math.min(bw, -x0 - 0.03 - x), d - 0.08, `fill="${cols[i % cols.length]}"`); x += bw + 0.006; i++; }
+      return s;
+    }
+    case 'kitchen-tall':
+      return r(x0, y0, w, d, 'class="m-cab"') + l(x0 + w / 2, y0, x0 + w / 2, -y0) + r(x0 + 0.05, -y0 - 0.05, w - 0.1, 0.025, 'class="m-steel"');
+    case 'plant': {
+      const R0 = Math.min(w, d) / 2;
+      let s = c(0, 0, R0 * 0.55, 'class="m-pot"');
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * 360 + (i % 2) * 17, rr = R0 * (i % 2 ? 0.8 : 1);
+        s += `<ellipse cx="${(rr * 0.5).toFixed(3)}" cy="0" rx="${(rr * 0.5).toFixed(3)}" ry="${(rr * 0.17).toFixed(3)}" transform="rotate(${a})" class="${i % 2 ? 'm-leaf2' : 'm-leaf'}"/>`;
+      }
+      return s + c(0, 0, R0 * 0.12, 'class="m-leaf2"');
+    }
     case 'dining-table':
-      return chairsAround(w, d, false) + r(x0, y0, w, d, '', 0.06);
+      return chairsAround(w, d, false) + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
     case 'dining-round':
-      return chairsAround(w, d, true) + c(0, 0, w / 2);
+      return chairsAround(w, d, true) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
     case 'chair':
+      return r(x0, y0, w, d, 'class="m-chair"', 0.08) + r(x0 + 0.04, y0 + 0.02, w - 0.08, 0.08, 'class="m-chair-d"', 0.03);
     case 'stool':
-      return kind === 'stool' ? c(0, 0, Math.min(w, d) / 2) : r(x0, y0, w, d, '', 0.06) + l(x0 + 0.03, y0 + 0.08, -x0 - 0.03, y0 + 0.08);
+      return c(0, 0, Math.min(w, d) / 2, 'class="m-chair-d"') + c(0, 0, Math.min(w, d) / 2 - 0.04, 'class="m-c"');
     case 'kitchen-run': {
-      let s = r(x0, y0, w, d);
-      // sink + hob
+      let s = r(x0, y0, w, d, 'class="m-counter"') + r(x0, -y0 - 0.03, w, 0.03, 'class="m-cab"');
       if (w >= 1.2) {
-        s += r(x0 + w * 0.18, y0 + 0.12, 0.5, 0.38, '', 0.05) + l(x0 + w * 0.18 + 0.25, y0 + 0.06, x0 + w * 0.18 + 0.25, y0 + 0.14);
+        const sx = x0 + w * 0.18;
+        s += r(sx, y0 + 0.1, 0.5, 0.4, 'class="m-steel"', 0.05) + r(sx + 0.04, y0 + 0.14, 0.42, 0.32, 'class="m-steel-d"', 0.04) + c(sx + 0.25, y0 + 0.07, 0.025, 'class="m-steel-d"');
         const hx = -x0 - w * 0.3;
-        s += r(hx - 0.3, y0 + 0.07, 0.6, 0.48, '', 0.02) +
-          c(hx - 0.15, y0 + 0.2, 0.08) + c(hx + 0.15, y0 + 0.2, 0.08) + c(hx - 0.15, y0 + 0.42, 0.06) + c(hx + 0.15, y0 + 0.42, 0.06);
+        s += r(hx - 0.3, y0 + 0.07, 0.6, 0.48, 'class="m-hob"', 0.03) +
+          c(hx - 0.15, y0 + 0.2, 0.08, 'class="m-burner"') + c(hx + 0.15, y0 + 0.2, 0.08, 'class="m-burner"') + c(hx - 0.15, y0 + 0.42, 0.06, 'class="m-burner"') + c(hx + 0.15, y0 + 0.42, 0.06, 'class="m-burner"');
       }
       return s;
     }
     case 'island':
-      return r(x0, y0, w, d, '', 0.03) + l(x0, y0 + d * 0.62, -x0, y0 + d * 0.62);
+      return r(x0, y0, w, d, 'class="m-cab"', 0.03) + r(x0 + 0.02, y0 + 0.02, w - 0.04, d - 0.04, 'class="m-counter"', 0.02) + l(x0, y0 + d * 0.62, -x0, y0 + d * 0.62);
     case 'fridge':
-      return r(x0, y0, w, d) + l(x0, -y0 - 0.08, -x0, -y0 - 0.08) + `<text x="0" y="0.06" font-size="0.16" text-anchor="middle" class="sym-text">REF</text>`;
+      return r(x0, y0, w, d, 'class="m-appl"', 0.02) + r(x0, -y0 - 0.08, w, 0.08, 'class="m-appl-d"') + `<text x="0" y="0.06" font-size="0.16" text-anchor="middle" class="sym-text">REF</text>`;
     case 'bed-double':
     case 'bed-single': {
-      const pw = kind === 'bed-double' ? (w - 0.24) / 2 : w - 0.2;
-      let s = r(x0, y0, w, d, '', 0.04);
-      s += r(x0 + 0.1, y0 + 0.08, pw, 0.32, '', 0.08);
-      if (kind === 'bed-double') s += r(0.02, y0 + 0.08, pw, 0.32, '', 0.08);
-      s += `<path d="M${x0} ${y0 + 0.55} L${-x0} ${y0 + 0.55} M${x0} ${y0 + 0.55} L${x0 + 0.25} ${y0 + 0.75}" fill="none"/>`;
-      s += l(x0, -y0 - d * 0.3, -x0, -y0 - d * 0.3);
+      const pw = kind === 'bed-double' ? (w - 0.3) / 2 : w - 0.24;
+      let s = r(x0, y0, w, d, 'class="m-wood-l"', 0.05);
+      s += r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-linen"', 0.06);
+      s += r(x0 + 0.02, y0 + d * 0.62, w - 0.04, d * 0.34, 'class="m-c"', 0.06) + r(x0 + 0.02, y0 + d * 0.62, w - 0.04, 0.07, 'class="m-cd"', 0.03);
+      s += r(x0 + 0.12, y0 + 0.1, pw, 0.34, 'class="m-pillow"', 0.08);
+      if (kind === 'bed-double') s += r(0.03, y0 + 0.1, pw, 0.34, 'class="m-pillow"', 0.08);
       return s;
     }
     case 'nightstand':
+      return r(x0, y0, w, d, 'class="m-wood"', 0.03) + c(0, 0, Math.min(w, d) * 0.24, 'class="m-lamp"');
     case 'dresser':
-      return r(x0, y0, w, d, '', 0.02) + (kind === 'nightstand' ? c(0, 0, Math.min(w, d) * 0.22) : l(x0, 0, -x0, 0));
+      return r(x0, y0, w, d, 'class="m-wood"', 0.02) + l(x0, 0, -x0, 0);
     case 'wardrobe': {
-      let s = r(x0, y0, w, d);
+      let s = r(x0, y0, w, d, 'class="m-cab"');
       const n = Math.max(1, Math.round(w / 0.5));
       for (let i = 1; i < n; i++) s += l(x0 + (w / n) * i, y0, x0 + (w / n) * i, -y0);
       s += l(x0 + 0.05, y0 + d / 2, -x0 - 0.05, y0 + d / 2);
       return s;
     }
     case 'desk':
-      return r(x0, y0, w, d) + r(-0.22, -y0 - 0.05, 0.44, 0.42, '', 0.08);
+      return r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"') + r(-0.22, -y0 - 0.05, 0.44, 0.42, 'class="m-chair-d"', 0.08);
     case 'toilet':
-      return r(x0 + 0.02, y0, w - 0.04, 0.18, '', 0.03) +
-        `<ellipse cx="0" cy="${y0 + 0.18 + (d - 0.2) / 2}" rx="${w / 2 - 0.02}" ry="${(d - 0.2) / 2}"/>`;
+      return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +
+        `<ellipse cx="0" cy="${y0 + 0.18 + (d - 0.2) / 2}" rx="${w / 2 - 0.02}" ry="${(d - 0.2) / 2}" class="m-ceramic"/>` +
+        `<ellipse cx="0" cy="${y0 + 0.2 + (d - 0.2) / 2}" rx="${w / 2 - 0.08}" ry="${(d - 0.2) / 2 - 0.07}" class="m-water"/>`;
     case 'vanity':
-      return r(x0, y0, w, d, '', 0.02) + `<ellipse cx="0" cy="0.02" rx="${w * 0.3}" ry="${d * 0.28}"/>`;
+      return r(x0, y0, w, d, 'class="m-wood"', 0.02) + `<ellipse cx="0" cy="0.02" rx="${w * 0.3}" ry="${d * 0.28}" class="m-ceramic"/>` + c(0, y0 + 0.07, 0.02, 'class="m-steel-d"');
     case 'shower':
-      return r(x0, y0, w, d) + l(x0, y0, -x0, -y0) + l(-x0, y0, x0, -y0) + c(0, 0, 0.04);
+      return r(x0, y0, w, d, 'class="m-tray"') + l(x0, y0, -x0, -y0) + l(-x0, y0, x0, -y0) + c(0, 0, 0.04, 'class="m-steel-d"');
     case 'bathtub':
-      return r(x0, y0, w, d, '', 0.06) + r(x0 + 0.08, y0 + 0.08, w - 0.16, d - 0.16, '', 0.2) + c(x0 + 0.22, 0, 0.04);
+      return r(x0, y0, w, d, 'class="m-ceramic"', 0.06) + r(x0 + 0.08, y0 + 0.08, w - 0.16, d - 0.16, 'class="m-water"', 0.2) + c(x0 + 0.22, 0, 0.04, 'class="m-steel-d"');
     case 'washer':
     case 'dryer':
-      return r(x0, y0, w, d, '', 0.03) + c(0, 0.03, Math.min(w, d) * 0.3) + (kind === 'dryer' ? c(0, 0.03, Math.min(w, d) * 0.18) : '');
+      return r(x0, y0, w, d, 'class="m-appl"', 0.03) + c(0, 0.03, Math.min(w, d) * 0.3, 'class="m-steel"') + c(0, 0.03, Math.min(w, d) * 0.22, 'class="m-glass"');
     case 'dishwasher':
-      return r(x0, y0, w, d, '', 0.02) + l(x0 + 0.06, -y0 - 0.06, -x0 - 0.06, -y0 - 0.06) + `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" class="sym-text">DW</text>`;
+      return r(x0, y0, w, d, 'class="m-appl"', 0.02) + l(x0 + 0.06, -y0 - 0.06, -x0 - 0.06, -y0 - 0.06) + `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" class="sym-text">DW</text>`;
     case 'stove':
-      return r(x0, y0, w, d, '', 0.02) + c(-w * 0.22, -d * 0.2, 0.09) + c(w * 0.22, -d * 0.2, 0.07) + c(-w * 0.22, d * 0.2, 0.07) + c(w * 0.22, d * 0.2, 0.09);
+      return r(x0, y0, w, d, 'class="m-hob"', 0.02) + c(-w * 0.22, -d * 0.2, 0.09, 'class="m-burner"') + c(w * 0.22, -d * 0.2, 0.07, 'class="m-burner"') + c(-w * 0.22, d * 0.2, 0.07, 'class="m-burner"') + c(w * 0.22, d * 0.2, 0.09, 'class="m-burner"');
     case 'sideboard':
-      return r(x0, y0, w, d, '', 0.02) + l(x0 + w / 3, y0, x0 + w / 3, -y0) + l(x0 + 2 * w / 3, y0, x0 + 2 * w / 3, -y0);
+      return r(x0, y0, w, d, 'class="m-wood"', 0.02) + l(x0 + w / 3, y0, x0 + w / 3, -y0) + l(x0 + 2 * w / 3, y0, x0 + 2 * w / 3, -y0);
     case 'wood-stove':
       return r(x0, y0, w, d, '', 0.03) + c(0, -d * 0.12, Math.min(w, d) * 0.18, 'class="dark"') + r(x0 + 0.06, -y0 - 0.06, w - 0.12, 0.03);
     case 'radiator': {
@@ -233,7 +268,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
     case 'office-chair': {
       let s = '';
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; s += l(0, 0, Math.cos(a) * w * 0.45, Math.sin(a) * d * 0.45); }
-      return s + r(-w * 0.32, -d * 0.3, w * 0.64, d * 0.6, '', 0.08) + r(-w * 0.3, y0 + 0.02, w * 0.6, 0.08, '', 0.04);
+      return s + r(-w * 0.32, -d * 0.3, w * 0.64, d * 0.6, 'class="m-c"', 0.08) + r(-w * 0.3, y0 + 0.02, w * 0.6, 0.08, 'class="m-cd"', 0.04);
     }
     case 'bunk-bed':
       return r(x0, y0, w, d, '', 0.03) + r(x0 + 0.06, y0 + 0.06, w - 0.12, 0.3, '', 0.06) + l(x0, y0, -x0, -y0) + l(-x0, y0, x0, -y0) +
@@ -302,14 +337,14 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
     }
     case 'stairs': {
       const steps = Math.max(3, Math.round(d / 0.27));
-      let s = r(x0, y0, w, d);
-      for (let i = 1; i < steps; i++) s += l(x0, y0 + (d / steps) * i, -x0, y0 + (d / steps) * i);
+      let s = r(x0, y0, w, d, 'class="m-wood-l"');
+      for (let i = 1; i < steps; i++) s += r(x0, y0 + (d / steps) * i - 0.012, w, 0.024, 'class="m-wood"');
       s += `<path d="M0 ${-y0 - 0.15} L0 ${y0 + 0.25} M-0.08 ${y0 + 0.38} L0 ${y0 + 0.22} L0.08 ${y0 + 0.38}" fill="none" class="arrow"/>`;
       return s;
     }
     case 'car':
-      return r(x0, y0, w, d, '', 0.35) + r(x0 + 0.15, y0 + d * 0.28, w - 0.3, d * 0.18, '', 0.08) +
-        r(x0 + 0.15, y0 + d * 0.62, w - 0.3, d * 0.14, '', 0.08);
+      return r(x0, y0, w, d, 'class="m-c"', 0.35) + r(x0 + 0.15, y0 + d * 0.28, w - 0.3, d * 0.18, 'class="m-glass"', 0.08) +
+        r(x0 + 0.15, y0 + d * 0.62, w - 0.3, d * 0.14, 'class="m-glass"', 0.08) + r(x0 + 0.12, y0 + d * 0.46, w - 0.24, d * 0.16, 'class="m-cd"', 0.05);
     default:
       return r(x0, y0, w, d);
   }

@@ -142,3 +142,44 @@ function shade(hex: string, amt: number): string {
   const cl = (v: number) => Math.max(0, Math.min(255, Math.round(v + amt)));
   return `rgb(${cl(n >> 16)},${cl((n >> 8) & 255)},${cl(n & 255)})`;
 }
+
+function speckleTexture(key: string, base: string, metres: number, dots: number, colors: string[], rad: [number, number], seed: number) {
+  return cached(key, () => canvasTex(512, (g, s) => {
+    const r = rand(seed);
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < dots; i++) {
+      g.fillStyle = colors[Math.floor(r() * colors.length)];
+      g.beginPath(); g.arc(r() * s, r() * s, (rad[0] + r() * (rad[1] - rad[0])) * (s / metres), 0, 7); g.fill();
+    }
+  }, metres));
+}
+
+export function parquetTexture() {
+  return cached('parquet', () => canvasTex(512, (g, s) => {
+    const r = rand(21);
+    g.fillStyle = '#8a6440'; g.fillRect(0, 0, s, s);
+    const n = 4, q = s / n, st = q / 4;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let k = 0; k < 4; k++) {
+      g.fillStyle = shade('#c99a68', (r() - 0.5) * 26);
+      if ((a + b) % 2 === 0) g.fillRect(a * q + k * st + 1, b * q + 1, st - 2, q - 2);
+      else g.fillRect(a * q + 1, b * q + k * st + 1, q - 2, st - 2);
+    }
+  }, 0.96));
+}
+
+/** 3D texture for a floor finish (see floors.ts). */
+export function floorTexture(kind: string): THREE.Texture {
+  switch (kind) {
+    case 'light-oak': return woodTexture('#e8d2ae');
+    case 'walnut': return woodTexture('#8d5d3e');
+    case 'parquet': return parquetTexture();
+    case 'white-tile': return tileTexture('#f1f1ef', 0.3);
+    case 'grey-tile': return tileTexture('#a9a6a1', 0.6);
+    case 'terrazzo': return speckleTexture('terrazzo', '#e8e2d8', 1, 900, ['#b9a690', '#8f9aa1', '#d7b9a3', '#6f6a64', '#fff'], [0.004, 0.016], 13);
+    case 'concrete': return speckleTexture('concrete', '#bab8b3', 2, 120, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15);
+    case 'carpet': return speckleTexture('carpet', '#b4a89a', 1, 6000, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17);
+    case 'vinyl': return woodTexture('#d9d4cb');
+    case 'deck': return deckTexture();
+    default: return woodTexture();
+  }
+}

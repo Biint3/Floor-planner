@@ -1,0 +1,151 @@
+// Floor finishes: what each room's floor is made of. Drawn as SVG patterns in the plan
+// (in metres, so planks and tiles have their real size) and as textures in 3D.
+
+import type { Room, RoomType } from './model';
+
+export type FloorKind =
+  | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
+  | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'deck';
+
+export interface FloorDef { kind: FloorKind; label: string; da: string; color: string }
+
+export const FLOORS: FloorDef[] = [
+  { kind: 'oak', label: 'Oak planks', da: 'Egeplank', color: '#d4ac7c' },
+  { kind: 'light-oak', label: 'Light oak', da: 'Lys eg', color: '#e8d2ae' },
+  { kind: 'walnut', label: 'Walnut', da: 'Valnød', color: '#8d5d3e' },
+  { kind: 'parquet', label: 'Parquet', da: 'Parket', color: '#c99a68' },
+  { kind: 'white-tile', label: 'White tiles', da: 'Hvide fliser', color: '#eeeeec' },
+  { kind: 'grey-tile', label: 'Grey tiles', da: 'Grå klinker', color: '#a7a49f' },
+  { kind: 'terrazzo', label: 'Terrazzo', da: 'Terrazzo', color: '#e6e0d6' },
+  { kind: 'concrete', label: 'Concrete', da: 'Beton', color: '#b9b7b2' },
+  { kind: 'carpet', label: 'Carpet', da: 'Tæppe', color: '#b4a89a' },
+  { kind: 'vinyl', label: 'Vinyl', da: 'Vinyl', color: '#d9d4cb' },
+  { kind: 'deck', label: 'Decking', da: 'Terrasse', color: '#a58b6e' },
+];
+
+export const FLOOR: Record<FloorKind, FloorDef> = Object.fromEntries(FLOORS.map((d) => [d.kind, d])) as Record<FloorKind, FloorDef>;
+
+export function defaultFloor(type: RoomType): FloorKind {
+  switch (type) {
+    case 'bath': case 'toilet': return 'white-tile';
+    case 'utility': case 'entry': return 'grey-tile';
+    case 'garage': case 'storage': return 'concrete';
+    case 'deck': return 'deck';
+    case 'bedroom': return 'light-oak';
+    default: return 'oak';
+  }
+}
+
+export function floorOf(r: Room): FloorKind {
+  return r.floor && r.floor in FLOOR ? r.floor : defaultFloor(r.type);
+}
+
+/** Small deterministic random numbers, so patterns look the same every render. */
+function rng(seed: number) {
+  let s = seed;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const cl = (v: number) => Math.max(0, Math.min(255, Math.round(v + amt)));
+  return `rgb(${cl(n >> 16)},${cl((n >> 8) & 255)},${cl(n & 255)})`;
+}
+
+const R = (x: number, y: number, w: number, h: number, fill: string) =>
+  `<rect x="${+x.toFixed(4)}" y="${+y.toFixed(4)}" width="${+w.toFixed(4)}" height="${+h.toFixed(4)}" fill="${fill}"/>`;
+
+function planks(id: string, base: string, plankW: number, len: number, cols: number, seed: number, joint = 'rgba(70,45,25,.28)'): string {
+  const r = rng(seed);
+  const W = plankW * cols, H = len * 2;
+  let s = R(0, 0, W, H, base);
+  for (let i = 0; i < cols; i++) {
+    const x = i * plankW;
+    const off = ((i * 0.37) % 1) * len;
+    for (let y = -off; y < H; y += len) {
+      const top = Math.max(0, y), bot = Math.min(H, y + len);
+      s += R(x, top, plankW, bot - top, shade(base, (r() - 0.5) * 22));
+      for (let k = 0; k < 2; k++) s += R(x + r() * plankW * 0.8, top, 0.004, bot - top, 'rgba(110,70,35,.08)');
+      if (y > 0) s += R(x, y, plankW, 0.004, joint);
+    }
+    s += R(x, 0, 0.004, H, joint);
+  }
+  return `<pattern id="${id}" width="${W}" height="${H}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
+function tiles(id: string, base: string, size: number, grout: string, seed: number, var_ = 8): string {
+  const r = rng(seed);
+  const n = 4, W = size * n;
+  let s = R(0, 0, W, W, grout);
+  const g = Math.max(0.003, size * 0.012);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) s += R(i * size + g / 2, j * size + g / 2, size - g, size - g, shade(base, (r() - 0.5) * var_));
+  return `<pattern id="${id}" width="${W}" height="${W}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
+function speckle(id: string, base: string, size: number, dots: number, colors: string[], rad: [number, number], seed: number): string {
+  const r = rng(seed);
+  let s = R(0, 0, size, size, base);
+  for (let i = 0; i < dots; i++) {
+    const rr = rad[0] + r() * (rad[1] - rad[0]);
+    s += `<circle cx="${(r() * size).toFixed(3)}" cy="${(r() * size).toFixed(3)}" r="${rr.toFixed(4)}" fill="${colors[Math.floor(r() * colors.length)]}"/>`;
+  }
+  return `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
+function parquet(id: string): string {
+  // basket weave: 4 squares of 4 strips, alternating direction
+  const q = 0.24, strip = q / 4, base = '#c99a68';
+  const r = rng(21);
+  let s = R(0, 0, q * 2, q * 2, '#8a6440');
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+    const vert = (a + b) % 2 === 0;
+    for (let k = 0; k < 4; k++) {
+      const fill = shade(base, (r() - 0.5) * 26);
+      if (vert) s += R(a * q + k * strip + 0.002, b * q + 0.002, strip - 0.004, q - 0.004, fill);
+      else s += R(a * q + 0.002, b * q + k * strip + 0.002, q - 0.004, strip - 0.004, fill);
+    }
+  }
+  return `<pattern id="${id}" width="${q * 2}" height="${q * 2}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${s}</pattern>`;
+}
+
+let defsCache = '';
+/** SVG <pattern> definitions for every floor finish (ids `fl-<kind>`). */
+export function floorPatternDefs(): string {
+  if (defsCache) return defsCache;
+  defsCache = [
+    planks('fl-oak', '#d4ac7c', 0.19, 1.4, 5, 3),
+    planks('fl-light-oak', '#e8d2ae', 0.19, 1.4, 5, 5, 'rgba(120,90,50,.22)'),
+    planks('fl-walnut', '#8d5d3e', 0.16, 1.2, 5, 7, 'rgba(40,22,10,.35)'),
+    parquet('fl-parquet'),
+    tiles('fl-white-tile', '#f1f1ef', 0.3, '#cfd2d4', 9, 6),
+    tiles('fl-grey-tile', '#a9a6a1', 0.6, '#8a8782', 11, 10),
+    speckle('fl-terrazzo', '#e8e2d8', 0.5, 70, ['#b9a690', '#8f9aa1', '#d7b9a3', '#6f6a64', '#fff'], [0.004, 0.016], 13),
+    speckle('fl-concrete', '#bab8b3', 1.2, 40, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15),
+    speckle('fl-carpet', '#b4a89a', 0.2, 120, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17),
+    planks('fl-vinyl', '#d9d4cb', 0.22, 1.2, 4, 19, 'rgba(90,85,75,.18)'),
+    planks('fl-deck', '#a58b6e', 0.14, 2.4, 6, 23, 'rgba(50,35,20,.5)'),
+  ].join('');
+  return defsCache;
+}
+
+/** A small square preview of a floor finish, for pickers. */
+export function floorSwatch(kind: FloorKind, size = 26): string {
+  const s = kind === 'concrete' ? 1.2 : kind === 'grey-tile' ? 1.4 : 0.8;
+  return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="url(#fl-${kind})"/></svg>`;
+}
+
+/** Shared SVG definitions (floor patterns, furniture shadow), mounted once in the page so the
+ *  plan, the side panel previews and the catalogue thumbnails can all use them. */
+export function ensureSharedDefs() {
+  if (document.getElementById('shared-defs')) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'shared-defs';
+  svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML = `<defs>${floorPatternDefs()}
+    <filter id="fu-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0.012" dy="0.03" stdDeviation="0.025" flood-color="#2a1d10" flood-opacity="0.28"/></filter>
+    <filter id="room-shadow" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="0.06" stdDeviation="0.12" flood-color="#2a2a2a" flood-opacity="0.22"/></filter>
+  </defs>`;
+  document.body.prepend(svg);
+}
