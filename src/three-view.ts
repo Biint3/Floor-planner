@@ -18,6 +18,7 @@ import { boardTexture, brickTexture, floorTexture, grassTexture, gridTexture, ro
 import { slopeZones } from './slopes';
 import { DEF } from './furniture';
 import { wallSnap } from './wallsnap';
+import { WallStop, wallsStop } from './collide';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -45,21 +46,42 @@ function meterBox(w: number, h: number, d: number, u0 = 0, v0 = 0): THREE.BoxGeo
   return g;
 }
 
-/** Blue outline around the selected item, in its own frame. */
-function selectionBox(g: THREE.Group, fu: { w: number; d: number }): THREE.Object3D {
+/** Outline around an item in its own frame: blue when selected (with resize handles), red when a wall stops it. */
+function selectionBox(g: THREE.Group, fu: { w: number; d: number }, color = '#2f6fed', handles = true): THREE.Object3D {
   g.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
   const box = new THREE.Box3();
-  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const b = new THREE.Box3().setFromObject(o); b.applyMatrix4(inv); box.union(b); } });
+  g.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh || o.parent?.userData.helper) return;
+    const b = new THREE.Box3().setFromObject(o); b.applyMatrix4(inv); box.union(b);
+  });
   const h = box.isEmpty() ? 0.8 : box.max.y, y0 = box.isEmpty() ? 0 : Math.max(0, box.min.y);
   const w = fu.w + 0.06, d = fu.d + 0.06;
   const grp = new THREE.Group();
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h - y0 + 0.04, d)), new THREE.LineBasicMaterial({ color: '#2f6fed', depthTest: false, transparent: true, opacity: 0.9 }));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h - y0 + 0.04, d)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
   edges.position.y = y0 + (h - y0 + 0.04) / 2;
   edges.renderOrder = 10;
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: '#2f6fed', transparent: true, opacity: 0.18, depthWrite: false }));
-  pad.rotation.x = -Math.PI / 2; pad.position.y = 0.012;
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false }));
+  pad.rotation.x = -Math.PI / 2; pad.position.y = y0 + 0.012;
+  pad.raycast = () => {};
   grp.add(edges, pad);
+  if (handles) {
+    // grab points on the footprint's sides and corners, as in the plan
+    const ring = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
+    const dot = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
+    for (const hx of [-1, 0, 1]) for (const hy of [-1, 0, 1]) {
+      if (!hx && !hy) continue;
+      const corner = hx && hy;
+      const k = new THREE.Group();
+      const outer = new THREE.Mesh(new THREE.SphereGeometry(corner ? 0.075 : 0.065, 20, 12), ring);
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(corner ? 0.05 : 0.042, 20, 12), dot);
+      outer.renderOrder = 11; inner.renderOrder = 12;
+      k.add(outer, inner);
+      k.position.set((hx * w) / 2, y0 + 0.08, (hy * d) / 2);
+      k.userData.handle = { hx, hy };
+      grp.add(k);
+    }
+  }
   grp.userData.helper = true;
   return grp;
 }
@@ -102,7 +124,12 @@ export class ThreeView {
   // furniture editing
   private items = new Map<string, THREE.Group>();
   private ray = new THREE.Raycaster();
-  private drag: { id: string; g: THREE.Group; start: { x: number; y: number }; off: THREE.Vector3; plane: THREE.Plane; moved: boolean; rot: number } | null = null;
+  private drag: {
+    id: string; g: THREE.Group; start: { x: number; y: number }; off: THREE.Vector3; plane: THREE.Plane; moved: boolean; rot: number;
+    /** set when a resize handle was grabbed */
+    handle?: { hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number } };
+    stop: WallStop; free: boolean; warn?: THREE.Object3D;
+  } | null = null;
   private down: { x: number; y: number } | null = null;
   private bar: HTMLDivElement;
   /** Rotate, duplicate or delete the selected item (wired up by the app). */
@@ -163,7 +190,11 @@ export class ThreeView {
     this.bar = document.createElement('div');
     this.bar.className = 'item-bar';
     this.bar.hidden = true;
-    this.bar.innerHTML = `<button data-a="left" title="Turn left (Shift+E)">⟲</button><button data-a="right" title="Turn right (E)">⟳</button><button data-a="dup" title="Duplicate (Ctrl+D)">⧉</button><button data-a="del" class="del" title="Delete (Del)">🗑</button>`;
+    this.bar.innerHTML =
+      `<button data-a="left" title="Turn left (Shift+E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>` +
+      `<button data-a="right" title="Turn right (E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>` +
+      `<button data-a="dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>` +
+      `<button data-a="del" class="del" title="Delete (Del)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`;
     this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.bar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => this.onItemAction?.(b.dataset.a as 'left'); });
     el.append(this.bar);
@@ -617,6 +648,22 @@ export class ThreeView {
     return null;
   }
 
+  /** A resize handle of the selected item under a screen point. */
+  private pickHandle(cx: number, cy: number): { hx: number; hy: number } | null {
+    const sel = store.ui.selection;
+    const g = sel?.type === 'furniture' ? this.items.get(sel.id) : undefined;
+    if (!g) return null;
+    const handles: THREE.Object3D[] = [];
+    g.traverse((o) => { if (o.userData.handle) handles.push(o); });
+    if (!handles.length) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
+    const hit = this.ray.intersectObjects(handles, true)[0];
+    let o: THREE.Object3D | null = hit?.object ?? null;
+    while (o && !o.userData.handle) o = o.parent;
+    return o ? (o.userData.handle as { hx: number; hy: number }) : null;
+  }
+
   private floorPoint(cx: number, cy: number, plane: THREE.Plane): THREE.Vector3 | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
@@ -628,7 +675,9 @@ export class ThreeView {
     canvas.addEventListener('pointerdown', (e) => {
       if (this.mode === 'walk' || this.mode === 'exterior' || e.button !== 0) return;
       this.down = { x: e.clientX, y: e.clientY };
-      const hit = this.pick(e.clientX, e.clientY);
+      const handle = this.pickHandle(e.clientX, e.clientY);
+      const sel = store.ui.selection;
+      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)! } : this.pick(e.clientX, e.clientY);
       if (!hit) return;
       const fu = store.floor.furniture.find((x) => x.id === hit.id);
       if (!fu) return;
@@ -637,7 +686,13 @@ export class ThreeView {
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -elev);
       const p = this.floorPoint(e.clientX, e.clientY, plane);
       if (!p) return;
-      this.drag = { id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot };
+      const stop = new WallStop(store.floor);
+      this.drag = {
+        id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
+        handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
+        stop, free: !wallsStop(fu) || stop.stuck(fu),
+      };
+      canvas.style.cursor = handle ? 'nwse-resize' : 'grabbing';
       this.controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
       e.stopImmediatePropagation();
@@ -646,23 +701,32 @@ export class ThreeView {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
       const d = this.drag;
       if (!d) {
-        if (!e.buttons) canvas.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : '';
+        if (!e.buttons) canvas.style.cursor = this.pickHandle(e.clientX, e.clientY) ? 'nwse-resize' : this.pick(e.clientX, e.clientY) ? 'pointer' : '';
         return;
       }
       if (!d.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 4) return;
       if (!d.moved && store.ui.selection?.id !== d.id) this.bar.hidden = true;
       d.moved = true;
-      canvas.style.cursor = 'grabbing';
       const p = this.floorPoint(e.clientX, e.clientY, d.plane);
       if (!p) return;
       const fu = store.floor.furniture.find((x) => x.id === d.id);
       if (!fu) return;
+      if (d.handle) { this.resizeTo(d, fu, { x: p.x, y: p.z }, e); return; }
+      canvas.style.cursor = 'grabbing';
       const step = e.shiftKey ? 0.01 : 0.05;
       let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
+      let blocked = false;
       if (DEF[fu.kind]?.wall) {
         const s = wallSnap(store.floor, { x, y }, fu.w, fu.d);
         if (s) { x = s.x; y = s.y; rot = s.rot; }
+      } else if (!e.altKey) {
+        // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
+        const last = (d.g.userData.to as { x: number; y: number } | undefined) ?? d.start;
+        const box = { x: last.x, y: last.y, w: fu.w, d: fu.d, rot };
+        if (d.free) d.free = d.stop.stuck(box);
+        if (!d.free) { const r = d.stop.move(box, last, { x, y }); x = r.x; y = r.y; blocked = r.blocked; }
       }
+      this.showStop(d, fu, blocked);
       d.g.position.set(x, d.g.position.y, y);
       d.g.rotation.y = (-rot * Math.PI) / 180;
       d.g.userData.to = { x, y, rot };
@@ -676,11 +740,14 @@ export class ThreeView {
       canvas.style.cursor = '';
       if (d) {
         this.drag = null;
-        const to = d.g.userData.to as { x: number; y: number; rot: number } | undefined;
+        const to = d.g.userData.to as { x: number; y: number; rot: number; w?: number; d?: number } | undefined;
         if (d.moved && to) {
           store.mutate(() => {
             const fu = store.floor.furniture.find((x) => x.id === d.id);
-            if (fu) { fu.x = +to.x.toFixed(3); fu.y = +to.y.toFixed(3); fu.rot = to.rot; }
+            if (fu) {
+              fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
+              if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
+            }
             store.ui.selection = { type: 'furniture', id: d.id };
           });
         } else store.setUI({ selection: { type: 'furniture', id: d.id } }, 'select');
@@ -688,6 +755,37 @@ export class ThreeView {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+  }
+
+  /** Resizing from a handle: the opposite side stays put, as in the plan; walls stop it. */
+  private resizeTo(d: NonNullable<ThreeView['drag']>, fu: { kind: string; w: number; d: number }, p: { x: number; y: number }, e: PointerEvent) {
+    const h = d.handle!, o = h.orig, a = (o.rot * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const dx = p.x - o.x, dy = p.y - o.y;
+    const lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+    const step = e.shiftKey ? 0.01 : 0.05;
+    const sn = (v: number) => Math.round(v / step) * step;
+    let cx = 0, cy = 0, w = o.w, dd = o.d;
+    if (h.hx) { const fixed = (-h.hx * o.w) / 2; w = Math.max(0.1, sn((lx - fixed) * h.hx)); cx = fixed + (h.hx * w) / 2; }
+    if (h.hy) { const fixed = (-h.hy * o.d) / 2; dd = Math.max(0.1, sn((ly - fixed) * h.hy)); cy = fixed + (h.hy * dd) / 2; }
+    let next = { x: o.x + cx * ca - cy * sa, y: o.y + cx * sa + cy * ca, w, d: dd, rot: o.rot };
+    let blocked = false;
+    if (!e.altKey && !d.free) {
+      const last = (d.g.userData.to as typeof next | undefined) ?? o;
+      const r = d.stop.resize({ ...last, rot: o.rot }, next);
+      next = r.box; blocked = r.blocked;
+    }
+    this.showStop(d, fu, blocked);
+    // preview by stretching the model; the real one is rebuilt at the new size on release
+    d.g.scale.set(next.w / o.w, 1, next.d / o.d);
+    d.g.position.set(next.x, d.g.position.y, next.y);
+    d.g.userData.to = { ...next };
+  }
+
+  /** Red outline while a wall holds the item back. */
+  private showStop(d: NonNullable<ThreeView['drag']>, fu: { w: number; d: number }, on: boolean) {
+    if (on && !d.warn) { d.warn = selectionBox(d.g, fu, '#d64532', false); d.g.add(d.warn); }
+    if (d.warn) d.warn.visible = on;
+    d.g.traverse((o) => { if (o.userData.handle) o.visible = !on; });
   }
 
   /** Keeps the little toolbar above the selected item. */
