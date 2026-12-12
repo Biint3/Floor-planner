@@ -1,5 +1,5 @@
 import './style.css';
-import { furnishRoom } from './autofurnish';
+import { openDesigner } from './designer-ui';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
@@ -403,7 +403,7 @@ function renderRoomsPanel(): string {
       </li>`; }).join('')}</ul>` : '<p class="muted small">No rooms yet. Use “Detect rooms” after drawing walls, or the Room tools.</p>'}
     <div class="btn-row">
       <button class="btn small detect-rooms" ${f.walls.length ? '' : 'disabled'}>Detect rooms</button>
-      <button class="btn small primary furnish-all" ${rooms.length ? '' : 'disabled'}>✦ Furnish all</button>
+      <button class="btn small primary furnish-all" ${rooms.length ? '' : 'disabled'} title="Furnish every room in a style you choose (Nordic, Cozy, Modern…)">✦ Furnish &amp; style…</button>
       <button class="btn small ghost clear-fu" ${f.furniture.length ? '' : 'disabled'}>Clear furniture</button>
     </div>
   </div>
@@ -472,14 +472,7 @@ function bindDefaultPanel(side: HTMLElement) {
     });
     toast(`Found ${polys.length} enclosed areas. Name them to set their type.`);
   };
-  side.querySelector<HTMLButtonElement>('.furnish-all')!.onclick = () => {
-    store.mutate(() => {
-      f.furniture = f.furniture.filter((fu) => fu.kind === 'stairs');
-      for (const r of f.rooms) f.furniture.push(...furnishRoom(r, f));
-    });
-    const unknown = f.rooms.filter((r) => r.type === 'other').length;
-    if (unknown) toast(`${unknown} room(s) have no type – name them (e.g. Stue, Værelse) to furnish.`);
-  };
+  side.querySelector<HTMLButtonElement>('.furnish-all')!.onclick = () => openDesigner();
   side.querySelector<HTMLButtonElement>('.clear-fu')!.onclick = () => store.mutate(() => { f.furniture = []; });
   side.querySelector<HTMLInputElement>('.floor-name')!.onchange = (e) => store.mutate(() => { f.name = (e.target as HTMLInputElement).value || f.name; }, 'meta');
   side.querySelector<HTMLInputElement>('.floor-h')!.onchange = (e) => store.mutate(() => { f.height = Math.max(2, Math.min(6, +(e.target as HTMLInputElement).value || 2.6)); });
@@ -579,7 +572,7 @@ function renderProps(): string {
       ${(() => { const low = lowArea(f, r.poly); return low > 0.05 ? `<p class="muted small">Sloped ceiling: <b>${fmtArea(low)}</b> has less than 1.5 m headroom, so <b>${fmtArea(Math.max(0, polyArea(r.poly) - low))}</b> is usable at full height.</p>` : ''; })()}
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
       <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
-      <div class="btn-row"><button class="btn small primary p-furnish">✦ Furnish room</button><button class="btn small ghost danger p-del">Delete room</button></div>
+      <div class="btn-row"><button class="btn small primary p-furnish" title="Furnish this room in a style you choose">✦ Furnish room…</button><button class="btn small ghost danger p-del">Delete room</button></div>
       <p class="muted small">Drag the square handles to reshape the outline.</p></div>`;
   }
   const fu = f.furniture.find((x) => x.id === sel.id);
@@ -720,11 +713,8 @@ function bindProps(side: HTMLElement) {
     q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {
-      store.mutate(() => {
-        f.furniture = f.furniture.filter((fu) => !pointInPoly(fu, r.poly));
-        f.furniture.push(...furnishRoom(r, f));
-      });
-      if (r.type === 'other') toast('Set a room type first (e.g. name it "Soveværelse").');
+      if (r.type === 'other') { toast('Set a room type first (e.g. name it "Soveværelse").'); return; }
+      openDesigner({ roomId: r.id });
     });
   } else {
     const fu = f.furniture.find((x) => x.id === sel.id)!;

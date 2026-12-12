@@ -1,20 +1,43 @@
+// Auto-furnishing, laid out the way an interior designer would: a focal wall and a conversation
+// area in living rooms, walkways kept clear (90 cm main paths, 60 cm beside beds, 75 cm behind
+// dining chairs), beds against a solid wall with a rug under the lower two thirds, desks with side
+// light, plants in the corners near windows. Colours, wood and how full the rooms get come from the
+// chosen interior style (styles.ts).
+
 import { bikeFootprint } from './bikes';
 import { isOpenPlanKitchen } from './danish';
 import { DEF } from './furniture';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
+import { dress, styleById, type Density, type InteriorStyle } from './styles';
 import {
-  bboxOf, lerp, pointInPoly, polyArea, uid, wallLen,
+  bboxOf, lerp, pointInPoly, polyArea, uid,
   type BBox, type Floor, type Furniture, type Room,
 } from './model';
 
 type Edge = 'n' | 'e' | 's' | 'w';
 const ROT: Record<Edge, number> = { n: 0, e: 90, s: 180, w: -90 };
+const EDGES: Edge[] = ['n', 'e', 's', 'w'];
+/** Unit vector from an edge into the room. */
+const INWARD: Record<Edge, [number, number]> = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] };
+/** Unit vector along an edge (the direction its `along` coordinate grows). */
+const ALONG: Record<Edge, [number, number]> = { n: [1, 0], s: [1, 0], w: [0, 1], e: [0, 1] };
+const opposite: Record<Edge, Edge> = { n: 's', s: 'n', e: 'w', w: 'e' };
+const perp = (e: Edge): Edge[] => (e === 'n' || e === 's' ? ['w', 'e'] : ['n', 's']);
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+export interface FurnishOptions {
+  style?: InteriorStyle;
+  density?: Density;
+}
 
 interface Ctx {
   b: BBox;
   /** Blocked intervals along each edge (doors need clearance, windows block tall items). */
   doors: Record<Edge, [number, number][]>;
   windows: Record<Edge, [number, number][]>;
+  /** Stretches of each edge that have a wall (open-plan boundaries have none); null = don't check. */
+  walls: Record<Edge, [number, number][]> | null;
+  /** Footprints of placed pieces plus reserved walkways. */
   placed: BBox[];
   out: Furniture[];
   /** Room outline, for L-shaped and other non-rectangular rooms. */
@@ -22,6 +45,9 @@ interface Ctx {
   f: Floor;
   /** Sloped ceilings: tall pieces must not go where the ceiling is low. */
   zones: SlopeZone[];
+  s: InteriorStyle;
+  /** 0 essential, 1 balanced, 2 layered. */
+  lvl: number;
 }
 
 /** Whether a footprint lies inside the room outline, not just its bounding box. */
@@ -33,6 +59,9 @@ function inRoom(ctx: Ctx, fp: BBox): boolean {
 }
 
 function edgeLen(b: BBox, e: Edge) { return e === 'n' || e === 's' ? b.maxX - b.minX : b.maxY - b.minY; }
+/** Room depth measured away from an edge. */
+function depthFrom(b: BBox, e: Edge) { return e === 'n' || e === 's' ? b.maxY - b.minY : b.maxX - b.minX; }
+const sum = (r: [number, number][]) => r.reduce((s, [a, c]) => s + (c - a), 0);
 
 function footprint(x: number, y: number, w: number, d: number, rot: number): BBox {
   const r = ((rot % 180) + 180) % 180;
@@ -43,15 +72,15 @@ function footprint(x: number, y: number, w: number, d: number, rot: number): BBo
 const overlap = (a: BBox, b: BBox, m = 0.02) =>
   a.minX < b.maxX - m && a.maxX > b.minX + m && a.minY < b.maxY - m && a.maxY > b.minY + m;
 
-function buildCtx(room: Room, f: Floor): Ctx {
+function buildCtx(room: Room, f: Floor, o: FurnishOptions): Ctx {
   const b0 = bboxOf(room.poly);
   const b = { minX: b0.minX + 0.03, minY: b0.minY + 0.03, maxX: b0.maxX - 0.03, maxY: b0.maxY - 0.03 };
   const doors: Ctx['doors'] = { n: [], e: [], s: [], w: [] };
   const windows: Ctx['windows'] = { n: [], e: [], s: [], w: [] };
-  for (const o of f.openings) {
-    const w = f.walls.find((x) => x.id === o.wallId);
+  for (const op of f.openings) {
+    const w = f.walls.find((x) => x.id === op.wallId);
     if (!w) continue;
-    const c = lerp(w.a, w.b, o.t);
+    const c = lerp(w.a, w.b, op.t);
     const tol = w.thickness / 2 + 0.25;
     const horiz = Math.abs(w.a.y - w.b.y) < Math.abs(w.a.x - w.b.x);
     let edge: Edge | null = null;
@@ -64,12 +93,29 @@ function buildCtx(room: Room, f: Floor): Ctx {
     }
     if (!edge) continue;
     const along = edge === 'n' || edge === 's' ? c.x - b.minX : c.y - b.minY;
-    if (o.kind === 'window') windows[edge].push([along - o.width / 2, along + o.width / 2]);
-    else doors[edge].push([along - o.width / 2 - 0.15, along + o.width / 2 + 0.15]);
-    void wallLen;
+    if (op.kind === 'window') windows[edge].push([along - op.width / 2, along + op.width / 2]);
+    else doors[edge].push([along - op.width / 2 - 0.15, along + op.width / 2 + 0.15]);
   }
-  // Room cut by open-plan boundaries? Then the bbox edges may have no wall; that's fine.
-  return { b, doors, windows, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f) };
+  // which parts of each edge are real walls
+  const walls: Ctx['walls'] = { n: [], e: [], s: [], w: [] };
+  for (const w of f.walls) {
+    const tol = w.thickness / 2 + 0.2;
+    const horiz = Math.abs(w.a.y - w.b.y) < Math.abs(w.a.x - w.b.x);
+    if (horiz && Math.abs(w.a.y - w.b.y) < 0.05) {
+      const y = (w.a.y + w.b.y) / 2, lo = Math.min(w.a.x, w.b.x) - b.minX, hi = Math.max(w.a.x, w.b.x) - b.minX;
+      if (Math.abs(y - b.minY) < tol) walls.n.push([lo, hi]);
+      if (Math.abs(y - b.maxY) < tol) walls.s.push([lo, hi]);
+    } else if (!horiz && Math.abs(w.a.x - w.b.x) < 0.05) {
+      const x = (w.a.x + w.b.x) / 2, lo = Math.min(w.a.y, w.b.y) - b.minY, hi = Math.max(w.a.y, w.b.y) - b.minY;
+      if (Math.abs(x - b.minX) < tol) walls.w.push([lo, hi]);
+      if (Math.abs(x - b.maxX) < tol) walls.e.push([lo, hi]);
+    }
+  }
+  const perim = 2 * (b.maxX - b.minX + b.maxY - b.minY);
+  const covered = EDGES.reduce((t, e) => t + Math.min(edgeLen(b, e), sum(walls[e])), 0);
+  const s = o.style ?? styleById();
+  const lvl = { essential: 0, balanced: 1, layered: 2 }[o.density ?? s.density];
+  return { b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f), s, lvl };
 }
 
 /** World centre for a piece against an edge at position `along` (centre). */
@@ -83,36 +129,87 @@ function posOnEdge(ctx: Ctx, e: Edge, along: number, d: number, offset = 0) {
   }
 }
 
-function tryPlace(ctx: Ctx, kind: string, e: Edge, pref: 'center' | 'start' | 'end' | number, opts: { w?: number; d?: number; tall?: boolean; offset?: number; clearance?: number } = {}): Furniture | null {
+/** Position of a point along an edge. */
+const alongOf = (ctx: Ctx, e: Edge, p: { x: number; y: number }) => (e === 'n' || e === 's' ? p.x - ctx.b.minX : p.y - ctx.b.minY);
+
+/** Box in front of a piece standing against edge `e` (its walkway). */
+function frontBox(fp: BBox, e: Edge, depth: number): BBox {
+  switch (e) {
+    case 'n': return { ...fp, minY: fp.maxY, maxY: fp.maxY + depth };
+    case 's': return { ...fp, maxY: fp.minY, minY: fp.minY - depth };
+    case 'w': return { ...fp, minX: fp.maxX, maxX: fp.maxX + depth };
+    case 'e': return { ...fp, maxX: fp.minX, minX: fp.minX - depth };
+  }
+}
+
+interface PlaceOpts {
+  w?: number; d?: number;
+  /** Tall pieces stay clear of windows. */
+  tall?: boolean;
+  offset?: number;
+  /** Free floor needed in front of the piece (walkway / door / drawer clearance); it is reserved. */
+  clearance?: number;
+}
+
+function tryPlace(ctx: Ctx, kind: string, e: Edge, pref: 'center' | 'start' | 'end' | number, opts: PlaceOpts = {}): Furniture | null {
   const def = DEF[kind];
   const w = opts.w ?? def.w, d = opts.d ?? def.d;
   const L = edgeLen(ctx.b, e);
   if (w > L) return null;
   const startPref = typeof pref === 'number' ? pref : pref === 'center' ? L / 2 : pref === 'start' ? w / 2 : L - w / 2;
   const candidates: number[] = [];
-  for (let s = 0; s <= L; s += 0.05) { candidates.push(startPref + s, startPref - s); }
-  const clearance = opts.clearance ?? (d + 0.6);
+  for (let s = 0; s <= L; s += 0.05) candidates.push(startPref + s, startPref - s);
+  const clearance = opts.clearance ?? 0;
   for (const along of candidates) {
     if (along - w / 2 < -1e-6 || along + w / 2 > L + 1e-6) continue;
     const lo = along - w / 2, hi = along + w / 2;
     if (ctx.doors[e].some(([a, b2]) => lo < b2 && hi > a)) continue;
     if (opts.tall && ctx.windows[e].some(([a, b2]) => lo < b2 && hi > a)) continue;
+    if (!onWall(ctx, e, lo, hi)) continue;
     const p = posOnEdge(ctx, e, along, d, opts.offset ?? 0);
     const rot = ROT[e];
     const fp = footprint(p.x, p.y, w, d, rot);
     if (ctx.placed.some((q) => overlap(q, fp)) || !inRoom(ctx, fp)) continue;
     if (ctx.zones.length && headroom(ctx.f, { id: '', kind, x: p.x, y: p.y, w, d, rot }, ctx.zones)) continue;
-    // Keep door swings clear on perpendicular edges
     if (blocksDoorSwing(ctx, fp)) continue;
-    void clearance;
-    return commit(ctx, kind, p.x, p.y, w, d, rot);
+    let front: BBox | null = null;
+    if (clearance > 0) {
+      front = frontBox(fp, e, clearance);
+      // the walkway may run up to the far wall but not through furniture
+      const { b } = ctx;
+      front = { minX: Math.max(front.minX, b.minX), minY: Math.max(front.minY, b.minY), maxX: Math.min(front.maxX, b.maxX), maxY: Math.min(front.maxY, b.maxY) };
+      if (ctx.placed.some((q) => overlap(q, front!))) continue;
+    }
+    const it = commit(ctx, kind, p.x, p.y, w, d, rot);
+    if (front) reserve(ctx, front);
+    return it;
   }
   return null;
 }
 
+/** Box in edge coordinates: `a0..a1` along the edge, `d0..d1` out from the wall. */
+function edgeBox(ctx: Ctx, e: Edge, a0: number, a1: number, d0: number, d1: number): BBox {
+  const { b } = ctx;
+  switch (e) {
+    case 'n': return { minX: b.minX + a0, maxX: b.minX + a1, minY: b.minY + d0, maxY: b.minY + d1 };
+    case 's': return { minX: b.minX + a0, maxX: b.minX + a1, minY: b.maxY - d1, maxY: b.maxY - d0 };
+    case 'w': return { minX: b.minX + d0, maxX: b.minX + d1, minY: b.minY + a0, maxY: b.minY + a1 };
+    case 'e': return { minX: b.maxX - d1, maxX: b.maxX - d0, minY: b.minY + a0, maxY: b.minY + a1 };
+  }
+}
+
+/** Whether [lo, hi] along an edge has a wall behind it (small gaps allowed). */
+function onWall(ctx: Ctx, e: Edge, lo: number, hi: number): boolean {
+  if (!ctx.walls) return true;
+  const iv = ctx.walls[e].filter(([a, c]) => c > lo && a < hi).sort((a, c) => a[0] - c[0]);
+  let at = lo + 0.08;
+  for (const [a, c] of iv) { if (a > at) return false; at = Math.max(at, c); }
+  return at >= hi - 0.08;
+}
+
 function blocksDoorSwing(ctx: Ctx, fp: BBox): boolean {
   const { b } = ctx;
-  for (const e of ['n', 's', 'w', 'e'] as Edge[]) {
+  for (const e of EDGES) {
     for (const [a, c] of ctx.doors[e]) {
       let zone: BBox;
       const depth = Math.min(1.0, c - a);
@@ -127,137 +224,382 @@ function blocksDoorSwing(ctx: Ctx, fp: BBox): boolean {
 }
 
 function commit(ctx: Ctx, kind: string, x: number, y: number, w: number, d: number, rot: number): Furniture {
-  const item: Furniture = { id: uid('f'), kind, x: +x.toFixed(3), y: +y.toFixed(3), w, d, rot };
+  const item: Furniture = dress({ id: uid('f'), kind, x: +x.toFixed(3), y: +y.toFixed(3), w: +w.toFixed(3), d: +d.toFixed(3), rot }, ctx.s);
   ctx.out.push(item);
   ctx.placed.push(footprint(x, y, w, d, rot));
   return item;
 }
 
-function free(ctx: Ctx, kind: string, x: number, y: number, rot = 0, w?: number, d?: number, force = false): Furniture | null {
+/** Keep an area free (walkways, chair zones) without putting anything there. */
+function reserve(ctx: Ctx, box: BBox) { ctx.placed.push(box); }
+
+/** Rugs and ceiling lamps don't take floor space from other pieces. */
+function layer(ctx: Ctx, kind: string, x: number, y: number, w: number, d: number, rot: number): Furniture {
+  const item: Furniture = dress({ id: uid('f'), kind, x: +x.toFixed(3), y: +y.toFixed(3), w: +w.toFixed(3), d: +d.toFixed(3), rot }, ctx.s);
+  ctx.out.push(item);
+  return item;
+}
+
+function free(ctx: Ctx, kind: string, x: number, y: number, rot = 0, w?: number, d?: number): Furniture | null {
   const def = DEF[kind];
   const fw = w ?? def.w, fd = d ?? def.d;
   const fp = footprint(x, y, fw, fd, rot);
   const { b } = ctx;
   if (fp.minX < b.minX - 1e-3 || fp.maxX > b.maxX + 1e-3 || fp.minY < b.minY - 1e-3 || fp.maxY > b.maxY + 1e-3) return null;
-  if (!inRoom(ctx, fp)) return null;
-  if (!force && ctx.placed.some((q) => overlap(q, fp))) return null;
+  if (!inRoom(ctx, fp) || blocksDoorSwing(ctx, fp)) return null;
+  if (ctx.placed.some((q) => overlap(q, fp))) return null;
   return commit(ctx, kind, x, y, fw, fd, rot);
+}
+
+/** A rug clipped to the room, so it never runs under a wall. */
+function rug(ctx: Ctx, x: number, y: number, w: number, d: number, rot: number, round = false) {
+  const { b } = ctx;
+  const fp = footprint(x, y, w, d, rot);
+  const cut = { minX: Math.max(fp.minX, b.minX + 0.1), minY: Math.max(fp.minY, b.minY + 0.1), maxX: Math.min(fp.maxX, b.maxX - 0.1), maxY: Math.min(fp.maxY, b.maxY - 0.1) };
+  let cw = cut.maxX - cut.minX, cd = cut.maxY - cut.minY;
+  if (cw < 1 || cd < 1) return null;
+  if (round) { const r = Math.min(cw, cd); cw = cd = r; }
+  // in L-shaped rooms, shrink it towards its centre until it lies inside
+  const mx = (cut.minX + cut.maxX) / 2, my = (cut.minY + cut.maxY) / 2;
+  let k = 1;
+  for (; k >= 0.6; k -= 0.05) if (inRoom(ctx, { minX: mx - (cw * k) / 2, maxX: mx + (cw * k) / 2, minY: my - (cd * k) / 2, maxY: my + (cd * k) / 2 })) break;
+  if (k < 0.6 || cw * k < 1 || cd * k < 1) return null;
+  cw *= k; cd *= k;
+  const swap = (((rot % 180) + 180) % 180) === 90;
+  return layer(ctx, round ? 'rug-round' : 'rug', mx, my, swap ? cd : cw, swap ? cw : cd, round ? 0 : rot);
 }
 
 /** Edges sorted by usefulness: long, few doors, few windows. */
 function rankEdges(ctx: Ctx, avoidWindows = false): Edge[] {
-  const score = (e: Edge) => {
-    const L = edgeLen(ctx.b, e);
-    const blocked = ctx.doors[e].reduce((s, [a, c]) => s + (c - a), 0);
-    const win = ctx.windows[e].reduce((s, [a, c]) => s + (c - a), 0);
-    return L - blocked * 1.5 - (avoidWindows ? win * 1.2 : 0);
-  };
-  return (['n', 'e', 's', 'w'] as Edge[]).sort((a, c) => score(c) - score(a));
+  const score = (e: Edge) => edgeLen(ctx.b, e) - sum(ctx.doors[e]) * 1.5 - (avoidWindows ? sum(ctx.windows[e]) * 1.2 : 0);
+  return [...EDGES].sort((a, c) => score(c) - score(a));
 }
 
-const opposite: Record<Edge, Edge> = { n: 's', s: 'n', e: 'w', w: 'e' };
-const perp = (e: Edge): Edge[] => (e === 'n' || e === 's' ? ['w', 'e'] : ['n', 's']);
-
-/** Sofa, rug, coffee table, TV, armchair, plant (and a bookshelf in big rooms). */
-function livingZone(ctx: Ctx, W: number, H: number, area: number, skip?: Edge) {
+/** Plants in free corners, the ones nearest a window first (plants want light). */
+function plants(ctx: Ctx, n: number) {
+  if (n <= 0) return;
   const { b } = ctx;
-  const edges = rankEdges(ctx).filter((e) => e !== skip);
-  let sofa: Furniture | null = null;
-  for (const e of edges) {
-    const sw = Math.min(2.6, edgeLen(b, e) - 0.6);
-    if (sw < 1.6) continue;
-    sofa = tryPlace(ctx, 'sofa', e, 'center', { w: sw });
-    if (sofa) {
-      const toward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[e];
-      const depthAvail = (e === 'n' || e === 's' ? H : W) - 0.9;
-      const off = Math.min(1.3, depthAvail / 2);
-      const tx = sofa.x + toward[0] * off, ty = sofa.y + toward[1] * off;
-      free(ctx, 'rug', tx, ty, ROT[e], Math.min(2.4, sofa.w + 0.2), 1.7, true);
-      free(ctx, 'coffee-table', tx, ty, ROT[e], 1.1, 0.6);
-      if (depthAvail > 2.6) tryPlace(ctx, 'tv-unit', opposite[e], sofa.x !== undefined ? (e === 'n' || e === 's' ? sofa.x - b.minX : sofa.y - b.minY) : 'center');
-      for (const pe of perp(e)) {
-        const a = free(ctx, 'armchair', pe === 'w' || pe === 'n' ? (pe === 'w' ? tx - 1.15 : tx) : (pe === 'e' ? tx + 1.15 : tx),
-          pe === 'n' ? ty - 1.15 : pe === 's' ? ty + 1.15 : ty, ROT[pe]);
-        if (a) break;
-      }
-      break;
-    }
+  const corners: { x: number; y: number; e: Edge[] }[] = [
+    { x: b.minX + 0.3, y: b.minY + 0.3, e: ['n', 'w'] }, { x: b.maxX - 0.3, y: b.minY + 0.3, e: ['n', 'e'] },
+    { x: b.minX + 0.3, y: b.maxY - 0.3, e: ['s', 'w'] }, { x: b.maxX - 0.3, y: b.maxY - 0.3, e: ['s', 'e'] },
+  ];
+  const light = (c: typeof corners[number]) => c.e.reduce((s, e) => s + sum(ctx.windows[e]), 0);
+  corners.sort((a, c) => light(c) - light(a));
+  let k = 0;
+  for (const c of corners) {
+    if (k >= n) break;
+    if (free(ctx, 'plant', c.x, c.y, 0, 0.5, 0.5)) k++;
   }
-  // plant in a corner
-  free(ctx, 'plant', b.minX + 0.35, b.minY + 0.35) ?? free(ctx, 'plant', b.maxX - 0.35, b.maxY - 0.35);
-  if (area > 20) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'end', { tall: true })) break;
 }
 
-/** Kitchen run along the best wall, fridge, and an island with stools when the room is deep enough. Returns the wall used. */
-function kitchenZone(ctx: Ctx, W: number, H: number, area: number): Edge | null {
-  const { b } = ctx;
-  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-  const edges = rankEdges(ctx, false);
-  let run: Furniture | null = null;
-  for (const e of edges) {
-    const L = edgeLen(b, e);
-    const rw = Math.min(4.2, L - 0.7);
-    if (rw < 1.2) continue;
-    run = tryPlace(ctx, 'kitchen-run', e, 'start', { w: rw });
-    if (run) {
-      const along = (e === 'n' || e === 's' ? run.x - b.minX : run.y - b.minY) + rw / 2 + 0.32;
-      tryPlace(ctx, 'fridge', e, along, { tall: true, clearance: 0 }) ?? tryPlace(ctx, 'fridge', e, 'end', { tall: true });
-      const depth = e === 'n' || e === 's' ? H : W;
-      if (depth >= 3.4 && rw >= 2) {
-        const toward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[e];
-        const off = 0.31 + 1.1 + 0.45;
-        const ix = run.x + toward[0] * off, iy = run.y + toward[1] * off;
-        const iw = Math.min(2.2, rw - 0.4);
-        if (free(ctx, 'island', ix, iy, ROT[e], iw, 0.9)) {
-          const n = Math.max(2, Math.floor(iw / 0.6));
-          for (let i = 0; i < n; i++) {
-            const t = -iw / 2 + (iw / n) * (i + 0.5);
-            const dir = e === 'n' || e === 's' ? [1, 0] : [0, 1];
-            free(ctx, 'stool', ix + dir[0] * t + toward[0] * 0.75, iy + dir[1] * t + toward[1] * 0.75);
-          }
+/** Floor lamp in the corner beside a seat (sofa arm, armchair, reading corner). */
+function lampBeside(ctx: Ctx, seat: Furniture, e: Edge) {
+  const [ax, ay] = ALONG[e], [ix, iy] = INWARD[e];
+  const back = -seat.d / 2 + 0.22;
+  for (const side of [1, -1]) {
+    const t = side * (seat.w / 2 + 0.24);
+    if (free(ctx, 'floor-lamp', seat.x + ax * t + ix * back, seat.y + ay * t + iy * back, 0, 0.4, 0.4)) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- living
+
+/** Sofa wall: a solid wall with a good viewing distance to the wall it faces. */
+function sofaEdges(ctx: Ctx, skip?: Edge): Edge[] {
+  const score = (e: Edge) => {
+    const L = edgeLen(ctx.b, e), D = depthFrom(ctx.b, e);
+    let s = Math.min(L, 4.5) - sum(ctx.doors[e]) * 2 - sum(ctx.windows[e]) * 0.6;
+    if (D >= 3 && D <= 5) s += 1.2; else if (D < 2.6) s -= 2;
+    // the TV wall opposite should be solid too (no glare, no door in the middle)
+    s -= sum(ctx.windows[opposite[e]]) * 0.3 + sum(ctx.doors[opposite[e]]) * 0.3;
+    return s;
+  };
+  return EDGES.filter((e) => e !== skip).sort((a, c) => score(c) - score(a));
+}
+
+/**
+ * Conversation area: sofa against the best wall, coffee table 45 cm in front, a rug that the front
+ * legs stand on, the TV on the facing wall at 2–4 m, armchairs angled in from the sides, a floor
+ * lamp at the sofa's arm. Then storage, a stove and plants round the edges.
+ */
+function livingZone(ctx: Ctx, area: number, skip?: Edge) {
+  const { b, s, lvl } = ctx;
+  let sofa: Furniture | null = null, se: Edge = 'n';
+  for (const e of sofaEdges(ctx, skip)) {
+    const L = edgeLen(b, e), D = depthFrom(b, e);
+    if (D < 2.2) continue;
+    const ideal = clamp(L * 0.6, 1.6, s.generous ? 2.8 : 2.4) - (lvl === 0 ? 0.2 : 0);
+    for (let w = Math.min(ideal, L - 0.5); w >= 1.6; w -= 0.2) {
+      sofa = tryPlace(ctx, 'sofa', e, 'center', { w, d: 0.92 });
+      if (sofa) break;
+    }
+    if (sofa) { se = e; break; }
+  }
+  if (sofa) {
+    const D = depthFrom(b, se);
+    const [ix, iy] = INWARD[se], [ax, ay] = ALONG[se];
+    const front = sofa.d / 2; // from sofa centre to its front edge
+    // coffee table: 40–45 cm from the seat, about 2/3 of the sofa
+    const round = !!s.round;
+    const ctW = round ? (sofa.w > 2.3 ? 0.9 : 0.8) : clamp(sofa.w * 0.55, 0.9, 1.3), ctD = round ? ctW : 0.6;
+    const gap = 0.45;
+    const tOff = front + gap + ctD / 2;
+    const tx = sofa.x + ix * tOff, ty = sofa.y + iy * tOff;
+    const room = D - sofa.d - gap - ctD; // what is left in front of the table
+    const table = room >= 0.9 ? free(ctx, round ? 'coffee-round' : 'coffee-table', tx, ty, ROT[se], ctW, ctD) : null;
+    // rug: front legs of the sofa on it, reaching 60 cm past the table
+    const rugD = clamp(0.25 + gap + ctD + 0.6, 1.6, Math.min(2.4, D - sofa.d + 0.25 - 0.4));
+    const rugW = clamp(sofa.w + 0.4, 2.0, 3.0);
+    if (rugD >= 1.4) {
+      const rOff = front - 0.25 + rugD / 2;
+      if (s.roundRug) rug(ctx, tx, ty, Math.min(2.4, Math.max(1.6, sofa.w * 0.85)), Math.min(2.4, Math.max(1.6, sofa.w * 0.85)), 0, true);
+      else rug(ctx, sofa.x + ix * rOff, sofa.y + iy * rOff, rugW, rugD, ROT[se]);
+    }
+    // TV on the facing wall, centred on the sofa, when the distance suits a screen
+    const view = D - sofa.d;
+    if (view >= 2 && view <= 4.8) {
+      tryPlace(ctx, 'tv-unit', opposite[se], alongOf(ctx, se, sofa), { w: clamp(sofa.w * 0.75, 1.4, 2.0), clearance: 0.5 });
+    }
+    // armchairs: beside the table, facing in, with a walkway behind them
+    const nChairs = clamp(s.armchairs + (lvl - 1), 0, 2);
+    if (table && nChairs > 0) {
+      let placed = 0;
+      for (const side of [1, -1]) {
+        if (placed >= nChairs) break;
+        const lat = ctW / 2 + 0.3 + 0.4;
+        for (const shift of [0, -0.2, 0.25]) {
+          const x = tx + ax * side * lat + ix * shift, y = ty + ay * side * lat + iy * shift;
+          // the chair's back faces away from the table
+          const backEdge: Edge = se === 'n' || se === 's' ? (side > 0 ? 'e' : 'w') : (side > 0 ? 's' : 'n');
+          if (free(ctx, 'armchair', x, y, ROT[backEdge], 0.8, 0.8)) { placed++; break; }
         }
       }
-      return e;
     }
+    if ((s.floorLamp && lvl >= 1) || lvl >= 2) lampBeside(ctx, sofa, se);
+    // keep the conversation area itself free and a 90 cm walk in front of the TV
+    reserve(ctx, footprint(sofa.x + ix * (front + gap + ctD / 2), sofa.y + iy * (front + gap + ctD / 2), sofa.w + 0.4, gap + ctD + 0.5, ROT[se]));
   }
-  if (!run && area > 6) free(ctx, 'dining-round', cx, cy, 0, 0.9, 0.9);
+  if (s.stove && area >= 16) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'wood-stove', e, 'end', { tall: true, clearance: 0.8, offset: 0.1 })) break;
+  if (s.bookshelf && lvl >= 1 && area >= 14) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'end', { tall: true, clearance: 0.9 })) break;
+  if (s.sideboard && (lvl >= 1 && area >= 18 || lvl >= 2)) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'sideboard', e, 'start', { clearance: 0.9 })) break;
+  plants(ctx, clamp(s.plants + (lvl - 1), lvl === 0 ? 0 : 1, 4));
+}
+
+// ---------------------------------------------------------------- kitchen & dining
+
+/** Fridge on the wall round the corner from the end of a kitchen run. */
+function fridgeRound(ctx: Ctx, e: Edge, run: Furniture): Furniture | null {
+  const a0 = alongOf(ctx, e, run), L = edgeLen(ctx.b, e);
+  for (const p of perp(e)) {
+    // does this perpendicular wall meet the run's end?
+    const atStart = p === (e === 'n' || e === 's' ? 'w' : 'n');
+    const end = atStart ? a0 - run.w / 2 : L - (a0 + run.w / 2);
+    if (end > 0.7) continue;
+    const it = tryPlace(ctx, 'fridge', p, e === 'n' || e === 'w' ? 'start' : 'end', { tall: true, offset: 0, clearance: 0.9 });
+    if (it) return it;
+  }
   return null;
 }
 
-/** Dining table (or a round one) in the free space nearest the kitchen. */
-function diningNear(ctx: Ctx, near: { x: number; y: number }) {
-  const { b } = ctx;
-  const opts: [string, number, number][] = [['dining-table', 1.6, 0.9], ['dining-round', 1.0, 1.0]];
-  for (const [kind, w, d] of opts) {
-    let best: { x: number; y: number; rot: number; s: number } | null = null;
-    for (const rot of [0, 90]) {
-      // the table plus room for chairs and to walk around them
-      const pad = footprint(0, 0, w + 1.3, d + 1.3, rot);
-      const hw = (pad.maxX - pad.minX) / 2, hd = (pad.maxY - pad.minY) / 2;
-      for (let x = b.minX + hw; x <= b.maxX - hw + 1e-6; x += 0.1) for (let y = b.minY + hd; y <= b.maxY - hd + 1e-6; y += 0.1) {
-        const box = { minX: x - hw, maxX: x + hw, minY: y - hd, maxY: y + hd };
-        if (ctx.placed.some((q) => overlap(q, box)) || blocksDoorSwing(ctx, box) || !inRoom(ctx, box)) continue;
-        const sc = Math.hypot(x - near.x, y - near.y);
-        if (!best || sc < best.s) best = { x, y, rot, s: sc };
+/** Kitchen run along the best wall, fridge at its end, and an island with stools when the room is deep enough. */
+function kitchenZone(ctx: Ctx, area: number): Edge | null {
+  const { b, lvl } = ctx;
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  for (const e of rankEdges(ctx, false)) {
+    const L = edgeLen(b, e);
+    // 1.1 m in front of the counters for working and opening the dishwasher; a shorter run when a door
+    // is in the way or the fridge needs the end of the wall (never a fridge in front of a window)
+    let run: Furniture | null = null, rw = 0;
+    for (let w = Math.min(4.2, L - 0.7); w >= 1.2 && !run; w -= 0.3) {
+      for (const pref of ['start', 'end'] as const) {
+        const mark = { placed: ctx.placed.length, out: ctx.out.length };
+        run = tryPlace(ctx, 'kitchen-run', e, pref, { w, clearance: 1.1 });
+        if (!run) continue;
+        const a0 = alongOf(ctx, e, run);
+        const fridge = tryPlace(ctx, 'fridge', e, a0 + w / 2 + 0.32, { tall: true }) ?? tryPlace(ctx, 'fridge', e, a0 - w / 2 - 0.32, { tall: true })
+          ?? fridgeRound(ctx, e, run);
+        if (fridge || w - 0.3 < 1.2) { rw = w; break; }
+        ctx.placed.length = mark.placed; ctx.out.length = mark.out; run = null;
       }
     }
-    if (best) { commit(ctx, kind, best.x, best.y, w, d, best.rot); return; }
+    if (!run) continue;
+    const depth = depthFrom(b, e);
+    if (depth >= 3.6 && rw >= 2) {
+      const [ix, iy] = INWARD[e], [ax, ay] = ALONG[e];
+      const off = 0.31 + 1.1 + 0.45;
+      const ix0 = run.x + ix * off, iy0 = run.y + iy * off;
+      const iw = Math.min(2.2, rw - 0.4);
+      // the island needs its stools and 90 cm behind them
+      const zone = footprint(ix0 + ix * 0.9, iy0 + iy * 0.9, iw, 0.9 + 0.9 + 0.9, ROT[e]);
+      const fits = zone.minX >= b.minX - 1e-3 && zone.maxX <= b.maxX + 1e-3 && zone.minY >= b.minY - 1e-3 && zone.maxY <= b.maxY + 1e-3;
+      const island = fits ? free(ctx, 'island', ix0, iy0, ROT[e], iw, 0.9) : null;
+      if (island) {
+        const n = Math.max(2, Math.floor(iw / 0.6));
+        for (let i = 0; i < n; i++) {
+          const t = -iw / 2 + (iw / n) * (i + 0.5);
+          free(ctx, 'stool', ix0 + ax * t + ix * 0.75, iy0 + ay * t + iy * 0.75, ROT[opposite[e]]);
+        }
+        if (lvl >= 1) for (const t of iw > 1.6 ? [-iw / 4, iw / 4] : [0]) layer(ctx, 'pendant', ix0 + ax * t, iy0 + ay * t, 0.35, 0.35, 0);
+      }
+    }
+    return e;
   }
+  if (area > 6) free(ctx, 'dining-round', cx, cy, 0, 0.9, 0.9);
+  return null;
+}
+
+/**
+ * Dining table with 75 cm behind every chair (90 cm where it can), the biggest that fits up to
+ * eight seats, round in round-friendly styles; a pendant above it and a sideboard on a free wall.
+ */
+function dining(ctx: Ctx, near: { x: number; y: number } | null) {
+  const { b, s, lvl } = ctx;
+  const W = b.maxX - b.minX, H = b.maxY - b.minY;
+  const square = Math.min(W, H) / Math.max(W, H) > 0.75;
+  const rect: [string, number, number][] = [['dining-table', 2.2, 0.95], ['dining-table', 1.8, 0.9], ['dining-table', 1.4, 0.85]];
+  const round: [string, number, number][] = [['dining-round', 1.3, 1.3], ['dining-round', 1.1, 1.1], ['dining-round', 0.9, 0.9]];
+  const opts = s.round || square ? [...round, ...rect] : [...rect, ...round];
+  const target = near ?? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  // chair (45 cm) plus the walkway behind it: 90 cm, 75 cm, then a squeeze
+  for (const pad of [0.45 + 0.9, 0.45 + 0.75, 0.45 + 0.4]) {
+    for (const [kind, w, d] of opts) {
+      let best: { x: number; y: number; rot: number; sc: number } | null = null;
+      for (const rot of [0, 90]) {
+        const z0 = footprint(0, 0, w + pad * 2, d + pad * 2, rot);
+        const hw = z0.maxX, hd = z0.maxY;
+        for (let x = b.minX + hw; x <= b.maxX - hw + 1e-6; x += 0.1) for (let y = b.minY + hd; y <= b.maxY - hd + 1e-6; y += 0.1) {
+          const z = { minX: x - hw, maxX: x + hw, minY: y - hd, maxY: y + hd };
+          if (ctx.placed.some((q) => overlap(q, z)) || blocksDoorSwing(ctx, z) || !inRoom(ctx, z)) continue;
+          // near the kitchen in open plans, else in the middle; the long side follows the room
+          const sc = Math.hypot(x - target.x, y - target.y) + ((rot === 0) === (W >= H) ? 0 : 0.3);
+          if (!best || sc < best.sc) best = { x, y, rot, sc };
+        }
+      }
+      if (!best) continue;
+      commit(ctx, kind, best.x, best.y, w, d, best.rot);
+      // the chairs and the walk round them stay free
+      reserve(ctx, footprint(best.x, best.y, w + pad * 2, d + pad * 2, best.rot));
+      if (lvl >= 1 && kind === 'dining-table' && w >= 1.8) {
+        const a = (best.rot * Math.PI) / 180;
+        for (const k of [-w / 4, w / 4]) layer(ctx, 'pendant', best.x + Math.cos(a) * k, best.y + Math.sin(a) * k, 0.4, 0.4, 0);
+      } else layer(ctx, 'pendant', best.x, best.y, 0.5, 0.5, 0);
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Open-plan kitchen + living ("alrum"): kitchen first, then the sofa area, then dining between them. */
-function openPlan(ctx: Ctx, W: number, H: number, area: number) {
+function openPlan(ctx: Ctx, area: number) {
   const before = ctx.out.length;
-  const ke = kitchenZone(ctx, W, H, area);
+  const ke = kitchenZone(ctx, area);
   const kitchenItems = ctx.out.slice(before);
-  livingZone(ctx, W, H, area, ke ?? undefined);
   const k = kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0];
-  diningNear(ctx, k ?? { x: (ctx.b.minX + ctx.b.maxX) / 2, y: (ctx.b.minY + ctx.b.maxY) / 2 });
+  // dining goes next to the kitchen before the sofa claims the room
+  dining(ctx, k ?? null);
+  livingZone(ctx, area, ke ?? undefined);
 }
 
-export function furnishRoom(room: Room, f: Floor): Furniture[] {
-  const ctx = buildCtx(room, f);
+// ---------------------------------------------------------------- bedrooms
+
+/** Headboard wall: solid, not the door wall, long enough for the bed and nightstands. */
+function bedEdges(ctx: Ctx, need: number, depth: number): Edge[] {
+  const score = (e: Edge) => {
+    const L = edgeLen(ctx.b, e);
+    if (L < need || depthFrom(ctx.b, e) < depth) return -99;
+    return Math.min(L, 4) - sum(ctx.doors[e]) * 3 - sum(ctx.windows[e]) * 0.8
+      // seeing the door from the bed (door on a side wall, not behind the head) feels safest
+      + (sum(ctx.doors[opposite[e]]) > 0 ? 0.2 : 0);
+  };
+  return EDGES.filter((e) => score(e) > -99).sort((a, c) => score(c) - score(a));
+}
+
+function bedroom(ctx: Ctx, area: number) {
+  const { b, s, lvl } = ctx;
+  const W = b.maxX - b.minX, H = b.maxY - b.minY, minDim = Math.min(W, H);
+  const double = minDim >= 2.6 && area >= 8;
+  const kind = double ? 'bed-double' : 'bed-single';
+  const def = DEF[kind];
+  const bw = double ? (minDim >= 3.2 && area >= 12 ? 1.8 : 1.6) : def.w;
+  // Layouts to try: the bed centred on its wall, then pushed to one end so a wardrobe fits beside it.
+  const edges = bedEdges(ctx, bw + (double ? 0.9 : 0.1), def.d + 0.6);
+  const layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number }[] = [];
+  for (const e of edges.slice(0, 2)) {
+    const L = edgeLen(b, e);
+    if (double) layouts.push({ e, pref: 'center' }, { e, pref: L - bw / 2 - 0.5 }, { e, pref: bw / 2 + 0.5 });
+    else layouts.push({ e, pref: 'start' }, { e, pref: 'end' });
+  }
+  for (let i = 0; i < layouts.length; i++) {
+    const { e: be, pref } = layouts[i];
+    const mark = { placed: ctx.placed.length, out: ctx.out.length };
+    const bed = tryPlace(ctx, kind, be, pref, { w: bw, d: def.d });
+    if (!bed) continue;
+    const along = alongOf(ctx, be, bed);
+    tryPlace(ctx, 'nightstand', be, along - bw / 2 - 0.25);
+    if (double) tryPlace(ctx, 'nightstand', be, along + bw / 2 + 0.25);
+    // 60 cm to get in on each side (in front of the nightstands), 60–70 cm at the foot
+    const foot = depthFrom(b, be) - def.d >= 1.3 ? 0.7 : 0.6;
+    reserve(ctx, edgeBox(ctx, be, along - bw / 2 - 0.6, along - bw / 2, 0.62, def.d));
+    reserve(ctx, edgeBox(ctx, be, along + bw / 2, along + bw / 2 + 0.6, 0.62, def.d));
+    reserve(ctx, edgeBox(ctx, be, along - bw / 2 - 0.6, along + bw / 2 + 0.6, def.d, def.d + foot));
+    // full-height wardrobe on a solid wall with 90 cm in front for the doors
+    let robe: Furniture | null = null;
+    for (const e of [be, ...rankEdges(ctx, true).filter((x) => x !== be)]) {
+      const L = edgeLen(b, e);
+      const w = clamp(Math.floor((L * 0.5) / 0.5) * 0.5, 1.0, lvl >= 1 ? 2.5 : 2.0);
+      robe = tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w, clearance: 0.9 }) ?? tryPlace(ctx, 'wardrobe', e, 'end', { tall: true, w: 1.0, clearance: 0.8 })
+        ?? tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w: 1.0, clearance: 0.7 });
+      if (robe) break;
+    }
+    if (!robe && i < layouts.length - 1) {
+      // undo and try the next layout
+      ctx.placed.length = mark.placed; ctx.out.length = mark.out;
+      continue;
+    }
+    // rug under the lower two thirds, 50 cm out at the sides
+    if (s.rugsEverywhere || lvl >= 2 || (lvl >= 1 && double)) {
+      const rd = Math.min(def.d * 0.66 + 0.6, depthFrom(b, be) - def.d * 0.34 - 0.15);
+      const r = edgeBox(ctx, be, along - bw / 2 - 0.5, along + bw / 2 + 0.5, def.d * 0.34, def.d * 0.34 + rd);
+      rug(ctx, (r.minX + r.maxX) / 2, (r.minY + r.maxY) / 2, bw + 1.0, rd, ROT[be]);
+    }
+    break;
+  }
+  if (!double && minDim >= 2.0) {
+    // desk with daylight from the side, its chair pulled out
+    for (const e of sideLightEdges(ctx)) if (tryPlace(ctx, 'desk', e, 'end', { w: 1.2, d: 0.6, clearance: 0.75 })) break;
+  } else if (area > 11 && lvl >= 1) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'dresser', e, 'end', { clearance: 0.8 })) break;
+  // reading corner: an armchair with its back to a wall and a floor lamp tucked into the corner
+  if (area >= 13 && (lvl >= 2 || (lvl >= 1 && s.armchairs >= 2))) readingCorner(ctx);
+  plants(ctx, lvl >= 1 ? Math.min(2, Math.max(1, s.plants - 1) + (lvl - 1)) : 0);
+}
+
+function readingCorner(ctx: Ctx) {
   const { b } = ctx;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const wx = sx < 0 ? b.minX : b.maxX, wy = sy < 0 ? b.minY : b.maxY;
+    const back: Edge = sy < 0 ? 'n' : 's';
+    const chair = free(ctx, 'armchair', wx - sx * (0.44 + 0.4), wy - sy * 0.42, ROT[back], 0.8, 0.8);
+    if (chair) {
+      free(ctx, 'floor-lamp', wx - sx * 0.22, wy - sy * 0.22, 0, 0.4, 0.4);
+      reserve(ctx, footprint(chair.x, chair.y - sy * 0.7, 0.8, 0.6, 0));
+      return;
+    }
+  }
+}
+
+/** Walls next to a window wall: daylight falls across the desk instead of in the eyes or behind. */
+function sideLightEdges(ctx: Ctx): Edge[] {
+  const win = (e: Edge) => sum(ctx.windows[e]);
+  const score = (e: Edge) => perp(e).reduce((s, p) => s + win(p), 0) * 2 - win(e) - sum(ctx.doors[e]) * 2 + edgeLen(ctx.b, e) * 0.2;
+  return [...EDGES].sort((a, c) => score(c) - score(a));
+}
+
+// ---------------------------------------------------------------- rooms
+
+export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Furniture[] {
+  const ctx = buildCtx(room, f, opts);
+  const { b, s, lvl } = ctx;
   const W = b.maxX - b.minX, H = b.maxY - b.minY;
   const minDim = Math.min(W, H);
   const area = polyArea(room.poly);
@@ -265,44 +607,27 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
   const longIsX = W >= H;
 
   if ((room.type === 'living' || room.type === 'kitchen' || room.type === 'dining') && isOpenPlanKitchen(room.name) && area >= 12) {
-    openPlan(ctx, W, H, area);
+    openPlan(ctx, area);
     return ctx.out;
   }
 
   switch (room.type) {
-    case 'bedroom': {
-      const double = minDim >= 2.6 && area >= 8;
-      const kind = double ? 'bed-double' : 'bed-single';
-      let bed: Furniture | null = null;
-      for (const e of rankEdges(ctx, false)) {
-        bed = tryPlace(ctx, kind, e, double ? 'center' : 'start');
-        if (bed) {
-          const def = DEF[kind];
-          // nightstands beside the head
-          const along = e === 'n' || e === 's' ? bed.x - b.minX : bed.y - b.minY;
-          tryPlace(ctx, 'nightstand', e, along - def.w / 2 - 0.25, { clearance: 0 });
-          if (double) tryPlace(ctx, 'nightstand', e, along + def.w / 2 + 0.25, { clearance: 0 });
-          break;
-        }
-      }
-      for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w: Math.min(1.8, Math.max(1.0, edgeLen(b, e) * 0.4)) })) break;
-      if (!double && minDim >= 2.0) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'desk', e, 'end', { w: 1.2, d: 0.6 })) break;
-      else if (area > 14) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'dresser', e, 'end')) break;
+    case 'bedroom':
+      bedroom(ctx, area);
+      break;
+    case 'living':
+      // a big living room ("stue") also holds the dining table
+      if (area >= 30) dining(ctx, null);
+      livingZone(ctx, area);
+      break;
+    case 'kitchen': {
+      kitchenZone(ctx, area);
       break;
     }
-    case 'living':
-      livingZone(ctx, W, H, area);
-      break;
-    case 'kitchen':
-      kitchenZone(ctx, W, H, area);
-      break;
     case 'dining': {
-      const len = Math.max(W, H);
-      if (minDim >= 2.4 && len >= 2.8) {
-        const tw = Math.min(2.2, Math.max(1.2, len - 1.8));
-        free(ctx, 'dining-table', cx, cy, longIsX ? 0 : 90, tw, 0.9);
-      } else if (minDim >= 2.0) free(ctx, 'dining-round', cx, cy, 0, Math.min(1.1, minDim - 1.0), Math.min(1.1, minDim - 1.0));
-      free(ctx, 'plant', b.maxX - 0.3, b.minY + 0.3);
+      dining(ctx, null);
+      if (s.sideboard || lvl >= 2) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'sideboard', e, 'center', { clearance: 0.3 })) break;
+      plants(ctx, lvl >= 1 ? 1 + (lvl - 1) : 0);
       break;
     }
     case 'bath': {
@@ -310,57 +635,88 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
       const edges = rankEdges(ctx);
       if (big) { for (const e of edges) if (tryPlace(ctx, 'bathtub', e, 'end', { w: Math.min(1.7, edgeLen(b, e)) })) break; }
       else { for (const e of edges) if (tryPlace(ctx, 'shower', e, 'end', { w: Math.min(0.9, minDim), d: Math.min(0.9, minDim) })) break; }
-      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start')) break;
-      for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center')) break;
-      if (area > 6) for (const e of edges) if (tryPlace(ctx, 'washer', e, 'end')) break;
+      // 60 cm in front of the toilet and the basin
+      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;
+      for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: area > 6 && lvl >= 1 ? 1.0 : 0.6, clearance: 0.6 }) || tryPlace(ctx, 'vanity', e, 'center', { clearance: 0.5 })) break;
+      if (area > 6) for (const e of edges) if (tryPlace(ctx, 'washer', e, 'end', { clearance: 0.6 })) break;
+      if (lvl >= 2 && area > 5) plants(ctx, 1);
       break;
     }
     case 'toilet': {
       const edges = rankEdges(ctx);
-      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'center')) break;
+      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'center', { clearance: 0.5 })) break;
       for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: 0.5, d: 0.35 })) break;
       break;
     }
     case 'utility': {
       const edges = rankEdges(ctx);
-      for (const e of edges) if (tryPlace(ctx, 'washer', e, 'start')) {
+      for (const e of edges) if (tryPlace(ctx, 'washer', e, 'start', { clearance: 0.8 })) {
         tryPlace(ctx, 'dryer', e, 'start');
         if (edgeLen(b, e) > 2.2) tryPlace(ctx, 'kitchen-run', e, 'end', { w: Math.min(1.6, edgeLen(b, e) - 1.4) });
         break;
       }
+      if (lvl >= 1 && area > 5) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'drying-rack', e, 'center')) break;
       break;
     }
     case 'office': {
-      const edges = rankEdges(ctx);
-      for (const e of edges) if (tryPlace(ctx, 'desk', e, 'center')) break;
-      for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'start', { tall: true })) break;
-      free(ctx, 'plant', b.maxX - 0.3, b.maxY - 0.3);
-      break;
-    }
-    case 'entry': {
-      for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true })) break;
-      // Danish entrance: coat hooks above a shoe rack
-      for (const e of rankEdges(ctx, true)) {
-        const shoes = tryPlace(ctx, 'shoe-rack', e, 'end', { clearance: 0 });
-        if (shoes) {
-          const hooks = commit(ctx, 'coat-hooks', shoes.x, shoes.y, 0.9, 0.25, shoes.rot);
-          const back = (0.3 - 0.25) / 2;
-          const a = (shoes.rot * Math.PI) / 180;
-          hooks.x = +(shoes.x + Math.sin(a) * back).toFixed(3);
-          hooks.y = +(shoes.y - Math.cos(a) * back).toFixed(3);
-          break;
+      for (const e of sideLightEdges(ctx)) if (tryPlace(ctx, 'desk', e, 'center', { w: area > 9 ? 1.6 : 1.4, clearance: 0.75 })) break;
+      for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'start', { tall: true, w: area > 10 && lvl >= 1 ? 1.6 : 1.0, clearance: 0.8 })) break;
+      if (area >= 9 && lvl >= 1) {
+        for (const e of rankEdges(ctx, false)) {
+          const chair = tryPlace(ctx, 'armchair', e, 'end', { clearance: 0.6 });
+          if (chair) { if (s.floorLamp || lvl >= 2) lampBeside(ctx, chair, e); break; }
         }
       }
-      free(ctx, 'plant', b.minX + 0.3, b.minY + 0.3) ?? free(ctx, 'plant', b.maxX - 0.3, b.minY + 0.3);
+      if (s.rugsEverywhere && lvl >= 1 && area >= 9) rug(ctx, cx, cy, Math.min(2.4, W - 1), Math.min(1.7, H - 1), longIsX ? 0 : 90);
+      plants(ctx, lvl >= 1 ? 1 : 0);
+      break;
+    }
+    case 'entry':
+    case 'hall': {
+      if (room.type === 'entry') {
+        for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true, clearance: 0.8 })) break;
+        // Danish entrance: coat hooks above a shoe rack, a bench to sit on in the larger ones
+        for (const e of rankEdges(ctx, true)) {
+          const shoes = tryPlace(ctx, 'shoe-rack', e, 'end', { clearance: 0.8 });
+          if (shoes) {
+            const hooks = layer(ctx, 'coat-hooks', shoes.x, shoes.y, 0.9, 0.25, shoes.rot);
+            const back = (0.3 - 0.25) / 2;
+            const a = (shoes.rot * Math.PI) / 180;
+            hooks.x = +(shoes.x + Math.sin(a) * back).toFixed(3);
+            hooks.y = +(shoes.y - Math.cos(a) * back).toFixed(3);
+            break;
+          }
+        }
+        if (lvl >= 2 && minDim >= 1.8) for (const e of rankEdges(ctx, false)) if (tryPlace(ctx, 'dining-bench', e, 'center', { w: 1.0, clearance: 0.8 })) break;
+      } else if (minDim >= 1.4 && lvl >= 1) {
+        // a slim console in a wide hall keeps the 90 cm passage
+        for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'sideboard', e, 'center', { w: 1.0, d: 0.35, clearance: 0.9 })) break;
+      }
+      plants(ctx, lvl >= 1 && area > 3 ? 1 : 0);
+      if (lvl >= 1 && area >= 4) rug(ctx, cx, cy, Math.max(W, H) * 0.6, Math.min(W, H) * 0.55, longIsX ? 0 : 90);
       break;
     }
     case 'deck': {
-      if (minDim >= 1.8) {
-        free(ctx, 'coffee-round', cx, cy, 0, 0.75, 0.75);
-        free(ctx, 'chair', cx, cy - 0.7, 0);
-        free(ctx, 'chair', cx, cy + 0.7, 180);
+      // a lounge set (table, two or three chairs) wherever it fits clear of the door
+      const sets: [number, [number, number, number][]][] = [
+        [0.75, [[0, -0.85, 0], [0, 0.85, 180], ...(lvl >= 1 ? [[-0.85, 0, -90] as [number, number, number]] : [])]],
+        [0.75, [[0, -0.85, 0], [0, 0.85, 180]]],
+        [0.75, [[-0.85, 0, -90], [0.85, 0, 90]]],
+        [0.6, [[0, -0.65, 0], [0, 0.65, 180]]],
+        [0.6, [[-0.65, 0, -90], [0.65, 0, 90]]],
+      ];
+      done: for (const [tw, chairs] of sets) {
+        const cw = tw > 0.7 ? 0.75 : 0.5, ck = tw > 0.7 ? 'armchair' : 'chair';
+        for (let dy = 0; dy <= Math.max(W, H) / 2; dy += 0.2) for (const [ox, oy] of [[0, dy], [0, -dy], [dy, 0], [-dy, 0]]) {
+          const x = cx + ox, y = cy + oy;
+          const all = [footprint(x, y, tw, tw, 0), ...chairs.map(([px, py]) => footprint(x + px, y + py, cw, cw, 0))];
+          if (all.some((fp) => fp.minX < b.minX || fp.maxX > b.maxX || fp.minY < b.minY || fp.maxY > b.maxY || !inRoom(ctx, fp) || blocksDoorSwing(ctx, fp) || ctx.placed.some((q) => overlap(q, fp)))) continue;
+          commit(ctx, 'coffee-round', x, y, tw, tw, 0);
+          for (const [px, py, r] of chairs) commit(ctx, ck, x + px, y + py, cw, cw, r);
+          break done;
+        }
       }
-      free(ctx, 'plant', b.minX + 0.3, b.minY + 0.3);
+      plants(ctx, lvl >= 1 ? Math.min(3, s.plants) : 1);
       break;
     }
     case 'garage': {
@@ -370,7 +726,7 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
       break;
     }
     case 'storage': {
-      if (area > 2) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'bookshelf', e, 'center', { w: Math.min(1.6, edgeLen(b, e) - 0.2), tall: false })) break;
+      if (area > 2) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'bookshelf', e, 'center', { w: Math.min(1.6, edgeLen(b, e) - 0.2) })) break;
       break;
     }
     case 'stairs': {
@@ -384,7 +740,6 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
   return ctx.out;
 }
 
-/** Replace furniture in the given rooms with auto-generated layouts. */
 /** Up to four bikes hung vertically along the best wall, with a hook rail and gear. */
 function placeBikeWall(ctx: Ctx) {
   const kinds = ['bike-city', 'bike-ebike', 'bike-road', 'bike-kids'];
@@ -396,7 +751,7 @@ function placeBikeWall(ctx: Ctx) {
     for (let i = 0; i < n; i++) {
       // staggered spacing of 45 cm: handlebars pass each other at different heights
       const fp = bikeFootprint(kinds[i], 'wall-vertical');
-      const it = tryPlace(ctx, kinds[i], e, 0.35 + i * 0.45, { w: 0.44, d: fp.d, clearance: 0 });
+      const it = tryPlace(ctx, kinds[i], e, 0.35 + i * 0.45, { w: 0.44, d: fp.d });
       if (!it) break;
       it.w = fp.w;
       it.mount = 'wall-vertical';
@@ -404,14 +759,22 @@ function placeBikeWall(ctx: Ctx) {
       placed.push(it);
     }
     if (!placed.length) continue;
-    for (const e2 of perp(e)) if (tryPlace(ctx, 'helmet-rail', e2, 'center', { clearance: 0 })) break;
-    for (const e2 of perp(e)) if (tryPlace(ctx, 'floor-pump', e2, 'start', { clearance: 0 })) break;
+    for (const e2 of perp(e)) if (tryPlace(ctx, 'helmet-rail', e2, 'center')) break;
+    for (const e2 of perp(e)) if (tryPlace(ctx, 'floor-pump', e2, 'start')) break;
     return;
   }
 }
 
-export function furnishFloor(f: Floor, rooms: Room[] = f.rooms) {
+/** Kinds the furnisher never removes or restyles: the building's own parts and the user's bikes. */
+export const KEEP_KINDS = new Set(['stairs', 'radiator']);
+export const keepOnRefurnish = (fu: Furniture) => KEEP_KINDS.has(fu.kind) || fu.kind.startsWith('bike-') && !!fu.bikeId;
+
+/** Furnish the given rooms of a floor. */
+export function furnishFloor(f: Floor, rooms: Room[] = f.rooms, opts: FurnishOptions = {}) {
   const out: Furniture[] = [];
-  for (const r of rooms) out.push(...furnishRoom(r, f));
+  for (const r of rooms) out.push(...furnishRoom(r, f, opts));
   return out;
 }
+
+/** Rooms the furnisher has a plan for. */
+export const furnishable = (r: Room) => r.type !== 'other';
