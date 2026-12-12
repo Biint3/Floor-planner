@@ -1,10 +1,13 @@
 import './style.css';
 import { furnishRoom } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
+import { BIKE, BIKE_COLORS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL } from './bikes';
 import { CATALOG, DEF, symbol2D } from './furniture';
+import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
+import { wallSnap } from './wallsnap';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project,
 } from './model';
 import { esc, isTyping, PlanView, toast } from './plan';
@@ -205,14 +208,33 @@ function renderSide() {
   }
   if (ui.tool === 'furniture') {
     const cats = [...new Set(CATALOG.map((c) => c.cat))];
-    side.innerHTML = `<div class="panel"><h4>Furniture</h4><p class="muted small">Pick an item, then click in the plan to place it.</p>
+    const n = modelCount();
+    side.innerHTML = `<div class="panel"><h4>Furniture · Møbler</h4><p class="muted small">Pick an item, then click in the plan to place it. Wall items (hooks, rails, radiators) snap to the nearest wall.</p>
       ${cats.map((cat) => `<div class="cat">${cat}</div><div class="fu-grid">${CATALOG.filter((c) => c.cat === cat).map((c) => `
-        <button class="fu-item ${ui.furnitureKind === c.kind ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} ${c.w}×${c.d} m">
+        <button class="fu-item ${ui.furnitureKind === c.kind ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} · ${c.da} – ${c.w}×${c.d} m${modelInfo(c.kind) ? ' (3D model: ' + esc(modelInfo(c.kind)!.name) + ')' : ''}">
           <svg viewBox="${-c.w / 2 - 0.15} ${-c.d / 2 - 0.15} ${c.w + 0.3} ${c.d + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(c.kind, c.w, c.d)}</g></svg>
-          <span>${c.label}</span></button>`).join('')}</div>`).join('')}</div>`;
+          <span>${c.label}</span><span class="da">${c.da}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}</button>`).join('')}</div>`).join('')}</div>
+      <div class="panel"><h4>Real 3D models</h4>
+        <p class="muted small">Replace the built-in shapes with real glTF/GLB models. Select the <b>GLB</b> files of a kit at once: the free Kenney <i>Furniture Kit</i> (CC0, kenney.nl) is matched by file name. Any file named after an item (e.g. <code>bike-city.glb</code>) is used for that item. Models are stored in this browser.</p>
+        <label class="btn small file-btn">Import model files…<input type="file" class="m-import" accept=".glb,.gltf" multiple hidden></label>
+        ${n ? `<p class="muted small">${n} item type${n > 1 ? 's' : ''} use a real model. <button class="linklike m-clear">Remove all</button></p>` : ''}
+      </div>`;
     side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
       b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind! }, 'furniture-kind'); };
     });
+    const inp = side.querySelector<HTMLInputElement>('.m-import')!;
+    inp.onchange = async () => {
+      const files = [...(inp.files ?? [])];
+      if (!files.length) return;
+      toast(`Reading ${files.length} file(s)…`);
+      const res = await importModelFiles(files);
+      const msg = res.assigned.length
+        ? `Using ${res.assigned.length} model(s): ${res.assigned.map(([k]) => DEF[k]?.label ?? k).join(', ')}.`
+        : 'No file matched an item. Name files after an item (e.g. sofa.glb) or assign one from the item\'s properties.';
+      toast(msg + (res.errors.length ? ` ${res.errors.length} file(s) could not be read.` : ''));
+      if (res.errors.length) console.warn(res.errors.join('\n'));
+    };
+    side.querySelector('.m-clear')?.addEventListener('click', async () => { await clearModels(); toast('Back to the built-in models.'); });
     return;
   }
   if (sel) { side.innerHTML = renderProps(); bindProps(side); return; }
@@ -368,14 +390,37 @@ function renderProps(): string {
   }
   const fu = f.furniture.find((x) => x.id === sel.id);
   if (!fu) return '';
-  return `<div class="panel">${head(DEF[fu.kind]?.label ?? fu.kind)}
+  const def = DEF[fu.kind];
+  const bike = BIKE[fu.kind];
+  const model = modelInfo(fu.kind);
+  let extra = '';
+  if (bike) {
+    const mount = fu.mount ?? 'floor';
+    extra += `<label class="field"><span>Name (shown in plan)</span><input class="p-name" placeholder="e.g. Anna's cargo bike" value="${esc(fu.name ?? '')}"></label>
+      <label class="field"><span>Bike type</span><select class="p-bike">${BIKES.map((b) => `<option value="${b.kind}" ${b.kind === fu.kind ? 'selected' : ''}>${b.label} · ${b.da}</option>`).join('')}</select></label>
+      <label class="field"><span>Storage</span><select class="p-mount">${bike.mounts.map((m) => `<option value="${m}" ${m === mount ? 'selected' : ''}>${MOUNT_LABEL[m].en} · ${MOUNT_LABEL[m].da}</option>`).join('')}</select></label>
+      <div class="field"><span>Frame colour</span><div class="swatches">${BIKE_COLORS.map(([c, n]) => `<button class="sw ${(fu.color ?? bike.color) === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${fu.color ?? bike.color}" title="Custom colour"></div></div>`;
+    if (mount === 'wall-vertical' || mount === 'wall-horizontal')
+      extra += `<label class="field"><span>Lowest point above floor (m)</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? defaultBikeZ(mount)}"></label>`;
+  } else if (def?.wall || def?.ceiling) {
+    extra += `<label class="field"><span>${fu.kind === 'pendant' ? 'Bottom of lamp above floor (m)' : 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
+  }
+  const wallish = def?.wall || (bike && isWallMount(fu.mount));
+  return `<div class="panel">${head(def ? `${def.label} <span class="muted">· ${def.da}</span>` : fu.kind)}
+    ${extra}
     <div class="grid2">
       <label class="field"><span>Width (m)</span><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"></label>
       <label class="field"><span>Depth (m)</span><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"></label>
       <label class="field"><span>Rotation (°)</span><input class="p-rot" type="number" step="15" value="${fu.rot}"></label>
     </div>
-    <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button></div>
-    <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>`;
+    <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button>${wallish ? '<button class="btn small p-snap">Snap to wall</button>' : ''}</div>
+    <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>
+    <div class="panel"><h4>3D model</h4>
+      <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Built-in model. Upload a .glb to use a real model for every item of this type.'}</p>
+      <div class="btn-row"><label class="btn small file-btn">${model ? 'Replace' : 'Upload'} .glb<input type="file" class="p-glb" accept=".glb,.gltf" hidden></label>
+      ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
+      ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
+    </div>`;
 }
 
 function bindProps(side: HTMLElement) {
@@ -442,6 +487,37 @@ function bindProps(side: HTMLElement) {
     q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
+    q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
+    q<HTMLInputElement>('.p-z')?.addEventListener('change', (e) => store.mutate(() => { fu.z = Math.max(0, +(e.target as HTMLInputElement).value); }));
+    const setColor = (c: string) => store.mutate(() => { fu.color = c; });
+    side.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c!)));
+    q<HTMLInputElement>('.p-color')?.addEventListener('change', (e) => setColor((e.target as HTMLInputElement).value));
+    const remount = (mount: BikeMount) => {
+      fu.mount = mount;
+      Object.assign(fu, bikeFootprint(fu.kind, mount));
+      fu.z = undefined;
+      if (isWallMount(mount)) { const ws = wallSnap(f, fu, fu.w, fu.d, 3); if (ws) Object.assign(fu, ws); }
+    };
+    q<HTMLSelectElement>('.p-mount')?.addEventListener('change', (e) => store.mutate(() => remount((e.target as HTMLSelectElement).value as BikeMount)));
+    q<HTMLSelectElement>('.p-bike')?.addEventListener('change', (e) => store.mutate(() => {
+      fu.kind = (e.target as HTMLSelectElement).value;
+      const spec = BIKE[fu.kind];
+      remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
+    }));
+    q('.p-snap')?.addEventListener('click', () => {
+      const ws = wallSnap(f, fu, fu.w, fu.d, 3);
+      if (!ws) { toast('No wall within 3 m.'); return; }
+      store.mutate(() => Object.assign(fu, ws));
+    });
+    const glb = q<HTMLInputElement>('.p-glb');
+    if (glb) glb.onchange = async () => {
+      const file = glb.files?.[0];
+      if (!file) return;
+      try { await setModel(fu.kind, file); toast(`${file.name} is now used for every ${DEF[fu.kind]?.label ?? fu.kind}.`); }
+      catch (e) { toast(`Could not use ${file.name}: ${e instanceof Error ? e.message : e}`); }
+    };
+    q('.p-yaw')?.addEventListener('click', () => { void setModelYaw(fu.kind, (modelInfo(fu.kind)?.yaw ?? 0) + 90); });
+    q('.p-unglb')?.addEventListener('click', () => { void removeModel(fu.kind); });
   }
 }
 
@@ -737,6 +813,7 @@ function syncAll(reason: string) {
 }
 
 store.on(syncAll);
+void initModels(() => store.setUI({}, 'models'));
 syncAll('init');
 plan.setTool(store.ui.tool);
 requestAnimationFrame(() => plan.requestFit());

@@ -55,7 +55,17 @@ export interface Furniture {
   d: number;
   /** Rotation in degrees, clockwise in plan. */
   rot: number;
+  /** Height above the floor of the item's underside (wall- and ceiling-mounted items). */
+  z?: number;
+  /** Main colour (bike frame, etc.). */
+  color?: string;
+  /** How a bike is stored: on the floor, hung on the wall, or hoisted to the ceiling. */
+  mount?: BikeMount;
+  /** Optional nickname shown in the plan, e.g. "Anna's cargo bike". */
+  name?: string;
 }
+
+export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';
 
 export interface Underlay {
   src: string;

@@ -13,6 +13,9 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
   - *Walk* is first person (WASD + drag).
   - A time-of-day slider moves the sun.
 - **Rooms:** automatic room detection from walls, Danish room-name recognition (Stue, Køkken/alrum, Værelse, Bad, Bryggers, Entré…), and auto-furnishing per room type.
+- **Furniture library:** about 70 items with English and Danish names (Sofa · Sofa, Brændeovn, Køjeseng, Opvaskemaskine, Knagerække, Barnevogn, Pendel…), each with a plan symbol and a built-in 3D model. Wall items such as radiators, coat hooks, bike hooks and shelves snap to the nearest wall and have a height above the floor.
+- **Bikes and bike storage** (see below).
+- **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
 
 ## Importing a brochure plan
@@ -33,6 +36,26 @@ After the import, rename rooms if needed. Danish names set the room type automat
 ### About the API key
 
 The key is stored only in your browser's localStorage. It is sent directly from the browser to `api.anthropic.com`, using the SDK's `dangerouslyAllowBrowser` mode. That is fine for personal or local use, but don't deploy this publicly with a shared key.
+
+## Bikes and bike storage
+
+The *Bikes* category has a city bike, road bike, mountain bike, e-bike, kids bike, a box cargo trike, a Long John cargo bike and a child trailer. Each bike in the plan has:
+
+- **Storage:** on the floor (kickstand), front wheel in a stand with the nose to the wall, hung vertically on a wall hook, flat against the wall on brackets, or hoisted to the ceiling. Changing it updates the plan footprint (a vertically hung bike takes about 0.6 × 1.0 m of floor), snaps the bike to the nearest wall and redraws the 3D model in that position with its hook, brackets, stand or pulleys. The cargo trike only goes on the floor.
+- **Frame colour**, a **name** shown in the plan (e.g. "Anna's cargo bike") and, for wall storage, the height of the lowest point above the floor. Vertical bikes look best staggered: about 45 cm apart, alternating 10 and 35 cm off the floor.
+
+The *Bike storage & gear* category has a multi-slot floor rack, a single wheel stand, a wall hook, a hook rail, a horizontal wall bracket, a ceiling hoist, a repair stand, a tool wall, a helmet and gear rail, a wall shelf, an e-bike charging station, a floor pump, a gear locker and an outdoor bike shelter.
+
+Rooms named *Skur*, *Udhus*, *Cykelrum* or *Garage* that are too small for a car get bikes on a wall, a helmet rail and a pump when you use *Furnish*.
+
+## Real 3D models
+
+The built-in models are made from simple shapes in code. To use real models instead:
+
+- Open the furniture tool and use **Import model files…** under *Real 3D models*. Select many `.glb` files at once. Files from the free Kenney *Furniture Kit* (CC0, from kenney.nl; use its GLB folder) are matched to items by file name, e.g. `loungeSofa.glb` → Sofa, `bedDouble.glb` → Double bed, `kitchenStove.glb` → Cooker. A file named after an item, such as `bike-city.glb` or `wood-stove.glb`, is used for that item.
+- Or select an item and use **Upload .glb** in its *3D model* panel. **Turn model 90°** fixes models whose front faces the wrong way.
+
+A model is scaled to the item's width, depth and height and is used for every item of that type in all projects. Bike models should be modelled along their length with the wheels on the ground; they are then hung or hoisted like the built-in bikes. Models are kept in this browser (IndexedDB), not in the project file. Use single-file `.glb` files: a `.gltf` that points to separate `.bin` or texture files is rejected.
 
 ## Development
 
