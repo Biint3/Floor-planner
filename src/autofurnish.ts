@@ -73,6 +73,10 @@ interface Ctx {
   poly: Room['poly'];
   /** Names printed inside the room on the imported plan (where "Køk." sits in an open plan). */
   labels: NonNullable<Room['labels']>;
+  /** Pieces already in the room that stay: fixtures drawn on the plan, stairs, the user's bikes. */
+  fixed: Furniture[];
+  /** Kinds among them, so the designer doesn't add a second toilet or kitchen. */
+  have: Set<string>;
   f: Floor;
   /** Sloped ceilings: tall pieces must not go where the ceiling is low. */
   zones: SlopeZone[];
@@ -173,12 +177,25 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
       if (Math.abs(x - b.maxX) < tol) walls.e.push([lo, hi]);
     }
   }
+  // what stays in the room takes its floor, plus the space to use it
+  const fixed = f.furniture.filter((fu) => keepOnRefurnish(fu) && pointInPoly(fu, room.poly));
+  const placed: BBox[] = [];
+  const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6 };
+  for (const fu of fixed) {
+    const fp = footprint(fu.x, fu.y, fu.w, fu.d, fu.rot);
+    placed.push(fp);
+    const fr = FRONT[fu.kind];
+    if (fr && fu.kind !== 'shower') {
+      const z = frontBox(fp, edgeOfRot(fu.rot), fr);
+      placed.push({ minX: Math.max(z.minX, b.minX), minY: Math.max(z.minY, b.minY), maxX: Math.min(z.maxX, b.maxX), maxY: Math.min(z.maxY, b.maxY) });
+    }
+  }
   const perim = 2 * (b.maxX - b.minX + b.maxY - b.minY);
   const covered = EDGES.reduce((t, e) => t + Math.min(edgeLen(b, e), sum(walls[e])), 0);
   const s = o.style ?? styleById();
   const lvl = { essential: 0, balanced: 1, layered: 2 }[o.density ?? s.density];
   return {
-    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, labels: (room.labels ?? []).filter((l) => pointInPoly(l, room.poly)), f, zones: slopeZones(f), s, lvl,
+    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed, fixed, have: new Set(fixed.map((x) => x.kind)), out: [], poly: room.poly, labels: (room.labels ?? []).filter((l) => pointInPoly(l, room.poly)), f, zones: slopeZones(f), s, lvl,
     wish: o.wishes ?? {}, v, notes: [], missed: [], got: new Set(), cost: 0,
   };
 }
@@ -576,7 +593,9 @@ function fridgeRound(ctx: Ctx, e: Edge, run: Furniture): Furniture | null {
 
 /** Kitchen run along the best wall, fridge at its end, and an island with stools when the room is deep enough. */
 function kitchenZone(ctx: Ctx, area: number): Edge | null {
-  const { b, lvl } = ctx;
+  const drawn = ctx.fixed.filter((x) => x.kind === 'kitchen-run');
+  if (drawn.length) return drawnKitchen(ctx, drawn);
+  const { b } = ctx;
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   let order = rankEdges(ctx, false);
   // In an open plan the plan's own "Køk." label says where the kitchen is: start from the wall nearest it
@@ -605,8 +624,19 @@ function kitchenZone(ctx: Ctx, area: number): Edge | null {
     if (!run) continue;
     const depth = depthFrom(b, e);
     ctx.notes.push(`Kitchen run on the ${WALL_NAME[e]} wall with 1.1 m to work in front${ctx.out.some((x) => x.kind === 'fridge') ? ', fridge at its end, clear of the windows' : ''}.`);
-    let island: Furniture | null = null;
-    if (want(ctx, 'island', depth >= 3.6 && rw >= 2) && depth >= 3.3 && rw >= 1.6) {
+    const island = want(ctx, 'island', depth >= 3.6 && rw >= 2) && depth >= 3.3 && rw >= 1.6 ? placeIsland(ctx, run, e, rw) : null;
+    if (ctx.wish.island) gotOrMissed(ctx, 'island', !!island, 'Island: the kitchen needs about 3.3 m from the counters to the opposite wall.');
+    return e;
+  }
+  if (area > 6) free(ctx, 'dining-round', cx, cy, 0, 0.9, 0.9);
+  return null;
+}
+
+/** Island 1.1 m in front of a kitchen run, stools on the far side, pendants above. */
+function placeIsland(ctx: Ctx, run: Furniture, e: Edge, rw: number): Furniture | null {
+  const { b, lvl } = ctx;
+  let island: Furniture | null = null;
+  {
       const [ix, iy] = INWARD[e], [ax, ay] = ALONG[e];
       const off = 0.31 + 1.1 + 0.45;
       const ix0 = run.x + ix * off, iy0 = run.y + iy * off;
@@ -624,12 +654,50 @@ function kitchenZone(ctx: Ctx, area: number): Edge | null {
         if (lvl >= 1) for (const t of iw > 1.6 ? [-iw / 4, iw / 4] : [0]) layer(ctx, 'pendant', ix0 + ax * t, iy0 + ay * t, 0.35, 0.35, 0);
         ctx.notes.push('Island 1.1 m from the counters, with stools on the far side.');
       }
-    }
-    if (ctx.wish.island) gotOrMissed(ctx, 'island', !!island, 'Island: the kitchen needs about 3.3 m from the counters to the opposite wall.');
-    return e;
   }
-  if (area > 6) free(ctx, 'dining-round', cx, cy, 0, 0.9, 0.9);
-  return null;
+  return island;
+}
+
+/** The wall a piece against a wall stands on, from its rotation. */
+function edgeOfRot(rot: number): Edge {
+  const r = ((Math.round(rot) % 360) + 360) % 360;
+  return r === 90 ? 'e' : r === 180 ? 's' : r === 270 ? 'w' : 'n';
+}
+
+/**
+ * The kitchen drawn on the plan is kept as it is: no new run or fridge. Stools go on the far side
+ * of a drawn island, and an island is only added when one was asked for.
+ */
+function drawnKitchen(ctx: Ctx, runs: Furniture[]): Edge {
+  const { lvl } = ctx;
+  const main = runs.reduce((a, c) => (c.w > a.w ? c : a));
+  const e = edgeOfRot(main.rot);
+  const total = runs.reduce((t, r) => t + r.w, 0);
+  const isl = ctx.fixed.find((x) => x.kind === 'island');
+  ctx.notes.push(`Kitchen kept as drawn on the plan: ${total.toFixed(1)} m of units${runs.length > 1 ? ' in an L' : ''}${isl ? ' and an island' : ''}.`);
+  if (isl) {
+    // stools on the side away from the counters, facing the island
+    const long = isl.w >= isl.d;
+    const horiz = (((Math.round(isl.rot) % 180) + 180) % 180 === 0) === long; // long side runs along x
+    const away = horiz ? Math.sign(isl.y - main.y) || 1 : Math.sign(isl.x - main.x) || 1;
+    const len = Math.max(isl.w, isl.d), dep = Math.min(isl.w, isl.d);
+    const n = Math.max(2, Math.floor(len / 0.6));
+    let got = 0;
+    for (let i = 0; i < n; i++) {
+      const t = -len / 2 + (len / n) * (i + 0.5);
+      const x = horiz ? isl.x + t : isl.x + away * (dep / 2 + 0.3), y = horiz ? isl.y + away * (dep / 2 + 0.3) : isl.y + t;
+      const rot = horiz ? (away > 0 ? 180 : 0) : (away > 0 ? -90 : 90);
+      if (free(ctx, 'stool', x, y, rot)) got++;
+    }
+    if (lvl >= 1) for (const t of len > 1.6 ? [-len / 4, len / 4] : [0]) layer(ctx, 'pendant', horiz ? isl.x + t : isl.x, horiz ? isl.y : isl.y + t, 0.35, 0.35, 0);
+    if (got) ctx.notes.push(`${got} stools at the island, on the side away from the counters.`);
+    // walk round the island
+    reserve(ctx, footprint(isl.x, isl.y, horiz ? len + 1.0 : dep + 1.8, horiz ? dep + 1.8 : len + 1.0, 0));
+    if (ctx.wish.island) ctx.got.add('island');
+  } else if (ctx.wish.island) {
+    gotOrMissed(ctx, 'island', !!placeIsland(ctx, main, e, main.w), 'Island: no room in front of the drawn kitchen.');
+  }
+  return e;
 }
 
 /**
@@ -682,14 +750,16 @@ function openPlan(ctx: Ctx, area: number) {
   // dining goes next to the kitchen before the sofa claims the room
   const near = () => {
     const kitchenItems = ctx.out.slice(mark.out);
-    return kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0] ?? null;
+    return kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0]
+      ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run') ?? null;
   };
   if (want(ctx, 'dining', true)) {
     let ok = dining(ctx, near());
     // a dining table matters more than an island nobody asked for: drop the island and try again
     const island = !ok && ctx.wish.island === undefined && ctx.out.slice(mark.out).some((x) => x.kind === 'island');
     // the island is where you eat, or (the alternative, or when a table was asked for) it makes way for one
-    if (island && !ctx.wish.dining && !rankOf(ctx, 3)) {
+    const drawnIsland = !ok && ctx.have.has('island');
+    if ((island || drawnIsland) && !ctx.wish.dining && (drawnIsland || !rankOf(ctx, 3))) {
       ctx.notes.push('No room for a separate dining table: the island with its stools is where you eat.');
       ok = true;
     } else if (island) {
@@ -732,7 +802,9 @@ function bedroom(ctx: Ctx, area: number) {
   // Layouts to try: the bed centred on its wall, then pushed to one end so a wardrobe fits beside it.
   const edges = vary(ctx, 0, bedEdges(ctx, bw + (double ? 0.9 : 0.1), def.d + 0.6));
   let layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number }[] = [];
-  const needRobe = want(ctx, 'wardrobe', true);
+  const builtIn = ctx.have.has('wardrobe');
+  if (builtIn) { ctx.notes.push('Built-in wardrobe kept as drawn on the plan.'); if (ctx.wish.wardrobe) ctx.got.add('wardrobe'); }
+  const needRobe = want(ctx, 'wardrobe', true) && !builtIn;
   for (const e of edges.slice(0, 2)) {
     const L = edgeLen(b, e);
     if (double) layouts.push({ e, pref: 'center' }, { e, pref: L - bw / 2 - 0.5 }, { e, pref: bw / 2 + 0.5 });
@@ -886,7 +958,8 @@ function layoutRoom(ctx: Ctx, room: Room) {
     case 'kitchen': {
       kitchenZone(ctx, area);
       if (want(ctx, 'dining', false)) {
-        const run = ctx.out.find((x) => x.kind === 'island') ?? ctx.out.find((x) => x.kind === 'kitchen-run');
+        const run = ctx.out.find((x) => x.kind === 'island') ?? ctx.out.find((x) => x.kind === 'kitchen-run')
+          ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run');
         gotOrMissed(ctx, 'dining', dining(ctx, run ?? null), 'Dining table: not enough free floor next to the kitchen.');
       }
       break;
@@ -900,8 +973,12 @@ function layoutRoom(ctx: Ctx, room: Room) {
     case 'bath': {
       const big = Math.max(W, H) >= 2.4 && minDim >= 1.7;
       const edges = vary(ctx, 0, rankEdges(ctx));
-      let tub = false;
-      if (want(ctx, 'bathtub', big)) {
+      const has = (k: string) => ctx.have.has(k);
+      if (['toilet', 'shower', 'bathtub', 'vanity'].some(has)) ctx.notes.push('Bathroom fittings kept as drawn on the plan.');
+      let tub = has('bathtub') || has('shower');
+      if (has('bathtub')) ctx.got.add('bathtub');
+      else if (has('shower')) { if (ctx.wish.bathtub) ctx.missed.push('Bathtub: the plan has a shower here.'); }
+      else if (want(ctx, 'bathtub', big)) {
         for (const e of edges) if ((tub = !!tryPlace(ctx, 'bathtub', e, 'end', { w: Math.min(1.7, edgeLen(b, e)), clearance: 0.6 }))) break;
         gotOrMissed(ctx, 'bathtub', tub, 'Bathtub: needs a wall of about 1.7 m with 60 cm in front.');
       }
@@ -914,16 +991,16 @@ function layoutRoom(ctx: Ctx, room: Room) {
         if (!ok) ctx.missed.push('Shower: no corner of 80 × 80 cm clear of the door.');
       }
       // 60 cm in front of the toilet and the basin
-      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;
-      for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: area > 6 && lvl >= 1 ? 1.0 : 0.6, clearance: 0.6 }) || tryPlace(ctx, 'vanity', e, 'center', { clearance: 0.5 })) break;
-      if (area > 6) for (const e of edges) if (tryPlace(ctx, 'washer', e, 'end', { clearance: 0.6 })) break;
+      if (!has('toilet')) for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;
+      if (!has('vanity')) for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: area > 6 && lvl >= 1 ? 1.0 : 0.6, clearance: 0.6 }) || tryPlace(ctx, 'vanity', e, 'center', { clearance: 0.5 })) break;
+      if (area > 6 && !has('washer')) for (const e of edges) if (tryPlace(ctx, 'washer', e, 'end', { clearance: 0.6 })) break;
       if (lvl >= 2 && area > 5) plants(ctx, 1);
       break;
     }
     case 'toilet': {
       const edges = rankEdges(ctx);
-      for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'center', { clearance: 0.5 })) break;
-      for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: 0.5, d: 0.35 })) break;
+      if (!ctx.have.has('toilet')) for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'center', { clearance: 0.5 })) break;
+      if (!ctx.have.has('vanity')) for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: 0.5, d: 0.35 })) break;
       break;
     }
     case 'utility': {
@@ -964,7 +1041,8 @@ function layoutRoom(ctx: Ctx, room: Room) {
     case 'entry':
     case 'hall': {
       if (room.type === 'entry') {
-        if (want(ctx, 'wardrobe', true)) {
+        if (ctx.have.has('wardrobe')) ctx.notes.push('Built-in wardrobe kept as drawn on the plan.');
+        else if (want(ctx, 'wardrobe', true)) {
           let ok = false;
           for (const e of vary(ctx, 0, rankEdges(ctx, true))) if ((ok = !!tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true, clearance: 0.8 }))) break;
           gotOrMissed(ctx, 'wardrobe', ok, 'Wardrobe: no solid wall with 80 cm in front.');
@@ -1060,7 +1138,7 @@ function placeBikeWall(ctx: Ctx) {
 
 /** Kinds the furnisher never removes or restyles: the building's own parts and the user's bikes. */
 export const KEEP_KINDS = new Set(['stairs', 'radiator']);
-export const keepOnRefurnish = (fu: Furniture) => KEEP_KINDS.has(fu.kind) || fu.kind.startsWith('bike-') && !!fu.bikeId;
+export const keepOnRefurnish = (fu: Furniture) => !!fu.fixed || KEEP_KINDS.has(fu.kind) || fu.kind.startsWith('bike-') && !!fu.bikeId;
 
 /** Furnish the given rooms of a floor. */
 export function furnishFloor(f: Floor, rooms: Room[] = f.rooms, opts: FurnishOptions = {}) {

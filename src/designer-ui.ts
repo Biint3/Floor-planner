@@ -79,6 +79,8 @@ export function openDesigner(start: { roomId?: string } = {}) {
     const report: { name: string; layout: Layout }[] = [];
     for (const [f, rs] of targets()) {
       for (const r of rs) {
+        // fixtures drawn on the plan stay where they are but take the style's colours (kitchen fronts)
+        for (const fu of f.furniture) if (fu.fixed && inRoom(fu, r)) { dress(fu, s); if (mode === 'restyle') recoloured++; }
         if (mode === 'restyle') {
           for (const fu of f.furniture) if (inRoom(fu, r) && !keepOnRefurnish(fu)) { dress(fu, s); recoloured++; }
           continue;

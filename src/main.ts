@@ -1,5 +1,6 @@
 import './style.css';
 import { openDesigner } from './designer-ui';
+import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
@@ -604,6 +605,7 @@ function renderProps(): string {
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
     ${extra}
+    ${bike || KEEP_KINDS.has(fu.kind) ? '' : `<label class="check fixed-opt"><input type="checkbox" class="p-fixed" ${fu.fixed ? 'checked' : ''}> <span><b>Fixed</b> – part of the home (as drawn on the plan): the designer keeps it and furnishes around it</span></label>`}
     ${colorRow}
     <div class="grid2">
       <label class="field"><span>Width (m)</span><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"></label>
@@ -644,6 +646,11 @@ function bindProps(side: HTMLElement) {
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
   q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
+  q<HTMLInputElement>('.p-fixed')?.addEventListener('change', (e) => store.mutate(() => {
+    const fu = f.furniture.find((x) => x.id === sel.id);
+    if (!fu) return;
+    if ((e.target as HTMLInputElement).checked) fu.fixed = true; else delete fu.fixed;
+  }));
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id)!;
     q<HTMLInputElement>('.p-len')!.onchange = (e) => {

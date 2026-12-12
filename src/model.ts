@@ -80,6 +80,9 @@ export interface Furniture {
   /** Tables and desks: how far their chairs stand out from the edge, in metres (centre of the
    *  seat to the table edge). Below 0 they are tucked in, around 0.45 someone is sitting there. */
   chairGap?: number;
+  /** Part of the home as drawn on the imported plan (kitchen units, toilet, built-in wardrobes):
+   *  the interior designer keeps it where it is and furnishes around it. */
+  fixed?: boolean;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';
