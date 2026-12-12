@@ -533,7 +533,8 @@ export function openImportWizard(onDone: () => void) {
       const inside = (labels?.rooms ?? []).filter((l) => pointInPoly({ x: l.x * mpp, y: l.y * mpp }, poly));
       if (!inside.length) return { id: uid('r'), name: `Room ${++unnamed}`, type: 'other' as const, poly };
       const typed = inside.map((l) => ({ l, t: roomTypeFromName(l.name) })).sort((a, b) => PRIORITY.indexOf(a.t) - PRIORITY.indexOf(b.t));
-      return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly };
+      const at = inside.map((l) => ({ name: l.name, x: +(l.x * mpp).toFixed(2), y: +(l.y * mpp).toFixed(2) }));
+      return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly, labels: at };
     });
     const named = geo.rooms.length - unnamed;
     pending = {

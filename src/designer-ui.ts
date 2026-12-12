@@ -107,7 +107,7 @@ export function openDesigner(start: { roomId?: string } = {}) {
       : `<b>Alternative ${alt % maxAlts}</b> <span class="muted">of ${maxAlts - 1}</span>`;
     const notes = el.querySelector<HTMLDetailsElement>('.d-notes')!;
     notes.hidden = mode === 'restyle' || !report.length;
-    notes.innerHTML = `<summary>Designer notes${report.some((x) => x.layout.missed.length) ? ' <span class="warn">· some wishes did not fit</span>' : ''}</summary>` + report.map(({ name, layout }) => `
+    notes.innerHTML = `<summary>Designer notes${report.some((x) => x.layout.missed.length) ? ' <span class="warn">· some pieces did not fit</span>' : ''}</summary>` + report.map(({ name, layout }) => `
       <div class="d-note"><b>${esc(name)}</b>${layout.missed.map((m) => `<p class="warn">✕ ${esc(m)}</p>`).join('')}${layout.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</div>`).join('');
     if (scope === 'room' || report.some((x) => x.layout.missed.length)) notes.open = true;
   };

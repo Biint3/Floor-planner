@@ -50,6 +50,8 @@ export interface Room {
   listedArea?: number;
   /** What the user asked the interior designer to include (true) or leave out (false). */
   wishes?: Partial<Record<string, boolean>>;
+  /** Names printed inside the room on the imported plan, with their position (m), e.g. where "Køk." sits in an open plan. */
+  labels?: { name: string; x: number; y: number }[];
 }
 
 export interface Furniture {

@@ -5,7 +5,7 @@
 // chosen interior style (styles.ts).
 
 import { bikeFootprint } from './bikes';
-import { isOpenPlanKitchen } from './danish';
+import { isOpenPlanKitchen, roomTypeFromName } from './danish';
 import { DEF } from './furniture';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { dress, styleById, type Density, type InteriorStyle } from './styles';
@@ -71,6 +71,8 @@ interface Ctx {
   out: Furniture[];
   /** Room outline, for L-shaped and other non-rectangular rooms. */
   poly: Room['poly'];
+  /** Names printed inside the room on the imported plan (where "Køk." sits in an open plan). */
+  labels: NonNullable<Room['labels']>;
   f: Floor;
   /** Sloped ceilings: tall pieces must not go where the ceiling is low. */
   zones: SlopeZone[];
@@ -98,9 +100,9 @@ function vary<T>(ctx: Ctx, slot: number, list: T[]): T[] {
   return [list[1], list[0], ...list.slice(2)];
 }
 const rankOf = (ctx: Ctx, slot: number) => (ctx.v >> slot) & 1;
-function gotOrMissed(ctx: Ctx, id: WishId, ok: boolean, need: string) {
+function gotOrMissed(ctx: Ctx, id: WishId, ok: boolean, need: string, expected = false) {
   if (ok) ctx.got.add(id);
-  else if (ctx.wish[id]) ctx.missed.push(need);
+  else if (ctx.wish[id] || (expected && ctx.wish[id] !== false)) ctx.missed.push(need);
 }
 
 /** Whether a footprint lies inside the room outline, not just its bounding box. */
@@ -108,7 +110,14 @@ function inRoom(ctx: Ctx, fp: BBox): boolean {
   if (ctx.poly.length <= 4) return true;
   const m = 0.05;
   const xs = [fp.minX + m, (fp.minX + fp.maxX) / 2, fp.maxX - m], ys = [fp.minY + m, (fp.minY + fp.maxY) / 2, fp.maxY - m];
-  return xs.every((x) => ys.every((y) => pointInPoly({ x, y }, ctx.poly)));
+  if (!xs.every((x) => ys.every((y) => pointInPoly({ x, y }, ctx.poly)))) return false;
+  // a wall stub poking into the room leaves a notch the sample points can miss
+  const inside = (p: { x: number; y: number }) => p.x > fp.minX + m && p.x < fp.maxX - m && p.y > fp.minY + m && p.y < fp.maxY - m;
+  return !ctx.poly.some((p, i) => {
+    const q = ctx.poly[(i + 1) % ctx.poly.length];
+    for (let k = 0; k <= 10; k++) if (inside({ x: p.x + ((q.x - p.x) * k) / 10, y: p.y + ((q.y - p.y) * k) / 10 })) return true;
+    return false;
+  });
 }
 
 function edgeLen(b: BBox, e: Edge) { return e === 'n' || e === 's' ? b.maxX - b.minX : b.maxY - b.minY; }
@@ -169,7 +178,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   const s = o.style ?? styleById();
   const lvl = { essential: 0, balanced: 1, layered: 2 }[o.density ?? s.density];
   return {
-    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f), s, lvl,
+    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, labels: (room.labels ?? []).filter((l) => pointInPoly(l, room.poly)), f, zones: slopeZones(f), s, lvl,
     wish: o.wishes ?? {}, v, notes: [], missed: [], got: new Set(), cost: 0,
   };
 }
@@ -205,6 +214,8 @@ interface PlaceOpts {
   offset?: number;
   /** Free floor needed in front of the piece (walkway / door / drawer clearance); it is reserved. */
   clearance?: number;
+  /** How far the piece may slide from where it was asked for (a nightstand belongs next to the bed). */
+  maxShift?: number;
 }
 
 /** Whether a piece fits against edge `e` centred at `along`; its position, footprint and walkway if so. */
@@ -238,7 +249,7 @@ function tryPlace(ctx: Ctx, kind: string, e: Edge, pref: 'center' | 'start' | 'e
   const L = edgeLen(ctx.b, e);
   if (w > L) return null;
   const startPref = typeof pref === 'number' ? pref : pref === 'center' ? L / 2 : pref === 'start' ? w / 2 : L - w / 2;
-  for (let s = 0; s <= L; s += 0.05) for (const along of [startPref + s, startPref - s]) {
+  for (let s = 0; s <= Math.min(L, opts.maxShift ?? L) + 1e-6; s += 0.05) for (const along of [startPref + s, startPref - s]) {
     const ok = fit(ctx, kind, e, along, w, d, opts);
     if (!ok) continue;
     const it = commit(ctx, kind, ok.p.x, ok.p.y, w, d, ok.rot);
@@ -344,8 +355,10 @@ function onWall(ctx: Ctx, e: Edge, lo: number, hi: number): boolean {
 function blocksDoorSwing(ctx: Ctx, fp: BBox): boolean {
   const { b } = ctx;
   for (const e of EDGES) {
-    for (const [a, c] of ctx.doors[e]) {
+    for (let [a, c] of ctx.doors[e]) {
       let zone: BBox;
+      // the stored interval has 15 cm of clearance on each side; the leaf sweeps its own width
+      a += 0.15; c -= 0.15;
       const depth = Math.min(1.0, c - a);
       if (e === 'n') zone = { minX: b.minX + a, maxX: b.minX + c, minY: b.minY, maxY: b.minY + depth };
       else if (e === 's') zone = { minX: b.minX + a, maxX: b.minX + c, minY: b.maxY - depth, maxY: b.maxY };
@@ -506,7 +519,8 @@ function livingZone(ctx: Ctx, area: number, skip?: Edge) {
       }
       gotOrMissed(ctx, 'tv', !!tv, 'TV: no free wall facing the sofa at 2–4 m.');
     }
-    ctx.notes.push(`${sofaKind === 'sofa-bed' ? 'Sofa bed' : 'Sofa'} on the ${WALL_NAME[se]} wall${tv ? `, facing the TV ${(Math.hypot(tv.x - sofa.x, tv.y - sofa.y) - sofa.d / 2 - 0.22).toFixed(1)} m away` : ''}, coffee table 45 cm from the seat.`);
+    ctx.notes.push(`${sofaKind === 'sofa-bed' ? 'Sofa bed' : 'Sofa'} on the ${WALL_NAME[se]} wall${tv ? `, facing the TV ${(Math.hypot(tv.x - sofa.x, tv.y - sofa.y) - sofa.d / 2 - 0.22).toFixed(1)} m away` : ''}${table ? ', coffee table 45 cm from the seat' : ''}.`);
+    if (!table) ctx.missed.push('Coffee table: no free floor in front of the sofa.');
     if (sofaKind === 'sofa-bed') ctx.got.add('sofabed');
     // armchairs: beside the table, facing in, with a walkway behind them
     const nChairs = clamp(s.armchairs + (lvl - 1), 0, 2);
@@ -564,7 +578,14 @@ function fridgeRound(ctx: Ctx, e: Edge, run: Furniture): Furniture | null {
 function kitchenZone(ctx: Ctx, area: number): Edge | null {
   const { b, lvl } = ctx;
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-  for (const e of rankEdges(ctx, false)) {
+  let order = rankEdges(ctx, false);
+  // In an open plan the plan's own "Køk." label says where the kitchen is: start from the wall nearest it
+  const kl = ctx.labels.length > 1 ? (ctx.labels.find((l) => /køk|kitchen|kokken/i.test(l.name)) ?? ctx.labels.find((l) => roomTypeFromName(l.name) === 'kitchen')) : undefined;
+  if (kl) {
+    const dist = (e: Edge) => e === 'n' ? kl.y - b.minY : e === 's' ? b.maxY - kl.y : e === 'w' ? kl.x - b.minX : b.maxX - kl.x;
+    order = [...order].sort((a, c) => dist(a) - dist(c));
+  }
+  for (const e of order) {
     const L = edgeLen(b, e);
     // 1.1 m in front of the counters for working and opening the dishwasher; a shorter run when a door
     // is in the way or the fridge needs the end of the wall (never a fridge in front of a window)
@@ -656,12 +677,32 @@ function dining(ctx: Ctx, near: { x: number; y: number } | null) {
 
 /** Open-plan kitchen + living ("alrum"): kitchen first, then the sofa area, then dining between them. */
 function openPlan(ctx: Ctx, area: number) {
-  const before = ctx.out.length;
-  const ke = kitchenZone(ctx, area);
-  const kitchenItems = ctx.out.slice(before);
-  const k = kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0];
+  const mark = { placed: ctx.placed.length, out: ctx.out.length, notes: ctx.notes.length };
+  let ke = kitchenZone(ctx, area);
   // dining goes next to the kitchen before the sofa claims the room
-  if (want(ctx, 'dining', true)) gotOrMissed(ctx, 'dining', dining(ctx, k ?? null), 'Dining table: not enough free floor with room for the chairs.');
+  const near = () => {
+    const kitchenItems = ctx.out.slice(mark.out);
+    return kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0] ?? null;
+  };
+  if (want(ctx, 'dining', true)) {
+    let ok = dining(ctx, near());
+    // a dining table matters more than an island nobody asked for: drop the island and try again
+    const island = !ok && ctx.wish.island === undefined && ctx.out.slice(mark.out).some((x) => x.kind === 'island');
+    // the island is where you eat, or (the alternative, or when a table was asked for) it makes way for one
+    if (island && !ctx.wish.dining && !rankOf(ctx, 3)) {
+      ctx.notes.push('No room for a separate dining table: the island with its stools is where you eat.');
+      ok = true;
+    } else if (island) {
+      ctx.placed.length = mark.placed; ctx.out.length = mark.out; ctx.notes.length = mark.notes;
+      ctx.wish = { ...ctx.wish, island: false };
+      ke = kitchenZone(ctx, area);
+      delete ctx.wish.island;
+      ok = dining(ctx, near());
+      if (ok) ctx.notes.push('No island: the floor is better used for a dining table.');
+    }
+    if (ok) { if (ctx.out.some((x) => x.kind.startsWith('dining'))) ctx.got.add('dining'); }
+    else gotOrMissed(ctx, 'dining', ok, 'Dining table: not enough free floor with room for the chairs.', true);
+  }
   livingZone(ctx, area, ke ?? undefined);
 }
 
@@ -704,8 +745,8 @@ function bedroom(ctx: Ctx, area: number) {
     const bed = tryPlace(ctx, kind, be, pref, { w: bw, d: def.d });
     if (!bed) continue;
     const along = alongOf(ctx, be, bed);
-    tryPlace(ctx, 'nightstand', be, along - bw / 2 - 0.25);
-    if (double) tryPlace(ctx, 'nightstand', be, along + bw / 2 + 0.25);
+    tryPlace(ctx, 'nightstand', be, along - bw / 2 - 0.25, { maxShift: 0.1 });
+    if (double) tryPlace(ctx, 'nightstand', be, along + bw / 2 + 0.25, { maxShift: 0.1 });
     // 60 cm to get in on each side (in front of the nightstands), 60–70 cm at the foot
     const foot = depthFrom(b, be) - def.d >= 1.3 ? 0.7 : 0.6;
     reserve(ctx, edgeBox(ctx, be, along - bw / 2 - 0.6, along - bw / 2, 0.62, def.d));
@@ -839,7 +880,7 @@ function layoutRoom(ctx: Ctx, room: Room) {
       break;
     case 'living':
       // a big living room ("stue") also holds the dining table
-      if (want(ctx, 'dining', area >= 30)) gotOrMissed(ctx, 'dining', dining(ctx, null), 'Dining table: not enough free floor with room for the chairs.');
+      if (want(ctx, 'dining', area >= 30)) gotOrMissed(ctx, 'dining', dining(ctx, null), 'Dining table: not enough free floor with room for the chairs.', true);
       livingZone(ctx, area);
       break;
     case 'kitchen': {
@@ -864,7 +905,14 @@ function layoutRoom(ctx: Ctx, room: Room) {
         for (const e of edges) if ((tub = !!tryPlace(ctx, 'bathtub', e, 'end', { w: Math.min(1.7, edgeLen(b, e)), clearance: 0.6 }))) break;
         gotOrMissed(ctx, 'bathtub', tub, 'Bathtub: needs a wall of about 1.7 m with 60 cm in front.');
       }
-      if (!tub) { for (const e of edges) if (tryPlace(ctx, 'shower', e, 'end', { w: Math.min(0.9, minDim), d: Math.min(0.9, minDim) })) break; }
+      if (!tub) {
+        let ok = false;
+        for (const sz of [0.9, 0.8]) {
+          for (const e of edges) if ((ok = !!tryPlace(ctx, 'shower', e, 'end', { w: Math.min(sz, minDim), d: Math.min(sz, minDim) }))) break;
+          if (ok) break;
+        }
+        if (!ok) ctx.missed.push('Shower: no corner of 80 × 80 cm clear of the door.');
+      }
       // 60 cm in front of the toilet and the basin
       for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;
       for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: area > 6 && lvl >= 1 ? 1.0 : 0.6, clearance: 0.6 }) || tryPlace(ctx, 'vanity', e, 'center', { clearance: 0.5 })) break;
