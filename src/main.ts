@@ -3,7 +3,7 @@ import { furnishRoom } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
-import { CATALOG, DEF, defaultColor, FURNITURE_COLORS, symbol2D } from './furniture';
+import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, FURNITURE_COLORS, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
@@ -12,7 +12,7 @@ import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  type BikeMount, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project,
 } from './model';
 import { esc, isTyping, PlanView, toast } from './plan';
@@ -618,6 +618,7 @@ function renderProps(): string {
       <label class="field"><span>Rotation (°)</span><input class="p-rot" type="number" step="15" value="${fu.rot}"></label>
     </div>
     <label class="field"><span>Turn</span><input class="p-rot-range" type="range" min="0" max="345" step="15" value="${((fu.rot % 360) + 360) % 360}"></label>
+    ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button>${wallish ? '<button class="btn small p-snap">Snap to wall</button>' : ''}</div>
     <p class="muted small">Drag the item to move it and the handles to resize it, in the plan or in 3D; in the plan the round knob turns it (Shift = fine). Walls stop it; hold Alt to pass through.</p>
     <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>
@@ -627,6 +628,20 @@ function renderProps(): string {
       ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
       ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
     </div>`;
+}
+
+/** How far the chairs of a table or desk stand out, as words. */
+function chairWords(gap: number): string {
+  return gap < 0 ? 'tucked in' : gap < 0.3 ? 'set at the table' : 'pulled out, in use';
+}
+
+function chairRow(fu: Furniture): string {
+  const gap = chairGapOf(fu), def = CHAIR_GAP[fu.kind];
+  const presets: [string, number][] = [['Tuck in', CHAIR_GAP_RANGE.min], ['Normal', def], ['In use', 0.45]];
+  return `<div class="field chair-gap"><span>Chairs: <b class="p-chair-words">${chairWords(gap)}</b> <span class="muted p-chair-cm">(${Math.round(gap * 100)} cm)</span></span>
+      <input class="p-chair" type="range" min="${CHAIR_GAP_RANGE.min}" max="${CHAIR_GAP_RANGE.max}" step="0.01" value="${gap}">
+      <div class="range-ends"><span>Tucked in</span><span>Pulled out</span></div>
+      <div class="btn-row">${presets.map(([n, v]) => `<button class="btn small p-chair-set${Math.abs(gap - v) < 0.005 ? ' on' : ''}" data-gap="${v}">${n}</button>`).join('')}</div></div>`;
 }
 
 function bindProps(side: HTMLElement) {
@@ -725,6 +740,20 @@ function bindProps(side: HTMLElement) {
     side.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c!)));
     q<HTMLInputElement>('.p-color')?.addEventListener('change', (e) => setColor((e.target as HTMLInputElement).value));
     q('.p-color-reset')?.addEventListener('click', () => store.mutate(() => { fu.color = undefined; }));
+    const cg = q<HTMLInputElement>('.p-chair');
+    if (cg) {
+      const show = () => {
+        const g = chairGapOf(fu);
+        q<HTMLElement>('.p-chair-words')!.textContent = chairWords(g);
+        q<HTMLElement>('.p-chair-cm')!.textContent = `(${Math.round(g * 100)} cm)`;
+      };
+      cg.onpointerdown = () => store.checkpoint();
+      cg.oninput = () => { fu.chairGap = +(+cg.value).toFixed(2); show(); store.changed('drag'); };
+      cg.onchange = () => store.changed('project');
+      side.querySelectorAll<HTMLButtonElement>('.p-chair-set').forEach((b) => {
+        b.onclick = () => store.mutate(() => { fu.chairGap = +b.dataset.gap!; });
+      });
+    }
     const rr = q<HTMLInputElement>('.p-rot-range');
     if (rr) {
       rr.onpointerdown = () => store.checkpoint();

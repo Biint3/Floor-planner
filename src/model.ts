@@ -69,6 +69,9 @@ export interface Furniture {
   name?: string;
   /** Links a bike to one of the user's own bikes (sizes come from there). */
   bikeId?: string;
+  /** Tables and desks: how far their chairs stand out from the edge, in metres (centre of the
+   *  seat to the table edge). Below 0 they are tucked in, around 0.45 someone is sitting there. */
+  chairGap?: number;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';

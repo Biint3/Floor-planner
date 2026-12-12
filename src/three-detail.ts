@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bedWallParts, defaultColor } from './furniture';
+import { bedWallParts, chairGapOf, defaultColor } from './furniture';
 import type { Furniture } from './model';
 import { fabricTexture, grainTexture, stoneTexture } from './textures';
 import { applyPbr, metreUV } from './pbr';
@@ -107,7 +107,18 @@ function chair(g: THREE.Object3D, x: number, z: number, rotY: number) {
   back.rotation.x = -0.12;
   c.position.set(x, 0, z);
   c.rotation.y = rotY;
+  tagChair(c, x, z, rotY);
   g.add(c);
+}
+
+/**
+ * Marks a chair of a table or desk so the 3D view can slide it in and out: `axis` points from
+ * the table outwards, `base` is the distance along it of the table edge (centre = base + gap).
+ */
+function tagChair(c: THREE.Object3D, x: number, z: number, rotY: number) {
+  const ax = -Math.sin(rotY), az = -Math.cos(rotY); // the chair's back faces away from the table
+  const along = x * ax + z * az;
+  c.userData.chair = { ax, az, along, px: x - ax * along, pz: z - az * along };
 }
 
 function bed(g: THREE.Group, w: number, d: number, col: string, double: boolean) {
@@ -274,6 +285,20 @@ function bedWall(g: THREE.Group, w: number, d: number, col: string, floorHeight:
   g.add(bed_);
 }
 
+/** Swivel desk chair: five-star base, gas lift, upholstered seat and back (back at -z). */
+function deskChair(g: THREE.Group, w: number, col: string) {
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const leg = rb(g, 0.03, 0.025, w * 0.42, 0.01, metal('#2b2d30', 0.4), Math.sin(a) * w * 0.21, 0.05, Math.cos(a) * w * 0.21);
+    leg.rotation.y = a;
+    add(g, new THREE.SphereGeometry(0.025, 10, 8), paint('#1b1c1f'), Math.sin(a) * w * 0.42, 0.025, Math.cos(a) * w * 0.42);
+  }
+  cy(g, 0.022, 0.022, 0.36, metal(), 0, 0.07, 0, 10);
+  rb(g, 0.5, 0.08, 0.48, 0.035, fabric(col), 0, 0.43, 0.02);
+  const back = rb(g, 0.46, 0.5, 0.07, 0.035, fabric(col), 0, 0.55, -0.24);
+  back.rotation.x = -0.1;
+}
+
 /** Detailed model for the common pieces, or null to use the simpler built-in one. */
 export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | null {
   const g = new THREE.Group();
@@ -318,13 +343,15 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
     case 'dining-table': {
       rb(g, w, 0.035, d, 0.01, wood('oak'), 0, 0.715, 0);
       taperedLegs(g, w, d, 0.715, 0.09, wood('oak'), 0.028, 0.04);
+      // chairs stand `gap` out from the edge: tucked in, set for dinner or pulled out
+      const gap = chairGapOf(f);
       const n = Math.max(1, Math.round((w - 0.2) / 0.6));
       for (let i = 0; i < n; i++) {
         const x = -w / 2 + (w / n) * (i + 0.5);
-        chair(g, x, -d / 2 - 0.2, 0);
-        chair(g, x, d / 2 + 0.2, Math.PI);
+        chair(g, x, -d / 2 - gap, 0);
+        chair(g, x, d / 2 + gap, Math.PI);
       }
-      if (w > 1.5) { chair(g, -w / 2 - 0.2, 0, Math.PI / 2); chair(g, w / 2 + 0.2, 0, -Math.PI / 2); }
+      if (w > 1.5) { chair(g, -w / 2 - gap, 0, Math.PI / 2); chair(g, w / 2 + gap, 0, -Math.PI / 2); }
       lathe(g, [[0, 0], [0.06, 0], [0.07, 0.1], [0.03, 0.22], [0.035, 0.24], [0, 0.23]], ceramic(), 0, 0.75, 0);
       break;
     }
@@ -333,7 +360,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       lathe(g, [[0.3, 0], [0.32, 0.02], [0.06, 0.08], [0.05, 0.68], [0.12, 0.715], [0, 0.715]], wood('walnut'));
       const n = w > 1.3 ? 6 : 4;
       for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + Math.PI / 4, R = w / 2 + 0.16;
+        const a = (i / n) * Math.PI * 2 + Math.PI / 4, R = w / 2 + chairGapOf(f);
         chair(g, Math.cos(a) * R, Math.sin(a) * R, -a - Math.PI / 2);
       }
       lathe(g, [[0, 0], [0.06, 0], [0.07, 0.08], [0.03, 0.18], [0, 0.17]], ceramic(), 0, 0.75, 0);
@@ -447,6 +474,13 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       rb(g, 0.62, 0.36, 0.025, 0.006, metal('#1b1c1f', 0.4), 0, 0.88, -d / 2 + 0.16);
       rb(g, 0.6, 0.34, 0.004, 0.002, glassDark(), 0, 0.89, -d / 2 + 0.174);
       rb(g, 0.42, 0.012, 0.13, 0.004, paint('#e8e8e8', 0.4), 0, 0.75, 0.02);
+      // its swivel chair, facing the desk, `chairGap` out from the front edge
+      const c = new THREE.Group();
+      deskChair(c, 0.6, '#3b3d41');
+      c.position.z = d / 2 + chairGapOf(f);
+      c.rotation.y = Math.PI;
+      tagChair(c, 0, c.position.z, Math.PI);
+      g.add(c);
       break;
     }
     case 'toilet': {
@@ -488,19 +522,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       break;
     }
     case 'plant': plant(g, w, f.d && f.w ? Math.max(0.6, Math.min(1.6, 1.2)) : 1.2); break;
-    case 'office-chair': {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const leg = rb(g, 0.03, 0.025, w * 0.42, 0.01, metal('#2b2d30', 0.4), Math.sin(a) * w * 0.21, 0.05, Math.cos(a) * w * 0.21);
-        leg.rotation.y = a;
-        add(g, new THREE.SphereGeometry(0.025, 10, 8), paint('#1b1c1f'), Math.sin(a) * w * 0.42, 0.025, Math.cos(a) * w * 0.42);
-      }
-      cy(g, 0.022, 0.022, 0.36, metal(), 0, 0.07, 0, 10);
-      rb(g, 0.5, 0.08, 0.48, 0.035, fabric(col), 0, 0.43, 0.02);
-      const back = rb(g, 0.46, 0.5, 0.07, 0.035, fabric(col), 0, 0.55, -0.24);
-      back.rotation.x = -0.1;
-      break;
-    }
+    case 'office-chair': deskChair(g, w, col); break;
     default:
       return null;
   }
