@@ -48,6 +48,8 @@ export interface Room {
   floor?: import('./floors').FloorKind;
   /** Area as printed in the source brochure, for comparison. */
   listedArea?: number;
+  /** What the user asked the interior designer to include (true) or leave out (false). */
+  wishes?: Partial<Record<string, boolean>>;
 }
 
 export interface Furniture {

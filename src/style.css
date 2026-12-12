@@ -507,3 +507,21 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .d-rules summary { cursor: pointer; }
 .d-rules ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
 .designer .btn-row .btn.primary { flex: 1; justify-content: center; }
+.d-wishes { display: flex; flex-direction: column; gap: 5px; }
+.d-wishes .lbl { font-size: 11.5px; color: var(--muted); }
+.d-wishes .lbl .muted { font-size: 10.5px; }
+.wish-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wish-type { font-size: 11px; font-weight: 600; width: 100%; margin-top: 2px; }
+.wish { border: 1px dashed var(--line2); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; color: #55585e; }
+.wish:hover { border-color: #9a9da3; color: var(--text); }
+.wish.own { border-style: solid; }
+.wish.yes { border: 1px solid #2f8a57; background: #e8f5ed; color: #1f6b41; font-weight: 550; }
+.wish.no { border: 1px solid #d9b3ab; background: #fbf0ee; color: #a3412e; text-decoration: line-through; }
+.d-alt { display: flex; align-items: center; gap: 6px; background: var(--chip); border-radius: 9px; padding: 4px 6px; }
+.d-alt .d-alt-label { flex: 1; }
+.d-alt .icon-btn { width: 26px; height: 26px; font-size: 16px; }
+.d-notes { border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; }
+.d-notes summary { cursor: pointer; font-weight: 550; }
+.d-note { margin-top: 6px; }
+.d-note p { margin: 2px 0 0; color: #44474d; }
+.d-note p.warn, .d-notes .warn { color: #a35a12; }

@@ -1,8 +1,11 @@
-// The "Interior designer" panel: pick a style, how full the rooms get and which rooms, and the plan
-// (and 3D) re-furnish live underneath. Keep commits it as one undo step, Cancel puts everything back.
+// The "Interior designer" panel: pick a style, how full the rooms get, which rooms and what you want in
+// them (a desk in the bedroom, a TV, a reading chair…). The plan and 3D re-furnish live underneath,
+// with the designer's best layout first, alternatives one click away and notes on why things go
+// where they go. Keep commits it as one undo step, Cancel puts everything back.
 
-import { furnishable, furnishRoom, keepOnRefurnish } from './autofurnish';
-import { pointInPoly, type Floor, type Furniture, type Room } from './model';
+import { furnishable, keepOnRefurnish, proposeLayouts, WISHES, type Layout, type WishId, type Wishes } from './autofurnish';
+import { ROOM_TYPE_LABEL } from './danish';
+import { pointInPoly, type Floor, type Furniture, type Room, type RoomType } from './model';
 import { esc, toast } from './plan';
 import { store } from './store';
 import { DENSITY, dress, STYLES, styleById, type Density } from './styles';
@@ -19,6 +22,8 @@ const MODES: { id: Mode; name: string; hint: string }[] = [
 let open: HTMLElement | null = null;
 
 const inRoom = (fu: Furniture, r: Room) => pointInPoly(fu, r.poly);
+/** Room types that have wishes, in the order the panel lists them. */
+const WISH_TYPES: RoomType[] = ['living', 'bedroom', 'office', 'kitchen', 'bath', 'entry'];
 
 export function openDesigner(start: { roomId?: string } = {}) {
   open?.querySelector<HTMLButtonElement>('.d-cancel')?.click();
@@ -35,6 +40,13 @@ export function openDesigner(start: { roomId?: string } = {}) {
   let mode: Mode = 'replace';
   const hasFurniture = p.floors.some((f) => f.furniture.some((fu) => !keepOnRefurnish(fu)));
   if (hasFurniture && !room && p.style) mode = 'restyle';
+  /** Wishes per room type set in the panel (unset = each room's own, else the designer decides). */
+  let wishes: Partial<Record<RoomType, Wishes>> = {};
+  const roomWishes = () => { wishes = room ? { [room.type]: { ...(room.wishes as Wishes | undefined) } } : {}; };
+  roomWishes();
+  /** Which proposed layout to show (0 = the designer's best). */
+  let alt = 0;
+  let maxAlts = 1;
 
   // everything is restored from here on each change, and on Cancel
   const original = JSON.stringify(p.floors.map((f) => f.furniture));
@@ -51,12 +63,20 @@ export function openDesigner(start: { roomId?: string } = {}) {
     const fs = scope === 'house' ? p.floors : [floor()];
     return fs.map((f) => [f, f.rooms]);
   };
+  /** The wishes a room is furnished with: the panel's for its type over the room's own. */
+  const effective = (r: Room): Wishes => {
+    const own: Wishes = scope === 'room' ? {} : { ...(r.wishes as Wishes | undefined) };
+    for (const [k, v] of Object.entries(wishes[r.type] ?? {})) if (v !== undefined) own[k as WishId] = v;
+    return own;
+  };
 
   const apply = () => {
     restore();
     const s = styleById(styleId);
     let added = 0, rooms = 0, recoloured = 0;
+    maxAlts = 1;
     const untyped: string[] = [];
+    const report: { name: string; layout: Layout }[] = [];
     for (const [f, rs] of targets()) {
       for (const r of rs) {
         if (mode === 'restyle') {
@@ -67,21 +87,39 @@ export function openDesigner(start: { roomId?: string } = {}) {
         const mine = f.furniture.filter((fu) => inRoom(fu, r) && !keepOnRefurnish(fu));
         if (mode === 'empty' && mine.length) continue;
         f.furniture = f.furniture.filter((fu) => !mine.includes(fu));
-        const items = furnishRoom(r, f, { style: s, density });
-        f.furniture.push(...items);
-        added += items.length; rooms++;
+        const layouts = proposeLayouts(r, f, { style: s, density, wishes: effective(r) });
+        if (!layouts.length) continue;
+        maxAlts = Math.max(maxAlts, layouts.length);
+        const lay = layouts[alt % layouts.length];
+        f.furniture.push(...lay.items);
+        added += lay.items.length; rooms++;
+        if (lay.notes.length || lay.missed.length) report.push({ name: r.name, layout: lay });
       }
     }
     store.changed('drag');
-    const sum = el.querySelector('.d-sum')!;
-    sum.innerHTML = mode === 'restyle'
+    el.querySelector('.d-sum')!.innerHTML = mode === 'restyle'
       ? `Recoloured <b>${recoloured}</b> pieces in the ${esc(s.name)} palette.`
       : `<b>${added}</b> pieces in <b>${rooms}</b> room${rooms === 1 ? '' : 's'}.` + (untyped.length ? ` <span class="warn">${untyped.length} room${untyped.length === 1 ? ' has' : 's have'} no type (${esc(untyped.slice(0, 3).join(', '))}${untyped.length > 3 ? '…' : ''}) – set it in the room list to furnish ${untyped.length === 1 ? 'it' : 'them'}.</span>` : '');
+    const altEl = el.querySelector<HTMLElement>('.d-alt')!;
+    altEl.hidden = mode === 'restyle' || maxAlts < 2;
+    el.querySelector('.d-alt-label')!.innerHTML = alt % maxAlts === 0
+      ? '<b>Best layout</b> <span class="muted">· the designer\'s pick</span>'
+      : `<b>Alternative ${alt % maxAlts}</b> <span class="muted">of ${maxAlts - 1}</span>`;
+    const notes = el.querySelector<HTMLDetailsElement>('.d-notes')!;
+    notes.hidden = mode === 'restyle' || !report.length;
+    notes.innerHTML = `<summary>Designer notes${report.some((x) => x.layout.missed.length) ? ' <span class="warn">· some wishes did not fit</span>' : ''}</summary>` + report.map(({ name, layout }) => `
+      <div class="d-note"><b>${esc(name)}</b>${layout.missed.map((m) => `<p class="warn">✕ ${esc(m)}</p>`).join('')}${layout.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</div>`).join('');
+    if (scope === 'room' || report.some((x) => x.layout.missed.length)) notes.open = true;
   };
 
   const close = () => { el.remove(); if (open === el) open = null; document.removeEventListener('keydown', onKey, true); };
   const keep = () => {
     p.style = styleId;
+    // remember the wishes on each room, so re-furnishing later honours them
+    if (mode !== 'restyle') for (const [, rs] of targets()) for (const r of rs) {
+      const w = Object.fromEntries(Object.entries(effective(r)).filter(([, v]) => v !== undefined));
+      if (Object.keys(w).length) r.wishes = w; else delete r.wishes;
+    }
     close();
     store.changed('project');
     toast(`${styleById(styleId).name} look applied · Ctrl+Z to undo`);
@@ -101,6 +139,22 @@ export function openDesigner(start: { roomId?: string } = {}) {
   const seg = <T extends string>(cls: string, items: { id: T; name: string; hint: string; disabled?: boolean }[], cur: T) =>
     `<div class="seg ${cls}">${items.map((i) => `<button data-id="${i.id}" class="${i.id === cur ? 'on' : ''}" title="${esc(i.hint)}" ${i.disabled ? 'disabled' : ''}>${esc(i.name)}</button>`).join('')}</div>`;
 
+  /** Wish chips for the room types in scope: click to cycle designer's choice → include → leave out. */
+  const wishPanel = () => {
+    if (mode === 'restyle') return '';
+    const inScope = targets().flatMap(([, rs]) => rs);
+    const groups = WISH_TYPES.filter((t) => inScope.some((r) => r.type === t));
+    if (!groups.length) return '';
+    return `<div class="d-wishes"><span class="lbl">What you want <span class="muted">· click once to include, twice to leave out</span></span>${groups.map((t) => `
+      <div class="wish-row">${scope === 'room' ? '' : `<span class="wish-type">${esc(ROOM_TYPE_LABEL[t].en)}</span>`}${WISHES.filter((w) => w.types.includes(t)).map((w) => {
+        const v = wishes[t]?.[w.id];
+        const own = scope !== 'room' && v === undefined && inScope.some((r) => r.type === t && (r.wishes as Wishes | undefined)?.[w.id] !== undefined);
+        const st = v === true ? 'yes' : v === false ? 'no' : 'auto';
+        const tip = st === 'yes' ? 'Included – the designer finds the best spot' : st === 'no' ? 'Left out' : `The designer decides${own ? ' (some rooms keep their own choice)' : ''}`;
+        return `<button class="wish ${st}${own ? ' own' : ''}" data-type="${t}" data-id="${w.id}" title="${esc(tip)}">${st === 'yes' ? '✓ ' : st === 'no' ? '✕ ' : ''}${esc(w.label)}</button>`;
+      }).join('')}</div>`).join('')}</div>`;
+  };
+
   const render = () => {
     const s = styleById(styleId);
     const scopes: { id: Scope; name: string; hint: string; disabled?: boolean }[] = [
@@ -110,7 +164,7 @@ export function openDesigner(start: { roomId?: string } = {}) {
     ];
     el.innerHTML = `
       <header>
-        <div><h3>✦ Interior designer</h3><p class="muted small">Choose a style and the plan is furnished live – try a few, then keep the one you like.</p></div>
+        <div><h3>✦ Interior designer</h3><p class="muted small">Choose a style and what you want in the rooms – the plan is furnished live. Try a few, then keep the one you like.</p></div>
         <button class="icon-btn d-x" title="Cancel (Esc)">✕</button>
       </header>
       <div class="style-cards">${STYLES.map((st) => `
@@ -120,27 +174,49 @@ export function openDesigner(start: { roomId?: string } = {}) {
         </button>`).join('')}</div>
       <p class="style-blurb"><b>${esc(s.name)}.</b> ${esc(s.blurb)}</p>
       <div class="d-grid">
-        <span class="lbl">How full</span>${seg('d-dens', DENSITY, density)}
         <span class="lbl">Rooms</span>${seg('d-scope', scopes, scope)}
         <span class="lbl">Furniture</span>${seg('d-mode', MODES, mode)}
+        <span class="lbl">How full</span>${seg('d-dens', DENSITY, density)}
+      </div>
+      ${wishPanel()}
+      <div class="d-alt" hidden>
+        <button class="icon-btn d-prev" title="Previous layout">‹</button>
+        <span class="d-alt-label small"></span>
+        <button class="btn small d-next" title="Show another layout: the main pieces on another wall or in the next-best spot">↻ Another layout</button>
       </div>
       <p class="d-sum small"></p>
-      <div class="btn-row"><button class="btn primary d-keep">Keep this look</button><button class="btn ghost d-cancel">Cancel</button>
-</div>
+      <details class="d-notes small" hidden></details>
+      <div class="btn-row"><button class="btn primary d-keep">Keep this look</button><button class="btn ghost d-cancel">Cancel</button></div>
       <details class="d-rules"><summary class="muted small">How the designer lays out rooms</summary><ul class="small muted">
         <li>Sofa on a solid wall, coffee table 45 cm in front, rug under its front legs, TV 2–4 m away on the facing wall</li>
         <li>90 cm walkways, door swings kept clear, 60 cm beside beds, 75–90 cm behind dining chairs, 1.1 m in front of the kitchen</li>
         <li>Headboard on a solid wall with nightstands and a rug under the lower two thirds</li>
-        <li>Desks get daylight from the side; tall pieces stay clear of windows; plants go in the brightest corners</li>
-        <li>Pendants over dining tables and islands, floor lamps by the sofa and reading chairs</li></ul></details>`;
+        <li>Desks get daylight from the side (or face the window), never the door at your back, with 75 cm for the chair</li>
+        <li>Tall pieces stay clear of windows; plants go in the brightest corners</li>
+        <li>Several layouts are tried for every room and ranked: what you asked for counts most, then the main pieces</li></ul></details>`;
     el.querySelectorAll<HTMLButtonElement>('.style-card').forEach((b) => (b.onclick = () => {
       styleId = b.dataset.id!;
       if (!densityTouched) density = styleById(styleId).density;
       render(); apply();
     }));
-    el.querySelectorAll<HTMLButtonElement>('.d-dens button').forEach((b) => (b.onclick = () => { density = b.dataset.id as Density; densityTouched = true; render(); apply(); }));
-    el.querySelectorAll<HTMLButtonElement>('.d-scope button').forEach((b) => (b.onclick = () => { scope = b.dataset.id as Scope; render(); apply(); }));
+    el.querySelectorAll<HTMLButtonElement>('.d-dens button').forEach((b) => (b.onclick = () => { density = b.dataset.id as Density; densityTouched = true; alt = 0; render(); apply(); }));
+    el.querySelectorAll<HTMLButtonElement>('.d-scope button').forEach((b) => (b.onclick = () => {
+      scope = b.dataset.id as Scope; alt = 0;
+      if (scope === 'room') roomWishes(); else wishes = {};
+      render(); apply();
+    }));
     el.querySelectorAll<HTMLButtonElement>('.d-mode button').forEach((b) => (b.onclick = () => { mode = b.dataset.id as Mode; render(); apply(); }));
+    el.querySelectorAll<HTMLButtonElement>('.wish').forEach((b) => (b.onclick = () => {
+      const t = b.dataset.type as RoomType, id = b.dataset.id as WishId;
+      const cur = wishes[t]?.[id];
+      const next: Wishes = { ...wishes[t] };
+      if (cur === undefined) next[id] = true; else if (cur) next[id] = false; else delete next[id];
+      wishes[t] = next;
+      alt = 0;
+      render(); apply();
+    }));
+    el.querySelector<HTMLButtonElement>('.d-next')!.onclick = () => { alt = (alt + 1) % Math.max(1, maxAlts); apply(); };
+    el.querySelector<HTMLButtonElement>('.d-prev')!.onclick = () => { alt = (alt - 1 + maxAlts) % Math.max(1, maxAlts); apply(); };
     el.querySelector<HTMLButtonElement>('.d-keep')!.onclick = keep;
     el.querySelector<HTMLButtonElement>('.d-cancel')!.onclick = cancel;
     el.querySelector<HTMLButtonElement>('.d-x')!.onclick = cancel;
