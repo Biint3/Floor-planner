@@ -145,6 +145,7 @@ export function ensureSharedDefs() {
   svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
   svg.innerHTML = `<defs>${floorPatternDefs()}
     <filter id="fu-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0.012" dy="0.03" stdDeviation="0.025" flood-color="#2a1d10" flood-opacity="0.28"/></filter>
+    <pattern id="slope-hatch" patternUnits="userSpaceOnUse" width="0.11" height="0.11" patternTransform="rotate(45)"><line x1="0.03" y1="0" x2="0.03" y2="0.11" stroke="#41506b" stroke-width="0.012" stroke-opacity="0.4"/></pattern>
     <filter id="room-shadow" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="0.06" stdDeviation="0.12" flood-color="#2a2a2a" flood-opacity="0.22"/></filter>
   </defs>`;
   document.body.prepend(svg);

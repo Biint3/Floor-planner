@@ -8,10 +8,11 @@ import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
 import { loadMyItems } from './myitems';
+import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  type BikeMount, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project,
 } from './model';
 import { esc, isTyping, PlanView, toast } from './plan';
@@ -490,6 +491,38 @@ function bindDefaultPanel(side: HTMLElement) {
   side.querySelector<HTMLButtonElement>('.ul-del')?.addEventListener('click', () => store.mutate(() => { delete f.underlay; }));
 }
 
+/** Section drawing of a sloped ceiling: knee wall, slope, full height and the 1.5 m line. */
+function slopeDiagram(H: number, knee: number, pitch: number): string {
+  const rise = Math.tan((pitch * Math.PI) / 180), run = (H - knee) / rise;
+  const W = 300, Ht = 74, k = Math.min((Ht - 14) / H, (W - 70) / (run + 0.8));
+  const x0 = 24, y0 = Ht - 8, X = (m: number) => x0 + m * k, Y = (m: number) => y0 - m * k;
+  const d15 = (1.5 - knee) / rise;
+  let s = `<svg class="slope-diagram" viewBox="0 0 ${W} ${Ht}">`;
+  s += `<path d="M${X(0)} ${Y(0)} L${X(0)} ${Y(knee)} L${X(run)} ${Y(H)} L${W - 6} ${Y(H)} L${W - 6} ${Y(0)} Z" fill="#eef1f6"/>`;
+  if (d15 > 0 && 1.5 < H) s += `<path d="M${X(0)} ${Y(0)} L${X(0)} ${Y(knee)} L${X(d15)} ${Y(1.5)} L${X(d15)} ${Y(0)} Z" fill="#41506b" fill-opacity=".16"/><line x1="${X(d15)}" y1="${Y(0)}" x2="${X(d15)}" y2="${Y(1.5)}" stroke="#41506b" stroke-dasharray="4 2"/><text x="${X(d15) + 3}" y="${Y(0) - 3}" font-size="9" fill="#41506b">1.5 m at ${d15.toFixed(2)} m</text>`;
+  s += `<path d="M${X(0)} ${Y(0)} L${X(0)} ${Y(knee)} L${X(run)} ${Y(H)} L${W - 6} ${Y(H)}" fill="none" stroke="#2f3b55" stroke-width="2.5" stroke-linejoin="round"/>`;
+  s += `<line x1="8" y1="${Y(0)}" x2="${W - 6}" y2="${Y(0)}" stroke="#9aa1ad"/>`;
+  s += `<text x="${X(0) - 4}" y="${Y(knee / 2) + 3}" font-size="9" text-anchor="end" fill="#2f3b55">${knee.toFixed(2)}</text>`;
+  s += `<text x="${X(run) + 6}" y="${Y(H) + 11}" font-size="9" fill="#2f3b55">${H.toFixed(2)} m at ${run.toFixed(2)} m · ${pitch}°</text>`;
+  return s + '</svg>';
+}
+
+function slopeBox(f: Floor, w: Wall): string {
+  const sl = w.slope;
+  const head = `<div class="slope-head"><div><b>Sloped ceiling</b> <span class="muted small">· skråvæg</span></div><label class="switch"><input type="checkbox" class="p-slope" ${sl ? 'checked' : ''}><span></span></label></div>`;
+  if (!sl) return `<div class="slope-box">${head}<p class="muted small" style="margin:6px 0 0">For attic rooms under the roof: shows where the ceiling is low and flags furniture that does not fit.</p></div>`;
+  return `<div class="slope-box on">${head}
+    ${slopeDiagram(f.height, sl.knee, sl.pitch)}
+    <div class="grid2">
+      <label class="field"><span>Knee wall height (m)</span><input class="p-knee" type="number" step="0.05" min="0" max="${f.height}" value="${sl.knee}"></label>
+      <label class="field"><span>Roof pitch (°)</span><input class="p-pitch" type="number" step="5" min="10" max="80" value="${sl.pitch}"></label>
+    </div>
+    <div class="btn-row"><span class="seg">${[30, 40, 45, 50].map((p) => `<button class="p-pitch-pre ${sl.pitch === p ? 'on' : ''}" data-p="${p}">${p}°</button>`).join('')}</span>
+      <button class="btn small p-slope-flip" title="Put the slope on the other side of the wall">⇄ Other side</button></div>
+    <div class="btn-row"><button class="btn small p-slope-par">Same on parallel walls</button></div>
+  </div>`;
+}
+
 function renderProps(): string {
   const f = store.floor;
   const sel = store.ui.selection!;
@@ -503,6 +536,7 @@ function renderProps(): string {
         <label class="field"><span>Thickness (m)</span><input class="p-th" type="number" step="0.01" min="0.05" max="0.8" value="${w.thickness}"></label>
       </div>
       <label class="check"><input type="checkbox" class="p-ext" ${w.exterior ? 'checked' : ''}> Exterior wall (facade material)</label>
+      ${slopeBox(f, w)}
       <div class="btn-row"><button class="btn small add-door">+ Door</button><button class="btn small add-window">+ Window</button></div>
       <div class="btn-row"><button class="btn small ghost danger p-del">Delete wall</button></div>
       <p class="muted small">Drag the wall to move it, drag its end points to reshape.</p></div>`;
@@ -526,6 +560,7 @@ function renderProps(): string {
       <label class="field"><span>Type</span><select class="p-type">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en} · ${ROOM_TYPE_LABEL[t].da}</option>`).join('')}</select></label>
       <div class="grid2"><label class="field"><span>Area</span><input disabled value="${fmtArea(polyArea(r.poly))}"></label>
       <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
+      ${(() => { const low = lowArea(f, r.poly); return low > 0.05 ? `<p class="muted small">Sloped ceiling: <b>${fmtArea(low)}</b> has less than 1.5 m headroom, so <b>${fmtArea(Math.max(0, polyArea(r.poly) - low))}</b> is usable at full height.</p>` : ''; })()}
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
       <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
       <div class="btn-row"><button class="btn small primary p-furnish">✦ Furnish room</button><button class="btn small ghost danger p-del">Delete room</button></div>
@@ -557,6 +592,8 @@ function renderProps(): string {
   const colorRow = bike ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
   return `<div class="panel">${head(def ? `${def.label} <span class="muted">· ${def.da}</span>` : fu.kind)}
     <div class="prop-hero" style="--tint:${color}">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}<div><b>${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</b><span>${def?.h ? `${def.h.toFixed(2)} m high · ` : ''}rotated ${fu.rot}°</span></div></div>
+    ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
+    ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
     ${extra}
     ${colorRow}
     <div class="grid2">
@@ -582,6 +619,7 @@ function bindProps(side: HTMLElement) {
   const q = <T extends HTMLElement>(s: string) => side.querySelector(s) as T | null;
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
+  q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id)!;
     q<HTMLInputElement>('.p-len')!.onchange = (e) => {
@@ -597,6 +635,29 @@ function bindProps(side: HTMLElement) {
     };
     q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
     q<HTMLInputElement>('.p-ext')!.onchange = (e) => store.mutate(() => { w.exterior = (e.target as HTMLInputElement).checked; });
+    q<HTMLInputElement>('.p-slope')!.onchange = (e) => store.mutate(() => {
+      if ((e.target as HTMLInputElement).checked) w.slope = { side: defaultSlopeSide(f, w), ...DEFAULT_SLOPE };
+      else delete w.slope;
+    });
+    q<HTMLInputElement>('.p-knee')?.addEventListener('change', (e) => store.mutate(() => { w.slope!.knee = Math.max(0, Math.min(f.height - 0.1, +(e.target as HTMLInputElement).value)); }));
+    q<HTMLInputElement>('.p-pitch')?.addEventListener('change', (e) => store.mutate(() => { w.slope!.pitch = Math.max(10, Math.min(80, +(e.target as HTMLInputElement).value)); }));
+    side.querySelectorAll<HTMLButtonElement>('.p-pitch-pre').forEach((b) => { b.onclick = () => store.mutate(() => { w.slope!.pitch = +b.dataset.p!; }); });
+    q('.p-slope-flip')?.addEventListener('click', () => store.mutate(() => { w.slope!.side = w.slope!.side === 1 ? -1 : 1; }));
+    q('.p-slope-par')?.addEventListener('click', () => {
+      const d = wallDir(w);
+      let n = 0;
+      store.mutate(() => {
+        for (const o of f.walls) {
+          if (o === w || wallLen(o) < 1) continue;
+          const od = wallDir(o);
+          if (Math.abs(d.x * od.x + d.y * od.y) < 0.995) continue;
+          if (!o.exterior) continue;
+          o.slope = { side: defaultSlopeSide(f, o), knee: w.slope!.knee, pitch: w.slope!.pitch };
+          n++;
+        }
+      });
+      toast(n ? `Sloped ceiling added to ${n} parallel wall${n > 1 ? 's' : ''}.` : 'No parallel outer walls found.');
+    });
     q('.add-door')!.addEventListener('click', () => store.mutate(() => {
       const o = { id: uid('o'), wallId: w.id, t: 0.5, width: Math.min(0.9, wallLen(w) - 0.1), kind: 'door' as const, hinge: 'a' as const, side: 1 as const };
       f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };

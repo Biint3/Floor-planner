@@ -20,6 +20,8 @@ export interface MyItem {
   image?: string;
   wall?: boolean;
   z?: number;
+  /** Built-in piece it is drawn as (plan symbol and 3D), in its own size and colour, when there is no 3D model. */
+  like?: string;
 }
 
 const KEY = 'fp.myItems';
@@ -42,6 +44,16 @@ function register() {
 export function loadMyItems() {
   try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { items = []; }
   register();
+  // items saved before "Shown as" existed: guess the piece, and fix sizes read from the packaging
+  let fixed = false;
+  for (const i of items) {
+    if (i.like !== undefined) continue;
+    i.like = guessLike(i.label) ?? '';
+    const def = i.like ? DEF[i.like] : undefined;
+    if (def && i.h < def.h * 0.4) i.h = def.h;
+    fixed = true;
+  }
+  if (fixed) persist();
 }
 export function saveMyItem(i: MyItem) {
   const at = items.findIndex((x) => x.kind === i.kind);
@@ -67,9 +79,15 @@ export interface ProductInfo {
   w?: number;
   d?: number;
   h?: number;
+  images?: string[];
 }
 
-const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const decode = (s: string) => s
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+  .replace(/&oslash;/g, 'ø').replace(/&aelig;/g, 'æ').replace(/&aring;/g, 'å').replace(/&Oslash;/g, 'Ø')
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
 function meta(html: string, prop: string): string | undefined {
   const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']+)`, 'i');
@@ -88,16 +106,23 @@ const toM = (v: string, unit = 'cm') => {
 /** Width / depth / height (metres) from free text such as a product page or a pasted size table. */
 export function parseDimensions(text: string): Pick<ProductInfo, 'w' | 'd' | 'h'> {
   const t = decode(text).replace(/\s+/g, ' ');
+  // packaging sizes ("Pakke 1 af 2", "Emballage", "Package") are not the product's
+  const packing = /(?:pakke|pakning|emballage|kolli|packag|verpackung|colis|forsendelse|vægt|weight)/gi;
+  const product = /(?:mål|produktmål|dimensions?|measurements?|størrelse|product size|abmessungen)/gi;
+  const lastAt = (re: RegExp, upto: number) => { let i = -1; for (const m of t.slice(0, upto).matchAll(re)) i = m.index!; return i; };
+  /** Whether the text just before a position is about the shipping package rather than the product. */
+  const inPacking = (at: number) => lastAt(packing, at) > lastAt(product, at);
   const out: Pick<ProductInfo, 'w' | 'd' | 'h'> = {};
   const num = '(\\d+(?:[.,]\\d+)?)\\s*(mm|cm|m)\\b';
   const field = (names: string[]) => {
-    const m = t.match(new RegExp(`\\b(?:${names.join('|')})\\b\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*${num}`, 'i'));
+    const all = [...t.matchAll(new RegExp(`(?<![\\p{L}-])(?:${names.join('|')})(?![\\p{L}])\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*${num}`, 'giu'))];
+    const m = all.find((x) => !inPacking(x.index!)) ?? all[0];
     return m ? toM(m[1], m[2]) : undefined;
   };
-  out.w = field(['width', 'bredde', 'b', 'w', 'breite', 'largeur', 'ancho']);
-  out.d = field(['depth', 'dybde', 'd', 'tiefe', 'profondeur', 'fondo', 'seat depth']);
-  out.h = field(['height', 'højde', 'hojde', 'h', 'höhe', 'hauteur', 'alto']);
-  const len = field(['length', 'længde', 'laengde', 'l', 'länge', 'longueur', 'largo']);
+  out.w = field(['width', 'bredde', 'breite', 'largeur', 'ancho']);
+  out.d = field(['depth', 'dybde', 'tiefe', 'profondeur', 'fondo']);
+  out.h = field(['height', 'højde', 'hojde', 'höhe', 'hauteur', 'alto']);
+  const len = field(['length', 'længde', 'laengde', 'länge', 'longueur', 'largo']);
   const dm = t.match(new RegExp(`(?:diameter|durchmesser|Ø)\\s*[:=]?\\s*${num}`, 'i'));
   const dia = dm ? toM(dm[1], dm[2]) : undefined;
   if (!out.w && len) out.w = len;
@@ -125,24 +150,138 @@ export function parseProductPage(html: string, pageUrl: string): ProductInfo {
   let name = meta(html, 'og:title') ?? html.match(/<title[^>]*>([^<]+)/i)?.[1];
   if (name) name = decode(name).replace(/\s*[-|–]\s*(IKEA|JYSK|ILVA|Bolia|BoConcept|HAY|Muuto|Søstrene Grene|Normann Copenhagen|&Tradition|Sinnerup|Idemøbler|[A-Z][\w& ]{1,20})\s*$/i, '').trim();
   info.name = name;
-  info.image = abs(meta(html, 'og:image') ?? meta(html, 'twitter:image'));
-  // schema.org Product data: width / depth / height as QuantitativeValue
+  // photos: the share image first, then the page's product images (a plain shot on white is picked later)
+  const imgs: string[] = [];
+  const push = (u?: string) => { const x = abs(u && decode(u)); if (x && !imgs.includes(x) && !/\.(svg|gif)(\?|$)/i.test(x) && !/logo|icon|sprite|badge|flag/i.test(x)) imgs.push(x); };
+  push(meta(html, 'og:image')); push(meta(html, 'twitter:image'));
+  for (const m of html.matchAll(/"image"\s*:\s*(\[[^\]]*\]|"[^"]+")/gi)) for (const u of m[1].matchAll(/"(https?:[^"]+)"/g)) push(u[1]);
+  for (const m of html.matchAll(/<img[^>]+(?:data-src|src)=["']([^"']+)["']/gi)) push(m[1]);
+  info.images = imgs.slice(0, 8);
+  info.image = imgs[0];
+  // sizes: the visible text first (it says what the product measures), then data in scripts and schema.org
+  const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+  const dims = parseDimensions(visible);
+  info.w = dims.w; info.d = dims.d; info.h = dims.h;
+  if (!info.w || !info.d || !info.h) {
+    const raw = parseDimensions(html.replace(/<[^>]+>/g, ' ').replace(/["{},]/g, ' '));
+    info.w ??= raw.w; info.d ??= raw.d; info.h ??= raw.h;
+  }
   for (const k of ['width', 'depth', 'height'] as const) {
+    const key = k === 'width' ? 'w' : k === 'depth' ? 'd' : 'h';
+    if (info[key]) continue;
     const obj = html.match(new RegExp(`"${k}"\\s*:\\s*\\{([^}]*)\\}`, 'i'))?.[1];
     const val = obj?.match(/"value"\s*:\s*"?([\d.,]+)/)?.[1];
     if (obj && val) {
       const uc = obj.match(/"unitCode"\s*:\s*"(\w+)"/)?.[1] ?? obj.match(/"unitText"\s*:\s*"(\w+)"/)?.[1] ?? 'cm';
       const unit = /^(MMT|mm)$/i.test(uc) ? 'mm' : /^(MTR|m)$/i.test(uc) ? 'm' : 'cm';
       const v = toM(val, unit);
-      if (v && v < 6) info[k === 'width' ? 'w' : k === 'depth' ? 'd' : 'h'] = v;
+      if (v && v > 0.05 && v < 6) info[key] = v;
     }
   }
-  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
-  const dims = parseDimensions(text);
-  info.w ??= dims.w; info.d ??= dims.d; info.h ??= dims.h;
   const model = html.match(/["'(]((?:https?:)?\/\/[^"'()\s]+?\.glb(?:\?[^"'()\s]*)?)["')]/i) ?? html.match(/["']([^"'\s]+?\.glb)["']/i);
   info.model = abs(model?.[1]);
   return info;
+}
+
+/** Built-in piece an item most likely is, from its name (Danish or English). */
+const LIKE: [RegExp, string][] = [
+  [/seng med skab|sengevæg|bed wall/i, 'bed-wall'],
+  [/sovesofa|sofa ?bed|daybed|sovesofa/i, 'sofa-bed'],
+  [/sofabord|coffee ?table|sidebord|side ?table/i, 'coffee-table'],
+  [/hjørnesofa|sofa|couch/i, 'sofa'],
+  [/lænestol|armchair|lounge ?chair|hvilestol|loungestol/i, 'armchair'],
+  [/spisebord|dining ?table|bord.*(?:spise|køkken)/i, 'dining-table'],
+  [/skrivebord|desk/i, 'desk'],
+  [/kontorstol|office ?chair|gaming ?chair|skrivebordsstol/i, 'office-chair'],
+  [/barstol|bar ?stool|taburet|stool/i, 'stool'],
+  [/bænk|bench/i, 'dining-bench'],
+  [/stol|chair/i, 'chair'],
+  [/køjeseng|bunk/i, 'bunk-bed'],
+  [/enkeltseng|single bed|\b90x200|\bjuniorseng/i, 'bed-single'],
+  [/dobbeltseng|double bed|kontinentalseng|boxmadras|seng|bed\b|sengeramme|bed ?frame/i, 'bed-double'],
+  [/natbord|sengebord|bedside|nightstand/i, 'nightstand'],
+  [/garderobe|klædeskab|wardrobe|skab med .*døre|armoire/i, 'wardrobe'],
+  [/kommode|dresser|chest of drawers|skuffesektion/i, 'dresser'],
+  [/tv-?(?:bord|bænk|møbel|skab)|tv ?(?:bench|unit|stand)|media/i, 'tv-unit'],
+  [/skænk|sideboard|buffet|credenza/i, 'sideboard'],
+  [/reol|bogreol|bookcase|bookshelf|hylde|shelving|shelf unit/i, 'bookshelf'],
+  [/rundt tæppe|round rug/i, 'rug-round'],
+  [/tæppe|\brug\b|carpet/i, 'rug'],
+  [/gulvlampe|floor ?lamp/i, 'floor-lamp'],
+  [/pendel|pendant|loftlampe/i, 'pendant'],
+  [/plante|plant/i, 'plant'],
+  [/køleskab|fridge|refrigerator|fryser/i, 'fridge'],
+  [/opvaskemaskine|dishwasher/i, 'dishwasher'],
+  [/vaskemaskine|washing ?machine|washer/i, 'washer'],
+  [/tørretumbler|dryer/i, 'dryer'],
+  [/badekar|bathtub/i, 'bathtub'],
+  [/håndvask|vask.*skab|vanity|washbasin/i, 'vanity'],
+  [/skoreol|skoskab|shoe/i, 'shoe-rack'],
+  [/højskab|tall cabinet|vitrineskab|skab|cabinet/i, 'kitchen-tall'],
+];
+export function guessLike(name: string): string | undefined {
+  for (const [re, k] of LIKE) if (re.test(name) && DEF[k]) return k;
+  return undefined;
+}
+
+/** How "plain product shot" an image is: the share of near-white pixels along its border. */
+async function whiteBorder(blob: Blob): Promise<number> {
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0, 48, 48);
+  const px = g.getImageData(0, 0, 48, 48).data;
+  let white = 0, n = 0;
+  for (let i = 0; i < 48; i++) for (const [x, y] of [[i, 0], [i, 47], [0, i], [47, i]]) {
+    const o = (y * 48 + x) * 4;
+    if (px[o] > 232 && px[o + 1] > 232 && px[o + 2] > 232) white++;
+    n++;
+  }
+  return white / n;
+}
+
+/** Downloads a page's images and keeps the one that looks most like a cut-out product photo. */
+export async function pickProductImage(urls: string[]): Promise<Blob | null> {
+  let best: Blob | null = null, bestScore = -1;
+  for (const u of urls.slice(0, 6)) {
+    try {
+      const b = await (await proxyFetch(u)).blob();
+      if (!b.type.startsWith('image/') || b.size < 3000) continue;
+      const sc = await whiteBorder(b);
+      if (sc > bestScore) { best = b; bestScore = sc; }
+      if (sc > 0.9) break;
+    } catch { /* try the next one */ }
+  }
+  return best;
+}
+
+/** Product photo trimmed to the product (white margins removed), plus its main colour. */
+export async function productPhoto(src: Blob, max = 320): Promise<{ image: string; color: string; aspect: number }> {
+  const bmp = await createImageBitmap(src);
+  const k0 = Math.min(1, 400 / Math.max(bmp.width, bmp.height));
+  const W = Math.round(bmp.width * k0), H = Math.round(bmp.height * k0);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.drawImage(bmp, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0, r = 0, gg = 0, b = 0, n = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4;
+    if (px[o] > 235 && px[o + 1] > 235 && px[o + 2] > 235) continue;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    // main colour from the middle of the product, away from edges and shadows
+    r += px[o]; gg += px[o + 1]; b += px[o + 2]; n++;
+  }
+  const white = n < W * H * 0.97 && x1 > x0 && y1 > y0;
+  const sx = white ? x0 : 0, sy = white ? y0 : 0, sw = white ? x1 - x0 + 1 : W, sh = white ? y1 - y0 + 1 : H;
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const out = document.createElement('canvas'); out.width = Math.round(sw * k); out.height = Math.round(sh * k);
+  const og = out.getContext('2d')!;
+  og.fillStyle = '#fff'; og.fillRect(0, 0, out.width, out.height);
+  og.drawImage(c, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  const hex = (v: number) => Math.round(v / Math.max(1, n)).toString(16).padStart(2, '0');
+  return { image: out.toDataURL('image/jpeg', 0.86), color: n ? `#${hex(r)}${hex(gg)}${hex(b)}` : '#d9cbb5', aspect: sw / sh };
 }
 
 /** Fetch a URL through the app's proxy (needed for pages and files on other sites). */
@@ -199,14 +338,13 @@ export function buildMyItem(kind: string, w: number, d: number, h: number, color
       m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
       photoMats.set(it.kind + it.image.length, m);
     }
-    const s = Math.min(w, h) * 0.9;
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(s, s), m);
-    plane.position.set(0, h / 2, d / 2 + 0.002);
+    // the photo on the front, as large as fits while keeping its proportions
+    const img = (m as THREE.MeshStandardMaterial).map?.image as HTMLImageElement | undefined;
+    const aspect = img?.width && img.height ? img.width / img.height : w / h;
+    const pw = Math.min(w, h * aspect), ph = pw / aspect;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(pw * 0.98, ph * 0.98), m);
+    plane.position.set(0, h / 2, d / 2 + 0.003);
     g.add(plane);
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w, d) * 0.9, Math.min(w, d) * 0.9), m);
-    top.rotation.x = -Math.PI / 2;
-    top.position.set(0, h + 0.002, 0);
-    g.add(top);
   }
   return g;
 }
