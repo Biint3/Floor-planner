@@ -1,0 +1,743 @@
+import './style.css';
+import { furnishRoom } from './autofurnish';
+import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
+import { CATALOG, DEF, symbol2D } from './furniture';
+import { DEFAULT_MODEL } from './import/ai';
+import { openImportWizard } from './import/wizard';
+import {
+  cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  uid, wallLen, wallsBBox, type Facade, type Project,
+} from './model';
+import { esc, isTyping, PlanView, toast } from './plan';
+import { detectRooms } from './rooms';
+import { sampleProject } from './sample';
+import { store, type Tool, type ViewMode } from './store';
+import { ThreeView } from './three-view';
+
+const ICON: Record<string, string> = {
+  select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
+  wall: '<path d="M3 17V7h6v6h8V3"/><path d="M3 17h4" />',
+  room: '<path d="M4 4h12v12H4z"/><path d="M4 10h5"/>',
+  roomfill: '<path d="M4 4h12v12H4z"/><path d="M8 8l4 4M12 8l-4 4" opacity=".5"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/>',
+  door: '<path d="M4 16h3M13 16h3M7 16V6"/><path d="M7 6a10 10 0 0 1 10 10" stroke-dasharray="2 2"/>',
+  window: '<path d="M3 8h14v4H3z"/><path d="M3 10h14"/>',
+  furniture: '<path d="M4 9h12v5H4zM6 14v2M14 14v2M4 9V6h12v3"/>',
+  measure: '<path d="M3 14l11-11 3 3L6 17z"/><path d="M6 11l1.5 1.5M8.5 8.5L10 10M11 6l1.5 1.5"/>',
+  calibrate: '<path d="M3 10h14"/><path d="M3 6v8M17 6v8"/><path d="M7 8v4M10 7v6M13 8v4" opacity=".6"/>',
+  undo: '<path d="M7 5L3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10H9"/>',
+  redo: '<path d="M13 5l4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h3"/>',
+  import: '<path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15v2h12v-2"/>',
+  cube: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
+  menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
+};
+const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
+
+const TOOLS: { id: Tool; label: string; key: string }[] = [
+  { id: 'select', label: 'Select / move (V)', key: 'v' },
+  { id: 'wall', label: 'Draw walls (W) – click points, double-click to finish. Shift = free angle', key: 'w' },
+  { id: 'room', label: 'Draw room outline (R)', key: 'r' },
+  { id: 'roomfill', label: 'Room from enclosed area (F) – click inside walls', key: 'f' },
+  { id: 'door', label: 'Add door (D) – click a wall', key: 'd' },
+  { id: 'window', label: 'Add window (N) – click a wall', key: 'n' },
+  { id: 'furniture', label: 'Furniture (U)', key: 'u' },
+  { id: 'measure', label: 'Measure distance (M)', key: 'm' },
+  { id: 'calibrate', label: 'Calibrate scale (K) – click two points of a known length', key: 'k' },
+];
+
+const VIEWS: { id: ViewMode; label: string }[] = [
+  { id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }, { id: 'interior', label: 'Interior' },
+  { id: 'exterior', label: 'Exterior' }, { id: 'walk', label: 'Walk' },
+];
+
+document.querySelector('#app')!.innerHTML = `
+<header class="topbar">
+  <div class="brand">
+    <input class="title" spellcheck="false" aria-label="Project name">
+    <div class="subtitle"></div>
+  </div>
+  <div class="seg floors"></div>
+  <div class="top-right">
+    <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
+    <div class="seg views">${VIEWS.map((v) => `<button data-view="${v.id}">${v.id === '3d' ? icon('cube') : ''}${v.label}</button>`).join('')}</div>
+    <button class="icon-btn menu-btn" title="Menu">${icon('menu')}</button>
+  </div>
+</header>
+<main class="main">
+  <nav class="toolbar">
+    ${TOOLS.map((t) => `<button data-tool="${t.id}" title="${t.label}">${icon(t.id)}</button>`).join('')}
+    <div class="sep"></div>
+    <button data-act="undo" title="Undo (Ctrl+Z)">${icon('undo')}</button>
+    <button data-act="redo" title="Redo (Ctrl+Shift+Z)">${icon('redo')}</button>
+  </nav>
+  <div class="canvas-wrap">
+    <div id="plan" class="view-host"></div>
+    <div id="three" class="view-host" hidden></div>
+    <div class="overlay scalebar"><div class="bar"></div><div class="ticks"></div></div>
+    <div class="overlay north" title="North">
+      <svg viewBox="0 0 40 52"><path d="M20 6 L30 40 L20 33 L10 40 Z" fill="none" stroke="#222" stroke-width="1.6"/><path d="M20 6 L20 33 L10 40 Z" fill="#222"/><text x="20" y="5" font-size="7" text-anchor="middle">N</text></svg>
+    </div>
+    <div class="overlay room-chips" hidden></div>
+    <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
+    <div class="overlay empty-hint" hidden>
+      <h3>Start your floor plan</h3>
+      <p>Import a plan from a brochure or draw walls with the Wall tool.</p>
+      <button class="btn primary hint-import">${icon('import')} Import floor plan</button>
+    </div>
+  </div>
+  <aside class="side"></aside>
+</main>
+<footer class="bottombar">
+  <div class="bb-left">
+    <label class="toggle"><input type="checkbox" data-ui="showFurniture"><span>Furniture</span></label>
+    <label class="toggle plan-only"><input type="checkbox" data-ui="showDimensions"><span>Dimensions</span></label>
+    <label class="toggle plan-only underlay-toggle"><input type="checkbox" data-ui="showUnderlay"><span>Original plan</span></label>
+    <label class="toggle three-only"><input type="checkbox" data-ui="bothFloors"><span>All floors</span></label>
+  </div>
+  <div class="bb-center">
+    <div class="time three-only"><input type="range" min="5" max="23.5" step="0.25" class="hour"><span class="hour-label"></span></div>
+    <span class="status"></span>
+  </div>
+  <div class="bb-right">
+    <span class="hint three-only">Drag to orbit · Scroll to zoom</span>
+    <div class="zoom plan-only"><button data-zoom="-">−</button><span class="zoom-label">100%</span><button data-zoom="+">+</button><button data-zoom="fit" title="Fit">⤢</button></div>
+  </div>
+</footer>
+<div class="menu-pop" hidden></div>
+`;
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const plan = new PlanView($('#plan'));
+let three: ThreeView | null = null;
+const getThree = () => (three ??= new ThreeView($('#three')));
+
+// ------------------------------------------------------------------ top bar
+
+const titleInput = $<HTMLInputElement>('.title');
+titleInput.addEventListener('change', () => store.mutate((p) => { p.name = titleInput.value.trim() || 'Untitled house'; }, 'meta'));
+titleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') titleInput.blur(); });
+
+document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
+  b.onclick = () => store.setUI({ view: b.dataset.view as ViewMode, selection: null }, 'view');
+});
+$('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
+$('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
+
+function renderFloors() {
+  const el = $('.floors');
+  const p = store.project;
+  el.innerHTML = p.floors.map((f, i) => `<button data-floor="${i}" class="${i === store.ui.floorIndex ? 'on' : ''}">${esc(f.name)}</button>`).join('') +
+    '<button class="add-floor" title="Add floor">+</button>';
+  el.querySelectorAll<HTMLButtonElement>('[data-floor]').forEach((b) => {
+    b.onclick = () => { store.setUI({ floorIndex: +b.dataset.floor!, selection: null }, 'floor'); plan.requestFit(); };
+    b.ondblclick = () => {
+      const f = store.project.floors[+b.dataset.floor!];
+      const name = prompt('Floor name', f.name);
+      if (name) store.mutate(() => { f.name = name; }, 'meta');
+    };
+  });
+  el.querySelector<HTMLButtonElement>('.add-floor')!.onclick = () => {
+    const name = prompt('New floor name (e.g. Upper, 1. sal, Kælder)', p.floors.length === 1 ? 'Upper' : `Floor ${p.floors.length + 1}`);
+    if (!name) return;
+    const copyWalls = p.floors.length > 0 && confirm('Copy the exterior walls from the current floor as a starting point?');
+    store.mutate((pp) => {
+      const f = emptyFloor(name);
+      if (copyWalls) f.walls = store.floor.walls.filter((w) => w.exterior).map((w) => ({ ...w, id: uid('w'), a: { ...w.a }, b: { ...w.b } }));
+      pp.floors.push(f);
+      store.ui.floorIndex = pp.floors.length - 1;
+    }, 'floor');
+  };
+}
+
+// ------------------------------------------------------------------ toolbar
+
+document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => {
+  b.onclick = () => store.setUI({ tool: b.dataset.tool as Tool }, 'tool');
+});
+$('[data-act=undo]').onclick = () => store.undo();
+$('[data-act=redo]').onclick = () => store.redo();
+
+// ------------------------------------------------------------------ bottom bar
+
+document.querySelectorAll<HTMLInputElement>('[data-ui]').forEach((inp) => {
+  inp.onchange = () => store.setUI({ [inp.dataset.ui!]: inp.checked } as never, 'toggle');
+});
+const hour = $<HTMLInputElement>('.hour');
+hour.oninput = () => { store.ui.hour = +hour.value; updateHourLabel(); three?.applyHour(store.ui.hour); };
+function updateHourLabel() {
+  const h = store.ui.hour;
+  const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  $('.hour-label').textContent = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${ampm}`;
+}
+document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) => {
+  b.onclick = () => {
+    const z = b.dataset.zoom;
+    if (z === 'fit') plan.requestFit(); else plan.zoomBy(z === '+' ? 1.25 : 0.8);
+  };
+});
+plan.onZoom = () => {
+  $('.zoom-label').textContent = `${Math.round((plan.s / 60) * 100)}%`;
+  updateScaleBar();
+};
+
+function updateScaleBar() {
+  const target = 140; // px
+  const steps = [0.5, 1, 2, 3, 5, 10, 20, 50];
+  const m = steps.find((s) => s * plan.s >= target * 0.6) ?? 50;
+  const w = m * plan.s;
+  const bar = $('.scalebar');
+  bar.querySelector<HTMLElement>('.bar')!.style.width = `${w}px`;
+  bar.querySelector<HTMLElement>('.ticks')!.innerHTML = `<span>0</span><span style="left:${w / 2}px">${m / 2}</span><span style="left:${w}px">${m} m</span>`;
+}
+
+// ------------------------------------------------------------------ side panel
+
+function renderSide() {
+  const side = $('.side');
+  const ui = store.ui;
+  const f = store.floor;
+  const sel = ui.selection;
+  if (ui.view !== 'plan') {
+    side.innerHTML = renderViewPanel();
+    bindViewPanel(side);
+    return;
+  }
+  if (ui.tool === 'furniture') {
+    const cats = [...new Set(CATALOG.map((c) => c.cat))];
+    side.innerHTML = `<div class="panel"><h4>Furniture</h4><p class="muted small">Pick an item, then click in the plan to place it.</p>
+      ${cats.map((cat) => `<div class="cat">${cat}</div><div class="fu-grid">${CATALOG.filter((c) => c.cat === cat).map((c) => `
+        <button class="fu-item ${ui.furnitureKind === c.kind ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} ${c.w}×${c.d} m">
+          <svg viewBox="${-c.w / 2 - 0.15} ${-c.d / 2 - 0.15} ${c.w + 0.3} ${c.d + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(c.kind, c.w, c.d)}</g></svg>
+          <span>${c.label}</span></button>`).join('')}</div>`).join('')}</div>`;
+    side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
+      b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind! }, 'furniture-kind'); };
+    });
+    return;
+  }
+  if (sel) { side.innerHTML = renderProps(); bindProps(side); return; }
+  // Default: rooms + floor settings
+  const rooms = f.rooms;
+  const total = rooms.filter((r) => r.type !== 'deck' && r.type !== 'garage').reduce((s, r) => s + polyArea(r.poly), 0);
+  const bb = wallsBBox(f);
+  side.innerHTML = `
+  <div class="panel">
+    <div class="panel-head"><h4>Rooms · ${esc(f.name)}</h4><span class="muted">${fmtArea(total)}</span></div>
+    ${rooms.length ? `<ul class="room-list">${rooms.map((r) => `
+      <li data-room="${r.id}">
+        <input class="rname" value="${esc(r.name)}" spellcheck="false">
+        <select class="rtype">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en}</option>`).join('')}</select>
+        <span class="rarea">${polyArea(r.poly).toFixed(1)} m²</span>
+      </li>`).join('')}</ul>` : '<p class="muted small">No rooms yet. Use “Detect rooms” after drawing walls, or the Room tools.</p>'}
+    <div class="btn-row">
+      <button class="btn small detect-rooms" ${f.walls.length ? '' : 'disabled'}>Detect rooms</button>
+      <button class="btn small furnish-all" ${rooms.length ? '' : 'disabled'}>Furnish all</button>
+      <button class="btn small ghost clear-fu" ${f.furniture.length ? '' : 'disabled'}>Clear furniture</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h4>Floor</h4>
+    <div class="grid2">
+      <label class="field"><span>Name</span><input class="floor-name" value="${esc(f.name)}"></label>
+      <label class="field"><span>Ceiling height (m)</span><input class="floor-h" type="number" step="0.05" min="2" max="6" value="${f.height}"></label>
+      <label class="field"><span>New wall thickness</span><select class="wall-t">${[0.1, 0.12, 0.15, 0.2, 0.3, 0.35, 0.4].map((t) => `<option ${Number(localStorage.getItem('fp.wallT') || 0.12) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="field"><span>Footprint</span><input disabled value="${bb ? `${(bb.maxX - bb.minX).toFixed(2)} × ${(bb.maxY - bb.minY).toFixed(2)} m` : '–'}"></label>
+    </div>
+    <details class="move-floor"><summary>Move whole floor</summary>
+      <div class="grid2"><label class="field"><span>Δx (m)</span><input class="dx" type="number" step="0.05" value="0"></label><label class="field"><span>Δy (m)</span><input class="dy" type="number" step="0.05" value="0"></label></div>
+      <button class="btn small do-move">Move</button>
+    </details>
+    ${store.project.floors.length > 1 ? '<button class="btn small ghost danger del-floor">Delete floor</button>' : ''}
+  </div>
+  ${f.underlay ? `
+  <div class="panel">
+    <h4>Original plan (underlay)</h4>
+    <label class="field"><span>Opacity</span><input type="range" class="ul-op" min="0" max="1" step="0.05" value="${f.underlay.opacity}"></label>
+    <p class="muted small">Alt + drag on empty space moves the image. Use Calibrate (K) to fix the scale.</p>
+    <div class="btn-row"><button class="btn small ghost danger ul-del">Remove image</button></div>
+  </div>` : ''}
+  <div class="panel help">
+    <h4>Shortcuts</h4>
+    <p class="muted small">V select · W walls · R room · F fill room · D door · N window · U furniture · M measure · K calibrate · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
+  </div>`;
+  bindDefaultPanel(side);
+}
+
+function bindDefaultPanel(side: HTMLElement) {
+  const f = store.floor;
+  side.querySelectorAll<HTMLLIElement>('.room-list li').forEach((li) => {
+    const r = f.rooms.find((x) => x.id === li.dataset.room)!;
+    const name = li.querySelector<HTMLInputElement>('.rname')!;
+    const type = li.querySelector<HTMLSelectElement>('.rtype')!;
+    name.onchange = () => store.mutate(() => {
+      r.name = name.value.trim() || r.name;
+      const t = roomTypeFromName(r.name);
+      if (t !== 'other') r.type = t;
+    });
+    name.onfocus = () => { store.ui.selection = null; };
+    type.onchange = () => store.mutate(() => { r.type = type.value as typeof r.type; });
+    li.querySelector('.rarea')!.addEventListener('click', () => store.setUI({ selection: { type: 'room', id: r.id } }, 'select'));
+  });
+  side.querySelector<HTMLButtonElement>('.detect-rooms')!.onclick = () => {
+    const polys = detectRooms(f, 1.0);
+    if (!polys.length) { toast('No enclosed rooms found. Make sure walls meet at corners.'); return; }
+    store.mutate(() => {
+      const kept = f.rooms;
+      let n = kept.length;
+      for (const poly of polys) {
+        const c = poly.reduce((s, p) => ({ x: s.x + p.x / poly.length, y: s.y + p.y / poly.length }), { x: 0, y: 0 });
+        if (kept.some((r) => pointInPoly(c, r.poly))) continue;
+        f.rooms.push({ id: uid('r'), name: `Room ${++n}`, type: 'other', poly });
+      }
+    });
+    toast(`Found ${polys.length} enclosed areas. Name them to set their type.`);
+  };
+  side.querySelector<HTMLButtonElement>('.furnish-all')!.onclick = () => {
+    store.mutate(() => {
+      f.furniture = f.furniture.filter((fu) => fu.kind === 'stairs');
+      for (const r of f.rooms) f.furniture.push(...furnishRoom(r, f));
+    });
+    const unknown = f.rooms.filter((r) => r.type === 'other').length;
+    if (unknown) toast(`${unknown} room(s) have no type – name them (e.g. Stue, Værelse) to furnish.`);
+  };
+  side.querySelector<HTMLButtonElement>('.clear-fu')!.onclick = () => store.mutate(() => { f.furniture = []; });
+  side.querySelector<HTMLInputElement>('.floor-name')!.onchange = (e) => store.mutate(() => { f.name = (e.target as HTMLInputElement).value || f.name; }, 'meta');
+  side.querySelector<HTMLInputElement>('.floor-h')!.onchange = (e) => store.mutate(() => { f.height = Math.max(2, Math.min(6, +(e.target as HTMLInputElement).value || 2.6)); });
+  side.querySelector<HTMLSelectElement>('.wall-t')!.onchange = (e) => localStorage.setItem('fp.wallT', (e.target as HTMLSelectElement).value);
+  side.querySelector<HTMLButtonElement>('.do-move')!.onclick = () => {
+    const dx = +side.querySelector<HTMLInputElement>('.dx')!.value || 0, dy = +side.querySelector<HTMLInputElement>('.dy')!.value || 0;
+    store.mutate(() => {
+      const mv = (p: { x: number; y: number }) => { p.x += dx; p.y += dy; };
+      for (const w of f.walls) { mv(w.a); mv(w.b); }
+      for (const r of f.rooms) r.poly.forEach(mv);
+      for (const fu of f.furniture) mv(fu);
+      if (f.underlay) mv(f.underlay);
+    });
+  };
+  side.querySelector<HTMLButtonElement>('.del-floor')?.addEventListener('click', () => {
+    if (!confirm(`Delete floor "${f.name}"?`)) return;
+    store.mutate((p) => { p.floors.splice(store.ui.floorIndex, 1); store.ui.floorIndex = Math.max(0, store.ui.floorIndex - 1); }, 'floor');
+  });
+  const op = side.querySelector<HTMLInputElement>('.ul-op');
+  if (op) {
+    op.onpointerdown = () => store.checkpoint();
+    op.oninput = () => { f.underlay!.opacity = +op.value; plan.render(); };
+    op.onchange = () => store.changed('underlay');
+  }
+  side.querySelector<HTMLButtonElement>('.ul-del')?.addEventListener('click', () => store.mutate(() => { delete f.underlay; }));
+}
+
+function renderProps(): string {
+  const f = store.floor;
+  const sel = store.ui.selection!;
+  const head = (t: string) => `<div class="panel-head"><h4>${t}</h4><button class="icon-btn deselect" title="Close">✕</button></div>`;
+  if (sel.type === 'wall') {
+    const w = f.walls.find((x) => x.id === sel.id);
+    if (!w) return '';
+    return `<div class="panel">${head('Wall')}
+      <div class="grid2">
+        <label class="field"><span>Length (m)</span><input class="p-len" type="number" step="0.01" value="${wallLen(w).toFixed(2)}"></label>
+        <label class="field"><span>Thickness (m)</span><input class="p-th" type="number" step="0.01" min="0.05" max="0.8" value="${w.thickness}"></label>
+      </div>
+      <label class="check"><input type="checkbox" class="p-ext" ${w.exterior ? 'checked' : ''}> Exterior wall (facade material)</label>
+      <div class="btn-row"><button class="btn small add-door">+ Door</button><button class="btn small add-window">+ Window</button></div>
+      <div class="btn-row"><button class="btn small ghost danger p-del">Delete wall</button></div>
+      <p class="muted small">Drag the wall to move it, drag its end points to reshape.</p></div>`;
+  }
+  if (sel.type === 'opening') {
+    const o = f.openings.find((x) => x.id === sel.id);
+    if (!o) return '';
+    return `<div class="panel">${head('Opening')}
+      <label class="field"><span>Type</span><select class="p-kind">${OPENING_KINDS.map((k) => `<option ${k === o.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      <label class="field"><span>Width (m)</span><input class="p-w" type="number" step="0.05" min="0.3" value="${o.width}"></label>
+      ${o.kind === 'window' ? `<div class="grid2"><label class="field"><span>Sill (m)</span><input class="p-sill" type="number" step="0.05" value="${o.sill ?? 0.9}"></label>
+        <label class="field"><span>Height (m)</span><input class="p-oh" type="number" step="0.05" value="${o.height ?? 1.2}"></label></div>` : ''}
+      ${o.kind === 'door' || o.kind === 'double' ? '<div class="btn-row"><button class="btn small p-flip-side">Flip swing</button><button class="btn small p-flip-hinge">Flip hinge</button></div>' : ''}
+      <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>`;
+  }
+  if (sel.type === 'room') {
+    const r = f.rooms.find((x) => x.id === sel.id);
+    if (!r) return '';
+    return `<div class="panel">${head('Room')}
+      <label class="field"><span>Name</span><input class="p-name" value="${esc(r.name)}"></label>
+      <label class="field"><span>Type</span><select class="p-type">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en} · ${ROOM_TYPE_LABEL[t].da}</option>`).join('')}</select></label>
+      <div class="grid2"><label class="field"><span>Area</span><input disabled value="${fmtArea(polyArea(r.poly))}"></label>
+      <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
+      <div class="btn-row"><button class="btn small p-furnish">Furnish room</button><button class="btn small ghost danger p-del">Delete room</button></div>
+      <p class="muted small">Drag the square handles to reshape the outline.</p></div>`;
+  }
+  const fu = f.furniture.find((x) => x.id === sel.id);
+  if (!fu) return '';
+  return `<div class="panel">${head(DEF[fu.kind]?.label ?? fu.kind)}
+    <div class="grid2">
+      <label class="field"><span>Width (m)</span><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"></label>
+      <label class="field"><span>Depth (m)</span><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"></label>
+      <label class="field"><span>Rotation (°)</span><input class="p-rot" type="number" step="15" value="${fu.rot}"></label>
+    </div>
+    <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button></div>
+    <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>`;
+}
+
+function bindProps(side: HTMLElement) {
+  const f = store.floor;
+  const sel = store.ui.selection!;
+  const q = <T extends HTMLElement>(s: string) => side.querySelector(s) as T | null;
+  q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
+  q('.p-del')?.addEventListener('click', deleteSelection);
+  if (sel.type === 'wall') {
+    const w = f.walls.find((x) => x.id === sel.id)!;
+    q<HTMLInputElement>('.p-len')!.onchange = (e) => {
+      const L = +(e.target as HTMLInputElement).value;
+      if (!(L > 0.05)) return;
+      store.mutate(() => {
+        const old = wallLen(w);
+        const ox = w.b.x, oy = w.b.y;
+        const nb = { x: w.a.x + ((w.b.x - w.a.x) / old) * L, y: w.a.y + ((w.b.y - w.a.y) / old) * L };
+        for (const o of f.walls) for (const k of ['a', 'b'] as const) if (o !== w && Math.abs(o[k].x - ox) < 1e-3 && Math.abs(o[k].y - oy) < 1e-3) o[k] = { ...nb };
+        w.b = nb;
+      });
+    };
+    q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
+    q<HTMLInputElement>('.p-ext')!.onchange = (e) => store.mutate(() => { w.exterior = (e.target as HTMLInputElement).checked; });
+    q('.add-door')!.addEventListener('click', () => store.mutate(() => {
+      const o = { id: uid('o'), wallId: w.id, t: 0.5, width: Math.min(0.9, wallLen(w) - 0.1), kind: 'door' as const, hinge: 'a' as const, side: 1 as const };
+      f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };
+    }));
+    q('.add-window')!.addEventListener('click', () => store.mutate(() => {
+      const o = { id: uid('o'), wallId: w.id, t: 0.5, width: Math.min(1.2, wallLen(w) - 0.1), kind: 'window' as const, sill: 0.9, height: 1.2 };
+      f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };
+    }));
+  } else if (sel.type === 'opening') {
+    const o = f.openings.find((x) => x.id === sel.id)!;
+    q<HTMLSelectElement>('.p-kind')!.onchange = (e) => store.mutate(() => {
+      o.kind = (e.target as HTMLSelectElement).value as typeof o.kind;
+      if (o.kind === 'window') { o.sill ??= 0.9; o.height ??= 1.2; }
+    });
+    q<HTMLInputElement>('.p-w')!.onchange = (e) => store.mutate(() => { o.width = Math.max(0.3, +(e.target as HTMLInputElement).value); });
+    q<HTMLInputElement>('.p-sill')?.addEventListener('change', (e) => store.mutate(() => { o.sill = +(e.target as HTMLInputElement).value; }));
+    q<HTMLInputElement>('.p-oh')?.addEventListener('change', (e) => store.mutate(() => { o.height = +(e.target as HTMLInputElement).value; }));
+    q('.p-flip-side')?.addEventListener('click', () => store.mutate(() => { o.side = (o.side ?? 1) === 1 ? -1 : 1; }));
+    q('.p-flip-hinge')?.addEventListener('click', () => store.mutate(() => { o.hinge = o.hinge === 'b' ? 'a' : 'b'; }));
+  } else if (sel.type === 'room') {
+    const r = f.rooms.find((x) => x.id === sel.id)!;
+    q<HTMLInputElement>('.p-name')!.onchange = (e) => store.mutate(() => {
+      r.name = (e.target as HTMLInputElement).value || r.name;
+      const t = roomTypeFromName(r.name);
+      if (t !== 'other') r.type = t;
+    });
+    q<HTMLSelectElement>('.p-type')!.onchange = (e) => store.mutate(() => { r.type = (e.target as HTMLSelectElement).value as typeof r.type; });
+    q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
+    q('.p-furnish')!.addEventListener('click', () => {
+      store.mutate(() => {
+        f.furniture = f.furniture.filter((fu) => !pointInPoly(fu, r.poly));
+        f.furniture.push(...furnishRoom(r, f));
+      });
+      if (r.type === 'other') toast('Set a room type first (e.g. name it "Soveværelse").');
+    });
+  } else {
+    const fu = f.furniture.find((x) => x.id === sel.id)!;
+    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { fu.w = Math.max(0.1, +(e.target as HTMLInputElement).value); });
+    q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { fu.d = Math.max(0.1, +(e.target as HTMLInputElement).value); });
+    q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
+    q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
+    q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
+    q('.p-dup')!.addEventListener('click', duplicateSelection);
+  }
+}
+
+function renderViewPanel(): string {
+  const p = store.project;
+  const s = projectStats(p);
+  const facades: [Facade, string][] = [['white', 'White render'], ['redbrick', 'Red brick'], ['yellowbrick', 'Yellow brick'], ['blackwood', 'Black wood'], ['grey', 'Grey render']];
+  return `
+  <div class="panel">
+    <h4>House</h4>
+    <div class="stat-grid"><div><b>${s.floors}</b><span>floors</span></div><div><b>${s.bedrooms}</b><span>bedrooms</span></div><div><b>${s.baths}</b><span>baths</span></div><div><b>${s.area.toFixed(0)}</b><span>m² net</span></div></div>
+  </div>
+  <div class="panel">
+    <h4>Exterior</h4>
+    <label class="field"><span>Facade</span><select class="facade">${facades.map(([k, l]) => `<option value="${k}" ${p.facade === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="grid2">
+      <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${p.roofPitch}"></label>
+    </div>
+  </div>
+  <div class="panel">
+    <h4>Snapshot</h4>
+    <button class="btn small snap">Save image (PNG)</button>
+  </div>`;
+}
+
+function bindViewPanel(side: HTMLElement) {
+  side.querySelector<HTMLSelectElement>('.facade')!.onchange = (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; });
+  side.querySelector<HTMLSelectElement>('.roof')!.onchange = (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; });
+  side.querySelector<HTMLInputElement>('.pitch')!.onchange = (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); });
+  side.querySelector<HTMLButtonElement>('.snap')!.onclick = () => {
+    const url = getThree().screenshot();
+    download(url, `${store.project.name.replace(/\W+/g, '-')}-${store.ui.view}.png`);
+  };
+}
+
+// ------------------------------------------------------------------ actions
+
+function deleteSelection() {
+  const sel = store.ui.selection;
+  if (!sel) return;
+  const f = store.floor;
+  store.mutate(() => {
+    if (sel.type === 'wall') { f.walls = f.walls.filter((w) => w.id !== sel.id); f.openings = f.openings.filter((o) => o.wallId !== sel.id); }
+    if (sel.type === 'opening') f.openings = f.openings.filter((o) => o.id !== sel.id);
+    if (sel.type === 'room') f.rooms = f.rooms.filter((r) => r.id !== sel.id);
+    if (sel.type === 'furniture') f.furniture = f.furniture.filter((x) => x.id !== sel.id);
+    store.ui.selection = null;
+  });
+}
+
+function duplicateSelection() {
+  const sel = store.ui.selection;
+  if (sel?.type !== 'furniture') return;
+  const f = store.floor;
+  const fu = f.furniture.find((x) => x.id === sel.id);
+  if (!fu) return;
+  store.mutate(() => {
+    const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3 };
+    f.furniture.push(c);
+    store.ui.selection = { type: 'furniture', id: c.id };
+  });
+}
+
+function download(url: string, name: string) {
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+}
+
+// ------------------------------------------------------------------ menu
+
+function openMenu() {
+  const pop = $('.menu-pop');
+  if (!pop.hidden) { pop.hidden = true; return; }
+  pop.innerHTML = `
+    <button data-m="new">New blank project</button>
+    <button data-m="sample">New from sample (Garden House)</button>
+    <button data-m="projects">My projects…</button>
+    <hr>
+    <button data-m="import">Import floor plan (PDF / image)…</button>
+    <button data-m="json-in">Open project file (.json)…</button>
+    <button data-m="json-out">Save project file (.json)</button>
+    <button data-m="png">Export plan as PNG</button>
+    <hr>
+    <button data-m="settings">Settings (AI key)…</button>`;
+  pop.hidden = false;
+  pop.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => { pop.hidden = true; menuAction(b.dataset.m!); }));
+}
+$('.menu-btn').onclick = (e) => { e.stopPropagation(); openMenu(); };
+document.addEventListener('pointerdown', (e) => {
+  const pop = $('.menu-pop');
+  if (!pop.hidden && !pop.contains(e.target as Node) && !(e.target as HTMLElement).closest('.menu-btn')) pop.hidden = true;
+});
+
+function menuAction(m: string) {
+  switch (m) {
+    case 'new': {
+      const name = prompt('Project name', 'My house');
+      if (name) { store.open(emptyProject(name)); plan.requestFit(); }
+      break;
+    }
+    case 'sample': store.open(sampleProject()); plan.requestFit(); break;
+    case 'projects': openProjects(); break;
+    case 'import': openImportWizard(() => plan.requestFit()); break;
+    case 'json-out': {
+      const blob = new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' });
+      download(URL.createObjectURL(blob), `${store.project.name.replace(/\W+/g, '-')}.json`);
+      break;
+    }
+    case 'json-in': {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'application/json,.json';
+      inp.onchange = async () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        try {
+          const p = JSON.parse(await file.text()) as Project;
+          if (!Array.isArray(p.floors)) throw new Error('Not a floor planner project');
+          p.id = uid('proj');
+          store.open(p); plan.requestFit();
+        } catch (e) { toast(`Could not open file: ${e instanceof Error ? e.message : e}`); }
+      };
+      inp.click();
+      break;
+    }
+    case 'png': exportPlanPng(); break;
+    case 'settings': openSettings(); break;
+  }
+}
+
+function openProjects() {
+  const root = document.createElement('div');
+  root.className = 'modal-backdrop';
+  const render = () => {
+    store.save();
+    const list = store.listProjects();
+    root.innerHTML = `<div class="modal small"><header><h2>My projects</h2><button class="icon-btn close">✕</button></header>
+      <ul class="project-list">${list.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
+        <div><b>${esc(p.name)}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
+        <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup">Copy</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
+      <p class="muted small">Projects are stored in this browser (localStorage). Use “Save project file” to back them up.</p></div>`;
+    root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
+    root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
+      const p = list.find((x) => x.id === li.dataset.id)!;
+      li.querySelector<HTMLButtonElement>('.open')!.onclick = () => { store.open(p); plan.requestFit(); root.remove(); };
+      li.querySelector<HTMLButtonElement>('.dup')!.onclick = () => { const c = cloneProject(p); c.id = uid('proj'); c.name += ' (copy)'; store.open(c); store.save(); render(); };
+      li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
+        if (p.id === store.project.id) { toast('Open another project before deleting this one.'); return; }
+        if (confirm(`Delete "${p.name}"?`)) { store.deleteProject(p.id); render(); }
+      };
+    });
+  };
+  document.body.append(root);
+  render();
+}
+
+function openSettings() {
+  const root = document.createElement('div');
+  root.className = 'modal-backdrop';
+  root.innerHTML = `<div class="modal small"><header><h2>Settings</h2><button class="icon-btn close">✕</button></header>
+    <label class="field"><span>Anthropic API key (for AI plan extraction)</span><input class="key" type="password" placeholder="sk-ant-…" value="${esc(localStorage.getItem('fp.apiKey') ?? '')}" autocomplete="off"></label>
+    <label class="field"><span>Model</span><input class="model" value="${esc(localStorage.getItem('fp.model') ?? DEFAULT_MODEL)}"></label>
+    <p class="muted small">The key is stored only in this browser and sent only to api.anthropic.com when you run an AI import. Create one at console.anthropic.com.</p>
+    <div class="btn-row"><button class="btn primary save">Save</button><button class="btn ghost clear">Remove key</button></div></div>`;
+  document.body.append(root);
+  const close = () => root.remove();
+  root.querySelector<HTMLButtonElement>('.close')!.onclick = close;
+  root.querySelector<HTMLButtonElement>('.save')!.onclick = () => {
+    const k = root.querySelector<HTMLInputElement>('.key')!.value.trim();
+    const m = root.querySelector<HTMLInputElement>('.model')!.value.trim();
+    if (k) localStorage.setItem('fp.apiKey', k); else localStorage.removeItem('fp.apiKey');
+    if (m && m !== DEFAULT_MODEL) localStorage.setItem('fp.model', m); else localStorage.removeItem('fp.model');
+    toast('Settings saved'); close();
+  };
+  root.querySelector<HTMLButtonElement>('.clear')!.onclick = () => { localStorage.removeItem('fp.apiKey'); toast('API key removed'); close(); };
+}
+
+async function exportPlanPng() {
+  const svg = plan.svg.cloneNode(true) as SVGSVGElement;
+  const r = plan.svg.getBoundingClientRect();
+  svg.setAttribute('width', String(r.width)); svg.setAttribute('height', String(r.height));
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  const css = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((c) => c.cssText); } catch { return []; } }).filter((t) => /plan-svg|\.wall|\.room|\.fu|\.dim|\.opening|\.tag|\.ghost/.test(t)).join('\n');
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = css;
+  svg.prepend(style);
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', '#fff');
+  svg.insertBefore(bg, style.nextSibling);
+  const data = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = r.width * 2; c.height = r.height * 2;
+    const g = c.getContext('2d')!;
+    g.scale(2, 2); g.drawImage(img, 0, 0);
+    download(c.toDataURL('image/png'), `${store.project.name.replace(/\W+/g, '-')}-${store.floor.name}.png`);
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data)}`;
+}
+
+// ------------------------------------------------------------------ keyboard
+
+window.addEventListener('keydown', (e) => {
+  if (isTyping(e) || document.querySelector('.modal-backdrop')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); store.redo(); return; }
+  if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  if (mod) return;
+  if (store.ui.view === 'walk') return;
+  if (e.key === 'Escape') {
+    plan.cancelDraft();
+    store.setUI({ selection: null, tool: store.ui.tool === 'select' ? 'select' : store.ui.tool }, 'select');
+    if (store.ui.tool !== 'select') store.setUI({ tool: 'select' }, 'tool');
+    return;
+  }
+  if (e.key === 'Enter') { plan.finishDraft(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && store.ui.selection) { e.preventDefault(); deleteSelection(); return; }
+  const sel = store.ui.selection;
+  if (sel?.type === 'furniture') {
+    const fu = store.floor.furniture.find((x) => x.id === sel.id);
+    if (fu) {
+      if (e.key.toLowerCase() === 'e') { store.mutate(() => { fu.rot = (fu.rot + (e.shiftKey ? -90 : 90)) % 360; }); return; }
+      const step = e.shiftKey ? 0.25 : 0.05;
+      const mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      if (mv[e.key]) { e.preventDefault(); store.mutate(() => { fu.x += mv[e.key][0]; fu.y += mv[e.key][1]; }); return; }
+    }
+  }
+  if (store.ui.view !== 'plan') {
+    const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
+    if (v) store.setUI({ view: v as ViewMode }, 'view');
+    return;
+  }
+  const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+  if (t) store.setUI({ tool: t.id }, 'tool');
+  const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
+  if (v) store.setUI({ view: v as ViewMode }, 'view');
+});
+
+// ------------------------------------------------------------------ sync
+
+let threeTimer = 0;
+function syncAll(reason: string) {
+  const ui = store.ui;
+  const p = store.project;
+  if (document.activeElement !== titleInput) titleInput.value = p.name;
+  const s = projectStats(p);
+  $('.subtitle').textContent = `${s.floors} floor${s.floors === 1 ? '' : 's'} · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'} · ${s.baths} bath${s.baths === 1 ? '' : 's'}`;
+  if (ui.floorIndex >= p.floors.length) ui.floorIndex = p.floors.length - 1;
+  renderFloors();
+  document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === ui.view));
+  document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === ui.tool));
+  document.querySelectorAll<HTMLInputElement>('[data-ui]').forEach((inp) => { inp.checked = !!(ui as unknown as Record<string, unknown>)[inp.dataset.ui!]; });
+  const isPlan = ui.view === 'plan';
+  document.body.dataset.view = ui.view;
+  $('#plan').hidden = !isPlan;
+  $('#three').hidden = isPlan;
+  $('.toolbar').hidden = !isPlan;
+  $('.underlay-toggle').hidden = !store.floor.underlay;
+  hour.value = String(ui.hour);
+  updateHourLabel();
+  const f = store.floor;
+  const bb = wallsBBox(f);
+  $('.status').textContent = isPlan
+    ? `${f.name} · ${bb ? `${(bb.maxX - bb.minX).toFixed(1)} × ${(bb.maxY - bb.minY).toFixed(1)} m footprint` : 'empty'}${f.rooms.length ? ` · ${f.rooms.length} rooms` : ''}`
+    : '';
+  $('.empty-hint').hidden = !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
+
+  if (reason === 'tool') plan.setTool(ui.tool);
+  if (isPlan) {
+    three?.setActive(false);
+    if (reason === 'floor' || reason === 'open' || reason === 'import') plan.requestFit(); else plan.render();
+  } else {
+    const t = getThree();
+    t.setActive(true);
+    clearTimeout(threeTimer);
+    const rebuild = () => t.rebuild();
+    if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150); else rebuild();
+  }
+  // interior room chips / walk help
+  const chips = $('.room-chips');
+  chips.hidden = ui.view !== 'interior';
+  if (ui.view === 'interior') {
+    const rooms = f.rooms.filter((r) => r.type !== 'deck' && polyArea(r.poly) > 2);
+    const cur = ui.interiorRoomId ?? [...rooms].sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0]?.id;
+    chips.innerHTML = rooms.map((r) => `<button data-room="${r.id}" class="${r.id === cur ? 'on' : ''}">${esc(r.name)}</button>`).join('');
+    chips.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => store.setUI({ interiorRoomId: b.dataset.room! }, 'interior')));
+  }
+  $('.walk-help').hidden = ui.view !== 'walk';
+  $('.scalebar').hidden = !isPlan;
+  if (reason !== 'drag') renderSide();
+}
+
+store.on(syncAll);
+syncAll('init');
+plan.setTool(store.ui.tool);
+requestAnimationFrame(() => plan.requestFit());
+window.addEventListener('beforeunload', () => store.save());
+(window as unknown as { fp: unknown }).fp = { store, plan };

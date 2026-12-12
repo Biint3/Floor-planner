@@ -1,0 +1,452 @@
+import { floorNameFromLabel } from '../danish';
+import { furnishFloor } from '../autofurnish';
+import { emptyFloor, polyArea, uid, type Floor, type Underlay } from '../model';
+import { esc, toast } from '../plan';
+import { detectRooms, footprintPolygon } from '../rooms';
+import { store } from '../store';
+import { DEFAULT_MODEL, describeApiError, extractPlan, type ExtractResult } from './ai';
+import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
+import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
+import { maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
+
+type Method = 'ai' | 'trace' | 'underlay';
+type Rect = { x: number; y: number; w: number; h: number };
+type P = { x: number; y: number };
+
+/** Canvas that shows an image fitted into its box, with crop / point picking and overlays. */
+class Stage {
+  canvas = document.createElement('canvas');
+  img: HTMLImageElement | null = null;
+  overlay: HTMLImageElement | null = null;
+  mode: 'crop' | 'points' | 'none' = 'none';
+  crop: Rect | null = null;
+  points: P[] = [];
+  lines: { x1: number; y1: number; x2: number; y2: number; color: string; width: number }[] = [];
+  onChange: (() => void) | null = null;
+  private fit = { k: 1, ox: 0, oy: 0 };
+  private dragStart: P | null = null;
+
+  constructor(private host: HTMLElement) {
+    host.append(this.canvas);
+    new ResizeObserver(() => this.draw()).observe(host);
+    this.canvas.addEventListener('pointerdown', (e) => {
+      const p = this.toImg(e);
+      if (!p) return;
+      if (this.mode === 'crop') { this.dragStart = p; this.crop = { x: p.x, y: p.y, w: 0, h: 0 }; this.canvas.setPointerCapture(e.pointerId); }
+      if (this.mode === 'points') { if (this.points.length >= 2) this.points = []; this.points.push(p); this.onChange?.(); }
+      this.draw();
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.mode !== 'crop' || !this.dragStart) return;
+      const p = this.toImg(e, true)!;
+      const s = this.dragStart;
+      this.crop = { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) };
+      this.draw();
+    });
+    this.canvas.addEventListener('pointerup', () => {
+      if (this.dragStart && this.crop && (this.crop.w < 20 || this.crop.h < 20)) this.crop = null;
+      this.dragStart = null; this.draw(); this.onChange?.();
+    });
+  }
+
+  async setImage(src: string) { this.img = await loadImage(src); this.crop = null; this.points = []; this.lines = []; this.overlay = null; this.draw(); }
+
+  private toImg(e: PointerEvent, clamp = false): P | null {
+    if (!this.img) return null;
+    const r = this.canvas.getBoundingClientRect();
+    let x = (e.clientX - r.left - this.fit.ox) / this.fit.k, y = (e.clientY - r.top - this.fit.oy) / this.fit.k;
+    if (clamp) { x = Math.max(0, Math.min(this.img.naturalWidth, x)); y = Math.max(0, Math.min(this.img.naturalHeight, y)); }
+    else if (x < 0 || y < 0 || x > this.img.naturalWidth || y > this.img.naturalHeight) return null;
+    return { x, y };
+  }
+
+  draw() {
+    const r = this.host.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.max(1, r.width * dpr); this.canvas.height = Math.max(1, r.height * dpr);
+    this.canvas.style.width = `${r.width}px`; this.canvas.style.height = `${r.height}px`;
+    const g = this.canvas.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, r.width, r.height);
+    if (!this.img) return;
+    const iw = this.img.naturalWidth, ih = this.img.naturalHeight;
+    const k = Math.min((r.width - 16) / iw, (r.height - 16) / ih);
+    this.fit = { k, ox: (r.width - iw * k) / 2, oy: (r.height - ih * k) / 2 };
+    const { ox, oy } = this.fit;
+    g.drawImage(this.img, ox, oy, iw * k, ih * k);
+    if (this.overlay) g.drawImage(this.overlay, ox, oy, iw * k, ih * k);
+    for (const l of this.lines) {
+      g.strokeStyle = l.color; g.lineWidth = Math.max(1.5, l.width * k); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(ox + l.x1 * k, oy + l.y1 * k); g.lineTo(ox + l.x2 * k, oy + l.y2 * k); g.stroke();
+    }
+    if (this.crop) {
+      const c = this.crop;
+      g.fillStyle = 'rgba(15,20,30,0.45)';
+      g.beginPath();
+      g.rect(ox, oy, iw * k, ih * k);
+      g.rect(ox + c.x * k, oy + c.y * k, c.w * k, c.h * k);
+      g.fill('evenodd');
+      g.strokeStyle = '#2f6fed'; g.lineWidth = 2; g.setLineDash([6, 4]);
+      g.strokeRect(ox + c.x * k, oy + c.y * k, c.w * k, c.h * k);
+      g.setLineDash([]);
+    }
+    if (this.points.length) {
+      g.strokeStyle = '#2f6fed'; g.fillStyle = '#2f6fed'; g.lineWidth = 2;
+      g.beginPath();
+      this.points.forEach((p, i) => (i ? g.lineTo(ox + p.x * k, oy + p.y * k) : g.moveTo(ox + p.x * k, oy + p.y * k)));
+      g.stroke();
+      for (const p of this.points) { g.beginPath(); g.arc(ox + p.x * k, oy + p.y * k, 5, 0, Math.PI * 2); g.fill(); }
+    }
+  }
+}
+
+export function openImportWizard(onDone: () => void) {
+  const root = document.createElement('div');
+  root.className = 'modal-backdrop';
+  root.innerHTML = `
+  <div class="modal wizard">
+    <header><div><h2>Import floor plan</h2><p class="muted">From a Danish salgsopstilling, a real-estate listing or any plan drawing (PDF, PNG, JPG).</p></div>
+      <button class="icon-btn close" title="Close">✕</button></header>
+    <div class="wiz-body">
+      <section class="wiz-step" data-step="source">
+        <label class="dropzone">
+          <input type="file" accept="image/*,application/pdf" hidden>
+          <div class="dz-icon">⇪</div>
+          <div><b>Drop a brochure PDF or plan image here</b><br><span class="muted">or click to choose · you can also paste an image (Ctrl/⌘ V)</span></div>
+        </label>
+        <div class="pages"></div>
+      </section>
+      <section class="wiz-step" data-step="setup" hidden>
+        <div class="wiz-split">
+          <div class="stage-wrap"><div class="stage" data-stage="crop"></div>
+            <div class="stage-hint">Drag to crop to a single floor (optional) — tighter crops give better results.</div></div>
+          <aside class="wiz-side">
+            <label class="field"><span>Target floor</span><select name="target"></select></label>
+            <label class="field new-floor-name" hidden><span>New floor name</span><input name="newName" placeholder="e.g. 1. sal"></label>
+            <label class="check"><input type="checkbox" name="replace" checked> Replace existing content on that floor</label>
+            <div class="field"><span>How should the model be created?</span>
+              <label class="radio-card"><input type="radio" name="method" value="ai" checked><div><b>AI extraction (Claude)</b><small>Reads walls, doors, windows, room names (Danish) and scale. Needs an Anthropic API key.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="trace"><div><b>Auto-trace (offline)</b><small>Detects dark walls and openings in the image; you set the scale and name rooms.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="underlay"><div><b>Trace manually</b><small>Places the plan under the editor so you can draw walls on top.</small></div></label>
+            </div>
+            <div class="ai-opts">
+              <label class="field"><span>Which floor on the page? <i class="muted">(optional)</i></span><input name="hint" placeholder="e.g. Stueplan, 1. sal, left drawing"></label>
+              <label class="field"><span>Floor area in m² <i class="muted">(optional, improves scale)</i></span><input name="area" inputmode="decimal" placeholder="e.g. 142"></label>
+              <label class="field key-field"><span>Anthropic API key</span><input name="apikey" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
+            </div>
+            <label class="check furnish-opt"><input type="checkbox" name="furnish" checked> Auto-furnish rooms</label>
+            <div class="wiz-actions"><button class="btn ghost back">Back</button><button class="btn primary next">Continue</button></div>
+          </aside>
+        </div>
+      </section>
+      <section class="wiz-step" data-step="ai" hidden>
+        <div class="ai-progress"><div class="spinner"></div><div class="ai-status">Preparing…</div>
+        <p class="muted small">Large plans can take a minute or two. The image is sent only to the Anthropic API, using your key.</p>
+        <button class="btn ghost cancel-ai">Cancel</button></div>
+      </section>
+      <section class="wiz-step" data-step="trace" hidden>
+        <div class="wiz-split">
+          <div class="stage-wrap"><div class="stage" data-stage="trace"></div><div class="stage-hint trace-hint">Red = pixels recognised as walls. Adjust until walls are solid and text is gone.</div></div>
+          <aside class="wiz-side">
+            <div class="trace-tune">
+              <label class="field"><span>Darkness threshold <output name="thv"></output></span><input type="range" name="threshold" min="40" max="220" step="1"></label>
+              <label class="field"><span>Min wall thickness (px) <output name="mtv"></output></span><input type="range" name="minT" min="0" max="40" step="1" value="0"></label>
+              <button class="btn detect">Detect walls</button>
+              <div class="trace-stats muted small"></div>
+            </div>
+            <div class="scale-box">
+              <div class="field"><span>Scale</span>
+                <label class="radio-row"><input type="radio" name="scaleMode" value="area" checked> Known floor area (m²)</label>
+                <label class="radio-row"><input type="radio" name="scaleMode" value="points"> Measure a known length</label>
+              </div>
+              <label class="field scale-area"><span>Gross floor area (to outside of walls)</span><input name="scaleArea" inputmode="decimal" placeholder="e.g. 96"></label>
+              <div class="scale-points" hidden><p class="muted small">Click two points on the plan (e.g. the ends of a printed dimension line), then type the real length.</p>
+                <label class="field"><span>Length in metres</span><input name="scaleLen" inputmode="decimal" placeholder="e.g. 4,20"></label></div>
+            </div>
+            <div class="wiz-actions"><button class="btn ghost back2">Back</button><button class="btn primary create">Create model</button></div>
+          </aside>
+        </div>
+      </section>
+      <section class="wiz-step" data-step="review" hidden>
+        <div class="review"></div>
+        <div class="wiz-actions"><button class="btn ghost back3">Back</button><button class="btn primary apply">Open in editor</button></div>
+      </section>
+    </div>
+  </div>`;
+  document.body.append(root);
+  const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const show = (step: string) => root.querySelectorAll<HTMLElement>('.wiz-step').forEach((s) => (s.hidden = s.dataset.step !== step));
+  const close = () => { root.remove(); window.removeEventListener('paste', onPaste); };
+  $('.close').onclick = close;
+  root.addEventListener('pointerdown', (e) => { if (e.target === root) close(); });
+
+  let source: { src: string; w: number; h: number } | null = null;
+  let cropped: { dataUrl: string; width: number; height: number } | null = null;
+  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number } | null = null;
+  let abort: AbortController | null = null;
+  let prepared: Prepared | null = null;
+  let traced: TraceResult | null = null;
+
+  const cropStage = new Stage($('[data-stage="crop"]'));
+  cropStage.mode = 'crop';
+  const traceStage = new Stage($('[data-stage="trace"]'));
+
+  // ---------------------------------------------------------- source
+  const fileInput = $<HTMLInputElement>('.dropzone input');
+  const dz = $('.dropzone');
+  const pages = $('.pages');
+  const pickImage = async (src: string) => {
+    const img = await loadImage(src);
+    source = { src, w: img.naturalWidth, h: img.naturalHeight };
+    show('setup');
+    await cropStage.setImage(src);
+    refreshSetup();
+  };
+  const handleFile = async (file: File) => {
+    try {
+      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+        pages.innerHTML = '<div class="muted">Rendering PDF pages…</div>';
+        const imgs: PageImage[] = await pdfToImages(file);
+        pages.innerHTML = '<p class="muted">Choose the page with the floor plan (plantegning):</p><div class="page-grid"></div>';
+        const grid = pages.querySelector('.page-grid')!;
+        for (const p of imgs) {
+          const b = document.createElement('button');
+          b.className = 'page-thumb';
+          b.innerHTML = `<img src="${p.dataUrl}" alt="Page ${p.page}"><span>Page ${p.page}</span>`;
+          b.onclick = () => pickImage(p.dataUrl);
+          grid.append(b);
+        }
+        if (imgs.length === 1) pickImage(imgs[0].dataUrl);
+      } else if (file.type.startsWith('image/')) {
+        await pickImage(await fileToDataUrl(file));
+      } else toast('Unsupported file type. Use a PDF, PNG or JPG.');
+    } catch (e) {
+      console.error(e);
+      pages.innerHTML = '';
+      toast(`Could not read the file: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+  fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) handleFile(f); };
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f); });
+  const onPaste = (e: ClipboardEvent) => {
+    const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
+    const f = item?.getAsFile();
+    if (f) handleFile(f);
+  };
+  window.addEventListener('paste', onPaste);
+
+  // ---------------------------------------------------------- setup
+  const targetSel = $<HTMLSelectElement>('select[name=target]');
+  targetSel.innerHTML = store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('') + '<option value="new">+ New floor…</option>';
+  targetSel.value = String(store.ui.floorIndex);
+  const apikey = $<HTMLInputElement>('input[name=apikey]');
+  apikey.value = localStorage.getItem('fp.apiKey') ?? '';
+  const method = () => (root.querySelector('input[name=method]:checked') as HTMLInputElement).value as Method;
+  const refreshSetup = () => {
+    const m = method();
+    $('.ai-opts').hidden = m !== 'ai';
+    $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
+    $('.furnish-opt').hidden = m === 'underlay';
+    $('.new-floor-name').hidden = targetSel.value !== 'new';
+    const f = targetSel.value === 'new' ? null : store.project.floors[+targetSel.value];
+    ($('input[name=replace]') as HTMLInputElement).closest('label')!.hidden = !f || (!f.walls.length && !f.rooms.length);
+  };
+  root.querySelectorAll('input[name=method]').forEach((r) => r.addEventListener('change', refreshSetup));
+  targetSel.onchange = refreshSetup;
+  $('.back').onclick = () => show('source');
+
+  $('.next').onclick = async () => {
+    if (!source) return;
+    const c = cropStage.crop;
+    cropped = await cropImage(source.src, c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null, 3200);
+    const m = method();
+    if (m === 'ai') runAi();
+    else if (m === 'trace') startTrace();
+    else startUnderlayOnly();
+  };
+
+  // ---------------------------------------------------------- AI
+  const runAi = async () => {
+    const key = apikey.value.trim() || localStorage.getItem('fp.apiKey') || '';
+    if (!key) { toast('Enter your Anthropic API key (or choose Auto-trace).'); $('.key-field').hidden = false; apikey.focus(); return; }
+    localStorage.setItem('fp.apiKey', key);
+    show('ai');
+    const status = $('.ai-status');
+    abort = new AbortController();
+    const area = parseFloat(($('input[name=area]') as HTMLInputElement).value.replace(',', '.'));
+    try {
+      const res: ExtractResult = await extractPlan({
+        apiKey: key, imageSrc: cropped!.dataUrl,
+        hint: ($('input[name=hint]') as HTMLInputElement).value.trim() || undefined,
+        knownArea: area > 0 ? area : undefined,
+        model: localStorage.getItem('fp.model') || DEFAULT_MODEL,
+        onStatus: (s) => (status.textContent = s), signal: abort.signal,
+      });
+      let mpp = res.plan.scale_m_per_px * res.k > 0 ? res.plan.scale_m_per_px / res.k : 0.01;
+      // mpp is per API-image px; geometryFromAi wants metres per *source* px
+      let geo = geometryFromAi(res.plan, res.k, mpp);
+      // Re-check scale against a known area if given
+      if (area > 0) {
+        const tmp = { ...emptyFloor('tmp'), walls: geo.walls };
+        const fp = footprintPolygon(tmp);
+        if (fp) {
+          const a = polyArea(fp);
+          const corr = Math.sqrt(area / a);
+          if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(res.plan, res.k, mpp); }
+        }
+      }
+      pending = { geo, mpp, label: res.plan.floor_label, note: `Scale: ${res.plan.scale_basis || 'estimated'}${res.plan.notes ? ` · ${res.plan.notes}` : ''}`, listedArea: res.plan.total_area_m2 };
+      showReview(`Extracted with ${res.model}`);
+    } catch (e) {
+      if (abort?.signal.aborted) { show('setup'); return; }
+      console.error(e);
+      show('setup');
+      toast(describeApiError(e), 6000);
+    }
+  };
+  $('.cancel-ai').onclick = () => { abort?.abort(); show('setup'); };
+
+  // ---------------------------------------------------------- Auto-trace
+  const thr = $<HTMLInputElement>('input[name=threshold]');
+  const minT = $<HTMLInputElement>('input[name=minT]');
+  const updateOutputs = () => {
+    (root.querySelector('output[name=thv]') as HTMLOutputElement).value = thr.value;
+    (root.querySelector('output[name=mtv]') as HTMLOutputElement).value = minT.value === '0' ? 'auto' : minT.value;
+  };
+  let previewTimer = 0;
+  const refreshMask = () => {
+    updateOutputs();
+    clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(async () => {
+      if (!prepared) return;
+      traceStage.overlay = await loadImage(maskPreview(prepared, { threshold: +thr.value, minThickness: +minT.value * (1 / prepared.k) }));
+      traceStage.lines = [];
+      traceStage.draw();
+    }, 120);
+  };
+  thr.oninput = refreshMask; minT.oninput = refreshMask;
+  const startTrace = async () => {
+    show('trace');
+    await traceStage.setImage(cropped!.dataUrl);
+    prepared = await prepare(cropped!.dataUrl);
+    thr.value = String(prepared.otsu);
+    traced = null;
+    updateOutputs();
+    detect();
+  };
+  const detect = () => {
+    if (!prepared) return;
+    traced = trace(prepared, { threshold: +thr.value, minThickness: +minT.value * (1 / prepared.k) });
+    traceStage.overlay = null;
+    traceStage.lines = traced.walls.map((w) => ({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, color: 'rgba(47,111,237,0.75)', width: w.t }));
+    for (const o of traced.openings) {
+      const w = traced.walls[o.wall];
+      const horiz = w.y1 === w.y2;
+      traceStage.lines.push({
+        x1: horiz ? o.x - o.width / 2 : o.x, y1: horiz ? o.y : o.y - o.width / 2,
+        x2: horiz ? o.x + o.width / 2 : o.x, y2: horiz ? o.y : o.y + o.width / 2,
+        color: o.kind === 'window' ? '#18a0c8' : o.kind === 'door' ? '#e08a1e' : '#999', width: w.t * 1.3,
+      });
+    }
+    traceStage.draw();
+    $('.trace-stats').innerHTML = `${traced.walls.length} wall segments · ${traced.openings.filter((o) => o.kind === 'window').length} windows · ${traced.openings.filter((o) => o.kind === 'door').length} doors<br><span class="legend"><i style="background:#2f6fed"></i>wall <i style="background:#18a0c8"></i>window <i style="background:#e08a1e"></i>door</span>`;
+  };
+  $('.detect').onclick = detect;
+  const scaleMode = () => (root.querySelector('input[name=scaleMode]:checked') as HTMLInputElement).value;
+  root.querySelectorAll('input[name=scaleMode]').forEach((r) => r.addEventListener('change', () => {
+    const m = scaleMode();
+    $('.scale-area').hidden = m !== 'area';
+    $('.scale-points').hidden = m !== 'points';
+    traceStage.mode = m === 'points' ? 'points' : 'none';
+    traceStage.points = [];
+    traceStage.draw();
+  }));
+  $('.back2').onclick = () => show('setup');
+  $('.create').onclick = () => {
+    if (!traced || !traced.walls.length) { toast('No walls detected yet – press "Detect walls" or adjust the threshold.'); return; }
+    let mpp = 0;
+    if (scaleMode() === 'area') {
+      const a = parseFloat(($('input[name=scaleArea]') as HTMLInputElement).value.replace(',', '.'));
+      if (!(a > 0)) { toast('Enter the floor area in m² (printed in the brochure, e.g. "Boligareal 96 m²").'); return; }
+      const guess = 0.01;
+      const geo = geometryFromTrace(traced, guess);
+      const fp = footprintPolygon({ ...emptyFloor('tmp'), walls: geo.walls });
+      if (!fp) { toast('Could not find the building outline – try measuring a known length instead.'); return; }
+      mpp = guess * Math.sqrt(a / polyArea(fp));
+    } else {
+      const pts = traceStage.points;
+      const len = parseFloat(($('input[name=scaleLen]') as HTMLInputElement).value.replace(',', '.'));
+      if (pts.length !== 2 || !(len > 0)) { toast('Click two points on the plan and enter their real distance.'); return; }
+      mpp = len / Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+    const geo = geometryFromTrace(traced, mpp);
+    const tmp: Floor = { ...emptyFloor('tmp'), walls: geo.walls, openings: geo.openings };
+    const polys = detectRooms(tmp, 1.2).sort((a, b) => polyArea(b) - polyArea(a));
+    geo.rooms = polys.map((poly, i) => ({ id: uid('r'), name: `Room ${i + 1}`, type: 'other', poly }));
+    pending = { geo, mpp, note: 'Rooms were detected from the walls. Rename them (Stue, Køkken, Værelse, Bad…) in the side panel and press "Furnish" to add furniture.' };
+    showReview('Auto-traced');
+  };
+
+  // ---------------------------------------------------------- underlay only
+  const startUnderlayOnly = () => {
+    pending = { geo: { walls: [], openings: [], rooms: [], furniture: [] }, mpp: 0.01, note: 'Use the Calibrate tool (ruler icon) to set the scale: click both ends of a printed dimension and type its length. Then draw walls with the Wall tool.' };
+    applyPending();
+  };
+
+  // ---------------------------------------------------------- review & apply
+  const showReview = (title: string) => {
+    if (!pending) return;
+    const { geo } = pending;
+    const area = geo.rooms.reduce((s, r) => s + polyArea(r.poly), 0);
+    $('.review').innerHTML = `<h3>${esc(title)}</h3>
+      <div class="stat-row"><div><b>${geo.walls.length}</b><span>walls</span></div><div><b>${geo.openings.filter((o) => o.kind === 'window').length}</b><span>windows</span></div>
+      <div><b>${geo.openings.filter((o) => o.kind !== 'window').length}</b><span>doors & openings</span></div><div><b>${geo.rooms.length}</b><span>rooms</span></div>
+      <div><b>${area.toFixed(0)} m²</b><span>net room area</span></div></div>
+      ${pending.label ? `<p>Floor: <b>${esc(pending.label)}</b>${pending.listedArea ? ` · printed area ${pending.listedArea} m²` : ''}</p>` : ''}
+      <ul class="room-preview">${geo.rooms.map((r) => `<li><span>${esc(r.name)}</span><span class="muted">${polyArea(r.poly).toFixed(1)} m²${r.listedArea ? ` (plan: ${r.listedArea} m²)` : ''}</span></li>`).join('')}</ul>
+      ${pending.note ? `<p class="muted small">${esc(pending.note)}</p>` : ''}
+      <p class="muted small">Tip: the original plan stays visible under the model so you can correct anything. If the size is off, use the Calibrate tool.</p>`;
+    show('review');
+  };
+  $('.back3').onclick = () => show(method() === 'trace' ? 'trace' : 'setup');
+  $('.apply').onclick = () => applyPending();
+
+  const applyPending = async () => {
+    if (!pending || !cropped) return;
+    const { geo, mpp } = pending;
+    // Store a lighter copy of the image as the underlay
+    const small = await cropImage(cropped.dataUrl, null, 1800);
+    const underlay: Underlay = {
+      src: small.dataUrl, pw: small.width, ph: small.height, x: 0, y: 0,
+      mpp: mpp * (cropped.width / small.width), opacity: 0.45, visible: true,
+    };
+    const replace = ($('input[name=replace]') as HTMLInputElement).checked;
+    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() === 'ai';
+    store.mutate((p) => {
+      let idx = targetSel.value === 'new' ? -1 : +targetSel.value;
+      if (idx < 0) {
+        const name = ($('input[name=newName]') as HTMLInputElement).value.trim() || (pending!.label ? floorNameFromLabel(pending!.label) : `Floor ${p.floors.length + 1}`);
+        p.floors.push(emptyFloor(name));
+        idx = p.floors.length - 1;
+      }
+      const f = p.floors[idx];
+      if (replace) { f.walls = []; f.openings = []; f.rooms = []; f.furniture = []; }
+      f.walls.push(...geo.walls);
+      f.openings.push(...geo.openings);
+      f.rooms.push(...geo.rooms);
+      f.furniture.push(...geo.furniture);
+      if (furnish) f.furniture.push(...furnishFloor(f, geo.rooms));
+      f.underlay = underlay;
+      if (p.floors.length === 1 && pending!.label && /^(floor|ground)/i.test(f.name)) f.name = floorNameFromLabel(pending!.label);
+      store.ui.floorIndex = idx;
+      store.ui.view = 'plan';
+      store.ui.selection = null;
+      store.ui.tool = geo.walls.length ? 'select' : 'calibrate';
+    }, 'import');
+    close();
+    onDone();
+    if (pending.note && !geo.walls.length) toast(pending.note, 8000);
+  };
+}

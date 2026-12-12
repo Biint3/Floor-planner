@@ -1,0 +1,292 @@
+// Core data model. All lengths are in metres. Plan coordinates: x → right, y → down.
+
+export interface Pt { x: number; y: number }
+
+export type RoomType =
+  | 'living' | 'kitchen' | 'dining' | 'bedroom' | 'bath' | 'toilet' | 'entry'
+  | 'hall' | 'utility' | 'storage' | 'office' | 'deck' | 'garage' | 'stairs' | 'other';
+
+export const ROOM_TYPES: RoomType[] = [
+  'living', 'kitchen', 'dining', 'bedroom', 'bath', 'toilet', 'entry',
+  'hall', 'utility', 'storage', 'office', 'deck', 'garage', 'stairs', 'other',
+];
+
+export interface Wall {
+  id: string;
+  a: Pt;
+  b: Pt;
+  thickness: number;
+  exterior?: boolean;
+}
+
+export type OpeningKind = 'door' | 'double' | 'slider' | 'window' | 'gap';
+export const OPENING_KINDS: OpeningKind[] = ['door', 'double', 'slider', 'window', 'gap'];
+
+export interface Opening {
+  id: string;
+  wallId: string;
+  /** Position of the opening centre along the wall, 0 = a, 1 = b. */
+  t: number;
+  width: number;
+  kind: OpeningKind;
+  /** Door hinge side and swing side. */
+  hinge?: 'a' | 'b';
+  side?: 1 | -1;
+  /** Window sill height and opening height (m). */
+  sill?: number;
+  height?: number;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  type: RoomType;
+  poly: Pt[];
+  /** Area as printed in the source brochure, for comparison. */
+  listedArea?: number;
+}
+
+export interface Furniture {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  /** Rotation in degrees, clockwise in plan. */
+  rot: number;
+}
+
+export interface Underlay {
+  src: string;
+  /** Image size in px. */
+  pw: number;
+  ph: number;
+  /** World position of the image's top-left corner. */
+  x: number;
+  y: number;
+  /** Metres per image pixel. */
+  mpp: number;
+  opacity: number;
+  visible: boolean;
+}
+
+export interface Floor {
+  id: string;
+  name: string;
+  height: number;
+  walls: Wall[];
+  openings: Opening[];
+  rooms: Room[];
+  furniture: Furniture[];
+  underlay?: Underlay;
+}
+
+export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey';
+
+export interface Project {
+  id: string;
+  name: string;
+  floors: Floor[];
+  facade: Facade;
+  roof: 'gable' | 'flat' | 'hip';
+  roofPitch: number;
+  updated: number;
+}
+
+// ---------------------------------------------------------------- ids
+
+let seq = 0;
+export function uid(prefix = 'id'): string {
+  seq = (seq + 1) % 1e6;
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${seq.toString(36)}`;
+}
+
+export function emptyFloor(name: string): Floor {
+  return { id: uid('floor'), name, height: 2.6, walls: [], openings: [], rooms: [], furniture: [] };
+}
+
+export function emptyProject(name = 'Untitled house'): Project {
+  return {
+    id: uid('proj'), name, floors: [emptyFloor('Ground')],
+    facade: 'white', roof: 'gable', roofPitch: 30, updated: Date.now(),
+  };
+}
+
+// ---------------------------------------------------------------- geometry
+
+export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+export const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+export const wallLen = (w: Wall) => dist(w.a, w.b);
+
+export function wallDir(w: Wall): Pt {
+  const l = wallLen(w) || 1;
+  return { x: (w.b.x - w.a.x) / l, y: (w.b.y - w.a.y) / l };
+}
+
+/** Unit normal (left of a→b in screen coords). */
+export function wallNormal(w: Wall): Pt {
+  const d = wallDir(w);
+  return { x: -d.y, y: d.x };
+}
+
+export function projectOnSegment(p: Pt, a: Pt, b: Pt): { t: number; pt: Pt; d: number } {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const pt = { x: a.x + dx * t, y: a.y + dy * t };
+  return { t, pt, d: dist(p, pt) };
+}
+
+export function polyArea(poly: Pt[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    s += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(s) / 2;
+}
+
+export function polyCentroid(poly: Pt[]): Pt {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const f = p.x * q.y - q.x * p.y;
+    a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f;
+  }
+  if (Math.abs(a) < 1e-9) {
+    const n = poly.length || 1;
+    return { x: poly.reduce((s, p) => s + p.x, 0) / n, y: poly.reduce((s, p) => s + p.y, 0) / n };
+  }
+  return { x: cx / (3 * a), y: cy / (3 * a) };
+}
+
+export function pointInPoly(p: Pt, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+export interface BBox { minX: number; minY: number; maxX: number; maxY: number }
+
+export function bboxOf(points: Pt[]): BBox {
+  const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const p of points) {
+    b.minX = Math.min(b.minX, p.x); b.minY = Math.min(b.minY, p.y);
+    b.maxX = Math.max(b.maxX, p.x); b.maxY = Math.max(b.maxY, p.y);
+  }
+  return b;
+}
+
+export function floorBBox(f: Floor): BBox | null {
+  const pts: Pt[] = [];
+  for (const w of f.walls) pts.push(w.a, w.b);
+  for (const r of f.rooms) pts.push(...r.poly);
+  for (const fu of f.furniture) pts.push({ x: fu.x, y: fu.y });
+  if (!pts.length) return null;
+  return bboxOf(pts);
+}
+
+export function wallsBBox(f: Floor): BBox | null {
+  if (!f.walls.length) return null;
+  const pts: Pt[] = [];
+  for (const w of f.walls) pts.push(w.a, w.b);
+  const b = bboxOf(pts);
+  const t = Math.max(...f.walls.map((w) => w.thickness)) / 2;
+  return { minX: b.minX - t, minY: b.minY - t, maxX: b.maxX + t, maxY: b.maxY + t };
+}
+
+/** Whether an endpoint of a wall touches another wall (used to extend corners). */
+export function endpointConnected(f: Floor, w: Wall, end: 'a' | 'b'): boolean {
+  const p = w[end];
+  for (const o of f.walls) {
+    if (o === w) continue;
+    if (projectOnSegment(p, o.a, o.b).d < Math.max(o.thickness, w.thickness) * 0.75) return true;
+  }
+  return false;
+}
+
+/** Solid intervals [s,e] (in metres along the wall) after cutting openings. */
+export function wallSolidSpans(f: Floor, w: Wall): { spans: [number, number][]; holes: { o: Opening; s: number; e: number }[] } {
+  const L = wallLen(w);
+  const holes = f.openings
+    .filter((o) => o.wallId === w.id)
+    .map((o) => ({ o, s: Math.max(0, o.t * L - o.width / 2), e: Math.min(L, o.t * L + o.width / 2) }))
+    .sort((p, q) => p.s - q.s);
+  const spans: [number, number][] = [];
+  let cur = 0;
+  for (const h of holes) {
+    if (h.s > cur + 1e-3) spans.push([cur, h.s]);
+    cur = Math.max(cur, h.e);
+  }
+  if (cur < L - 1e-3) spans.push([cur, L]);
+  return { spans, holes };
+}
+
+export function fmtM(v: number, digits = 2): string {
+  return `${v.toFixed(digits)} m`;
+}
+
+export function fmtArea(v: number): string {
+  return `${v.toFixed(1)} m²`;
+}
+
+export const snap = (v: number, step: number) => Math.round(v / step) * step;
+
+/** Merge near-coincident wall endpoints and straighten nearly axis-aligned walls. */
+export function cleanupWalls(walls: Wall[], tol = 0.12): Wall[] {
+  const out = walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
+  // Straighten
+  for (const w of out) {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+    const ang = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI) % 180;
+    if (ang < 6 || ang > 174) { const y = (w.a.y + w.b.y) / 2; w.a.y = y; w.b.y = y; }
+    else if (Math.abs(ang - 90) < 6) { const x = (w.a.x + w.b.x) / 2; w.a.x = x; w.b.x = x; }
+  }
+  // Cluster endpoints
+  const pts: Pt[] = [];
+  for (const w of out) pts.push(w.a, w.b);
+  for (let i = 0; i < pts.length; i++) {
+    const cluster = [pts[i]];
+    for (let j = i + 1; j < pts.length; j++) if (dist(pts[i], pts[j]) < tol) cluster.push(pts[j]);
+    if (cluster.length > 1) {
+      const cx = cluster.reduce((s, p) => s + p.x, 0) / cluster.length;
+      const cy = cluster.reduce((s, p) => s + p.y, 0) / cluster.length;
+      for (const p of cluster) { p.x = cx; p.y = cy; }
+    }
+  }
+  // Snap endpoints onto nearby walls (T-junctions)
+  for (const w of out) {
+    for (const end of ['a', 'b'] as const) {
+      const p = w[end];
+      for (const o of out) {
+        if (o === w) continue;
+        const pr = projectOnSegment(p, o.a, o.b);
+        if (pr.d > 1e-4 && pr.d < tol && pr.t > 0.02 && pr.t < 0.98) { p.x = pr.pt.x; p.y = pr.pt.y; break; }
+      }
+    }
+  }
+  for (const w of out) {
+    w.a.x = snap(w.a.x, 0.01); w.a.y = snap(w.a.y, 0.01);
+    w.b.x = snap(w.b.x, 0.01); w.b.y = snap(w.b.y, 0.01);
+  }
+  return out.filter((w) => wallLen(w) > 0.15);
+}
+
+export function cloneProject(p: Project): Project {
+  return JSON.parse(JSON.stringify(p));
+}
+
+export function projectStats(p: Project) {
+  let bedrooms = 0, baths = 0, area = 0;
+  for (const f of p.floors) for (const r of f.rooms) {
+    if (r.type === 'bedroom') bedrooms++;
+    if (r.type === 'bath') baths++;
+    if (r.type !== 'deck' && r.type !== 'garage') area += polyArea(r.poly);
+  }
+  return { floors: p.floors.length, bedrooms, baths, area };
+}

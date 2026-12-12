@@ -1,0 +1,144 @@
+import * as THREE from 'three';
+
+// Small procedural canvas textures, so the app works offline without image assets.
+
+function canvasTex(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, metres: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.repeat.set(1 / metres, 1 / metres);
+  return t;
+}
+
+function rand(seed: number) {
+  let s = seed;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+const cache = new Map<string, THREE.Texture>();
+function cached(key: string, make: () => THREE.Texture) {
+  let t = cache.get(key);
+  if (!t) { t = make(); cache.set(key, t); }
+  return t;
+}
+
+/** Oak planks, 2 m tile. */
+export function woodTexture(base = '#c89b6d') {
+  return cached('wood' + base, () => canvasTex(512, (g, s) => {
+    const r = rand(7);
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    const plankW = s / 11; // ~18 cm planks
+    for (let i = 0; i < 11; i++) {
+      const x = i * plankW;
+      let y = -r() * s;
+      while (y < s) {
+        const len = s * (0.35 + r() * 0.5);
+        const shade = (r() - 0.5) * 26;
+        g.fillStyle = `rgba(${shade > 0 ? 255 : 60},${shade > 0 ? 235 : 35},${shade > 0 ? 200 : 10},${Math.abs(shade) / 255})`;
+        g.fillRect(x, y, plankW, len);
+        for (let k = 0; k < 6; k++) {
+          g.strokeStyle = `rgba(90,55,25,${0.05 + r() * 0.06})`;
+          g.lineWidth = 1;
+          g.beginPath();
+          const gx = x + r() * plankW;
+          g.moveTo(gx, y); g.bezierCurveTo(gx + 3, y + len * 0.3, gx - 3, y + len * 0.6, gx + 1, y + len);
+          g.stroke();
+        }
+        g.fillStyle = 'rgba(70,45,25,0.35)';
+        g.fillRect(x, y, plankW, 1.5);
+        y += len;
+      }
+      g.fillStyle = 'rgba(70,45,25,0.4)';
+      g.fillRect(x, 0, 1.5, s);
+    }
+  }, 2));
+}
+
+export function tileTexture(base = '#e9eaec', sizeM = 0.3) {
+  return cached('tile' + base + sizeM, () => canvasTex(256, (g, s) => {
+    const r = rand(3);
+    const n = Math.round(1.2 / sizeM);
+    const step = s / n;
+    g.fillStyle = '#c9cbcf'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const v = (r() - 0.5) * 8;
+      g.fillStyle = shade(base, v);
+      g.fillRect(i * step + 1, j * step + 1, step - 2, step - 2);
+    }
+  }, 1.2));
+}
+
+export function deckTexture() {
+  return cached('deck', () => canvasTex(512, (g, s) => {
+    const r = rand(11);
+    g.fillStyle = '#8f7a63'; g.fillRect(0, 0, s, s);
+    const n = 14;
+    const bw = s / n;
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = shade('#a48b70', (r() - 0.5) * 20);
+      g.fillRect(i * bw + 1.5, 0, bw - 3, s);
+    }
+  }, 2));
+}
+
+export function brickTexture(kind: 'red' | 'yellow') {
+  return cached('brick' + kind, () => canvasTex(512, (g, s) => {
+    const r = rand(kind === 'red' ? 5 : 9);
+    const base = kind === 'red' ? '#9c4a33' : '#d6bf8c';
+    g.fillStyle = kind === 'red' ? '#cfc6bb' : '#ece4d4'; g.fillRect(0, 0, s, s);
+    // 2 m tile: Danish format brick 228 × 54 mm + 12 mm joints → ~30 courses per 2 m
+    const rows = 30, cols = 8;
+    const rh = s / rows, cw = s / cols;
+    for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
+      const off = j % 2 ? cw / 2 : 0;
+      g.fillStyle = shade(base, (r() - 0.5) * 34);
+      g.fillRect(i * cw + off + 1.5, j * rh + 1.5, cw - 3, rh - 3);
+    }
+  }, 2));
+}
+
+export function boardTexture() {
+  return cached('boards', () => canvasTex(256, (g, s) => {
+    const r = rand(13);
+    g.fillStyle = '#1f2021'; g.fillRect(0, 0, s, s);
+    const n = 10;
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = shade('#2b2c2e', (r() - 0.5) * 10);
+      g.fillRect(i * (s / n) + 1, 0, s / n - 4, s);
+    }
+  }, 2));
+}
+
+export function grassTexture() {
+  return cached('grass', () => canvasTex(256, (g, s) => {
+    const r = rand(17);
+    g.fillStyle = '#7d9a5b'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = shade('#7d9a5b', (r() - 0.5) * 40);
+      g.fillRect(r() * s, r() * s, 2, 2);
+    }
+  }, 3));
+}
+
+export function roofTexture() {
+  return cached('roof', () => canvasTex(256, (g, s) => {
+    const r = rand(19);
+    g.fillStyle = '#2e3033'; g.fillRect(0, 0, s, s);
+    const rows = 8;
+    for (let j = 0; j < rows; j++) {
+      g.fillStyle = shade('#3a3d41', (r() - 0.5) * 12);
+      g.fillRect(0, j * (s / rows) + 2, s, s / rows - 4);
+    }
+  }, 1.6));
+}
+
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const cl = (v: number) => Math.max(0, Math.min(255, Math.round(v + amt)));
+  return `rgb(${cl(n >> 16)},${cl((n >> 8) & 255)},${cl(n & 255)})`;
+}

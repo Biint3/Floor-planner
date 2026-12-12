@@ -1,0 +1,779 @@
+import { roomTypeFromName } from './danish';
+import { DEF, symbol2D } from './furniture';
+import {
+  dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
+  projectOnSegment, snap, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
+  type Floor, type Furniture, type Opening, type Pt, type Wall,
+} from './model';
+import { roomAtPoint } from './rooms';
+import { store, type Tool } from './store';
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ACCENT = '#2f6fed';
+
+type Drag =
+  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
+  | { kind: 'furniture'; id: string; off: Pt; moved: boolean }
+  | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; moved: boolean }
+  | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; moved: boolean }
+  | { kind: 'roomVertex'; roomId: string; index: number; moved: boolean }
+  | { kind: 'opening'; id: string; moved: boolean }
+  | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean };
+
+export class PlanView {
+  readonly el: HTMLElement;
+  readonly svg: SVGSVGElement;
+  private gWorld: SVGGElement;
+  private gUnderlay: SVGGElement;
+  private gMain: SVGGElement;
+  private gOverlay: SVGGElement;
+  private underlayImg: SVGImageElement | null = null;
+  s = 60; tx = 0; ty = 0;
+  private drag: Drag | null = null;
+  private draft: Pt[] = [];
+  private cursor: Pt | null = null;
+  private snapInfo: { pt: Pt; kind: string } | null = null;
+  private spaceDown = false;
+  private needsFit = true;
+  onZoom: (() => void) | null = null;
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+    this.svg = document.createElementNS(SVGNS, 'svg');
+    this.svg.classList.add('plan-svg');
+    this.svg.innerHTML = `<defs>
+      <pattern id="pat-deck" width="0.14" height="1" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="1" stroke="#d9d4cc" stroke-width="0.012"/></pattern>
+      <pattern id="pat-tile" width="0.3" height="0.3" patternUnits="userSpaceOnUse"><path d="M0.3 0 L0 0 0 0.3" fill="none" stroke="#e6e8ec" stroke-width="0.01"/></pattern>
+      <pattern id="pat-stairs" width="0.27" height="0.27" patternUnits="userSpaceOnUse"><rect width="0.27" height="0.27" fill="#fafafa"/></pattern>
+    </defs>`;
+    this.gWorld = document.createElementNS(SVGNS, 'g');
+    this.gUnderlay = document.createElementNS(SVGNS, 'g');
+    this.gMain = document.createElementNS(SVGNS, 'g');
+    this.gOverlay = document.createElementNS(SVGNS, 'g');
+    this.gWorld.append(this.gUnderlay, this.gMain, this.gOverlay);
+    this.svg.append(this.gWorld);
+    el.append(this.svg);
+    this.bind();
+    new ResizeObserver(() => { if (this.needsFit) this.fit(); else this.render(); }).observe(el);
+  }
+
+  // ------------------------------------------------------------ coords
+
+  toWorld(cx: number, cy: number): Pt {
+    const r = this.svg.getBoundingClientRect();
+    return { x: (cx - r.left - this.tx) / this.s, y: (cy - r.top - this.ty) / this.s };
+  }
+
+  fit() {
+    const f = store.floor;
+    const r = this.el.getBoundingClientRect();
+    if (r.width < 10) return;
+    let bb = floorBBox(f);
+    if (f.underlay && f.underlay.visible && (!bb || f.walls.length === 0)) {
+      const u = f.underlay;
+      bb = { minX: u.x, minY: u.y, maxX: u.x + u.pw * u.mpp, maxY: u.y + u.ph * u.mpp };
+    }
+    if (!bb) bb = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
+    const pad = 90;
+    const w = Math.max(1, bb.maxX - bb.minX), h = Math.max(1, bb.maxY - bb.minY);
+    this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (r.height - pad * 2) / h)));
+    this.tx = r.width / 2 - ((bb.minX + bb.maxX) / 2) * this.s;
+    this.ty = r.height / 2 - ((bb.minY + bb.maxY) / 2) * this.s;
+    this.needsFit = false;
+    this.render();
+    this.onZoom?.();
+  }
+
+  zoomBy(k: number, cx?: number, cy?: number) {
+    const r = this.svg.getBoundingClientRect();
+    const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2;
+    const w = this.toWorld(px, py);
+    this.s = Math.max(5, Math.min(800, this.s * k));
+    this.tx = px - r.left - w.x * this.s;
+    this.ty = py - r.top - w.y * this.s;
+    this.render();
+    this.onZoom?.();
+  }
+
+  requestFit() { this.needsFit = true; this.fit(); }
+
+  // ------------------------------------------------------------ render
+
+  render() {
+    const f = store.floor;
+    const { s } = this;
+    this.gWorld.setAttribute('transform', `matrix(${s} 0 0 ${s} ${this.tx} ${this.ty})`);
+    this.renderUnderlay(f);
+    const px = (v: number) => v / s; // screen px → world
+    const sel = store.ui.selection;
+    const out: string[] = [];
+
+    // Ghost of the floor below (helps aligning upper floors)
+    const below = store.project.floors[store.ui.floorIndex - 1];
+    if (below) {
+      out.push('<g class="ghost">');
+      for (const w of below.walls) out.push(`<line x1="${w.a.x}" y1="${w.a.y}" x2="${w.b.x}" y2="${w.b.y}" stroke-width="${w.thickness}"/>`);
+      out.push('</g>');
+    }
+
+    // Rooms
+    for (const r of f.rooms) {
+      if (r.poly.length < 3) continue;
+      const pts = r.poly.map((p) => `${p.x},${p.y}`).join(' ');
+      const fill = r.type === 'deck' ? 'url(#pat-deck)' : r.type === 'bath' || r.type === 'toilet' ? 'url(#pat-tile)' : '#ffffff';
+      const isSel = sel?.type === 'room' && sel.id === r.id;
+      out.push(`<polygon class="room${isSel ? ' sel' : ''}" points="${pts}" fill="${fill}" data-room="${r.id}"/>`);
+    }
+
+    // Furniture
+    if (store.ui.showFurniture) {
+      const ordered = [...f.furniture].sort((a, b) => Number(b.kind.startsWith('rug')) - Number(a.kind.startsWith('rug')));
+      for (const fu of ordered) {
+        const isSel = sel?.type === 'furniture' && sel.id === fu.id;
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${symbol2D(fu.kind, fu.w, fu.d)}</g>`);
+      }
+    }
+
+    // Walls
+    out.push('<g class="walls">');
+    for (const w of f.walls) out.push(this.wallPath(f, w, sel?.type === 'wall' && sel.id === w.id));
+    out.push('</g>');
+
+    // Openings
+    for (const o of f.openings) {
+      const w = f.walls.find((x) => x.id === o.wallId);
+      if (w) out.push(this.openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
+    }
+
+    // Room labels
+    for (const r of f.rooms) {
+      if (r.poly.length < 3) continue;
+      const c = polyCentroid(r.poly);
+      const area = polyArea(r.poly);
+      const fs1 = px(11.5), fs2 = px(9.5);
+      out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${fs1}" text-anchor="middle">${esc(r.name)}</text>`);
+      if (store.ui.showDimensions) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
+    }
+
+    // Dimensions
+    if (store.ui.showDimensions) out.push(this.dimensions(f));
+
+    // Selection handles
+    if (sel?.type === 'wall') {
+      const w = f.walls.find((x) => x.id === sel.id);
+      if (w) for (const p of [w.a, w.b]) out.push(`<circle class="handle" cx="${p.x}" cy="${p.y}" r="${px(5)}"/>`);
+      if (w) {
+        const m = lerp(w.a, w.b, 0.5), n = wallNormal(w);
+        out.push(this.label(`${wallLen(w).toFixed(2)} m`, m.x + n.x * px(18), m.y + n.y * px(18)));
+      }
+    }
+    if (sel?.type === 'room') {
+      const r = f.rooms.find((x) => x.id === sel.id);
+      if (r) for (const p of r.poly) out.push(`<rect class="handle sq" x="${p.x - px(4)}" y="${p.y - px(4)}" width="${px(8)}" height="${px(8)}"/>`);
+    }
+    if (sel?.type === 'furniture') {
+      const fu = f.furniture.find((x) => x.id === sel.id);
+      if (fu) out.push(this.furnitureDims(fu));
+    }
+
+    this.gMain.innerHTML = out.join('');
+    this.renderOverlay();
+  }
+
+  private renderUnderlay(f: Floor) {
+    const u = f.underlay;
+    if (!u || !u.visible || !store.ui.showUnderlay) {
+      if (this.underlayImg) { this.underlayImg.remove(); this.underlayImg = null; }
+      return;
+    }
+    if (!this.underlayImg) {
+      this.underlayImg = document.createElementNS(SVGNS, 'image');
+      this.underlayImg.setAttribute('preserveAspectRatio', 'none');
+      this.gUnderlay.append(this.underlayImg);
+    }
+    const img = this.underlayImg;
+    if (img.getAttribute('href') !== u.src) img.setAttribute('href', u.src);
+    img.setAttribute('x', String(u.x));
+    img.setAttribute('y', String(u.y));
+    img.setAttribute('width', String(u.pw * u.mpp));
+    img.setAttribute('height', String(u.ph * u.mpp));
+    img.setAttribute('opacity', String(u.opacity));
+  }
+
+  private wallPath(f: Floor, w: Wall, selected: boolean): string {
+    const L = wallLen(w);
+    if (L < 1e-6) return '';
+    const d = wallDir(w), n = wallNormal(w), t = w.thickness / 2;
+    const extA = endpointConnected(f, w, 'a') ? t : 0;
+    const extB = endpointConnected(f, w, 'b') ? t : 0;
+    const { spans } = wallSolidSpans(f, w);
+    let s = '';
+    for (const [s0, s1] of spans) {
+      const a0 = s0 <= 1e-3 ? -extA : s0;
+      const a1 = s1 >= L - 1e-3 ? L + extB : s1;
+      const p = (u: number, k: number) => `${w.a.x + d.x * u + n.x * k},${w.a.y + d.y * u + n.y * k}`;
+      s += `<polygon class="wall${w.exterior ? ' ext' : ''}${selected ? ' sel' : ''}" points="${p(a0, -t)} ${p(a1, -t)} ${p(a1, t)} ${p(a0, t)}"/>`;
+    }
+    return s;
+  }
+
+  private openingSvg(w: Wall, o: Opening, selected: boolean): string {
+    const L = wallLen(w), d = wallDir(w), n = wallNormal(w), t = w.thickness / 2;
+    const c = o.t * L;
+    const s0 = c - o.width / 2, s1 = c + o.width / 2;
+    const P = (u: number, k: number) => ({ x: w.a.x + d.x * u + n.x * k, y: w.a.y + d.y * u + n.y * k });
+    const pt = (p: Pt) => `${p.x},${p.y}`;
+    const cls = `opening ${o.kind}${selected ? ' sel' : ''}`;
+    let g = `<g class="${cls}">`;
+    // jambs
+    g += `<line class="jamb" x1="${P(s0, -t).x}" y1="${P(s0, -t).y}" x2="${P(s0, t).x}" y2="${P(s0, t).y}"/>`;
+    g += `<line class="jamb" x1="${P(s1, -t).x}" y1="${P(s1, -t).y}" x2="${P(s1, t).x}" y2="${P(s1, t).y}"/>`;
+    const side = o.side ?? 1;
+    if (o.kind === 'window') {
+      g += `<polygon class="glass" points="${pt(P(s0, -t * 0.35))} ${pt(P(s1, -t * 0.35))} ${pt(P(s1, t * 0.35))} ${pt(P(s0, t * 0.35))}"/>`;
+      g += `<line x1="${P(s0, 0).x}" y1="${P(s0, 0).y}" x2="${P(s1, 0).x}" y2="${P(s1, 0).y}"/>`;
+    } else if (o.kind === 'door' || o.kind === 'double') {
+      const leaves = o.kind === 'double' ? [[s0, 1], [s1, -1]] : [[o.hinge === 'b' ? s1 : s0, o.hinge === 'b' ? -1 : 1]];
+      const lw = o.kind === 'double' ? o.width / 2 : o.width;
+      for (const [hu, dirSign] of leaves) {
+        const h = P(hu, side * t);
+        const tip = { x: h.x + n.x * side * lw, y: h.y + n.y * side * lw };
+        const end = P(hu + dirSign * lw, side * t);
+        const sweep = (side * dirSign > 0) ? 0 : 1;
+        g += `<line class="leaf" x1="${h.x}" y1="${h.y}" x2="${tip.x}" y2="${tip.y}"/>`;
+        g += `<path class="swing" d="M${tip.x} ${tip.y} A ${lw} ${lw} 0 0 ${sweep} ${end.x} ${end.y}"/>`;
+      }
+    } else if (o.kind === 'slider') {
+      const a = P(s0, -t * 0.3), b = P(c + 0.05, -t * 0.3), e = P(c - 0.05, t * 0.3), f2 = P(s1, t * 0.3);
+      g += `<line class="leaf" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><line class="leaf" x1="${e.x}" y1="${e.y}" x2="${f2.x}" y2="${f2.y}"/>`;
+    }
+    g += '</g>';
+    return g;
+  }
+
+  private label(text: string, x: number, y: number): string {
+    const fs = 10.5 / this.s;
+    const w = (text.length * 6.2 + 10) / this.s, h = 16 / this.s;
+    return `<g class="tag"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${h / 2}"/><text x="${x}" y="${y + fs * 0.35}" font-size="${fs}" text-anchor="middle">${esc(text)}</text></g>`;
+  }
+
+  private dimLine(a: Pt, b: Pt, offN: number, text: string): string {
+    const L = dist(a, b);
+    if (L < 0.3) return '';
+    const dx = (b.x - a.x) / L, dy = (b.y - a.y) / L;
+    const nx = -dy, ny = dx;
+    const A = { x: a.x + nx * offN, y: a.y + ny * offN }, B = { x: b.x + nx * offN, y: b.y + ny * offN };
+    const tk = 4 / this.s;
+    const fs = 9 / this.s;
+    const m = lerp(A, B, 0.5);
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const rot = ang > 90 || ang < -90 ? ang + 180 : ang;
+    const ext = (p: Pt, q: Pt) => `<line class="ext" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
+    return `<g class="dim">${ext(a, { x: A.x + nx * tk, y: A.y + ny * tk })}${ext(b, { x: B.x + nx * tk, y: B.y + ny * tk })}
+      <line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
+      <line x1="${A.x - (dx - nx) * tk}" y1="${A.y - (dy - ny) * tk}" x2="${A.x + (dx - nx) * tk}" y2="${A.y + (dy - ny) * tk}"/>
+      <line x1="${B.x - (dx - nx) * tk}" y1="${B.y - (dy - ny) * tk}" x2="${B.x + (dx - nx) * tk}" y2="${B.y + (dy - ny) * tk}"/>
+      <text x="${m.x}" y="${m.y}" font-size="${fs}" text-anchor="middle" dy="${-3 / this.s}" transform="rotate(${rot} ${m.x} ${m.y})">${text}</text></g>`;
+  }
+
+  private dimensions(f: Floor): string {
+    const bb = wallsBBox(f);
+    if (!bb) return '';
+    const px = (v: number) => v / this.s;
+    let s = '';
+    const W = bb.maxX - bb.minX, H = bb.maxY - bb.minY;
+    // Overall
+    s += this.dimLine({ x: bb.minX, y: bb.minY }, { x: bb.maxX, y: bb.minY }, -px(52), `${W.toFixed(2)} m`);
+    s += this.dimLine({ x: bb.maxX, y: bb.minY }, { x: bb.maxX, y: bb.maxY }, -px(52), `${H.toFixed(2)} m`);
+    // Chains: interior walls meeting the top / right exterior faces
+    const tol = 0.4;
+    const xs = new Set<number>([bb.minX, bb.maxX]);
+    const ys = new Set<number>([bb.minY, bb.maxY]);
+    for (const w of f.walls) {
+      const vertical = Math.abs(w.a.x - w.b.x) < 0.02;
+      const horizontal = Math.abs(w.a.y - w.b.y) < 0.02;
+      if (vertical && Math.min(w.a.y, w.b.y) < bb.minY + tol) xs.add(+w.a.x.toFixed(2));
+      if (horizontal && Math.max(w.a.x, w.b.x) > bb.maxX - tol) ys.add(+w.a.y.toFixed(2));
+    }
+    const chain = (vals: number[]) => vals.sort((a, b) => a - b).filter((v, i, arr) => i === 0 || v - arr[i - 1] > 0.3);
+    const cx = chain([...xs]);
+    const cy = chain([...ys]);
+    if (cx.length > 2) for (let i = 0; i < cx.length - 1; i++) s += this.dimLine({ x: cx[i], y: bb.minY }, { x: cx[i + 1], y: bb.minY }, -px(28), `${(cx[i + 1] - cx[i]).toFixed(2)} m`);
+    if (cy.length > 2) for (let i = 0; i < cy.length - 1; i++) s += this.dimLine({ x: bb.maxX, y: cy[i] }, { x: bb.maxX, y: cy[i + 1] }, -px(28), `${(cy[i + 1] - cy[i]).toFixed(2)} m`);
+    return s;
+  }
+
+  private furnitureDims(fu: Furniture): string {
+    return this.label(`${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y - Math.max(fu.w, fu.d) / 2 - 18 / this.s);
+  }
+
+  private renderOverlay() {
+    const px = (v: number) => v / this.s;
+    const tool = store.ui.tool;
+    let s = '';
+    const pts = this.draft;
+    const cur = this.cursor;
+    if ((tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate') && pts.length) {
+      const all = cur ? [...pts, cur] : pts;
+      if (tool === 'room' && all.length > 2) s += `<polygon class="draft-fill" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}"/>`;
+      s += `<polyline class="draft${tool === 'measure' || tool === 'calibrate' ? ' measure' : ''}" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}" ${tool === 'wall' ? `stroke-width="${0.12}"` : ''}/>`;
+      for (const p of pts) s += `<circle class="draft-pt" cx="${p.x}" cy="${p.y}" r="${px(3.5)}"/>`;
+      if (cur) {
+        const last = pts[pts.length - 1];
+        const L = dist(last, cur);
+        const m = lerp(last, cur, 0.5);
+        s += this.label(`${L.toFixed(2)} m`, m.x, m.y - px(16));
+      }
+    }
+    if ((tool === 'door' || tool === 'window') && cur) {
+      const hit = this.nearestWall(cur, 30);
+      if (hit) {
+        const width = tool === 'door' ? 0.9 : 1.2;
+        const d = wallDir(hit.w);
+        const a = { x: hit.pt.x - d.x * width / 2, y: hit.pt.y - d.y * width / 2 };
+        const b = { x: hit.pt.x + d.x * width / 2, y: hit.pt.y + d.y * width / 2 };
+        s += `<line class="draft opening-preview" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${hit.w.thickness + 0.04}"/>`;
+      }
+    }
+    if (tool === 'furniture' && cur) {
+      const def = DEF[store.ui.furnitureKind];
+      if (def) s += `<g class="fu ghost-fu" transform="translate(${cur.x} ${cur.y})">${symbol2D(def.kind, def.w, def.d)}</g>`;
+    }
+    if (this.snapInfo && (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate')) {
+      const p = this.snapInfo.pt;
+      s += `<circle class="snap ${this.snapInfo.kind}" cx="${p.x}" cy="${p.y}" r="${px(6)}"/>`;
+    }
+    this.gOverlay.innerHTML = s;
+  }
+
+  // ------------------------------------------------------------ hit testing
+
+  private nearestWall(p: Pt, pxTol: number): { w: Wall; t: number; pt: Pt; d: number } | null {
+    let best: { w: Wall; t: number; pt: Pt; d: number } | null = null;
+    for (const w of store.floor.walls) {
+      const pr = projectOnSegment(p, w.a, w.b);
+      const lim = w.thickness / 2 + pxTol / this.s;
+      if (pr.d <= lim && (!best || pr.d < best.d)) best = { w, ...pr };
+    }
+    return best;
+  }
+
+  private hitFurniture(p: Pt): Furniture | null {
+    if (!store.ui.showFurniture) return null;
+    const list = store.floor.furniture;
+    // topmost first; rugs last
+    const ordered = [...list].reverse().sort((a, b) => Number(a.kind.startsWith('rug')) - Number(b.kind.startsWith('rug')));
+    for (const fu of ordered) {
+      const a = (-fu.rot * Math.PI) / 180;
+      const dx = p.x - fu.x, dy = p.y - fu.y;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= fu.w / 2 && Math.abs(ly) <= fu.d / 2) return fu;
+    }
+    return null;
+  }
+
+  private hitOpening(p: Pt): Opening | null {
+    const f = store.floor;
+    for (const o of f.openings) {
+      const w = f.walls.find((x) => x.id === o.wallId);
+      if (!w) continue;
+      const L = wallLen(w);
+      const pr = projectOnSegment(p, w.a, w.b);
+      if (pr.d <= w.thickness / 2 + 4 / this.s && Math.abs(pr.t * L - o.t * L) <= o.width / 2) return o;
+    }
+    return null;
+  }
+
+  private snapPoint(p: Pt, from: Pt | null, free: boolean): Pt {
+    const f = store.floor;
+    const tol = 10 / this.s;
+    this.snapInfo = null;
+    // Endpoints
+    let best: Pt | null = null, bd = tol;
+    for (const w of f.walls) for (const q of [w.a, w.b]) {
+      const d = dist(p, q);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (this.draft.length > 2 && store.ui.tool === 'room') {
+      const q = this.draft[0];
+      if (dist(p, q) < tol) best = q;
+    }
+    for (const r of f.rooms) for (const q of r.poly) {
+      const d = dist(p, q);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (best) { this.snapInfo = { pt: best, kind: 'end' }; return { ...best }; }
+    let out = { ...p };
+    if (!free) {
+      const step = this.s > 120 ? 0.01 : this.s > 40 ? 0.05 : 0.1;
+      if (from) {
+        const dx = p.x - from.x, dy = p.y - from.y;
+        const ang = Math.atan2(dy, dx);
+        const L = Math.hypot(dx, dy);
+        const q = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+        if (Math.abs(ang - q) < (8 * Math.PI) / 180) {
+          const Ls = snap(L, step);
+          out = { x: from.x + Math.cos(q) * Ls, y: from.y + Math.sin(q) * Ls };
+          // Align with other endpoints on the free axis
+          for (const w of f.walls) for (const e of [w.a, w.b]) {
+            if (Math.abs(Math.cos(q)) < 1e-6 && Math.abs(e.y - out.y) < tol) { out.y = e.y; this.snapInfo = { pt: out, kind: 'align' }; }
+            if (Math.abs(Math.sin(q)) < 1e-6 && Math.abs(e.x - out.x) < tol) { out.x = e.x; this.snapInfo = { pt: out, kind: 'align' }; }
+          }
+          return round(out);
+        }
+      }
+      // On-wall snap
+      const hit = this.nearestWall(p, 6);
+      if (hit) { this.snapInfo = { pt: hit.pt, kind: 'on' }; return round(hit.pt); }
+      out = { x: snap(p.x, step), y: snap(p.y, step) };
+    }
+    return round(out);
+  }
+
+  // ------------------------------------------------------------ events
+
+  private bind() {
+    const svg = this.svg;
+    svg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.ctrlKey || Math.abs(e.deltaY) > 0 && !e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY) * 0.5 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 4) {
+        this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+      } else {
+        this.tx -= e.deltaX; this.ty -= e.deltaY; this.render();
+      }
+    }, { passive: false });
+
+    svg.addEventListener('pointerdown', (e) => this.onDown(e));
+    svg.addEventListener('pointermove', (e) => this.onMove(e));
+    svg.addEventListener('pointerup', (e) => this.onUp(e));
+    svg.addEventListener('dblclick', (e) => this.onDbl(e));
+    svg.addEventListener('pointerleave', () => { this.cursor = null; this.renderOverlay(); });
+    window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !isTyping(e)) { this.spaceDown = true; svg.style.cursor = 'grab'; } });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Space') { this.spaceDown = false; svg.style.cursor = ''; } });
+  }
+
+  private onDown(e: PointerEvent) {
+    const p = this.toWorld(e.clientX, e.clientY);
+    const tool = store.ui.tool;
+    this.svg.setPointerCapture(e.pointerId);
+    if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan') {
+      this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
+      return;
+    }
+    const f = store.floor;
+    switch (tool) {
+      case 'select': return this.selectDown(p, e);
+      case 'wall':
+      case 'room':
+      case 'measure':
+      case 'calibrate': {
+        const last = this.draft[this.draft.length - 1] ?? null;
+        const q = this.snapPoint(p, last, e.shiftKey || e.altKey);
+        if (tool === 'room' && this.draft.length > 2 && dist(q, this.draft[0]) < 1e-6) { this.finishDraft(); return; }
+        if (tool === 'wall' && last && dist(last, q) < 0.02) { this.finishDraft(); return; }
+        this.draft.push(q);
+        if ((tool === 'measure' || tool === 'calibrate') && this.draft.length === 2) this.finishDraft();
+        this.render();
+        return;
+      }
+      case 'roomfill': {
+        const poly = roomAtPoint(f, p);
+        if (!poly) { toast('No enclosed area here – close the walls first, or draw the room with the Room tool.'); return; }
+        const name = prompt('Room name (e.g. Stue, Køkken, Værelse, Bad)', 'Room') ?? 'Room';
+        store.mutate(() => {
+          const r = { id: uid('r'), name, type: roomTypeFromName(name), poly };
+          f.rooms.push(r);
+          store.ui.selection = { type: 'room', id: r.id };
+        });
+        return;
+      }
+      case 'door':
+      case 'window': {
+        const hit = this.nearestWall(p, 30);
+        if (!hit) { toast('Click on a wall to place an opening.'); return; }
+        const o: Opening = tool === 'door'
+          ? { id: uid('o'), wallId: hit.w.id, t: hit.t, width: 0.9, kind: 'door', hinge: 'a', side: 1 }
+          : { id: uid('o'), wallId: hit.w.id, t: hit.t, width: 1.2, kind: 'window', sill: 0.9, height: 1.2 };
+        store.mutate(() => { f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id }; });
+        return;
+      }
+      case 'furniture': {
+        const def = DEF[store.ui.furnitureKind];
+        if (!def) return;
+        const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, 0.05), y: snap(p.y, 0.05), w: def.w, d: def.d, rot: 0 };
+        store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
+        return;
+      }
+    }
+  }
+
+  private selectDown(p: Pt, e: PointerEvent) {
+    const f = store.floor;
+    const sel = store.ui.selection;
+    const tol = 8 / this.s;
+    // Handles of the current selection
+    if (sel?.type === 'wall') {
+      const w = f.walls.find((x) => x.id === sel.id);
+      if (w) for (const end of ['a', 'b'] as const) {
+        if (dist(p, w[end]) < tol) {
+          const q = w[end];
+          const points = f.walls.flatMap((o) => (['a', 'b'] as const).filter((k) => dist(o[k], q) < 1e-3).map((k) => ({ w: o, end: k })));
+          store.checkpoint();
+          this.drag = { kind: 'vertex', points, moved: false };
+          return;
+        }
+      }
+    }
+    if (sel?.type === 'room') {
+      const r = f.rooms.find((x) => x.id === sel.id);
+      if (r) {
+        const idx = r.poly.findIndex((q) => dist(q, p) < tol);
+        if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, moved: false }; return; }
+      }
+    }
+    const o = this.hitOpening(p);
+    if (o) {
+      store.checkpoint();
+      store.setUI({ selection: { type: 'opening', id: o.id } }, 'select');
+      this.drag = { kind: 'opening', id: o.id, moved: false };
+      return;
+    }
+    const fu = this.hitFurniture(p);
+    if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) {
+      store.checkpoint();
+      store.setUI({ selection: { type: 'furniture', id: fu.id } }, 'select');
+      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false };
+      return;
+    }
+    const hw = this.nearestWall(p, 3);
+    if (hw) {
+      const w = hw.w;
+      const linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[] = [];
+      for (const other of f.walls) {
+        if (other === w) continue;
+        for (const end of ['a', 'b'] as const) {
+          if (dist(other[end], w.a) < 1e-3 || dist(other[end], w.b) < 1e-3) linked.push({ w: other, end, orig: { ...other[end] } });
+        }
+      }
+      store.checkpoint();
+      store.setUI({ selection: { type: 'wall', id: w.id } }, 'select');
+      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, moved: false };
+      return;
+    }
+    const room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
+    if (room) { store.setUI({ selection: { type: 'room', id: room.id } }, 'select'); }
+    else if (e.altKey && f.underlay) {
+      store.checkpoint();
+      this.drag = { kind: 'underlay', start: p, orig: { x: f.underlay.x, y: f.underlay.y }, moved: false };
+      return;
+    } else store.setUI({ selection: null }, 'select');
+    this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
+  }
+
+  private onMove(e: PointerEvent) {
+    const p = this.toWorld(e.clientX, e.clientY);
+    const tool = store.ui.tool;
+    const d = this.drag;
+    const f = store.floor;
+    if (d) {
+      switch (d.kind) {
+        case 'pan':
+          this.tx = d.tx + e.clientX - d.sx; this.ty = d.ty + e.clientY - d.sy; this.render(); return;
+        case 'furniture': {
+          const fu = f.furniture.find((x) => x.id === d.id);
+          if (!fu) return;
+          fu.x = snap(p.x - d.off.x, e.shiftKey ? 0.001 : 0.05); fu.y = snap(p.y - d.off.y, e.shiftKey ? 0.001 : 0.05);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'wall': {
+          const w = f.walls.find((x) => x.id === d.id);
+          if (!w) return;
+          let dx = p.x - d.start.x, dy = p.y - d.start.y;
+          // Constrain to wall normal
+          const n = wallNormal({ ...w, a: d.orig.a, b: d.orig.b });
+          const k = dx * n.x + dy * n.y;
+          dx = snap(n.x * k, 0.01); dy = snap(n.y * k, 0.01);
+          w.a = { x: d.orig.a.x + dx, y: d.orig.a.y + dy }; w.b = { x: d.orig.b.x + dx, y: d.orig.b.y + dy };
+          for (const l of d.linked) l.w[l.end] = { x: l.orig.x + dx, y: l.orig.y + dy };
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'vertex': {
+          const q = this.snapPointExcluding(p, d.points.map((x) => x.w), e.shiftKey);
+          for (const pt of d.points) pt.w[pt.end] = { ...q };
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'roomVertex': {
+          const r = f.rooms.find((x) => x.id === d.roomId);
+          if (!r) return;
+          r.poly[d.index] = this.snapPoint(p, null, e.shiftKey);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'opening': {
+          const o = f.openings.find((x) => x.id === d.id);
+          const w = o && f.walls.find((x) => x.id === o.wallId);
+          if (!o || !w) return;
+          const L = wallLen(w);
+          const pr = projectOnSegment(p, w.a, w.b);
+          const half = o.width / 2 / L;
+          o.t = Math.max(half, Math.min(1 - half, snap(pr.t * L, 0.05) / L));
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'underlay': {
+          if (!f.underlay) return;
+          f.underlay.x = d.orig.x + p.x - d.start.x; f.underlay.y = d.orig.y + p.y - d.start.y;
+          d.moved = true; store.changed('drag'); return;
+        }
+      }
+    }
+    if (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate') {
+      const last = this.draft[this.draft.length - 1] ?? null;
+      this.cursor = this.snapPoint(p, last, e.shiftKey || e.altKey);
+      this.renderOverlay();
+    } else if (tool === 'door' || tool === 'window' || tool === 'furniture') {
+      this.cursor = p; this.renderOverlay();
+    }
+  }
+
+  private snapPointExcluding(p: Pt, exclude: Wall[], free: boolean): Pt {
+    const tol = 10 / this.s;
+    for (const w of store.floor.walls) {
+      if (exclude.includes(w)) continue;
+      for (const q of [w.a, w.b]) if (dist(p, q) < tol) return { ...q };
+    }
+    return free ? round(p) : { x: snap(p.x, 0.05), y: snap(p.y, 0.05) };
+  }
+
+  private onUp(e: PointerEvent) {
+    this.svg.releasePointerCapture?.(e.pointerId);
+    const d = this.drag;
+    this.drag = null;
+    if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
+      // nothing changed – drop the checkpoint we created
+      store.undoDiscard();
+    } else if (d && d.kind !== 'pan') store.changed('project');
+  }
+
+  private onDbl(_e: MouseEvent) {
+    if (store.ui.tool === 'wall' || store.ui.tool === 'room') this.finishDraft();
+  }
+
+  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.render(); }
+
+  finishDraft() {
+    const tool = store.ui.tool;
+    const pts = dedupe(this.draft);
+    this.draft = [];
+    const f = store.floor;
+    if (tool === 'wall' && pts.length >= 2) {
+      store.mutate(() => {
+        for (let i = 0; i < pts.length - 1; i++) {
+          f.walls.push({ id: uid('w'), a: pts[i], b: pts[i + 1], thickness: Number(localStorage.getItem('fp.wallT') || 0.12), exterior: false });
+        }
+        splitAtJunctions(f);
+      });
+    } else if (tool === 'room' && pts.length >= 3) {
+      const name = prompt('Room name (e.g. Stue, Køkken, Værelse, Bad)', 'Room') ?? 'Room';
+      store.mutate(() => {
+        const r = { id: uid('r'), name, type: roomTypeFromName(name), poly: pts };
+        f.rooms.push(r);
+        store.ui.selection = { type: 'room', id: r.id };
+      });
+    } else if (tool === 'measure' && pts.length === 2) {
+      toast(`Distance: ${dist(pts[0], pts[1]).toFixed(3)} m`);
+    } else if (tool === 'calibrate' && pts.length === 2) {
+      this.calibrate(pts[0], pts[1]);
+    }
+    this.render();
+  }
+
+  private calibrate(a: Pt, b: Pt) {
+    const f = store.floor;
+    const measured = dist(a, b);
+    const ans = prompt(`Measured ${measured.toFixed(3)} m. Enter the real length in metres (e.g. a dimension printed on the plan):`, measured.toFixed(2));
+    const real = ans ? parseFloat(ans.replace(',', '.')) : NaN;
+    if (!(real > 0)) return;
+    const k = real / measured;
+    const scaleGeometry = f.walls.length > 0 && confirm('Scale the traced walls, rooms and furniture positions too?\n\nOK = scale everything, Cancel = only the underlay image.');
+    store.mutate(() => {
+      const sp = (p: Pt) => ({ x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k });
+      if (f.underlay) {
+        const tl = sp({ x: f.underlay.x, y: f.underlay.y });
+        f.underlay.x = tl.x; f.underlay.y = tl.y; f.underlay.mpp *= k;
+      }
+      if (scaleGeometry) {
+        for (const w of f.walls) { w.a = sp(w.a); w.b = sp(w.b); }
+        for (const r of f.rooms) r.poly = r.poly.map(sp);
+        for (const fu of f.furniture) { const q = sp(fu); fu.x = q.x; fu.y = q.y; }
+      }
+    });
+    toast(`Scale calibrated (×${k.toFixed(3)}).`);
+    store.setUI({ tool: 'select' }, 'tool');
+  }
+
+  setTool(t: Tool) {
+    this.draft = []; this.cursor = null; this.snapInfo = null;
+    this.svg.dataset.tool = t;
+    this.render();
+  }
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** Split walls where another wall's endpoint lands on them so joints stay editable. */
+export function splitAtJunctions(f: Floor) {
+  let changed = true, guard = 0;
+  while (changed && guard++ < 50) {
+    changed = false;
+    for (const w of [...f.walls]) {
+      for (const o of f.walls) {
+        if (o === w) continue;
+        for (const p of [o.a, o.b]) {
+          const pr = projectOnSegment(p, w.a, w.b);
+          const L = wallLen(w);
+          if (pr.d < 0.01 && pr.t * L > 0.05 && (1 - pr.t) * L > 0.05) {
+            const nw: Wall = { ...w, id: uid('w'), a: { ...p }, b: { ...w.b } };
+            const split = pr.t;
+            // re-home openings
+            for (const op of f.openings.filter((x) => x.wallId === w.id)) {
+              if (op.t > split) { op.wallId = nw.id; op.t = (op.t - split) / (1 - split); }
+              else op.t = op.t / split;
+            }
+            w.b = { ...p };
+            f.walls.push(nw);
+            changed = true;
+            break;
+          }
+        }
+        if (changed) break;
+      }
+      if (changed) break;
+    }
+  }
+}
+
+function dedupe(pts: Pt[]): Pt[] {
+  return pts.filter((p, i) => i === 0 || dist(p, pts[i - 1]) > 0.01);
+}
+
+const round = (p: Pt): Pt => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 });
+
+export function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+
+export function isTyping(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+}
+
+let toastTimer = 0;
+export function toast(msg: string, ms = 3200) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.append(el); }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el!.classList.remove('show'), ms);
+}
+
+export { ACCENT };

@@ -1,0 +1,682 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  bboxOf, endpointConnected, pointInPoly, polyArea, polyCentroid, projectOnSegment, wallDir, wallLen, wallNormal,
+  wallSolidSpans, wallsBBox,
+  type BBox, type Floor, type Project, type Pt, type Room, type Wall,
+} from './model';
+import { footprintPolygon } from './rooms';
+import { store, type ViewMode } from './store';
+import { buildFurniture, mat } from './three-furniture';
+import { boardTexture, brickTexture, deckTexture, grassTexture, roofTexture, tileTexture, woodTexture } from './textures';
+
+const SLAB = 0.25;
+const EYE = 1.62;
+
+function elevations(p: Project): number[] {
+  const out: number[] = [];
+  let e = 0;
+  for (const f of p.floors) { out.push(e); e += f.height + SLAB; }
+  return out;
+}
+
+/** Box geometry with UVs in metres so tiled textures keep their scale. */
+function meterBox(w: number, h: number, d: number, u0 = 0, v0 = 0): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const dims: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let face = 0; face < 6; face++) {
+    const [sx, sy] = dims[face];
+    for (let k = 0; k < 4; k++) {
+      const i = face * 4 + k;
+      uv.setXY(i, uv.getX(i) * sx + (face >= 4 ? u0 : 0), uv.getY(i) * sy + v0);
+    }
+  }
+  uv.needsUpdate = true;
+  return g;
+}
+
+function shapeFromPoly(poly: Pt[], flipY: boolean): THREE.Shape {
+  const s = new THREE.Shape();
+  poly.forEach((p, i) => (i ? s.lineTo(p.x, flipY ? -p.y : p.y) : s.moveTo(p.x, flipY ? -p.y : p.y)));
+  s.closePath();
+  return s;
+}
+
+export class ThreeView {
+  readonly el: HTMLElement;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 500);
+  readonly controls: OrbitControls;
+  private root = new THREE.Group();
+  private sun = new THREE.DirectionalLight('#ffffff', 2.5);
+  private hemi = new THREE.HemisphereLight('#ffffff', '#d8d2c8', 0.9);
+  private roomLights: THREE.PointLight[] = [];
+  private ground: THREE.Mesh;
+  private grass: THREE.Mesh;
+  private active = false;
+  private raf = 0;
+  private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
+  private maxElev = 3;
+  private mode: ViewMode = '3d';
+  private framedKey = '';
+  // walk state
+  private keys = new Set<string>();
+  private yaw = 0; private pitch = 0;
+  private walkPos = new THREE.Vector3();
+  private colliders: { a: Pt; b: Pt; r: number }[] = [];
+  private lastT = 0;
+  private dragLook: { x: number; y: number } | null = null;
+  onRoomsChanged: ((rooms: Room[]) => void) | null = null;
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    el.append(this.renderer.domElement);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.screenSpacePanning = true;
+
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.radius = 4;
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.root);
+
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.12 }));
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.position.y = -0.001;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+    const gt = grassTexture();
+    this.grass = new THREE.Mesh(new THREE.CircleGeometry(120, 64), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+    const uv = this.grass.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 240, uv.getY(i) * 240);
+    this.grass.rotation.x = -Math.PI / 2;
+    this.grass.position.y = -0.02;
+    this.grass.receiveShadow = true;
+    this.scene.add(this.grass);
+
+    new ResizeObserver(() => this.resize()).observe(el);
+    this.bindWalk();
+  }
+
+  setActive(on: boolean) {
+    this.active = on;
+    cancelAnimationFrame(this.raf);
+    if (on) { this.resize(); this.lastT = performance.now(); this.loop(); }
+  }
+
+  private resize() {
+    const r = this.el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    this.renderer.setSize(r.width, r.height, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.camera.aspect = r.width / r.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private loop = () => {
+    if (!this.active) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastT) / 1000);
+    this.lastT = now;
+    if (this.mode === 'walk') this.stepWalk(dt);
+    else this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  // ------------------------------------------------------------ build
+
+  rebuild() {
+    const p = store.project;
+    const ui = store.ui;
+    this.mode = ui.view;
+    disposeTree(this.root);
+    this.root.clear();
+    this.roomLights = [];
+    const elev = elevations(p);
+    const mode = ui.view;
+    let visible: number[];
+    if (mode === 'exterior') visible = p.floors.map((_, i) => i);
+    else if (mode === '3d' && ui.bothFloors) visible = p.floors.map((_, i) => i);
+    else visible = [Math.min(ui.floorIndex, p.floors.length - 1)];
+
+    const pts: Pt[] = [];
+    for (const i of visible) {
+      const f = p.floors[i];
+      const g = this.buildFloor(f, elev[i], mode, i === visible[visible.length - 1]);
+      this.root.add(g);
+      const bb = wallsBBox(f);
+      if (bb) pts.push({ x: bb.minX, y: bb.minY }, { x: bb.maxX, y: bb.maxY });
+      for (const r of f.rooms) pts.push(...r.poly);
+    }
+    if (mode === 'exterior') this.buildRoofs(p, elev);
+    this.bounds = pts.length ? bboxOf(pts) : { minX: 0, minY: 0, maxX: 10, maxY: 8 };
+    const top = visible[visible.length - 1];
+    this.maxElev = elev[top] + p.floors[top].height;
+
+    this.ground.visible = mode !== 'exterior';
+    this.grass.visible = mode === 'exterior' || mode === 'walk';
+    this.applyHour(ui.hour);
+
+    if (mode === 'walk') this.buildColliders(store.floor);
+    const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}`;
+    if (key !== this.framedKey) { this.frame(); this.framedKey = key; }
+  }
+
+  private buildFloor(f: Floor, e: number, mode: ViewMode, isTop: boolean): THREE.Group {
+    const g = new THREE.Group();
+    g.position.y = e;
+    const H = f.height;
+    const foot = footprintPolygon(f);
+
+    // Slab under the building footprint
+    if (foot && foot.length >= 3) {
+      const depth = e > 0 ? SLAB : 0.12;
+      const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      const m = new THREE.Mesh(geo, mat('#d9d4cc', 0.95));
+      m.receiveShadow = true; m.castShadow = true;
+      g.add(m);
+    }
+
+    // Floor finishes
+    for (const r of f.rooms) {
+      if (r.poly.length < 3) continue;
+      const deck = r.type === 'deck';
+      let mesh: THREE.Mesh;
+      const material = this.floorMaterial(r);
+      if (deck) {
+        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(r.poly, false), { depth: 0.12, bevelEnabled: false });
+        geo.rotateX(Math.PI / 2);
+        mesh = new THREE.Mesh(geo, material);
+        mesh.position.y = 0.0;
+      } else {
+        const geo = new THREE.ShapeGeometry(shapeFromPoly(r.poly, true));
+        geo.rotateX(-Math.PI / 2);
+        // world-metre UVs
+        const uv = geo.attributes.uv as THREE.BufferAttribute;
+        const pos = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getZ(i));
+        mesh = new THREE.Mesh(geo, material);
+        mesh.position.y = 0.004;
+      }
+      mesh.receiveShadow = true;
+      g.add(mesh);
+
+      if (mode === 'interior' || mode === 'walk') {
+        if (!deck) {
+          const cg = new THREE.ShapeGeometry(shapeFromPoly(r.poly, false));
+          cg.rotateX(Math.PI / 2);
+          const ceil = new THREE.Mesh(cg, mat('#fbfaf8', 1));
+          ceil.position.y = H - 0.001;
+          g.add(ceil);
+        }
+      }
+      // Room light (used in the evening)
+      if (!deck && this.roomLights.length < 14 && polyArea(r.poly) > 2.5) {
+        const c = polyCentroid(r.poly);
+        const light = new THREE.PointLight('#ffcf94', 0, 9, 1.6);
+        light.position.set(c.x, H - 0.35, c.y);
+        g.add(light);
+        this.roomLights.push(light);
+        if (mode === 'interior' || mode === 'walk') {
+          const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 20), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffe2b8', emissiveIntensity: 0 }));
+          lamp.position.set(c.x, H - 0.03, c.y);
+          lamp.userData.lamp = true;
+          g.add(lamp);
+        }
+      }
+    }
+
+    // Walls
+    const facade = this.facadeMaterial();
+    const inner = mat('#f3f1ed', 0.92);
+    const cap = mat('#9a958e', 0.9);
+    void isTop;
+    for (const w of f.walls) this.buildWall(g, f, w, H, foot, facade, inner, cap, mode);
+
+    // Furniture
+    if (store.ui.showFurniture) for (const fu of f.furniture) g.add(buildFurniture(fu, H));
+    return g;
+  }
+
+  private floorMaterial(r: Room): THREE.MeshStandardMaterial {
+    switch (r.type) {
+      case 'bath': case 'toilet': case 'utility':
+        return texMat('tile', tileTexture('#e7e8ea', 0.3), 0.6);
+      case 'deck':
+        return texMat('deck', deckTexture(), 0.9);
+      case 'garage': case 'storage':
+        return mat('#bdbab4', 0.95);
+      case 'entry':
+        return texMat('tile-dark', tileTexture('#8d8a86', 0.6), 0.7);
+      default:
+        return texMat('wood', woodTexture(), 0.75);
+    }
+  }
+
+  private facadeMaterial(): THREE.Material {
+    switch (store.project.facade) {
+      case 'redbrick': return texMat('brick-red', brickTexture('red'), 0.95);
+      case 'yellowbrick': return texMat('brick-yellow', brickTexture('yellow'), 0.95);
+      case 'blackwood': return texMat('boards', boardTexture(), 0.85);
+      case 'grey': return mat('#9fa3a6', 0.95);
+      default: return mat('#f4f2ee', 0.95);
+    }
+  }
+
+  private buildWall(g: THREE.Group, f: Floor, w: Wall, H: number, foot: Pt[] | null, facade: THREE.Material, inner: THREE.Material, cap: THREE.Material, mode: ViewMode) {
+    const L = wallLen(w);
+    if (L < 0.01) return;
+    const d = wallDir(w), n = wallNormal(w), t = w.thickness;
+    const ang = -Math.atan2(d.y, d.x);
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    // Which side faces outside?
+    let posOutside = false, negOutside = false;
+    if (w.exterior && foot) {
+      const probe = (k: number) => !pointInPoly({ x: mid.x + n.x * k, y: mid.y + n.y * k }, foot);
+      posOutside = probe(t / 2 + 0.12);
+      negOutside = probe(-(t / 2 + 0.12));
+    }
+    const endMat = posOutside || negOutside ? facade : inner;
+    const mats = [endMat, endMat, cap, cap, posOutside ? facade : inner, negOutside ? facade : inner];
+    const extA = endpointConnected(f, w, 'a') ? t / 2 : 0;
+    const extB = endpointConnected(f, w, 'b') ? t / 2 : 0;
+    const { spans, holes } = wallSolidSpans(f, w);
+    const piece = (s0: number, s1: number, y0: number, y1: number) => {
+      const len = s1 - s0;
+      if (len < 0.005 || y1 - y0 < 0.005) return;
+      const geo = meterBox(len, y1 - y0, t, s0, y0);
+      const m = new THREE.Mesh(geo, mats);
+      const u = (s0 + s1) / 2;
+      m.position.set(w.a.x + d.x * u, (y0 + y1) / 2, w.a.y + d.y * u);
+      m.rotation.y = ang;
+      m.castShadow = true; m.receiveShadow = true;
+      g.add(m);
+    };
+    for (const [s0, s1] of spans) {
+      piece(s0 <= 1e-3 ? -extA : s0, s1 >= L - 1e-3 ? L + extB : s1, 0, H);
+    }
+    const frameMat = mat('#2b2d30', 0.6);
+    for (const { o, s, e } of holes) {
+      const doorH = Math.min(2.1, H - 0.05);
+      const P = (u: number, k: number, y: number) => new THREE.Vector3(w.a.x + d.x * u + n.x * k, y, w.a.y + d.y * u + n.y * k);
+      const frameBox = (s0: number, s1: number, y0: number, y1: number, depth: number, material: THREE.Material) => {
+        const len = s1 - s0;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, depth), material);
+        const c = P((s0 + s1) / 2, 0, (y0 + y1) / 2);
+        m.position.copy(c);
+        m.rotation.y = ang;
+        m.castShadow = true;
+        g.add(m);
+        return m;
+      };
+      if (o.kind === 'window') {
+        const sill = o.sill ?? 0.9;
+        const top = Math.min(H - 0.05, sill + (o.height ?? 1.2));
+        piece(s, e, 0, sill);
+        piece(s, e, top, H);
+        const fw = 0.05, fd = Math.min(0.08, t * 0.5);
+        frameBox(s, e, sill, sill + fw, fd, frameMat);
+        frameBox(s, e, top - fw, top, fd, frameMat);
+        frameBox(s, s + fw, sill, top, fd, frameMat);
+        frameBox(e - fw, e, sill, top, fd, frameMat);
+        if (e - s > 1.3) frameBox((s + e) / 2 - fw / 2, (s + e) / 2 + fw / 2, sill, top, fd, frameMat);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(e - s, top - sill, 0.01), glassMat());
+        glass.position.copy(P((s + e) / 2, 0, (sill + top) / 2));
+        glass.rotation.y = ang;
+        g.add(glass);
+        // window sill board outside
+        if (w.exterior) {
+          const sb = new THREE.Mesh(new THREE.BoxGeometry(e - s + 0.06, 0.03, 0.12), mat('#7d8084', 0.6));
+          const side = negOutside ? -1 : 1;
+          sb.position.copy(P((s + e) / 2, side * (t / 2 + 0.03), sill - 0.015));
+          sb.rotation.y = ang;
+          g.add(sb);
+        }
+      } else {
+        const top = o.kind === 'gap' ? Math.min(H, 2.2) : doorH;
+        piece(s, e, top, H);
+        if (o.kind === 'gap') continue;
+        const fd = t + 0.01, fw = 0.04;
+        const fm = w.exterior ? frameMat : mat('#ffffff', 0.6);
+        frameBox(s, s + fw, 0, top, fd, fm);
+        frameBox(e - fw, e, 0, top, fd, fm);
+        frameBox(s, e, top - fw, top, fd, fm);
+        if (o.kind === 'slider') {
+          for (const [a0, a1, k] of [[s + fw, (s + e) / 2 + 0.03, -0.02], [(s + e) / 2 - 0.03, e - fw, 0.02]] as const) {
+            const gl = new THREE.Mesh(new THREE.BoxGeometry(a1 - a0, top - fw, 0.02), glassMat());
+            gl.position.copy(P((a0 + a1) / 2, k, (top - fw) / 2));
+            gl.rotation.y = ang;
+            g.add(gl);
+            frameBox(a0, a0 + 0.04, 0, top - fw, 0.05, frameMat).position.add(new THREE.Vector3(n.x * k, 0, n.y * k));
+            frameBox(a1 - 0.04, a1, 0, top - fw, 0.05, frameMat).position.add(new THREE.Vector3(n.x * k, 0, n.y * k));
+          }
+          continue;
+        }
+        // Door leaves, shown open
+        const side = o.side ?? 1;
+        const leaves: [number, number][] = o.kind === 'double' ? [[s + fw, 1], [e - fw, -1]] : [[o.hinge === 'b' ? e - fw : s + fw, o.hinge === 'b' ? -1 : 1]];
+        const lw = (e - s - 2 * fw) / leaves.length;
+        const openAngle = mode === 'walk' ? 88 : 72;
+        for (const [hu, dirSign] of leaves) {
+          const hinge = P(hu, side * (t / 2), 0);
+          const a = (openAngle * Math.PI) / 180;
+          const dir = { x: Math.cos(a) * dirSign * d.x + Math.sin(a) * side * n.x, y: Math.cos(a) * dirSign * d.y + Math.sin(a) * side * n.y };
+          const pivot = new THREE.Group();
+          pivot.position.copy(hinge);
+          pivot.rotation.y = -Math.atan2(dir.y, dir.x);
+          const leaf = new THREE.Mesh(new THREE.BoxGeometry(lw, top - fw - 0.01, 0.04), w.exterior ? mat('#33302c', 0.5) : mat('#f6f4f0', 0.6));
+          leaf.position.set(lw / 2, (top - fw) / 2, 0);
+          leaf.castShadow = true;
+          pivot.add(leaf);
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), mat('#b9bcc0', 0.3, 0.8));
+          handle.position.set(lw - 0.08, 1.0, 0.04);
+          pivot.add(handle);
+          g.add(pivot);
+        }
+      }
+    }
+  }
+
+  private buildRoofs(p: Project, elev: number[]) {
+    const pitch = (p.roofPitch * Math.PI) / 180;
+    const roofMat = texMat('roof', roofTexture(), 0.85);
+    const facade = this.facadeMaterial();
+    p.floors.forEach((f, i) => {
+      const foot = footprintPolygon(f);
+      if (!foot || foot.length < 3) return;
+      const top = elev[i] + f.height;
+      const above = p.floors[i + 1];
+      const isTop = !above;
+      const bb = bboxOf(foot);
+      const rectangular = polyArea(foot) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) > 0.88;
+      if (isTop && p.roof !== 'flat' && rectangular) {
+        this.root.add(pitchedRoof(bb, top, pitch, p.roof, roofMat, facade));
+      } else {
+        // flat roof slab with a small parapet edge
+        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: 0.3, bevelEnabled: false });
+        geo.rotateX(Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat('#4a4c4f', 0.9));
+        m.position.y = top + 0.3;
+        m.castShadow = true; m.receiveShadow = true;
+        this.root.add(m);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ lighting
+
+  applyHour(h: number) {
+    const mode = store.ui.view;
+    const el = Math.max(-0.2, Math.sin((Math.PI * (h - 5)) / 16)) * (58 * Math.PI) / 180;
+    const az = (Math.PI * (h - 5)) / 16;
+    const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).normalize();
+    const cx = (this.bounds.minX + this.bounds.maxX) / 2, cz = (this.bounds.minY + this.bounds.maxY) / 2;
+    const R = Math.max(8, Math.hypot(this.bounds.maxX - this.bounds.minX, this.bounds.maxY - this.bounds.minY));
+    this.sun.target.position.set(cx, 0, cz);
+    this.sun.position.set(cx + dir.x * 40, Math.max(0.5, dir.y * 40), cz + dir.z * 40);
+    const cam = this.sun.shadow.camera;
+    cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 1; cam.far = 120;
+    cam.updateProjectionMatrix();
+    const day = Math.max(0, Math.sin(el));
+    const warm = 1 - Math.min(1, day * 2.2);
+    this.sun.color.setRGB(1, 0.95 - warm * 0.35, 0.88 - warm * 0.55);
+    this.sun.intensity = el > 0 ? 0.6 + day * 2.6 : 0;
+    const night = Math.min(1, Math.max(0, (h - 18.5) / 2.5, (6.5 - h) / 1.5));
+    this.hemi.intensity = 0.25 + day * 0.85 + (1 - night) * 0.1;
+    this.hemi.color.setRGB(1 - night * 0.5, 1 - night * 0.4, 1 - night * 0.1);
+    for (const l of this.roomLights) l.intensity = night * 6 + (mode === 'interior' || mode === 'walk' ? 1.5 : 0);
+    this.root.traverse((o) => {
+      if ((o as THREE.Mesh).userData?.lamp) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 1.5;
+    });
+    let bg: THREE.Color;
+    if (mode === 'exterior' || mode === 'walk') {
+      const dayC = new THREE.Color('#cfe2f1'), dusk = new THREE.Color('#f0c7a2'), nightC = new THREE.Color('#1b2333');
+      bg = dayC.clone().lerp(dusk, warm * (1 - night)).lerp(nightC, night);
+    } else {
+      bg = new THREE.Color('#ffffff').lerp(new THREE.Color('#e9e7ee'), night * 0.6);
+    }
+    this.scene.background = bg;
+    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 60, 160) : null;
+    this.renderer.toneMappingExposure = mode === 'exterior' ? 1.0 - night * 0.3 : 1.0;
+  }
+
+  // ------------------------------------------------------------ cameras
+
+  frame() {
+    const b = this.bounds;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
+    const R = Math.max(6, Math.hypot(b.maxX - b.minX, b.maxY - b.minY));
+    const mode = store.ui.view;
+    const elev = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)];
+    this.controls.enabled = mode !== 'walk';
+    this.controls.enableZoom = mode !== 'interior';
+    this.controls.enablePan = mode !== 'interior';
+    this.controls.rotateSpeed = mode === 'interior' ? -0.35 : 0.8;
+    this.controls.minDistance = mode === 'interior' ? 0.01 : 1;
+    this.controls.maxDistance = mode === 'interior' ? 0.02 : 150;
+    this.controls.maxPolarAngle = mode === 'interior' ? Math.PI : Math.PI * 0.495;
+    this.camera.fov = mode === 'interior' || mode === 'walk' ? 70 : 40;
+    this.camera.updateProjectionMatrix();
+    if (mode === '3d') {
+      const ty = store.ui.bothFloors ? this.maxElev / 2 : elev + 0.8;
+      this.controls.target.set(cx, ty, cz);
+      this.camera.position.set(cx + R * 0.22, ty + R * 0.95, cz + R * 1.0);
+    } else if (mode === 'exterior') {
+      this.controls.target.set(cx, this.maxElev * 0.45, cz);
+      this.camera.position.set(cx + R * 0.85, this.maxElev * 0.6 + R * 0.25, cz + R * 1.05);
+    } else if (mode === 'interior') {
+      const f = store.floor;
+      const r = f.rooms.find((x) => x.id === store.ui.interiorRoomId) ?? largestRoom(f);
+      const c = r ? polyCentroid(r.poly) : { x: cx, y: cz };
+      this.controls.target.set(c.x, elev + 1.45, c.y);
+      this.camera.position.set(c.x - 0.015, elev + 1.45, c.y + 0.01);
+    } else if (mode === 'walk') {
+      const f = store.floor;
+      const r = f.rooms.find((x) => x.type === 'entry') ?? f.rooms.find((x) => x.type === 'hall') ?? largestRoom(f);
+      const c = r ? polyCentroid(r.poly) : { x: cx, y: cz };
+      this.walkPos.set(c.x, elev + EYE, c.y);
+      this.yaw = 0; this.pitch = 0;
+      this.applyWalkCamera();
+    }
+    this.controls.update();
+  }
+
+  // ------------------------------------------------------------ walk mode
+
+  private bindWalk() {
+    const canvas = this.renderer.domElement;
+    window.addEventListener('keydown', (e) => {
+      if (this.mode !== 'walk' || !this.active) return;
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      this.keys.add(e.code);
+      if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.mode !== 'walk') return;
+      this.dragLook = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.mode !== 'walk' || !this.dragLook) return;
+      this.yaw -= (e.clientX - this.dragLook.x) * 0.004;
+      this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch - (e.clientY - this.dragLook.y) * 0.004));
+      this.dragLook = { x: e.clientX, y: e.clientY };
+      this.applyWalkCamera();
+    });
+    canvas.addEventListener('pointerup', () => { this.dragLook = null; });
+  }
+
+  private applyWalkCamera() {
+    this.camera.position.copy(this.walkPos);
+    const look = new THREE.Vector3(
+      this.walkPos.x - Math.sin(this.yaw) * Math.cos(this.pitch),
+      this.walkPos.y + Math.sin(this.pitch),
+      this.walkPos.z - Math.cos(this.yaw) * Math.cos(this.pitch),
+    );
+    this.camera.lookAt(look);
+  }
+
+  private buildColliders(f: Floor) {
+    this.colliders = [];
+    for (const w of f.walls) {
+      const L = wallLen(w), d = wallDir(w);
+      const { spans, holes } = wallSolidSpans(f, w);
+      const segs: [number, number][] = [...spans];
+      for (const h of holes) if (h.o.kind === 'window') segs.push([h.s, h.e]);
+      for (const [s0, s1] of segs) {
+        this.colliders.push({ a: { x: w.a.x + d.x * s0, y: w.a.y + d.y * s0 }, b: { x: w.a.x + d.x * s1, y: w.a.y + d.y * s1 }, r: w.thickness / 2 });
+      }
+      void L;
+    }
+    for (const fu of f.furniture) {
+      if (fu.kind.startsWith('rug') || fu.kind === 'stairs') continue;
+      const r = Math.min(fu.w, fu.d) / 2;
+      const a = (fu.rot * Math.PI) / 180;
+      const along = Math.max(fu.w, fu.d) / 2 - r;
+      const dx = fu.w >= fu.d ? Math.cos(a) : -Math.sin(a), dy = fu.w >= fu.d ? Math.sin(a) : Math.cos(a);
+      this.colliders.push({ a: { x: fu.x - dx * along, y: fu.y - dy * along }, b: { x: fu.x + dx * along, y: fu.y + dy * along }, r: r * 0.85 });
+    }
+  }
+
+  private stepWalk(dt: number) {
+    const k = this.keys;
+    let fwd = 0, side = 0;
+    if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
+    if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
+    if (k.has('KeyA')) side -= 1;
+    if (k.has('KeyD')) side += 1;
+    if (k.has('ArrowLeft') || k.has('KeyQ')) this.yaw += dt * 1.8;
+    if (k.has('ArrowRight') || k.has('KeyE')) this.yaw -= dt * 1.8;
+    const speed = (k.has('ShiftLeft') || k.has('ShiftRight') ? 3.2 : 1.5) * dt;
+    if (fwd || side) {
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+      const len = Math.hypot(fwd, side);
+      const nx = this.walkPos.x + ((fx * fwd + rx * side) / len) * speed;
+      const nz = this.walkPos.z + ((fz * fwd + rz * side) / len) * speed;
+      const p = { x: nx, y: nz };
+      const R = 0.22;
+      for (let it = 0; it < 3; it++) {
+        for (const c of this.colliders) {
+          const pr = projectOnSegment(p, c.a, c.b);
+          const min = R + c.r;
+          if (pr.d < min) {
+            const ux = pr.d > 1e-6 ? (p.x - pr.pt.x) / pr.d : 1, uy = pr.d > 1e-6 ? (p.y - pr.pt.y) / pr.d : 0;
+            p.x = pr.pt.x + ux * min; p.y = pr.pt.y + uy * min;
+          }
+        }
+      }
+      this.walkPos.x = p.x; this.walkPos.z = p.y;
+    }
+    this.applyWalkCamera();
+  }
+
+  screenshot(): string {
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+}
+
+// ---------------------------------------------------------------- helpers
+
+function largestRoom(f: Floor): Room | undefined {
+  return [...f.rooms].filter((r) => r.type !== 'deck').sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0];
+}
+
+const texMats = new Map<string, THREE.MeshStandardMaterial>();
+function texMat(key: string, map: THREE.Texture, rough: number) {
+  let m = texMats.get(key);
+  if (!m) { m = new THREE.MeshStandardMaterial({ map, roughness: rough }); texMats.set(key, m); }
+  return m;
+}
+
+let glass: THREE.MeshPhysicalMaterial | null = null;
+function glassMat() {
+  if (!glass) glass = new THREE.MeshPhysicalMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0, depthWrite: false });
+  return glass;
+}
+
+function disposeTree(o: THREE.Object3D) {
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+  });
+}
+
+function pitchedRoof(bb: BBox, top: number, pitch: number, kind: 'gable' | 'hip' | 'flat', roofMat: THREE.Material, gableMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const ov = 0.45;
+  const alongX = bb.maxX - bb.minX >= bb.maxY - bb.minY;
+  // Local frame: ridge along u (x), span along v (z)
+  const Lw = alongX ? bb.maxX - bb.minX : bb.maxY - bb.minY;
+  const Sw = alongX ? bb.maxY - bb.minY : bb.maxX - bb.minX;
+  const L = Lw + ov * 2, S = Sw + ov * 2;
+  const tan = Math.tan(pitch);
+  const rise = (S / 2) * tan;
+  const hip = kind === 'hip' ? S / 2 : 0;
+  const u0 = -L / 2, u1 = L / 2, v0 = -S / 2, v1 = S / 2;
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const ridgeA = V(Math.min(0, u0 + hip), rise, 0), ridgeB = V(Math.max(0, u1 - hip), rise, 0);
+  const c00 = V(u0, 0, v0), c10 = V(u1, 0, v0), c11 = V(u1, 0, v1), c01 = V(u0, 0, v1);
+  const slopes: THREE.Vector3[][] = [[c00, ridgeA, ridgeB], [c00, ridgeB, c10], [c01, c11, ridgeB], [c01, ridgeB, ridgeA]];
+  if (kind === 'hip') slopes.push([c00, c01, ridgeA], [c10, ridgeB, c11]);
+  const roof = new THREE.Mesh(trisGeometry(slopes), roofMat);
+  roof.castShadow = true; roof.receiveShadow = true;
+  g.add(roof);
+  // underside (soffit)
+  const under = new THREE.Mesh(trisGeometry(slopes.map((t) => t.map((p) => p.clone().add(V(0, -0.1, 0))))), mat('#ece9e4', 0.9));
+  (under.material as THREE.Material).side = THREE.DoubleSide;
+  g.add(under);
+  if (kind === 'gable') {
+    // gable triangles flush with the end walls; the wall top sits at y = ov * tan locally
+    const ue = Lw / 2, ve = Sw / 2, y0 = ov * tan;
+    const ends: THREE.Vector3[][] = [
+      [V(-ue, y0, -ve), V(-ue, y0, ve), V(-ue, rise, 0)],
+      [V(ue, y0, -ve), V(ue, rise, 0), V(ue, y0, ve)],
+    ];
+    const endMat = gableMat.clone();
+    endMat.side = THREE.DoubleSide;
+    const endMesh = new THREE.Mesh(trisGeometry(ends, false), endMat);
+    endMesh.castShadow = true;
+    g.add(endMesh);
+  }
+  g.position.set((bb.minX + bb.maxX) / 2, top - ov * tan, (bb.minY + bb.maxY) / 2);
+  if (!alongX) g.rotation.y = Math.PI / 2;
+  return g;
+}
+
+function trisGeometry(tris: THREE.Vector3[][], orientUp = true): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [];
+  for (const t of tris) {
+    // ensure upward/outward normal: compute and flip if pointing down
+    const n = new THREE.Vector3().subVectors(t[1], t[0]).cross(new THREE.Vector3().subVectors(t[2], t[0]));
+    const tri = orientUp && n.y < -1e-6 ? [t[0], t[2], t[1]] : t;
+    for (const p of tri) {
+      pos.push(p.x, p.y, p.z);
+      uv.push(orientUp ? p.x : p.z, orientUp ? p.z : p.y);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}

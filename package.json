@@ -1,0 +1,31 @@
+{
+  "name": "floor-planner",
+  "version": "0.1.0",
+  "description": "Floor planner: trace floor plans from brochures into editable 2D/3D models",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Biint3/Floor-planner.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Biint3/Floor-planner/issues"
+  },
+  "homepage": "https://github.com/Biint3/Floor-planner#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true,
+  "type": "module"
+}
