@@ -1,6 +1,7 @@
 import { bikeFootprint } from './bikes';
 import { isOpenPlanKitchen } from './danish';
 import { DEF } from './furniture';
+import { headroom, slopeZones, type SlopeZone } from './slopes';
 import {
   bboxOf, lerp, pointInPoly, polyArea, uid, wallLen,
   type BBox, type Floor, type Furniture, type Room,
@@ -18,6 +19,9 @@ interface Ctx {
   out: Furniture[];
   /** Room outline, for L-shaped and other non-rectangular rooms. */
   poly: Room['poly'];
+  f: Floor;
+  /** Sloped ceilings: tall pieces must not go where the ceiling is low. */
+  zones: SlopeZone[];
 }
 
 /** Whether a footprint lies inside the room outline, not just its bounding box. */
@@ -65,7 +69,7 @@ function buildCtx(room: Room, f: Floor): Ctx {
     void wallLen;
   }
   // Room cut by open-plan boundaries? Then the bbox edges may have no wall; that's fine.
-  return { b, doors, windows, placed: [], out: [], poly: room.poly };
+  return { b, doors, windows, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f) };
 }
 
 /** World centre for a piece against an edge at position `along` (centre). */
@@ -97,6 +101,7 @@ function tryPlace(ctx: Ctx, kind: string, e: Edge, pref: 'center' | 'start' | 'e
     const rot = ROT[e];
     const fp = footprint(p.x, p.y, w, d, rot);
     if (ctx.placed.some((q) => overlap(q, fp)) || !inRoom(ctx, fp)) continue;
+    if (ctx.zones.length && headroom(ctx.f, { id: '', kind, x: p.x, y: p.y, w, d, rot }, ctx.zones)) continue;
     // Keep door swings clear on perpendicular edges
     if (blocksDoorSwing(ctx, fp)) continue;
     void clearance;

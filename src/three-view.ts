@@ -15,6 +15,7 @@ import { store, type ViewMode } from './store';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { boardTexture, brickTexture, floorTexture, grassTexture, gridTexture, roofTexture } from './textures';
+import { slopeZones } from './slopes';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -273,10 +274,35 @@ export class ThreeView {
     const cap = mat('#26272a', 0.85);
     void isTop;
     for (const w of f.walls) this.buildWall(g, f, w, H, foot, facade, inner, cap, mode);
+    if (mode !== 'exterior') this.buildSlopes(g, f, mode);
 
     // Furniture
     if (store.ui.showFurniture) for (const fu of f.furniture) g.add(buildFurniture(fu, H));
     return g;
+  }
+
+  /** Sloped ceilings: a panel from the top of the knee wall up to the full ceiling height.
+   *  See-through in the dollhouse view so the furniture under it stays visible. */
+  private buildSlopes(g: THREE.Group, f: Floor, mode: ViewMode) {
+    const zones = slopeZones(f);
+    if (!zones.length) return;
+    const solid = mode === 'interior' || mode === 'walk';
+    const m = solid
+      ? new THREE.MeshStandardMaterial({ color: '#f6f4f0', roughness: 0.95, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: '#dfe4ee', roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false });
+    const edge = new THREE.LineBasicMaterial({ color: '#41506b', transparent: true, opacity: 0.7 });
+    for (const z of zones) {
+      const top = (p: Pt) => new THREE.Vector3(p.x + z.n.x * z.run, z.H, p.y + z.n.y * z.run);
+      const lo = (p: Pt) => new THREE.Vector3(p.x, z.knee, p.y);
+      const v = [lo(z.a), lo(z.b), top(z.b), top(z.a)];
+      const geo = new THREE.BufferGeometry().setFromPoints([v[0], v[1], v[2], v[0], v[2], v[3]]);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.receiveShadow = solid;
+      mesh.castShadow = false;
+      g.add(mesh);
+      if (!solid) g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([v[0], v[1], v[3], v[2]]), edge));
+    }
   }
 
   private floorMaterial(r: Room): THREE.MeshStandardMaterial {

@@ -17,6 +17,8 @@ export interface Wall {
   b: Pt;
   thickness: number;
   exterior?: boolean;
+  /** Sloped ceiling (skråvæg) on one side: a knee wall of `knee` metres, then the ceiling rises at `pitch` degrees. */
+  slope?: { side: 1 | -1; knee: number; pitch: number };
 }
 
 export type OpeningKind = 'door' | 'double' | 'slider' | 'window' | 'gap';
