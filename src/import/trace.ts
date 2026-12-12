@@ -403,6 +403,9 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
         }
       }
     }
+    // Glazing drawn right across the gap is a window, even when lettering just beside it (a "2,89m"
+    // printed against the wall) looks like two half arcs; real double doors leave the gap open.
+    if (bestArc?.kind === 'double' && bestScore < 0.85 && lineCoverage(g) > 0.95) return { kind: 'window' };
     if (bestArc) return bestArc;
     if (lineCoverage(g) > 0.75) return { kind: 'window' };
     if (g.bridged) return len < T * 3 ? { kind: 'gap' } : null;
@@ -521,6 +524,8 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     if (g.window) return [{ g, f: { kind: 'window' } }];
     const whole = classifyGap(g);
     if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
+    // glazing right across: one window (a terrace door leaves part of the gap without a line)
+    if (whole?.kind === 'window' && lineCoverage(g) > 0.95) return [{ g, f: whole }];
     const len = g.to - g.from;
     if (depth < 2 && len > T * 5) {
       let best: { r: number; hinge: number; dir: number; side: number } | null = null, bs = 0.62;
