@@ -11,7 +11,7 @@ import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { dress, styleById, type Density, type InteriorStyle } from './styles';
 import {
   bboxOf, lerp, pointInPoly, polyArea, uid,
-  type BBox, type Floor, type Furniture, type Room,
+  type BBox, type Floor, type Furniture, type Room, type RoomType,
 } from './model';
 
 type Edge = 'n' | 'e' | 's' | 'w';
@@ -25,9 +25,38 @@ const opposite: Record<Edge, Edge> = { n: 's', s: 'n', e: 'w', w: 'e' };
 const perp = (e: Edge): Edge[] => (e === 'n' || e === 's' ? ['w', 'e'] : ['n', 's']);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** Pieces the user can ask for (or rule out) per room type; unset = the designer decides. */
+export type WishId = 'desk' | 'tv' | 'dining' | 'reading' | 'wardrobe' | 'dresser' | 'bookshelf' | 'stove' | 'sofabed' | 'island' | 'bathtub';
+export const WISHES: { id: WishId; label: string; types: RoomType[] }[] = [
+  { id: 'desk', label: 'Desk', types: ['bedroom', 'living', 'office'] },
+  { id: 'tv', label: 'TV', types: ['living', 'bedroom'] },
+  { id: 'dining', label: 'Dining table', types: ['living', 'kitchen'] },
+  { id: 'reading', label: 'Reading chair', types: ['living', 'bedroom', 'office'] },
+  { id: 'wardrobe', label: 'Wardrobe', types: ['bedroom', 'entry'] },
+  { id: 'dresser', label: 'Dresser', types: ['bedroom'] },
+  { id: 'bookshelf', label: 'Bookshelf', types: ['living', 'bedroom', 'office'] },
+  { id: 'stove', label: 'Wood stove', types: ['living'] },
+  { id: 'sofabed', label: 'Guest bed', types: ['living', 'office'] },
+  { id: 'island', label: 'Island', types: ['kitchen'] },
+  { id: 'bathtub', label: 'Bathtub', types: ['bath'] },
+];
+export type Wishes = Partial<Record<WishId, boolean>>;
+
 export interface FurnishOptions {
   style?: InteriorStyle;
   density?: Density;
+  /** What the user wants in the room (true), doesn't want (false), or leaves to the designer. */
+  wishes?: Wishes;
+}
+
+/** One proposed layout for a room. */
+export interface Layout {
+  items: Furniture[];
+  /** Why the main pieces are where they are. */
+  notes: string[];
+  /** Wishes that didn't fit, with the reason. */
+  missed: string[];
+  score: number;
 }
 
 interface Ctx {
@@ -48,6 +77,30 @@ interface Ctx {
   s: InteriorStyle;
   /** 0 essential, 1 balanced, 2 layered. */
   lvl: number;
+  wish: Wishes;
+  /** Layout variant: each bit swaps the designer's first and second choice at one decision. */
+  v: number;
+  notes: string[];
+  missed: string[];
+  /** Wishes that were asked for and placed. */
+  got: Set<WishId>;
+  /** Compromises the layout made (a smaller bed…), subtracted when ranking. */
+  cost: number;
+  /** The bed, once placed (TV and reading chair relate to it). */
+  bed?: { e: Edge; it: Furniture };
+}
+
+/** The user's wish if they made one, else the designer's default. */
+const want = (ctx: Ctx, id: WishId, auto: boolean) => ctx.wish[id] ?? auto;
+/** Variant choice: second option instead of the first when bit `slot` of the variant is set. */
+function vary<T>(ctx: Ctx, slot: number, list: T[]): T[] {
+  if (!((ctx.v >> slot) & 1) || list.length < 2) return list;
+  return [list[1], list[0], ...list.slice(2)];
+}
+const rankOf = (ctx: Ctx, slot: number) => (ctx.v >> slot) & 1;
+function gotOrMissed(ctx: Ctx, id: WishId, ok: boolean, need: string) {
+  if (ok) ctx.got.add(id);
+  else if (ctx.wish[id]) ctx.missed.push(need);
 }
 
 /** Whether a footprint lies inside the room outline, not just its bounding box. */
@@ -72,7 +125,7 @@ function footprint(x: number, y: number, w: number, d: number, rot: number): BBo
 const overlap = (a: BBox, b: BBox, m = 0.02) =>
   a.minX < b.maxX - m && a.maxX > b.minX + m && a.minY < b.maxY - m && a.maxY > b.minY + m;
 
-function buildCtx(room: Room, f: Floor, o: FurnishOptions): Ctx {
+function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   const b0 = bboxOf(room.poly);
   const b = { minX: b0.minX + 0.03, minY: b0.minY + 0.03, maxX: b0.maxX - 0.03, maxY: b0.maxY - 0.03 };
   const doors: Ctx['doors'] = { n: [], e: [], s: [], w: [] };
@@ -115,7 +168,10 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions): Ctx {
   const covered = EDGES.reduce((t, e) => t + Math.min(edgeLen(b, e), sum(walls[e])), 0);
   const s = o.style ?? styleById();
   const lvl = { essential: 0, balanced: 1, layered: 2 }[o.density ?? s.density];
-  return { b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f), s, lvl };
+  return {
+    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed: [], out: [], poly: room.poly, f, zones: slopeZones(f), s, lvl,
+    wish: o.wishes ?? {}, v, notes: [], missed: [], got: new Set(), cost: 0,
+  };
 }
 
 /** World centre for a piece against an edge at position `along` (centre). */
@@ -151,41 +207,119 @@ interface PlaceOpts {
   clearance?: number;
 }
 
+/** Whether a piece fits against edge `e` centred at `along`; its position, footprint and walkway if so. */
+function fit(ctx: Ctx, kind: string, e: Edge, along: number, w: number, d: number, opts: PlaceOpts) {
+  const L = edgeLen(ctx.b, e);
+  if (along - w / 2 < -1e-6 || along + w / 2 > L + 1e-6) return null;
+  const lo = along - w / 2, hi = along + w / 2;
+  if (ctx.doors[e].some(([a, b2]) => lo < b2 && hi > a)) return null;
+  if (opts.tall && ctx.windows[e].some(([a, b2]) => lo < b2 && hi > a)) return null;
+  if (!onWall(ctx, e, lo, hi)) return null;
+  const p = posOnEdge(ctx, e, along, d, opts.offset ?? 0);
+  const rot = ROT[e];
+  const fp = footprint(p.x, p.y, w, d, rot);
+  if (ctx.placed.some((q) => overlap(q, fp)) || !inRoom(ctx, fp)) return null;
+  if (ctx.zones.length && headroom(ctx.f, { id: '', kind, x: p.x, y: p.y, w, d, rot }, ctx.zones)) return null;
+  if (blocksDoorSwing(ctx, fp)) return null;
+  let front: BBox | null = null;
+  if ((opts.clearance ?? 0) > 0) {
+    front = frontBox(fp, e, opts.clearance!);
+    // the walkway may run up to the far wall but not through furniture
+    const { b } = ctx;
+    front = { minX: Math.max(front.minX, b.minX), minY: Math.max(front.minY, b.minY), maxX: Math.min(front.maxX, b.maxX), maxY: Math.min(front.maxY, b.maxY) };
+    if (ctx.placed.some((q) => overlap(q, front!))) return null;
+  }
+  return { p, fp, front, rot };
+}
+
 function tryPlace(ctx: Ctx, kind: string, e: Edge, pref: 'center' | 'start' | 'end' | number, opts: PlaceOpts = {}): Furniture | null {
   const def = DEF[kind];
   const w = opts.w ?? def.w, d = opts.d ?? def.d;
   const L = edgeLen(ctx.b, e);
   if (w > L) return null;
   const startPref = typeof pref === 'number' ? pref : pref === 'center' ? L / 2 : pref === 'start' ? w / 2 : L - w / 2;
-  const candidates: number[] = [];
-  for (let s = 0; s <= L; s += 0.05) candidates.push(startPref + s, startPref - s);
-  const clearance = opts.clearance ?? 0;
-  for (const along of candidates) {
-    if (along - w / 2 < -1e-6 || along + w / 2 > L + 1e-6) continue;
-    const lo = along - w / 2, hi = along + w / 2;
-    if (ctx.doors[e].some(([a, b2]) => lo < b2 && hi > a)) continue;
-    if (opts.tall && ctx.windows[e].some(([a, b2]) => lo < b2 && hi > a)) continue;
-    if (!onWall(ctx, e, lo, hi)) continue;
-    const p = posOnEdge(ctx, e, along, d, opts.offset ?? 0);
-    const rot = ROT[e];
-    const fp = footprint(p.x, p.y, w, d, rot);
-    if (ctx.placed.some((q) => overlap(q, fp)) || !inRoom(ctx, fp)) continue;
-    if (ctx.zones.length && headroom(ctx.f, { id: '', kind, x: p.x, y: p.y, w, d, rot }, ctx.zones)) continue;
-    if (blocksDoorSwing(ctx, fp)) continue;
-    let front: BBox | null = null;
-    if (clearance > 0) {
-      front = frontBox(fp, e, clearance);
-      // the walkway may run up to the far wall but not through furniture
-      const { b } = ctx;
-      front = { minX: Math.max(front.minX, b.minX), minY: Math.max(front.minY, b.minY), maxX: Math.min(front.maxX, b.maxX), maxY: Math.min(front.maxY, b.maxY) };
-      if (ctx.placed.some((q) => overlap(q, front!))) continue;
-    }
-    const it = commit(ctx, kind, p.x, p.y, w, d, rot);
-    if (front) reserve(ctx, front);
+  for (let s = 0; s <= L; s += 0.05) for (const along of [startPref + s, startPref - s]) {
+    const ok = fit(ctx, kind, e, along, w, d, opts);
+    if (!ok) continue;
+    const it = commit(ctx, kind, ok.p.x, ok.p.y, w, d, ok.rot);
+    if (ok.front) reserve(ctx, ok.front);
     return it;
   }
   return null;
 }
+
+/** A spot a scored search considered. */
+interface Spot { e: Edge; along: number; x: number; y: number; w: number; d: number }
+
+/**
+ * Best spot for a piece anywhere along the walls, by a designer's score (daylight, view, the door,
+ * distance to what it belongs with). `rank` picks a lesser, clearly different spot for alternatives.
+ */
+function bestPlace(ctx: Ctx, kind: string, sizes: [number, number][], opts: PlaceOpts, score: (s: Spot) => number, rank = 0): { it: Furniture; spot: Spot } | null {
+  const found: (Spot & { sc: number; front: BBox | null; rot: number })[] = [];
+  for (const [w, d] of sizes) {
+    for (const e of EDGES) {
+      const L = edgeLen(ctx.b, e);
+      for (let along = w / 2; along <= L - w / 2 + 1e-6; along += 0.1) {
+        const ok = fit(ctx, kind, e, along, w, d, opts);
+        if (!ok) continue;
+        const spot = { e, along, x: ok.p.x, y: ok.p.y, w, d };
+        // bigger sizes first: each step down costs a little
+        found.push({ ...spot, sc: score(spot) - sizes.findIndex((z) => z[0] === w && z[1] === d) * 0.6, front: ok.front, rot: ok.rot });
+      }
+    }
+  }
+  if (!found.length) return null;
+  found.sort((a, c) => c.sc - a.sc);
+  const distinct: typeof found = [];
+  for (const f of found) if (!distinct.some((g) => g.e === f.e && Math.abs(g.along - f.along) < 0.8)) distinct.push(f);
+  const pick = distinct[Math.min(rank, distinct.length - 1)];
+  const it = commit(ctx, kind, pick.x, pick.y, pick.w, pick.d, pick.rot);
+  if (pick.front) reserve(ctx, pick.front);
+  return { it, spot: pick };
+}
+
+/** World centres of the room's windows, with the edge each is on. */
+function windowSpots(ctx: Ctx) {
+  const out: { e: Edge; x: number; y: number; w: number }[] = [];
+  for (const e of EDGES) for (const [a, c] of ctx.windows[e]) {
+    const p = posOnEdge(ctx, e, (a + c) / 2, 0);
+    out.push({ e, x: p.x, y: p.y, w: c - a });
+  }
+  return out;
+}
+
+/** Desk score: daylight from the side, a view if it faces a window, never the door at your back. */
+function deskScore(ctx: Ctx, s: Spot): number {
+  let sc = 0;
+  for (const win of windowSpots(ctx)) {
+    const dist = Math.hypot(win.x - s.x, win.y - s.y);
+    if (win.e === s.e) sc += dist < s.w / 2 + 0.6 ? 1.6 : 0.3; // under the window: daylight on the desk
+    else if (win.e === opposite[s.e]) sc -= 0.6; // window behind you: glare on the screen
+    else sc += 3 * Math.max(0, 1 - dist / 3) * Math.min(1, win.w); // light from the side
+  }
+  if (ctx.doors[opposite[s.e]].length) sc -= 1.5; // sitting with your back to the door
+  if (ctx.doors[s.e].length) sc -= 0.3;
+  // corners are calmer and leave the middle of the wall free
+  const L = edgeLen(ctx.b, s.e);
+  sc += Math.min(s.along - s.w / 2, L - s.along - s.w / 2) < 0.3 ? 0.4 : 0;
+  return sc;
+}
+
+/** Why a desk spot is good, for the designer's notes. */
+function deskWhy(ctx: Ctx, s: Spot): string {
+  const wins = windowSpots(ctx);
+  if (wins.some((w) => w.e !== s.e && w.e !== opposite[s.e] && Math.hypot(w.x - s.x, w.y - s.y) < 2.5)) return 'daylight from the side, no glare on the screen';
+  if (wins.some((w) => w.e === s.e)) return 'under the window, with a view and daylight on the desk';
+  return 'a quiet wall with the door in view';
+}
+
+/** The edge a wall piece stands against (from its rotation). */
+function edgeOf(_ctx: Ctx, it: Furniture): Edge {
+  return (EDGES.find((e) => ROT[e] === ((it.rot % 360) + 540) % 360 - 180) ?? (it.rot === 180 || it.rot === -180 ? 's' : 'n'));
+}
+
+const WALL_NAME: Record<Edge, string> = { n: 'north', e: 'east', s: 'south', w: 'west' };
 
 /** Box in edge coordinates: `a0..a1` along the edge, `d0..d1` out from the wall. */
 function edgeBox(ctx: Ctx, e: Edge, a0: number, a1: number, d0: number, d1: number): BBox {
@@ -326,12 +460,13 @@ function sofaEdges(ctx: Ctx, skip?: Edge): Edge[] {
 function livingZone(ctx: Ctx, area: number, skip?: Edge) {
   const { b, s, lvl } = ctx;
   let sofa: Furniture | null = null, se: Edge = 'n';
-  for (const e of sofaEdges(ctx, skip)) {
+  const sofaKind = want(ctx, 'sofabed', false) ? 'sofa-bed' : 'sofa';
+  for (const e of vary(ctx, 0, sofaEdges(ctx, skip))) {
     const L = edgeLen(b, e), D = depthFrom(b, e);
     if (D < 2.2) continue;
     const ideal = clamp(L * 0.6, 1.6, s.generous ? 2.8 : 2.4) - (lvl === 0 ? 0.2 : 0);
     for (let w = Math.min(ideal, L - 0.5); w >= 1.6; w -= 0.2) {
-      sofa = tryPlace(ctx, 'sofa', e, 'center', { w, d: 0.92 });
+      sofa = tryPlace(ctx, sofaKind, e, 'center', { w, d: 0.92 });
       if (sofa) break;
     }
     if (sofa) { se = e; break; }
@@ -358,9 +493,21 @@ function livingZone(ctx: Ctx, area: number, skip?: Edge) {
     }
     // TV on the facing wall, centred on the sofa, when the distance suits a screen
     const view = D - sofa.d;
-    if (view >= 2 && view <= 4.8) {
-      tryPlace(ctx, 'tv-unit', opposite[se], alongOf(ctx, se, sofa), { w: clamp(sofa.w * 0.75, 1.4, 2.0), clearance: 0.5 });
+    let tv: Furniture | null = null;
+    if (want(ctx, 'tv', view >= 2 && view <= 4.8)) {
+      tv = tryPlace(ctx, 'tv-unit', opposite[se], alongOf(ctx, se, sofa), { w: clamp(sofa.w * 0.75, 1.4, 2.0), clearance: 0.5 });
+      if (!tv && ctx.wish.tv) {
+        // no wall straight ahead: the wall that faces the sofa best, 2–4 m away
+        const sf = sofa;
+        tv = bestPlace(ctx, 'tv-unit', [[1.6, 0.45], [1.2, 0.4]], { clearance: 0.5 }, (sp) => {
+          const dist = Math.hypot(sp.x - sf.x, sp.y - sf.y);
+          return (sp.e === opposite[se] ? 2 : sp.e === se ? -5 : 0) - Math.abs(dist - 3);
+        })?.it ?? null;
+      }
+      gotOrMissed(ctx, 'tv', !!tv, 'TV: no free wall facing the sofa at 2–4 m.');
     }
+    ctx.notes.push(`${sofaKind === 'sofa-bed' ? 'Sofa bed' : 'Sofa'} on the ${WALL_NAME[se]} wall${tv ? `, facing the TV ${(Math.hypot(tv.x - sofa.x, tv.y - sofa.y) - sofa.d / 2 - 0.22).toFixed(1)} m away` : ''}, coffee table 45 cm from the seat.`);
+    if (sofaKind === 'sofa-bed') ctx.got.add('sofabed');
     // armchairs: beside the table, facing in, with a walkway behind them
     const nChairs = clamp(s.armchairs + (lvl - 1), 0, 2);
     if (table && nChairs > 0) {
@@ -380,8 +527,19 @@ function livingZone(ctx: Ctx, area: number, skip?: Edge) {
     // keep the conversation area itself free and a 90 cm walk in front of the TV
     reserve(ctx, footprint(sofa.x + ix * (front + gap + ctD / 2), sofa.y + iy * (front + gap + ctD / 2), sofa.w + 0.4, gap + ctD + 0.5, ROT[se]));
   }
-  if (s.stove && area >= 16) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'wood-stove', e, 'end', { tall: true, clearance: 0.8, offset: 0.1 })) break;
-  if (s.bookshelf && lvl >= 1 && area >= 14) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'end', { tall: true, clearance: 0.9 })) break;
+  if (!sofa && ctx.wish.sofabed) ctx.missed.push('Guest bed: no wall long enough for a sofa bed.');
+  if (want(ctx, 'reading', false)) gotOrMissed(ctx, 'reading', readingCorner(ctx), 'Reading chair: no free corner left.');
+  if (want(ctx, 'desk', false)) gotOrMissed(ctx, 'desk', placeDesk(ctx, [[1.4, 0.7], [1.2, 0.6], [1.0, 0.55]]), 'Desk: no free wall of 1 m with 75 cm for the chair.');
+  if (want(ctx, 'stove', !!s.stove && area >= 16)) {
+    let ok = false;
+    for (const e of rankEdges(ctx, true)) if ((ok = !!tryPlace(ctx, 'wood-stove', e, 'end', { tall: true, clearance: 0.8, offset: 0.1 }))) break;
+    gotOrMissed(ctx, 'stove', ok, 'Wood stove: no solid wall with 80 cm clear in front.');
+  }
+  if (want(ctx, 'bookshelf', s.bookshelf && lvl >= 1 && area >= 14)) {
+    let ok = false;
+    for (const e of rankEdges(ctx, true)) if ((ok = !!tryPlace(ctx, 'bookshelf', e, 'end', { tall: true, clearance: 0.9 }))) break;
+    gotOrMissed(ctx, 'bookshelf', ok, 'Bookshelf: no free wall away from the windows.');
+  }
   if (s.sideboard && (lvl >= 1 && area >= 18 || lvl >= 2)) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'sideboard', e, 'start', { clearance: 0.9 })) break;
   plants(ctx, clamp(s.plants + (lvl - 1), lvl === 0 ? 0 : 1, 4));
 }
@@ -425,7 +583,9 @@ function kitchenZone(ctx: Ctx, area: number): Edge | null {
     }
     if (!run) continue;
     const depth = depthFrom(b, e);
-    if (depth >= 3.6 && rw >= 2) {
+    ctx.notes.push(`Kitchen run on the ${WALL_NAME[e]} wall with 1.1 m to work in front${ctx.out.some((x) => x.kind === 'fridge') ? ', fridge at its end, clear of the windows' : ''}.`);
+    let island: Furniture | null = null;
+    if (want(ctx, 'island', depth >= 3.6 && rw >= 2) && depth >= 3.3 && rw >= 1.6) {
       const [ix, iy] = INWARD[e], [ax, ay] = ALONG[e];
       const off = 0.31 + 1.1 + 0.45;
       const ix0 = run.x + ix * off, iy0 = run.y + iy * off;
@@ -433,7 +593,7 @@ function kitchenZone(ctx: Ctx, area: number): Edge | null {
       // the island needs its stools and 90 cm behind them
       const zone = footprint(ix0 + ix * 0.9, iy0 + iy * 0.9, iw, 0.9 + 0.9 + 0.9, ROT[e]);
       const fits = zone.minX >= b.minX - 1e-3 && zone.maxX <= b.maxX + 1e-3 && zone.minY >= b.minY - 1e-3 && zone.maxY <= b.maxY + 1e-3;
-      const island = fits ? free(ctx, 'island', ix0, iy0, ROT[e], iw, 0.9) : null;
+      island = fits || ctx.wish.island ? free(ctx, 'island', ix0, iy0, ROT[e], iw, 0.9) : null;
       if (island) {
         const n = Math.max(2, Math.floor(iw / 0.6));
         for (let i = 0; i < n; i++) {
@@ -441,8 +601,10 @@ function kitchenZone(ctx: Ctx, area: number): Edge | null {
           free(ctx, 'stool', ix0 + ax * t + ix * 0.75, iy0 + ay * t + iy * 0.75, ROT[opposite[e]]);
         }
         if (lvl >= 1) for (const t of iw > 1.6 ? [-iw / 4, iw / 4] : [0]) layer(ctx, 'pendant', ix0 + ax * t, iy0 + ay * t, 0.35, 0.35, 0);
+        ctx.notes.push('Island 1.1 m from the counters, with stools on the far side.');
       }
     }
+    if (ctx.wish.island) gotOrMissed(ctx, 'island', !!island, 'Island: the kitchen needs about 3.3 m from the counters to the opposite wall.');
     return e;
   }
   if (area > 6) free(ctx, 'dining-round', cx, cy, 0, 0.9, 0.9);
@@ -478,6 +640,8 @@ function dining(ctx: Ctx, near: { x: number; y: number } | null) {
       }
       if (!best) continue;
       commit(ctx, kind, best.x, best.y, w, d, best.rot);
+      const seats = kind === 'dining-round' ? (w > 1.3 ? 6 : 4) : Math.max(1, Math.round((w - 0.2) / 0.6)) * 2 + (w > 1.5 ? 2 : 0);
+      ctx.notes.push(`${kind === 'dining-round' ? 'Round table' : 'Dining table'} for ${seats}, ${Math.round((pad - 0.45) * 100)} cm to walk behind the chairs${near ? ', next to the kitchen' : ''}.`);
       // the chairs and the walk round them stay free
       reserve(ctx, footprint(best.x, best.y, w + pad * 2, d + pad * 2, best.rot));
       if (lvl >= 1 && kind === 'dining-table' && w >= 1.8) {
@@ -497,7 +661,7 @@ function openPlan(ctx: Ctx, area: number) {
   const kitchenItems = ctx.out.slice(before);
   const k = kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0];
   // dining goes next to the kitchen before the sofa claims the room
-  dining(ctx, k ?? null);
+  if (want(ctx, 'dining', true)) gotOrMissed(ctx, 'dining', dining(ctx, k ?? null), 'Dining table: not enough free floor with room for the chairs.');
   livingZone(ctx, area, ke ?? undefined);
 }
 
@@ -521,15 +685,19 @@ function bedroom(ctx: Ctx, area: number) {
   const double = minDim >= 2.6 && area >= 8;
   const kind = double ? 'bed-double' : 'bed-single';
   const def = DEF[kind];
-  const bw = double ? (minDim >= 3.2 && area >= 12 ? 1.8 : 1.6) : def.w;
+  // a variant tries the next size down (180 → 160 → 140 cm) to make room for what was asked for
+  const bw0 = double ? (minDim >= 3.2 && area >= 12 ? 1.8 : 1.6) : def.w;
+  const bw = double && rankOf(ctx, 3) ? bw0 - 0.2 : bw0;
   // Layouts to try: the bed centred on its wall, then pushed to one end so a wardrobe fits beside it.
-  const edges = bedEdges(ctx, bw + (double ? 0.9 : 0.1), def.d + 0.6);
-  const layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number }[] = [];
+  const edges = vary(ctx, 0, bedEdges(ctx, bw + (double ? 0.9 : 0.1), def.d + 0.6));
+  let layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number }[] = [];
+  const needRobe = want(ctx, 'wardrobe', true);
   for (const e of edges.slice(0, 2)) {
     const L = edgeLen(b, e);
     if (double) layouts.push({ e, pref: 'center' }, { e, pref: L - bw / 2 - 0.5 }, { e, pref: bw / 2 + 0.5 });
     else layouts.push({ e, pref: 'start' }, { e, pref: 'end' });
   }
+  layouts = vary(ctx, 2, layouts);
   for (let i = 0; i < layouts.length; i++) {
     const { e: be, pref } = layouts[i];
     const mark = { placed: ctx.placed.length, out: ctx.out.length };
@@ -545,14 +713,14 @@ function bedroom(ctx: Ctx, area: number) {
     reserve(ctx, edgeBox(ctx, be, along - bw / 2 - 0.6, along + bw / 2 + 0.6, def.d, def.d + foot));
     // full-height wardrobe on a solid wall with 90 cm in front for the doors
     let robe: Furniture | null = null;
-    for (const e of [be, ...rankEdges(ctx, true).filter((x) => x !== be)]) {
+    if (needRobe) for (const e of [be, ...rankEdges(ctx, true).filter((x) => x !== be)]) {
       const L = edgeLen(b, e);
       const w = clamp(Math.floor((L * 0.5) / 0.5) * 0.5, 1.0, lvl >= 1 ? 2.5 : 2.0);
       robe = tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w, clearance: 0.9 }) ?? tryPlace(ctx, 'wardrobe', e, 'end', { tall: true, w: 1.0, clearance: 0.8 })
         ?? tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w: 1.0, clearance: 0.7 });
       if (robe) break;
     }
-    if (!robe && i < layouts.length - 1) {
+    if (needRobe && !robe && i < layouts.length - 1) {
       // undo and try the next layout
       ctx.placed.length = mark.placed; ctx.out.length = mark.out;
       continue;
@@ -563,18 +731,46 @@ function bedroom(ctx: Ctx, area: number) {
       const r = edgeBox(ctx, be, along - bw / 2 - 0.5, along + bw / 2 + 0.5, def.d * 0.34, def.d * 0.34 + rd);
       rug(ctx, (r.minX + r.maxX) / 2, (r.minY + r.maxY) / 2, bw + 1.0, rd, ROT[be]);
     }
+    ctx.bed = { e: be, it: bed };
+    const doorInView = EDGES.some((e) => e !== be && ctx.doors[e].length);
+    if (bw < bw0) ctx.cost += 4;
+    if (bw < bw0) ctx.notes.push(`A ${Math.round(bw * 100)} cm bed instead of ${Math.round(bw0 * 100)} cm leaves room for everything.`);
+    ctx.notes.push(`Bed against the ${WALL_NAME[be]} wall${doorInView ? ' with the door in view' : ''}, 60 cm free on each side${robe ? `, wardrobe on the ${WALL_NAME[edgeOf(ctx, robe)]} wall with 90 cm to open it` : ''}.`);
+    if (needRobe && ctx.wish.wardrobe) gotOrMissed(ctx, 'wardrobe', !!robe, 'Wardrobe: no solid wall left with 70–90 cm in front for the doors.');
     break;
   }
-  if (!double && minDim >= 2.0) {
-    // desk with daylight from the side, its chair pulled out
-    for (const e of sideLightEdges(ctx)) if (tryPlace(ctx, 'desk', e, 'end', { w: 1.2, d: 0.6, clearance: 0.75 })) break;
-  } else if (area > 11 && lvl >= 1) for (const e of rankEdges(ctx)) if (tryPlace(ctx, 'dresser', e, 'end', { clearance: 0.8 })) break;
+  if (want(ctx, 'desk', !double && minDim >= 2.0)) {
+    gotOrMissed(ctx, 'desk', placeDesk(ctx, [[1.2, 0.6], [1.0, 0.5]]), 'Desk: no free wall of 1 m with 75 cm for the chair – try another layout or a smaller bed.');
+  }
+  if (want(ctx, 'dresser', double && area > 11 && lvl >= 1)) {
+    let ok = false;
+    for (const e of rankEdges(ctx)) if ((ok = !!tryPlace(ctx, 'dresser', e, 'end', { clearance: 0.8 }))) break;
+    gotOrMissed(ctx, 'dresser', ok, 'Dresser: no free wall with 80 cm for the drawers.');
+  }
+  if (want(ctx, 'tv', false)) {
+    // on the wall the bed faces, centred on it
+    const bd = ctx.bed;
+    const tv = bd ? tryPlace(ctx, 'tv-unit', opposite[bd.e], alongOf(ctx, bd.e, bd.it), { w: 1.2, d: 0.4, clearance: 0.3 }) : null;
+    gotOrMissed(ctx, 'tv', !!tv, 'TV: the wall facing the bed is taken or has no wall.');
+    if (tv) ctx.notes.push('TV on the wall facing the bed.');
+  }
+  if (want(ctx, 'bookshelf', false)) {
+    let ok = false;
+    for (const e of rankEdges(ctx, true)) if ((ok = !!tryPlace(ctx, 'bookshelf', e, 'end', { tall: true, w: 0.8, clearance: 0.7 }))) break;
+    gotOrMissed(ctx, 'bookshelf', ok, 'Bookshelf: no free wall away from the windows.');
+  }
   // reading corner: an armchair with its back to a wall and a floor lamp tucked into the corner
-  if (area >= 13 && (lvl >= 2 || (lvl >= 1 && s.armchairs >= 2))) readingCorner(ctx);
+  if (want(ctx, 'reading', area >= 13 && (lvl >= 2 || (lvl >= 1 && s.armchairs >= 2)))) gotOrMissed(ctx, 'reading', readingCorner(ctx), 'Reading chair: no free corner left.');
   plants(ctx, lvl >= 1 ? Math.min(2, Math.max(1, s.plants - 1) + (lvl - 1)) : 0);
 }
 
-function readingCorner(ctx: Ctx) {
+function placeDesk(ctx: Ctx, sizes: [number, number][]): boolean {
+  const r = bestPlace(ctx, 'desk', sizes, { clearance: 0.75 }, (sp) => deskScore(ctx, sp), rankOf(ctx, 1));
+  if (r) ctx.notes.push(`Desk on the ${WALL_NAME[r.spot.e]} wall: ${deskWhy(ctx, r.spot)}.`);
+  return !!r;
+}
+
+function readingCorner(ctx: Ctx): boolean {
   const { b } = ctx;
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
     const wx = sx < 0 ? b.minX : b.maxX, wy = sy < 0 ? b.minY : b.maxY;
@@ -583,22 +779,48 @@ function readingCorner(ctx: Ctx) {
     if (chair) {
       free(ctx, 'floor-lamp', wx - sx * 0.22, wy - sy * 0.22, 0, 0.4, 0.4);
       reserve(ctx, footprint(chair.x, chair.y - sy * 0.7, 0.8, 0.6, 0));
-      return;
+      ctx.notes.push('Reading chair in a corner with a floor lamp beside it.');
+      return true;
     }
   }
+  return false;
 }
 
-/** Walls next to a window wall: daylight falls across the desk instead of in the eyes or behind. */
-function sideLightEdges(ctx: Ctx): Edge[] {
-  const win = (e: Edge) => sum(ctx.windows[e]);
-  const score = (e: Edge) => perp(e).reduce((s, p) => s + win(p), 0) * 2 - win(e) - sum(ctx.doors[e]) * 2 + edgeLen(ctx.b, e) * 0.2;
-  return [...EDGES].sort((a, c) => score(c) - score(a));
-}
 
 // ---------------------------------------------------------------- rooms
 
+/** Weight of each piece when ranking layouts: the room's main pieces count most. */
+const WEIGHT: Record<string, number> = {
+  sofa: 10, 'sofa-bed': 10, 'bed-double': 10, 'bed-single': 10, 'kitchen-run': 10, 'dining-table': 8, 'dining-round': 8,
+  desk: 5, wardrobe: 5, 'tv-unit': 4, fridge: 5, island: 4, toilet: 6, shower: 5, bathtub: 5, vanity: 4,
+  armchair: 2, dresser: 2, bookshelf: 2, sideboard: 2, nightstand: 3, 'coffee-table': 3, 'coffee-round': 3,
+  rug: 0.5, 'rug-round': 0.5, plant: 0.3, pendant: 0.3, 'floor-lamp': 0.5,
+};
+
+/**
+ * Candidate layouts for a room, best first: the designer's first choices, then variants that put
+ * the main piece on another wall or the next-best spot. Wishes that fit count a lot, misses cost.
+ */
+export function proposeLayouts(room: Room, f: Floor, opts: FurnishOptions = {}): Layout[] {
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (let v = 0; v < 16; v++) {
+    const ctx = buildCtx(room, f, opts, v);
+    layoutRoom(ctx, room);
+    const sig = ctx.out.filter((i) => (WEIGHT[i.kind] ?? 1) >= 1).map((i) => `${i.kind}@${i.x.toFixed(1)},${i.y.toFixed(1)}`).sort().join('|');
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    const score = ctx.out.reduce((t, i) => t + (WEIGHT[i.kind] ?? 1), 0) + ctx.got.size * 6 - ctx.missed.length * 6 - ctx.cost - v * 0.01;
+    out.push({ items: ctx.out, notes: ctx.notes, missed: ctx.missed, score });
+  }
+  return out.sort((a, c) => c.score - a.score);
+}
+
 export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Furniture[] {
-  const ctx = buildCtx(room, f, opts);
+  return proposeLayouts(room, f, opts)[0]?.items ?? [];
+}
+
+function layoutRoom(ctx: Ctx, room: Room) {
   const { b, s, lvl } = ctx;
   const W = b.maxX - b.minX, H = b.maxY - b.minY;
   const minDim = Math.min(W, H);
@@ -608,7 +830,7 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
 
   if ((room.type === 'living' || room.type === 'kitchen' || room.type === 'dining') && isOpenPlanKitchen(room.name) && area >= 12) {
     openPlan(ctx, area);
-    return ctx.out;
+    return;
   }
 
   switch (room.type) {
@@ -617,11 +839,15 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
       break;
     case 'living':
       // a big living room ("stue") also holds the dining table
-      if (area >= 30) dining(ctx, null);
+      if (want(ctx, 'dining', area >= 30)) gotOrMissed(ctx, 'dining', dining(ctx, null), 'Dining table: not enough free floor with room for the chairs.');
       livingZone(ctx, area);
       break;
     case 'kitchen': {
       kitchenZone(ctx, area);
+      if (want(ctx, 'dining', false)) {
+        const run = ctx.out.find((x) => x.kind === 'island') ?? ctx.out.find((x) => x.kind === 'kitchen-run');
+        gotOrMissed(ctx, 'dining', dining(ctx, run ?? null), 'Dining table: not enough free floor next to the kitchen.');
+      }
       break;
     }
     case 'dining': {
@@ -632,9 +858,13 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
     }
     case 'bath': {
       const big = Math.max(W, H) >= 2.4 && minDim >= 1.7;
-      const edges = rankEdges(ctx);
-      if (big) { for (const e of edges) if (tryPlace(ctx, 'bathtub', e, 'end', { w: Math.min(1.7, edgeLen(b, e)) })) break; }
-      else { for (const e of edges) if (tryPlace(ctx, 'shower', e, 'end', { w: Math.min(0.9, minDim), d: Math.min(0.9, minDim) })) break; }
+      const edges = vary(ctx, 0, rankEdges(ctx));
+      let tub = false;
+      if (want(ctx, 'bathtub', big)) {
+        for (const e of edges) if ((tub = !!tryPlace(ctx, 'bathtub', e, 'end', { w: Math.min(1.7, edgeLen(b, e)), clearance: 0.6 }))) break;
+        gotOrMissed(ctx, 'bathtub', tub, 'Bathtub: needs a wall of about 1.7 m with 60 cm in front.');
+      }
+      if (!tub) { for (const e of edges) if (tryPlace(ctx, 'shower', e, 'end', { w: Math.min(0.9, minDim), d: Math.min(0.9, minDim) })) break; }
       // 60 cm in front of the toilet and the basin
       for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;
       for (const e of edges) if (tryPlace(ctx, 'vanity', e, 'center', { w: area > 6 && lvl >= 1 ? 1.0 : 0.6, clearance: 0.6 }) || tryPlace(ctx, 'vanity', e, 'center', { clearance: 0.5 })) break;
@@ -659,13 +889,25 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
       break;
     }
     case 'office': {
-      for (const e of sideLightEdges(ctx)) if (tryPlace(ctx, 'desk', e, 'center', { w: area > 9 ? 1.6 : 1.4, clearance: 0.75 })) break;
-      for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'bookshelf', e, 'start', { tall: true, w: area > 10 && lvl >= 1 ? 1.6 : 1.0, clearance: 0.8 })) break;
-      if (area >= 9 && lvl >= 1) {
+      if (want(ctx, 'desk', true)) gotOrMissed(ctx, 'desk', placeDesk(ctx, area > 9 ? [[1.6, 0.75], [1.4, 0.7], [1.2, 0.6]] : [[1.4, 0.7], [1.2, 0.6], [1.0, 0.55]]), 'Desk: no free wall of 1 m with 75 cm for the chair.');
+      if (want(ctx, 'sofabed', false)) {
+        let ok = false;
+        for (const e of vary(ctx, 2, rankEdges(ctx, false))) if ((ok = !!tryPlace(ctx, 'sofa-bed', e, 'center', { w: 2.0, d: 0.95, clearance: 1.0 }))) break;
+        gotOrMissed(ctx, 'sofabed', ok, 'Guest bed: a sofa bed needs a 2 m wall with 1 m in front to unfold.');
+        if (ok) ctx.notes.push('Sofa bed with 1 m in front to unfold it for guests.');
+      }
+      if (want(ctx, 'bookshelf', true)) {
+        let ok = false;
+        for (const e of rankEdges(ctx, true)) if ((ok = !!tryPlace(ctx, 'bookshelf', e, 'start', { tall: true, w: area > 10 && lvl >= 1 ? 1.6 : 1.0, clearance: 0.8 }))) break;
+        gotOrMissed(ctx, 'bookshelf', ok, 'Bookshelf: no free wall away from the windows.');
+      }
+      if (want(ctx, 'reading', area >= 9 && lvl >= 1)) {
+        let ok = false;
         for (const e of rankEdges(ctx, false)) {
           const chair = tryPlace(ctx, 'armchair', e, 'end', { clearance: 0.6 });
-          if (chair) { if (s.floorLamp || lvl >= 2) lampBeside(ctx, chair, e); break; }
+          if (chair) { ok = true; if (s.floorLamp || lvl >= 2 || ctx.wish.reading) lampBeside(ctx, chair, e); break; }
         }
+        gotOrMissed(ctx, 'reading', ok, 'Reading chair: no free wall left.');
       }
       if (s.rugsEverywhere && lvl >= 1 && area >= 9) rug(ctx, cx, cy, Math.min(2.4, W - 1), Math.min(1.7, H - 1), longIsX ? 0 : 90);
       plants(ctx, lvl >= 1 ? 1 : 0);
@@ -674,7 +916,11 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
     case 'entry':
     case 'hall': {
       if (room.type === 'entry') {
-        for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true, clearance: 0.8 })) break;
+        if (want(ctx, 'wardrobe', true)) {
+          let ok = false;
+          for (const e of vary(ctx, 0, rankEdges(ctx, true))) if ((ok = !!tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true, clearance: 0.8 }))) break;
+          gotOrMissed(ctx, 'wardrobe', ok, 'Wardrobe: no solid wall with 80 cm in front.');
+        }
         // Danish entrance: coat hooks above a shoe rack, a bench to sit on in the larger ones
         for (const e of rankEdges(ctx, true)) {
           const shoes = tryPlace(ctx, 'shoe-rack', e, 'end', { clearance: 0.8 });
@@ -737,7 +983,6 @@ export function furnishRoom(room: Room, f: Floor, opts: FurnishOptions = {}): Fu
     default:
       break;
   }
-  return ctx.out;
 }
 
 /** Up to four bikes hung vertically along the best wall, with a hook rail and gear. */
