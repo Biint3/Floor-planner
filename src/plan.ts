@@ -1,7 +1,8 @@
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { bikeFootprint, isBike, myBike } from './bikes';
-import { DEF, symbol2D } from './furniture';
+import { DEF, defaultColor, symbol2D } from './furniture';
+import { ensureSharedDefs, floorOf } from './floors';
 import { wallSnap } from './wallsnap';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
@@ -17,6 +18,8 @@ const ACCENT = '#2f6fed';
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
   | { kind: 'furniture'; id: string; off: Pt; moved: boolean }
+  | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean }
+  | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; moved: boolean }
   | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; moved: boolean }
   | { kind: 'roomVertex'; roomId: string; index: number; moved: boolean }
@@ -44,6 +47,7 @@ export class PlanView {
     this.el = el;
     this.svg = document.createElementNS(SVGNS, 'svg');
     this.svg.classList.add('plan-svg');
+    ensureSharedDefs();
     this.svg.innerHTML = `<defs>
       <pattern id="pat-deck" width="0.14" height="1" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="1" stroke="#d9d4cc" stroke-width="0.012"/></pattern>
       <pattern id="pat-tile" width="0.3" height="0.3" patternUnits="userSpaceOnUse"><path d="M0.3 0 L0 0 0 0.3" fill="none" stroke="#e6e8ec" stroke-width="0.01"/></pattern>
@@ -106,6 +110,11 @@ export class PlanView {
     const f = store.floor;
     const { s } = this;
     this.gWorld.setAttribute('transform', `matrix(${s} 0 0 ${s} ${this.tx} ${this.ty})`);
+    // Paper grid: 1 m major lines, 25 cm minor lines when zoomed in enough
+    const st = this.svg.style;
+    const minor = s * 0.25 >= 9 ? s * 0.25 : s >= 9 ? s : 0;
+    st.backgroundSize = `${s * 5}px ${s * 5}px, ${s * 5}px ${s * 5}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
+    st.backgroundPosition = `${this.tx}px ${this.ty}px`;
     this.renderUnderlay(f);
     const px = (v: number) => v / s; // screen px → world
     const sel = store.ui.selection;
@@ -119,14 +128,16 @@ export class PlanView {
       out.push('</g>');
     }
 
-    // Rooms
+    // Rooms, filled with their floor finish; the whole building casts a soft shadow
+    out.push('<g class="rooms">');
     for (const r of f.rooms) {
       if (r.poly.length < 3) continue;
       const pts = r.poly.map((p) => `${p.x},${p.y}`).join(' ');
-      const fill = r.type === 'deck' ? 'url(#pat-deck)' : r.type === 'bath' || r.type === 'toilet' ? 'url(#pat-tile)' : '#ffffff';
-      const isSel = sel?.type === 'room' && sel.id === r.id;
-      out.push(`<polygon class="room${isSel ? ' sel' : ''}" points="${pts}" fill="${fill}" data-room="${r.id}"/>`);
+      out.push(`<polygon class="room" points="${pts}" fill="url(#fl-${floorOf(r)})" data-room="${r.id}"/>`);
     }
+    out.push('</g>');
+    const selRoom = sel?.type === 'room' ? f.rooms.find((r) => r.id === sel.id) : undefined;
+    if (selRoom) out.push(`<polygon class="room-sel" points="${selRoom.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`);
 
     // Furniture
     if (store.ui.showFurniture) {
@@ -135,7 +146,7 @@ export class PlanView {
       for (const fu of ordered) {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
       }
       // way out for the selected bike
@@ -182,7 +193,7 @@ export class PlanView {
     }
     if (sel?.type === 'furniture') {
       const fu = f.furniture.find((x) => x.id === sel.id);
-      if (fu) out.push(this.furnitureDims(fu));
+      if (fu) out.push(this.furnitureDims(fu), this.furnitureHandles(fu));
     }
 
     this.gMain.innerHTML = out.join('');
@@ -312,8 +323,34 @@ export class PlanView {
     return s;
   }
 
+  /** Resize handles on the corners and edge midpoints, and a rotation knob above the back. */
+  private furnitureHandles(fu: Furniture): string {
+    const px = (v: number) => v / this.s;
+    const hw = fu.w / 2, hd = fu.d / 2, k = px(9);
+    let s = `<g class="fu-handles" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">`;
+    s += `<rect class="fu-outline" x="${-hw}" y="${-hd}" width="${fu.w}" height="${fu.d}"/>`;
+    const knobY = -hd - px(26);
+    s += `<line class="rot-stem" x1="0" y1="${-hd}" x2="0" y2="${knobY}"/><circle class="rot-knob" cx="0" cy="${knobY}" r="${px(7)}"/>`;
+    for (const [hx, hy] of HANDLES) {
+      const cur = resizeCursor(hx, hy, fu.rot);
+      s += `<rect class="rs-handle" x="${hx * hw - k / 2}" y="${hy * hd - k / 2}" width="${k}" height="${k}" rx="${px(2)}" style="cursor:${cur}"/>`;
+    }
+    return s + '</g>';
+  }
+
+  /** Which furniture handle (if any) is under the pointer. */
+  private hitHandle(fu: Furniture, p: Pt): { hx: number; hy: number } | 'rotate' | null {
+    const a = (-fu.rot * Math.PI) / 180;
+    const dx = p.x - fu.x, dy = p.y - fu.y;
+    const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    const tol = 9 / this.s;
+    if (Math.hypot(lx, ly - (-fu.d / 2 - 26 / this.s)) < tol * 1.2) return 'rotate';
+    for (const [hx, hy] of HANDLES) if (Math.abs(lx - hx * fu.w / 2) < tol && Math.abs(ly - hy * fu.d / 2) < tol) return { hx, hy };
+    return null;
+  }
+
   private furnitureDims(fu: Furniture): string {
-    return this.label(`${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y - Math.max(fu.w, fu.d) / 2 - 18 / this.s);
+    return this.label(`${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 22 / this.s);
   }
 
   private renderOverlay() {
@@ -350,7 +387,7 @@ export class PlanView {
         const ws = def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
-        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})">${symbol2D(def.kind, sz.w, sz.d, 'floor', store.ui.furnitureBikeId ?? undefined)}</g>`;
+        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${symbol2D(def.kind, sz.w, sz.d, 'floor', store.ui.furnitureBikeId ?? undefined)}</g>`;
       }
     }
     if (this.snapInfo && (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate')) {
@@ -461,6 +498,18 @@ export class PlanView {
     svg.addEventListener('pointermove', (e) => this.onMove(e));
     svg.addEventListener('pointerup', (e) => this.onUp(e));
     svg.addEventListener('dblclick', (e) => this.onDbl(e));
+    // drag & drop from the furniture catalogue
+    svg.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer?.types.includes('application/x-fp-kind')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+    svg.addEventListener('drop', (e) => {
+      const kind = e.dataTransfer?.getData('application/x-fp-kind');
+      if (!kind) return;
+      e.preventDefault();
+      this.placeFurniture(kind, e.dataTransfer?.getData('application/x-fp-bike') || undefined, this.toWorld(e.clientX, e.clientY));
+    });
     svg.addEventListener('pointerleave', () => { this.cursor = null; this.renderOverlay(); });
     window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !isTyping(e)) { this.spaceDown = true; svg.style.cursor = 'grab'; } });
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') { this.spaceDown = false; svg.style.cursor = ''; } });
@@ -511,22 +560,27 @@ export class PlanView {
         store.mutate(() => { f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id }; });
         return;
       }
-      case 'furniture': {
-        const def = DEF[store.ui.furnitureKind];
-        if (!def) return;
-        const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, 0.05), y: snap(p.y, 0.05), w: def.w, d: def.d, rot: 0 };
-        if (isBike(def.kind)) {
-          const mb = myBike(store.ui.furnitureBikeId ?? undefined);
-          item.mount = 'floor';
-          if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
-          Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
-        }
-        const ws = def.wall ? wallSnap(f, p, item.w, item.d) : null;
-        if (ws) Object.assign(item, ws);
-        store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
+      case 'furniture':
+        this.placeFurniture(store.ui.furnitureKind, store.ui.furnitureBikeId ?? undefined, p);
         return;
-      }
     }
+  }
+
+  /** Add a catalogue item at a plan point (click with the furniture tool, or drop from the panel). */
+  placeFurniture(kind: string, bikeId: string | undefined, p: Pt) {
+    const f = store.floor;
+    const def = DEF[kind];
+    if (!def) return;
+    const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, 0.05), y: snap(p.y, 0.05), w: def.w, d: def.d, rot: 0 };
+    if (isBike(def.kind)) {
+      const mb = myBike(bikeId);
+      item.mount = 'floor';
+      if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
+      Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
+    }
+    const ws = def.wall ? wallSnap(f, p, item.w, item.d) : null;
+    if (ws) Object.assign(item, ws);
+    store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
   private selectDown(p: Pt, e: PointerEvent) {
@@ -544,6 +598,17 @@ export class PlanView {
           this.drag = { kind: 'vertex', points, moved: false };
           return;
         }
+      }
+    }
+    if (sel?.type === 'furniture') {
+      const fu = f.furniture.find((x) => x.id === sel.id);
+      const h = fu && this.hitHandle(fu, p);
+      if (fu && h) {
+        store.checkpoint();
+        this.drag = h === 'rotate'
+          ? { kind: 'fuRotate', id: fu.id, moved: false }
+          : { kind: 'fuResize', id: fu.id, hx: h.hx, hy: h.hy, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot }, moved: false };
+        return;
       }
     }
     if (sel?.type === 'room') {
@@ -605,6 +670,28 @@ export class PlanView {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
           fu.x = snap(p.x - d.off.x, e.shiftKey ? 0.001 : 0.05); fu.y = snap(p.y - d.off.y, e.shiftKey ? 0.001 : 0.05);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'fuResize': {
+          const fu = f.furniture.find((x) => x.id === d.id);
+          if (!fu) return;
+          const o = d.orig, a = (o.rot * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+          // pointer in the item's own frame (before the drag)
+          const dx = p.x - o.x, dy = p.y - o.y;
+          const lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+          const step = e.shiftKey ? 0.005 : 0.05;
+          let cx = 0, cy = 0, w = o.w, dd = o.d;
+          if (d.hx) { const fixed = -d.hx * o.w / 2; w = Math.max(0.1, snap((lx - fixed) * d.hx, step)); cx = fixed + d.hx * w / 2; }
+          if (d.hy) { const fixed = -d.hy * o.d / 2; dd = Math.max(0.1, snap((ly - fixed) * d.hy, step)); cy = fixed + d.hy * dd / 2; }
+          fu.w = +w.toFixed(3); fu.d = +dd.toFixed(3);
+          fu.x = +(o.x + cx * ca - cy * sa).toFixed(4); fu.y = +(o.y + cx * sa + cy * ca).toFixed(4);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'fuRotate': {
+          const fu = f.furniture.find((x) => x.id === d.id);
+          if (!fu) return;
+          const deg = (Math.atan2(p.x - fu.x, -(p.y - fu.y)) * 180) / Math.PI;
+          fu.rot = ((Math.round(deg / (e.shiftKey ? 1 : 15)) * (e.shiftKey ? 1 : 15)) + 360) % 360;
           d.moved = true; store.changed('drag'); return;
         }
         case 'wall': {
@@ -740,6 +827,15 @@ export class PlanView {
 }
 
 // ---------------------------------------------------------------- helpers
+
+const HANDLES: [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+
+/** Resize cursor that matches a handle's direction on screen, whatever the item's rotation. */
+function resizeCursor(hx: number, hy: number, rot: number): string {
+  const ang = ((Math.atan2(hy, hx) * 180) / Math.PI + rot + 360) % 180;
+  const k = Math.round(ang / 45) % 4;
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][k];
+}
 
 /** Split walls where another wall's endpoint lands on them so joints stay editable. */
 export function splitAtJunctions(f: Floor) {

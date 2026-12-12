@@ -3,7 +3,8 @@ import { furnishRoom } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
-import { CATALOG, DEF, symbol2D } from './furniture';
+import { CATALOG, DEF, defaultColor, FURNITURE_COLORS, symbol2D } from './furniture';
+import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
 import { DEFAULT_MODEL } from './import/defaults';
@@ -31,6 +32,7 @@ const ICON: Record<string, string> = {
   redo: '<path d="M13 5l4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h3"/>',
   import: '<path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15v2h12v-2"/>',
   cube: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
+  search: '<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/>',
   menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
 };
 const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
@@ -207,68 +209,184 @@ function renderSide() {
     bindViewPanel(side);
     return;
   }
-  if (ui.tool === 'furniture') {
-    const cats = [...new Set(CATALOG.map((c) => c.cat))];
-    const n = modelCount();
-    const mine = myBikes();
-    side.innerHTML = `<div class="panel"><h4>Furniture · Møbler</h4><p class="muted small">Pick an item, then click in the plan to place it. Wall items (hooks, rails, radiators) snap to the nearest wall.</p>
-      <div class="cat">My bikes</div>
-      ${mine.length ? `<div class="fu-grid">${mine.map((m) => { const sp = specFor(m.base, m.id); return `
-        <button class="fu-item my-bike ${ui.furnitureBikeId === m.id ? 'on' : ''}" data-kind="${m.base}" data-bike="${m.id}" title="${esc(m.model)} – ${sp.len.toFixed(2)} m long">
-          <svg viewBox="${-sp.len / 2 - 0.15} ${-sp.bar / 2 - 0.15} ${sp.len + 0.3} ${sp.bar + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(m.base, sp.len, sp.bar, 'floor', m.id)}</g></svg>
-          <span>${esc(m.name)}</span><span class="da">${esc(m.model.replace(/\s*\(.*\)$/, ''))}</span></button>`; }).join('')}</div>` : '<p class="muted small">Add your own bikes with their real sizes, then place them like any item.</p>'}
-      <div class="btn-row"><button class="btn small my-bikes">${mine.length ? 'Edit my bikes…' : 'Add my bikes…'}</button></div>
-      ${cats.map((cat) => `<div class="cat">${cat}</div><div class="fu-grid">${CATALOG.filter((c) => c.cat === cat).map((c) => `
-        <button class="fu-item ${ui.furnitureKind === c.kind && !ui.furnitureBikeId ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} · ${c.da} – ${c.w}×${c.d} m${modelInfo(c.kind) ? ' (3D model: ' + esc(modelInfo(c.kind)!.name) + ')' : ''}">
-          <svg viewBox="${-c.w / 2 - 0.15} ${-c.d / 2 - 0.15} ${c.w + 0.3} ${c.d + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(c.kind, c.w, c.d)}</g></svg>
-          <span>${c.label}</span><span class="da">${c.da}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}</button>`).join('')}</div>`).join('')}</div>
-      <div class="panel"><h4>Real 3D models</h4>
-        <p class="muted small">Replace the built-in shapes with real glTF/GLB models. Select the <b>GLB</b> files of a kit at once: the free Kenney <i>Furniture Kit</i> (CC0, kenney.nl) is matched by file name. Any file named after an item (e.g. <code>bike-city.glb</code>) is used for that item. Models are stored in this browser.</p>
-        <label class="btn small file-btn">Import model files…<input type="file" class="m-import" accept=".glb,.gltf" multiple hidden></label>
-        ${n ? `<p class="muted small">${n} item type${n > 1 ? 's' : ''} use a real model. <button class="linklike m-clear">Remove all</button></p>` : ''}
-      </div>`;
-    side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
-      b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null }, 'furniture-kind'); };
-    });
-    side.querySelector('.my-bikes')!.addEventListener('click', openMyBikes);
-    const inp = side.querySelector<HTMLInputElement>('.m-import')!;
-    inp.onchange = async () => {
-      const files = [...(inp.files ?? [])];
-      if (!files.length) return;
-      toast(`Reading ${files.length} file(s)…`);
-      const res = await importModelFiles(files);
-      const msg = res.assigned.length
-        ? `Using ${res.assigned.length} model(s): ${res.assigned.map(([k]) => DEF[k]?.label ?? k).join(', ')}.`
-        : 'No file matched an item. Name files after an item (e.g. sofa.glb) or assign one from the item\'s properties.';
-      toast(msg + (res.errors.length ? ` ${res.errors.length} file(s) could not be read.` : ''));
-      if (res.errors.length) console.warn(res.errors.join('\n'));
+  const tab: SideTab = ui.tool === 'furniture' ? 'furniture' : sel ? 'item' : 'rooms';
+  const scroll = tab === lastTab ? side.scrollTop : 0;
+  const body = tab === 'furniture' ? renderCatalog() : tab === 'item' ? renderProps() : renderRoomsPanel();
+  side.innerHTML = sideTabs(tab) + `<div class="side-body${tab !== lastTab ? ' enter' : ''}">${body}</div>`;
+  lastTab = tab;
+  side.scrollTop = scroll;
+  side.querySelectorAll<HTMLButtonElement>('.side-tabs button').forEach((b) => {
+    b.onclick = () => {
+      const t = b.dataset.tab as SideTab;
+      if (t === 'furniture') store.setUI({ tool: 'furniture' }, 'tool');
+      else if (t === 'rooms') store.setUI({ tool: 'select', selection: null }, 'tool');
+      else store.setUI({ tool: 'select' }, 'tool');
     };
-    side.querySelector('.m-clear')?.addEventListener('click', async () => { await clearModels(); toast('Back to the built-in models.'); });
-    return;
-  }
-  if (sel) { side.innerHTML = renderProps(); bindProps(side); return; }
-  // Default: rooms + floor settings
+  });
+  if (tab === 'furniture') bindCatalog(side);
+  else if (tab === 'item') bindProps(side);
+  else bindDefaultPanel(side);
+}
+
+type SideTab = 'rooms' | 'furniture' | 'item';
+let lastTab = '';
+let catFilter = 'All';
+let catQuery = '';
+let openFloorRoom: string | null = null;
+
+const CAT_ICON: Record<string, string> = {
+  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Other: '🚗',
+};
+
+function selectionLabel(): string {
+  const sel = store.ui.selection;
+  const f = store.floor;
+  if (!sel) return '';
+  if (sel.type === 'furniture') { const fu = f.furniture.find((x) => x.id === sel.id); return fu ? fu.name ?? DEF[fu.kind]?.label ?? 'Item' : 'Item'; }
+  if (sel.type === 'room') return f.rooms.find((x) => x.id === sel.id)?.name ?? 'Room';
+  if (sel.type === 'opening') return f.openings.find((x) => x.id === sel.id)?.kind === 'window' ? 'Window' : 'Door';
+  return 'Wall';
+}
+
+function sideTabs(active: SideTab): string {
+  const tabBtn = (t: SideTab, label: string, ic: string) => `<button data-tab="${t}" class="${active === t ? 'on' : ''}">${icon(ic)}<span>${esc(label)}</span></button>`;
+  return `<div class="side-tabs">${tabBtn('rooms', 'Rooms', 'room')}${tabBtn('furniture', 'Furniture', 'furniture')}${store.ui.selection ? tabBtn('item', selectionLabel(), 'select') : ''}</div>`;
+}
+
+/** Catalogue thumbnail of an item, in its default colours. */
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string): string {
+  const pad = Math.max(w, d) * 0.08 + 0.06;
+  return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
+}
+
+function renderCatalog(): string {
+  const ui = store.ui;
+  const cats = ['All', ...new Set(CATALOG.map((c) => c.cat))];
+  const n = modelCount();
+  const mine = myBikes();
+  const item = (c: { kind: string; label: string; da: string; w: number; d: number; cat: string }, bikeId?: string, name?: string, sub?: string, color?: string) => `
+    <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${bikeId ? `data-bike="${bikeId}"` : ''}
+      data-search="${esc(`${name ?? c.label} ${c.da} ${c.cat} ${sub ?? ''}`.toLowerCase())}" style="--tint:${color ?? defaultColor(c.kind)}" title="${esc(name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
+      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, bikeId, color)}</div>
+      <span class="nm">${esc(name ?? c.label)}</span><span class="da">${esc(sub ?? c.da)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}</button>`;
+  const sections = cats.slice(1).map((cat) => {
+    const items = CATALOG.filter((c) => c.cat === cat);
+    let mineHtml = '';
+    if (cat === 'Bikes') {
+      mineHtml = mine.map((m) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar, cat }, m.id, m.name, m.model.replace(/\s*\(.*\)$/, ''), m.color); }).join('');
+    }
+    return `<section class="cat-sec" data-cat="${cat}"><div class="cat"><span>${CAT_ICON[cat] ?? ''} ${cat}</span><em>${items.length + (cat === 'Bikes' ? mine.length : 0)}</em></div>
+      ${cat === 'Bikes' ? `<div class="my-bikes-row"><span class="muted small">${mine.length ? 'My bikes come first, at their real size.' : 'Add your own bikes with their real sizes.'}</span><button class="btn small my-bikes">${mine.length ? 'Edit my bikes' : 'Add my bikes'}</button></div>` : ''}
+      <div class="fu-grid">${mineHtml}${items.map((c) => item(c)).join('')}</div></section>`;
+  }).join('');
+  return `<div class="panel cat-panel">
+    <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
+    <div class="chips">${cats.map((c) => `<button class="chip ${c === catFilter ? 'on' : ''}" data-cat="${c}">${CAT_ICON[c] ?? ''} ${c}</button>`).join('')}</div>
+    <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall.</p>
+    ${sections}
+    <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
+  </div>
+  <details class="panel models-panel"><summary><b>Real 3D models</b>${n ? ` <span class="pill">${n}</span>` : ''}</summary>
+    <p class="muted small">Replace the built-in shapes with real glTF/GLB models. Select the <b>GLB</b> files of a kit at once: the free Kenney <i>Furniture Kit</i> (CC0, kenney.nl) is matched by file name. Any file named after an item (e.g. <code>bike-city.glb</code>) is used for that item. Models are stored in this browser.</p>
+    <label class="btn small file-btn">Import model files…<input type="file" class="m-import" accept=".glb,.gltf" multiple hidden></label>
+    ${n ? `<p class="muted small">${n} item type${n > 1 ? 's' : ''} use a real model. <button class="linklike m-clear">Remove all</button></p>` : ''}
+  </details>`;
+}
+
+function applyCatalogFilter(side: HTMLElement) {
+  const q = catQuery.trim().toLowerCase();
+  let shown = 0;
+  side.querySelectorAll<HTMLElement>('.cat-sec').forEach((sec) => {
+    const catOk = catFilter === 'All' || sec.dataset.cat === catFilter;
+    let any = 0;
+    sec.querySelectorAll<HTMLElement>('.fu-item').forEach((it) => {
+      const ok = catOk && (!q || q.split(/\s+/).every((w) => it.dataset.search!.includes(w)));
+      it.hidden = !ok;
+      if (ok) any++;
+    });
+    sec.hidden = !any && !(catOk && !q && sec.dataset.cat === 'Bikes');
+    shown += any;
+  });
+  const nr = side.querySelector<HTMLElement>('.no-results')!;
+  nr.hidden = shown > 0;
+  nr.querySelector('span')!.textContent = catQuery;
+}
+
+function bindCatalog(side: HTMLElement) {
+  applyCatalogFilter(side);
+  const search = side.querySelector<HTMLInputElement>('.cat-search')!;
+  search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); };
+  side.querySelectorAll<HTMLButtonElement>('.chip').forEach((c) => {
+    c.onclick = () => {
+      catFilter = c.dataset.cat!;
+      side.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c));
+      applyCatalogFilter(side);
+    };
+  });
+  side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
+    b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null }, 'furniture-kind'); };
+    b.ondragstart = (e) => {
+      e.dataTransfer!.setData('application/x-fp-kind', b.dataset.kind!);
+      if (b.dataset.bike) e.dataTransfer!.setData('application/x-fp-bike', b.dataset.bike);
+      e.dataTransfer!.effectAllowed = 'copy';
+      const t = b.querySelector('.thumb-wrap') as HTMLElement | null;
+      if (t) e.dataTransfer!.setDragImage(t, t.offsetWidth / 2, t.offsetHeight / 2);
+      document.body.classList.add('dragging-fu');
+    };
+    b.ondragend = () => document.body.classList.remove('dragging-fu');
+  });
+  side.querySelector('.my-bikes')?.addEventListener('click', openMyBikes);
+  const inp = side.querySelector<HTMLInputElement>('.m-import')!;
+  inp.onchange = async () => {
+    const files = [...(inp.files ?? [])];
+    if (!files.length) return;
+    toast(`Reading ${files.length} file(s)…`);
+    const res = await importModelFiles(files);
+    const msg = res.assigned.length
+      ? `Using ${res.assigned.length} model(s): ${res.assigned.map(([k]) => DEF[k]?.label ?? k).join(', ')}.`
+      : 'No file matched an item. Name files after an item (e.g. sofa.glb) or assign one from the item\'s properties.';
+    toast(msg + (res.errors.length ? ` ${res.errors.length} file(s) could not be read.` : ''));
+    if (res.errors.length) console.warn(res.errors.join('\n'));
+  };
+  side.querySelector('.m-clear')?.addEventListener('click', async () => { await clearModels(); toast('Back to the built-in models.'); });
+}
+
+function floorPicker(current: FloorKind, withLabels = false): string {
+  return `<div class="floor-pick${withLabels ? ' labelled' : ''}">${FLOORS.map((fl) => `<button class="fl ${fl.kind === current ? 'on' : ''}" data-floor="${fl.kind}" title="${fl.label} · ${fl.da}">${floorSwatch(fl.kind, withLabels ? 40 : 30)}${withLabels ? `<span>${fl.label}</span>` : ''}</button>`).join('')}</div>`;
+}
+
+function renderRoomsPanel(): string {
+  const f = store.floor;
   const rooms = f.rooms;
   const total = rooms.filter((r) => r.type !== 'deck' && r.type !== 'garage').reduce((s, r) => s + polyArea(r.poly), 0);
   const bb = wallsBBox(f);
-  side.innerHTML = `
+  return `
   <div class="panel">
-    <div class="panel-head"><h4>Rooms · ${esc(f.name)}</h4><span class="muted">${fmtArea(total)}</span></div>
-    ${rooms.length ? `<ul class="room-list">${rooms.map((r) => `
-      <li data-room="${r.id}">
+    <div class="stat-cards">
+      <div><b>${fmtArea(total)}</b><span>living area</span></div>
+      <div><b>${rooms.length}</b><span>rooms</span></div>
+      <div><b>${f.furniture.length}</b><span>items</span></div>
+    </div>
+    <div class="panel-head"><h4>Rooms · ${esc(f.name)}</h4></div>
+    ${rooms.length ? `<ul class="room-list">${rooms.map((r) => {
+      const fk = floorOf(r);
+      return `
+      <li data-room="${r.id}" class="${openFloorRoom === r.id ? 'open' : ''}">
+        <button class="floor-btn" title="Floor: ${FLOOR[fk].label} – click to change">${floorSwatch(fk, 30)}</button>
         <input class="rname" value="${esc(r.name)}" spellcheck="false">
         <select class="rtype">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en}</option>`).join('')}</select>
-        <span class="rarea">${polyArea(r.poly).toFixed(1)} m²</span>
-      </li>`).join('')}</ul>` : '<p class="muted small">No rooms yet. Use “Detect rooms” after drawing walls, or the Room tools.</p>'}
+        <span class="rarea" title="Select room">${polyArea(r.poly).toFixed(1)} m²</span>
+        ${openFloorRoom === r.id ? floorPicker(fk) : ''}
+      </li>`; }).join('')}</ul>` : '<p class="muted small">No rooms yet. Use “Detect rooms” after drawing walls, or the Room tools.</p>'}
     <div class="btn-row">
       <button class="btn small detect-rooms" ${f.walls.length ? '' : 'disabled'}>Detect rooms</button>
-      <button class="btn small furnish-all" ${rooms.length ? '' : 'disabled'}>Furnish all</button>
+      <button class="btn small primary furnish-all" ${rooms.length ? '' : 'disabled'}>✦ Furnish all</button>
       <button class="btn small ghost clear-fu" ${f.furniture.length ? '' : 'disabled'}>Clear furniture</button>
     </div>
   </div>
   ${renderBikeCheck()}
-  <div class="panel">
-    <h4>Floor</h4>
+  <details class="panel" ${f.walls.length ? '' : 'open'}>
+    <summary><b>Floor settings</b></summary>
     <div class="grid2">
       <label class="field"><span>Name</span><input class="floor-name" value="${esc(f.name)}"></label>
       <label class="field"><span>Ceiling height (m)</span><input class="floor-h" type="number" step="0.05" min="2" max="6" value="${f.height}"></label>
@@ -280,7 +398,7 @@ function renderSide() {
       <button class="btn small do-move">Move</button>
     </details>
     ${store.project.floors.length > 1 ? '<button class="btn small ghost danger del-floor">Delete floor</button>' : ''}
-  </div>
+  </details>
   ${f.underlay ? `
   <div class="panel">
     <h4>Original plan (underlay)</h4>
@@ -288,11 +406,10 @@ function renderSide() {
     <p class="muted small">Alt + drag on empty space moves the image. Use Calibrate (K) to fix the scale.</p>
     <div class="btn-row"><button class="btn small ghost danger ul-del">Remove image</button></div>
   </div>` : ''}
-  <div class="panel help">
-    <h4>Shortcuts</h4>
+  <details class="panel help">
+    <summary><b>Shortcuts</b></summary>
     <p class="muted small">V select · W walls · R room · F fill room · D door · N window · U furniture · M measure · K calibrate · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
-  </div>`;
-  bindDefaultPanel(side);
+  </details>`;
 }
 
 function bindDefaultPanel(side: HTMLElement) {
@@ -312,6 +429,11 @@ function bindDefaultPanel(side: HTMLElement) {
     name.onfocus = () => { store.ui.selection = null; };
     type.onchange = () => store.mutate(() => { r.type = type.value as typeof r.type; });
     li.querySelector('.rarea')!.addEventListener('click', () => store.setUI({ selection: { type: 'room', id: r.id } }, 'select'));
+    li.querySelector('.floor-btn')!.addEventListener('click', () => { openFloorRoom = openFloorRoom === r.id ? null : r.id; renderSide(); });
+    li.querySelectorAll<HTMLButtonElement>('.fl').forEach((b) => b.addEventListener('click', () => {
+      openFloorRoom = null;
+      store.mutate(() => { r.floor = b.dataset.floor as FloorKind; });
+    }));
   });
   side.querySelector<HTMLButtonElement>('.detect-rooms')!.onclick = () => {
     const polys = detectRooms(f, 1.0);
@@ -398,7 +520,9 @@ function renderProps(): string {
       <label class="field"><span>Type</span><select class="p-type">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en} · ${ROOM_TYPE_LABEL[t].da}</option>`).join('')}</select></label>
       <div class="grid2"><label class="field"><span>Area</span><input disabled value="${fmtArea(polyArea(r.poly))}"></label>
       <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
-      <div class="btn-row"><button class="btn small p-furnish">Furnish room</button><button class="btn small ghost danger p-del">Delete room</button></div>
+      <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
+      <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
+      <div class="btn-row"><button class="btn small primary p-furnish">✦ Furnish room</button><button class="btn small ghost danger p-del">Delete room</button></div>
       <p class="muted small">Drag the square handles to reshape the outline.</p></div>`;
   }
   const fu = f.furniture.find((x) => x.id === sel.id);
@@ -423,14 +547,20 @@ function renderProps(): string {
     extra += `<label class="field"><span>${fu.kind === 'pendant' ? 'Bottom of lamp above floor (m)' : 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
   const wallish = def?.wall || (bike && isWallMount(fu.mount));
+  const color = fu.color ?? defaultColor(fu.kind);
+  const colorRow = bike ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
   return `<div class="panel">${head(def ? `${def.label} <span class="muted">· ${def.da}</span>` : fu.kind)}
+    <div class="prop-hero" style="--tint:${color}">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}<div><b>${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</b><span>${def?.h ? `${def.h.toFixed(2)} m high · ` : ''}rotated ${fu.rot}°</span></div></div>
     ${extra}
+    ${colorRow}
     <div class="grid2">
       <label class="field"><span>Width (m)</span><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"></label>
       <label class="field"><span>Depth (m)</span><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"></label>
       <label class="field"><span>Rotation (°)</span><input class="p-rot" type="number" step="15" value="${fu.rot}"></label>
     </div>
+    <label class="field"><span>Turn</span><input class="p-rot-range" type="range" min="0" max="345" step="15" value="${((fu.rot % 360) + 360) % 360}"></label>
     <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button>${wallish ? '<button class="btn small p-snap">Snap to wall</button>' : ''}</div>
+    <p class="muted small">In the plan: drag the item to move it, the square handles to resize it and the round knob to turn it (Shift = fine).</p>
     <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>
     <div class="panel"><h4>3D model</h4>
       <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Built-in model. Upload a .glb to use a real model for every item of this type.'}</p>
@@ -488,6 +618,8 @@ function bindProps(side: HTMLElement) {
       if (t !== 'other') r.type = t;
     });
     q<HTMLSelectElement>('.p-type')!.onchange = (e) => store.mutate(() => { r.type = (e.target as HTMLSelectElement).value as typeof r.type; });
+    side.querySelectorAll<HTMLButtonElement>('.fl').forEach((b) => b.addEventListener('click', () => store.mutate(() => { r.floor = b.dataset.floor as FloorKind; })));
+    q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {
       store.mutate(() => {
@@ -509,6 +641,13 @@ function bindProps(side: HTMLElement) {
     const setColor = (c: string) => store.mutate(() => { fu.color = c; });
     side.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c!)));
     q<HTMLInputElement>('.p-color')?.addEventListener('change', (e) => setColor((e.target as HTMLInputElement).value));
+    q('.p-color-reset')?.addEventListener('click', () => store.mutate(() => { fu.color = undefined; }));
+    const rr = q<HTMLInputElement>('.p-rot-range');
+    if (rr) {
+      rr.onpointerdown = () => store.checkpoint();
+      rr.oninput = () => { fu.rot = +rr.value; plan.render(); };
+      rr.onchange = () => store.changed('project');
+    }
     const remount = (mount: BikeMount) => {
       fu.mount = mount;
       Object.assign(fu, bikeFootprint(fu.kind, mount, fu.bikeId));

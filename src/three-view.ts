@@ -8,7 +8,8 @@ import {
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
 import { buildFurniture, mat } from './three-furniture';
-import { boardTexture, brickTexture, deckTexture, grassTexture, roofTexture, tileTexture, woodTexture } from './textures';
+import { floorOf } from './floors';
+import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } from './textures';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -254,18 +255,9 @@ export class ThreeView {
   }
 
   private floorMaterial(r: Room): THREE.MeshStandardMaterial {
-    switch (r.type) {
-      case 'bath': case 'toilet': case 'utility':
-        return texMat('tile', tileTexture('#e7e8ea', 0.3), 0.6);
-      case 'deck':
-        return texMat('deck', deckTexture(), 0.9);
-      case 'garage': case 'storage':
-        return mat('#bdbab4', 0.95);
-      case 'entry':
-        return texMat('tile-dark', tileTexture('#8d8a86', 0.6), 0.7);
-      default:
-        return texMat('wood', woodTexture(), 0.75);
-    }
+    const kind = floorOf(r);
+    const rough = kind.includes('tile') || kind === 'terrazzo' ? 0.55 : kind === 'carpet' ? 1 : kind === 'concrete' ? 0.9 : 0.75;
+    return texMat('floor-' + kind, floorTexture(kind), rough);
   }
 
   private facadeMaterial(): THREE.Material {

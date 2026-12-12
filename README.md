@@ -4,7 +4,10 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 
 ## Features
 
-- **Plan view:** walls, doors (with swings), windows, sliders and openings, plus rooms with areas, furniture symbols, chain dimensions, a scale bar and a north arrow. Multiple floors (Stueplan / 1. sal / Kælder…) with a ghost of the floor below.
+- **Plan view:** walls, doors (with swings), windows, sliders and openings, plus rooms with areas, coloured furniture with soft shadows, chain dimensions, a scale bar and a north arrow, on a paper grid. Multiple floors (Stueplan / 1. sal / Kælder…) with a ghost of the floor below.
+- **Floor finishes:** each room has a floor (oak, light oak, walnut, parquet, white or grey tiles, terrazzo, concrete, carpet, vinyl, decking), drawn at real plank and tile size in the plan and used in 3D. The room type picks a sensible default (tiles in the bathroom, concrete in the garage…). Change it from the swatch next to a room in the Rooms tab, or in the room's properties, which can also apply it to every room.
+- **Editing furniture:** drag an item to move it, drag the square handles on its corners and edges to resize it, and drag the round knob to turn it (15° steps, Shift for fine control). Each item has a colour, picked from presets or a custom colour.
+- **Side panel:** tabs for Rooms, Furniture and the selected item. The furniture catalogue has search (English or Danish), category chips and colour thumbnails; drag an item onto the plan, or pick it and click where it goes.
 - **Tools:** select, wall, room (draw or click-to-fill), door, window, furniture, measure and calibrate. Snapping to endpoints, walls, alignments and 45° angles. Undo/redo.
 - **3D views:**
   - *3D* is an orbiting dollhouse of one floor or all floors.
