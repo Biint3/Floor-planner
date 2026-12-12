@@ -1,6 +1,6 @@
 import { floorNameFromLabel, roomTypeFromName } from '../danish';
 import { furnishFloor } from '../autofurnish';
-import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Underlay } from '../model';
+import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Furniture, type Underlay } from '../model';
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
 import { store } from '../store';
@@ -8,6 +8,7 @@ import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extrac
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
 import { analyzeLabels, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
+import { detectFixtures } from './fixtures';
 import { findPlanRegion, maskPreview, maskableWords, maskText, prepare, trace, type Prepared, type TraceResult } from './trace';
 
 type Method = 'ai' | 'chat' | 'trace' | 'underlay';
@@ -137,6 +138,7 @@ export function openImportWizard(onDone: () => void) {
               <label class="field"><span>Floor area in m² <i class="muted">(optional, improves scale)</i></span><input name="area" inputmode="decimal" placeholder="e.g. 142"></label>
               <label class="field key-field"><span>Anthropic API key</span><input name="apikey" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
             </div>
+            <label class="check fixtures-opt"><input type="checkbox" name="fixtures" checked> Keep kitchens, baths and wardrobes drawn on the plan</label>
             <label class="check furnish-opt"><input type="checkbox" name="furnish" checked> Auto-furnish rooms</label>
             <div class="wiz-actions"><button class="btn ghost back">Back</button><button class="btn primary next">Continue</button></div>
           </aside>
@@ -289,6 +291,7 @@ export function openImportWizard(onDone: () => void) {
     $('.ai-opts').hidden = m !== 'ai' && m !== 'chat';
     $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
     $('.furnish-opt').hidden = m === 'underlay';
+    $('.fixtures-opt').hidden = m !== 'trace';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
     $('.new-project-name').hidden = targetSel.value !== 'project';
     const f = targetSel.value === 'new' || targetSel.value === 'project' ? null : store.project.floors[+targetSel.value];
@@ -536,6 +539,8 @@ export function openImportWizard(onDone: () => void) {
       const at = inside.map((l) => ({ name: l.name, x: +(l.x * mpp).toFixed(2), y: +(l.y * mpp).toFixed(2) }));
       return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly, labels: at };
     });
+    // Kitchen units, sanitary ware and built-in wardrobes drawn on the plan
+    try { geo.furniture.push(...detectFixtures(prepared!, traced, geo.rooms, mpp, +thr.value)); } catch (e) { console.error(e); }
     const named = geo.rooms.length - unnamed;
     pending = {
       geo, mpp, height: labels?.ceiling,
@@ -553,6 +558,14 @@ export function openImportWizard(onDone: () => void) {
   };
 
   // ---------------------------------------------------------- review & apply
+  const FIXTURE_NAMES: Record<string, string> = { 'kitchen-run': 'kitchen units', island: 'island', toilet: 'toilet', shower: 'shower', bathtub: 'bathtub', vanity: 'basin', wardrobe: 'built-in wardrobe' };
+  const fixturesLine = (fs: Furniture[]) => {
+    const n = new Map<string, number>();
+    for (const fu of fs) if (fu.fixed) n.set(fu.kind, (n.get(fu.kind) ?? 0) + 1);
+    if (!n.size) return '';
+    const list = [...n].map(([k, c]) => `${c > 1 ? `${c} × ` : ''}${FIXTURE_NAMES[k] ?? k}`).join(', ');
+    return `<p>Drawn on the plan and kept as fixed: <b>${esc(list)}</b>. The designer furnishes around them.</p>`;
+  };
   const showReview = (title: string) => {
     if (!pending) return;
     const { geo } = pending;
@@ -562,6 +575,7 @@ export function openImportWizard(onDone: () => void) {
       <div><b>${geo.openings.filter((o) => o.kind !== 'window').length}</b><span>doors & openings</span></div><div><b>${geo.rooms.length}</b><span>rooms</span></div>
       <div><b>${area.toFixed(0)} m²</b><span>net room area</span></div></div>
       ${pending.label ? `<p>Floor: <b>${esc(pending.label)}</b>${pending.listedArea ? ` · printed area ${pending.listedArea} m²` : ''}</p>` : ''}
+      ${fixturesLine(geo.furniture)}
       <ul class="room-preview">${geo.rooms.map((r) => `<li><span>${esc(r.name)}</span><span class="muted">${polyArea(r.poly).toFixed(1)} m²${r.listedArea ? ` (plan: ${r.listedArea} m²)` : ''}</span></li>`).join('')}</ul>
       ${pending.note ? `<p class="muted small">${esc(pending.note)}</p>` : ''}
       <p class="muted small">Tip: the original plan stays visible under the model so you can correct anything. If the size is off, use the Calibrate tool.</p>`;
@@ -581,6 +595,7 @@ export function openImportWizard(onDone: () => void) {
     };
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
     const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() !== 'underlay';
+    if (!($('input[name=fixtures]') as HTMLInputElement).checked) geo.furniture = geo.furniture.filter((fu) => !fu.fixed);
     const toProject = targetSel.value === 'project';
     if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;

@@ -525,3 +525,6 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .d-note { margin-top: 6px; }
 .d-note p { margin: 2px 0 0; color: #44474d; }
 .d-note p.warn, .d-notes .warn { color: #a35a12; }
+
+.check.fixed-opt { align-items: flex-start; font-size: 12px; line-height: 1.35; background: var(--panel-2, #f4f3ef); border-radius: 8px; padding: 7px 9px; }
+.check.fixed-opt input { margin-top: 2px; }
