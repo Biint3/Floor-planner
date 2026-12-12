@@ -6,6 +6,7 @@ import { buildMyItem, myItem } from './myitems';
 import type { Furniture } from './model';
 import { fittedModel } from './models';
 import { buildBike, buildBikeGear } from './three-bikes';
+import { applyPbr, metreUV } from './pbr';
 
 // Low-poly furniture built from primitives. Local frame: origin at floor centre,
 // x = width, z = depth (back at -d/2), y up.
@@ -14,7 +15,13 @@ const matCache = new Map<string, THREE.MeshStandardMaterial>();
 export function mat(color: string, rough = 0.8, metal = 0): THREE.MeshStandardMaterial {
   const k = `${color}|${rough}|${metal}`;
   let m = matCache.get(k);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }); matCache.set(k, m); }
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    // the palette's wood and upholstery colours get the photo-scanned veneers and linen
+    const photo = metal ? undefined : PHOTO[color];
+    if (photo) applyPbr(m, photo.key, { color: photo.tint });
+    matCache.set(k, m);
+  }
   return m;
 }
 
@@ -24,8 +31,14 @@ const C = {
   dark: '#2c2d30', steel: '#b9bcc0', black: '#1d1e20', leaf: '#4f7d3c', pot: '#d9d2c6', ceramic: '#fbfbfa',
 };
 
+const PHOTO: Record<string, { key: string; tint?: string }> = {
+  [C.wood]: { key: 'veneer-oak' }, [C.woodDark]: { key: 'veneer-walnut' }, [C.woodLight]: { key: 'veneer-light' },
+  [C.fabric]: { key: 'linen', tint: C.fabric }, [C.green]: { key: 'linen', tint: C.green },
+  [C.terracotta]: { key: 'linen', tint: C.terracotta }, [C.sage]: { key: 'linen', tint: C.sage },
+};
+
 export function box(g: THREE.Object3D, w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0, rough = 0.8, metal = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, rough, metal));
+  const m = new THREE.Mesh(metreUV(new THREE.BoxGeometry(w, h, d)), mat(color, rough, metal));
   m.position.set(x, y + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
   g.add(m);
@@ -33,7 +46,7 @@ export function box(g: THREE.Object3D, w: number, h: number, d: number, color: s
 }
 
 export function cyl(g: THREE.Object3D, rt: number, rb: number, h: number, color: string, x = 0, y = 0, z = 0, seg = 24, rough = 0.8) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, rough));
+  const m = new THREE.Mesh(metreUV(new THREE.CylinderGeometry(rt, rb, h, seg)), mat(color, rough));
   m.position.set(x, y + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
   g.add(m);

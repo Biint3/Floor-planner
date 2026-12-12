@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { bedWallParts, defaultColor } from './furniture';
 import type { Furniture } from './model';
 import { fabricTexture, grainTexture, stoneTexture } from './textures';
+import { applyPbr, metreUV } from './pbr';
 
 const cache = new Map<string, THREE.Material>();
 function cached<T extends THREE.Material>(key: string, make: () => T): T {
@@ -15,12 +16,14 @@ function cached<T extends THREE.Material>(key: string, make: () => T): T {
   return m;
 }
 
-export const fabric = (color: string) => cached('fab' + color, () => new THREE.MeshPhysicalMaterial({
-  color, map: fabricTexture(), roughness: 0.92, sheen: 0.6, sheenRoughness: 0.8, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.5),
-}));
-export const wood = (tone: 'oak' | 'light' | 'walnut' | 'white-oak' = 'oak', vertical = false) => cached(`wood${tone}${vertical}`, () => new THREE.MeshStandardMaterial({
+/** Upholstery linen by default; 'cotton' for bedding, 'wool' for rugs. Tinted by `color`. */
+export const fabric = (color: string, weave: 'linen' | 'cotton' | 'wool' = 'linen') => cached(`fab${color}${weave}`, () => applyPbr(new THREE.MeshPhysicalMaterial({
+  color, map: fabricTexture(), roughness: 0.92, sheen: weave === 'cotton' ? 0.3 : 0.7, sheenRoughness: 0.75, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.45),
+}), weave, { color }));
+// Photo veneers have vertical grain; the procedural fallback runs horizontally unless `vertical`.
+export const wood = (tone: 'oak' | 'light' | 'walnut' | 'white-oak' = 'oak', vertical = false) => cached(`wood${tone}${vertical}`, () => applyPbr(new THREE.MeshStandardMaterial({
   map: grainTexture({ oak: '#c69462', light: '#dcb684', walnut: '#6e4a33', 'white-oak': '#d9c3a0' }[tone], vertical), roughness: 0.6,
-}));
+}), `veneer-${tone}`, { rotate: !vertical }));
 export const paint = (color: string, rough = 0.5) => cached(`paint${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
 export const metal = (color = '#c8ccd0', rough = 0.3) => cached(`metal${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.85 }));
 export const ceramic = () => cached('ceramic', () => new THREE.MeshPhysicalMaterial({ color: '#fbfbfa', roughness: 0.12, clearcoat: 0.6 }));
@@ -34,7 +37,7 @@ const leafMat = (i: number) => cached('leaf' + i, () => new THREE.MeshStandardMa
 const tint = (c: string, k: number) => '#' + new THREE.Color(c).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getHexString();
 
 function add(g: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) {
-  const mesh = new THREE.Mesh(geo, m);
+  const mesh = new THREE.Mesh(metreUV(geo), m);
   mesh.position.set(x, y, z);
   mesh.castShadow = true; mesh.receiveShadow = true;
   g.add(mesh);
@@ -91,15 +94,16 @@ function armchair(g: THREE.Group, w: number, d: number, col: string) {
   rb(g, w - 0.28, 0.13, d - 0.24, 0.06, cush, 0, 0.35, 0.07);
 }
 
-function chair(g: THREE.Object3D, x: number, z: number, rotY: number, col = '#9aa1aa') {
+function chair(g: THREE.Object3D, x: number, z: number, rotY: number) {
   const c = new THREE.Group();
   const legM = metal('#2b2d30', 0.4);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const leg = cy(c, 0.011, 0.011, 0.45, legM, sx * 0.18, 0, sz * 0.17, 8);
     leg.rotation.z = -sx * 0.05; leg.rotation.x = sz * 0.05;
   }
-  rb(c, 0.45, 0.05, 0.43, 0.02, fabric(col), 0, 0.44, 0);
-  const back = rb(c, 0.44, 0.26, 0.035, 0.015, fabric(col), 0, 0.62, -0.2);
+  // moulded oak seat and back on black steel legs
+  rb(c, 0.45, 0.03, 0.43, 0.012, wood('oak'), 0, 0.45, 0);
+  const back = rb(c, 0.44, 0.22, 0.022, 0.01, wood('oak'), 0, 0.64, -0.2);
   back.rotation.x = -0.12;
   c.position.set(x, 0, z);
   c.rotation.y = rotY;
@@ -111,18 +115,18 @@ function bed(g: THREE.Group, w: number, d: number, col: string, double: boolean)
   taperedLegs(g, w, d, 0.1, 0.06, wood('oak'), 0.025);
   rb(g, w, 0.22, d, 0.03, frame, 0, 0.1, 0);
   rb(g, w + 0.02, 0.95, 0.1, 0.04, fabric('#d8d1c4'), 0, 0.08, -d / 2 + 0.05);
-  const linen = fabric('#f6f4ef');
-  rb(g, w - 0.06, 0.2, d - 0.14, 0.07, fabric('#ffffff'), 0, 0.3, 0.03);
+  const linen = fabric('#f6f4ef', 'cotton');
+  rb(g, w - 0.06, 0.2, d - 0.14, 0.07, fabric('#ffffff', 'cotton'), 0, 0.3, 0.03);
   // duvet over the lower two thirds, folded back at the top
   rb(g, w - 0.01, 0.1, d * 0.68, 0.05, linen, 0, 0.47, d / 2 - d * 0.34 - 0.02);
-  rb(g, w - 0.01, 0.05, 0.16, 0.025, fabric('#ebe7df'), 0, 0.55, d / 2 - d * 0.68 + 0.06);
+  rb(g, w - 0.01, 0.05, 0.16, 0.025, fabric('#ebe7df', 'cotton'), 0, 0.55, d / 2 - d * 0.68 + 0.06);
   // throw at the foot in the plan colour
   rb(g, w + 0.03, 0.06, d * 0.26, 0.03, fabric(col), 0, 0.54, d / 2 - d * 0.13 - 0.01);
   const pw = double ? (w - 0.3) / 2 : w - 0.26;
   const xs = double ? [-pw / 2 - 0.05, pw / 2 + 0.05] : [0];
   // sleeping pillows standing against the headboard, then smaller cushions in front
   for (const x of xs) {
-    const p = rb(g, pw, 0.44, 0.15, 0.07, fabric('#ffffff'), x, 0.46, -d / 2 + 0.2);
+    const p = rb(g, pw, 0.44, 0.15, 0.07, fabric('#ffffff', 'cotton'), x, 0.46, -d / 2 + 0.2);
     p.rotation.x = -0.32;
   }
   const cw = Math.min(0.5, pw * 0.75);
@@ -292,12 +296,12 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       lathe(g, [[0, 0], [0.05, 0], [0.06, 0.06], [0.04, 0.14], [0, 0.13]], paint('#c47a4f', 0.6), 0.05, 0.415, 0.02);
       break;
     case 'rug':
-      rb(g, w, 0.012, d, 0.004, fabric(col), 0, 0, 0);
-      rb(g, w - 0.24, 0.013, d - 0.24, 0.004, fabric(tint(col, 0.2)), 0, 0, 0);
+      rb(g, w, 0.012, d, 0.004, fabric(col, 'wool'), 0, 0, 0);
+      rb(g, w - 0.24, 0.013, d - 0.24, 0.004, fabric(tint(col, 0.2), 'wool'), 0, 0, 0);
       break;
     case 'rug-round':
-      cy(g, w / 2, w / 2, 0.012, fabric(col), 0, 0, 0, 64);
-      cy(g, w / 2 - 0.12, w / 2 - 0.12, 0.013, fabric(tint(col, 0.2)), 0, 0, 0, 64);
+      cy(g, w / 2, w / 2, 0.012, fabric(col, 'wool'), 0, 0, 0, 64);
+      cy(g, w / 2 - 0.12, w / 2 - 0.12, 0.013, fabric(tint(col, 0.2), 'wool'), 0, 0, 0, 64);
       break;
     case 'tv-unit':
       rb(g, w, 0.4, d, 0.01, wood('walnut'), 0, 0.08, 0);

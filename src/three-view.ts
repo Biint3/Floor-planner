@@ -5,6 +5,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
   bboxOf, endpointConnected, pointInPoly, polyArea, polyCentroid, projectOnSegment, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
@@ -19,6 +21,7 @@ import { slopeZones } from './slopes';
 import { DEF } from './furniture';
 import { wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
+import { applyPbr } from './pbr';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -109,6 +112,8 @@ export class ThreeView {
   private raf = 0;
   private composer: EffectComposer;
   private ao: GTAOPass;
+  /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
+  private sky: { env: THREE.Texture; bg: THREE.Texture } | null = null;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   private maxElev = 3;
   private mode: ViewMode = '3d';
@@ -148,13 +153,20 @@ export class ThreeView {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
-    // Ambient occlusion: contact shadows where furniture meets floors and walls
-    this.composer = new EffectComposer(this.renderer);
+    new HDRLoader().load(`${import.meta.env.BASE_URL}hdri/sky_1k.hdr`, (hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      this.sky = { env: pmrem.fromEquirectangular(hdr).texture, bg: hdr };
+      this.applyHour(store.ui.hour);
+    });
+    // Ambient occlusion: contact shadows where furniture meets floors and walls (4× MSAA for clean edges)
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = new GTAOPass(this.scene, this.camera, 512, 512);
     this.ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 0.6, scale: 1.2 });
     this.ao.blendIntensity = 0.9;
     this.composer.addPass(this.ao);
+    // a soft glow around lamps, LED strips and bright window light
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9));
     this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -177,7 +189,7 @@ export class ThreeView {
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
     const gt = grassTexture();
-    this.grass = new THREE.Mesh(new THREE.CircleGeometry(120, 64), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+    this.grass = new THREE.Mesh(new THREE.CircleGeometry(120, 64), applyPbr(new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }), 'grass'));
     const uv = this.grass.geometry.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 240, uv.getY(i) * 240);
     this.grass.rotation.x = -Math.PI / 2;
@@ -341,7 +353,7 @@ export class ThreeView {
 
     // Walls
     const facade = this.facadeMaterial();
-    const inner = mat('#f3f1ed', 0.92);
+    const inner = texMat('wall-inner', null, 0.92, 'plaster', '#f3f1ed');
     const cap = mat('#26272a', 0.85);
     void isTop;
     for (const w of f.walls) this.buildWall(g, f, w, H, foot, facade, inner, cap, mode);
@@ -388,16 +400,16 @@ export class ThreeView {
   private floorMaterial(r: Room): THREE.MeshStandardMaterial {
     const kind = floorOf(r);
     const rough = kind.includes('tile') || kind === 'terrazzo' ? 0.55 : kind === 'carpet' ? 1 : kind === 'concrete' ? 0.9 : 0.75;
-    return texMat('floor-' + kind, floorTexture(kind), rough);
+    return texMat('floor-' + kind, floorTexture(kind), rough, kind);
   }
 
   private facadeMaterial(): THREE.Material {
     switch (store.project.facade) {
-      case 'redbrick': return texMat('brick-red', brickTexture('red'), 0.95);
-      case 'yellowbrick': return texMat('brick-yellow', brickTexture('yellow'), 0.95);
-      case 'blackwood': return texMat('boards', boardTexture(), 0.85);
-      case 'grey': return mat('#9fa3a6', 0.95);
-      default: return mat('#f4f2ee', 0.95);
+      case 'redbrick': return texMat('brick-red', brickTexture('red'), 0.95, 'brick-red');
+      case 'yellowbrick': return texMat('brick-yellow', brickTexture('yellow'), 0.95, 'brick-yellow');
+      case 'blackwood': return texMat('boards', boardTexture(), 0.85, 'boards');
+      case 'grey': return texMat('render-grey', null, 0.95, 'plaster', '#9fa3a6');
+      default: return texMat('render-white', null, 0.95, 'plaster', '#f4f2ee');
     }
   }
 
@@ -527,7 +539,7 @@ export class ThreeView {
 
   private buildRoofs(p: Project, elev: number[]) {
     const pitch = (p.roofPitch * Math.PI) / 180;
-    const roofMat = texMat('roof', roofTexture(), 0.85);
+    const roofMat = texMat('roof', roofTexture(), 0.85, 'roof');
     const facade = this.facadeMaterial();
     p.floors.forEach((f, i) => {
       const foot = footprintPolygon(f);
@@ -568,9 +580,9 @@ export class ThreeView {
     const day = Math.max(0, Math.sin(el));
     const warm = 1 - Math.min(1, day * 2.2);
     this.sun.color.setRGB(1, 0.95 - warm * 0.35, 0.88 - warm * 0.55);
-    this.sun.intensity = el > 0 ? 0.4 + day * 1.7 : 0;
+    this.sun.intensity = el > 0 ? (this.sky ? 0.5 + day * 2.6 : 0.4 + day * 1.7) : 0;
     const night = Math.min(1, Math.max(0, (h - 18.5) / 2.5, (6.5 - h) / 1.5));
-    this.hemi.intensity = 0.15 + day * 0.45 + (1 - night) * 0.05;
+    this.hemi.intensity = (0.15 + day * 0.45 + (1 - night) * 0.05) * (this.sky ? (mode === 'exterior' ? 0.6 : 1.1) : 1);
     this.hemi.color.setRGB(1 - night * 0.5, 1 - night * 0.4, 1 - night * 0.1);
     for (const l of this.roomLights) l.intensity = night * 6 + (mode === 'interior' || mode === 'walk' ? 1.5 : 0);
     this.root.traverse((o) => {
@@ -583,9 +595,17 @@ export class ThreeView {
     } else {
       bg = new THREE.Color('#efece6').lerp(new THREE.Color('#d9d7e0'), night * 0.6);
     }
-    this.scene.background = bg;
-    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 60, 160) : new THREE.Fog(bg, 30, 70);
-    this.scene.environmentIntensity = 0.22 + day * 0.18;
+    const outdoors = mode === 'exterior' || mode === 'walk';
+    this.scene.background = this.sky && outdoors && night < 0.6 ? this.sky.bg : bg;
+    this.scene.backgroundIntensity = (0.35 + day * 0.65) * (1 - night * 0.8);
+    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 70, 200) : outdoors ? new THREE.Fog(bg, 45, 120) : new THREE.Fog(bg, 30, 70);
+    if (this.sky) {
+      this.scene.environment = this.sky.env;
+      // the sky lights everything softly; indoors less, as walls and ceilings would block most of it
+      this.scene.environmentIntensity = (mode === 'interior' ? 0.62 : outdoors ? 0.95 : 0.8) * (0.25 + day * 0.75) * (1 - night * 0.85);
+      // turn the sky so its bright side matches the sun
+      this.scene.environmentRotation.y = this.scene.backgroundRotation.y = -az;
+    } else this.scene.environmentIntensity = 0.22 + day * 0.18;
     this.renderer.toneMappingExposure = mode === 'exterior' ? 0.95 - night * 0.3 : 0.92;
   }
 
@@ -906,9 +926,14 @@ function largestRoom(f: Floor): Room | undefined {
 }
 
 const texMats = new Map<string, THREE.MeshStandardMaterial>();
-function texMat(key: string, map: THREE.Texture, rough: number) {
+/** A textured material: the procedural `map` at first, the photo-scanned set `pbr` once loaded. */
+function texMat(key: string, map: THREE.Texture | null, rough: number, pbr?: string, color?: string) {
   let m = texMats.get(key);
-  if (!m) { m = new THREE.MeshStandardMaterial({ map, roughness: rough }); texMats.set(key, m); }
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: color ?? '#ffffff' });
+    if (pbr) applyPbr(m, pbr, { color });
+    texMats.set(key, m);
+  }
   return m;
 }
 

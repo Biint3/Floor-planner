@@ -26,6 +26,17 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
 
+## Photorealistic materials and light
+
+The 3D views use photo-scanned PBR materials (colour, normal and roughness maps) from
+[Poly Haven](https://polyhaven.com), all CC0. They are served from `public/tex/` and set up in `src/pbr.ts`:
+
+- **Floors:** every floor finish (oak, light oak, walnut, herringbone parquet, white and grey tiles, terrazzo, concrete, wool carpet, vinyl, decking).
+- **Walls and outside:** painted-plaster walls, red and yellow brick, black boards, slate roof, lawn.
+- **Furniture:** oak, ash, walnut and white-oak veneers, upholstery linen, cotton bedding and wool rugs (tinted with the colour picked in the plan).
+
+Furniture parts get texture coordinates in metres, so grain and weave show at their real size. Lighting comes from a real sky (Poly Haven HDRI `kloofendal_48d_partly_cloudy_puresky`, `public/hdri/`), which is also the sky behind the house outside. Added to that: the sun with soft shadows, a warm bounce light indoors, ambient occlusion, 4× anti-aliasing and a soft bloom around lamps. Until the photo maps have loaded, the procedural textures in `src/textures.ts` are shown instead.
+
 ## Importing a brochure plan
 
 Click **Import** and drop a PDF, an image or a screenshot (pasting works too). Phone screenshots of listings on boligsiden, nybolig, edc and similar sites work. The wizard finds the drawing and pre-selects the crop, which you can adjust. By default each import becomes **a new project**, so every listing gets its own model. You can also add it as a floor of the current project. Then pick a method:
