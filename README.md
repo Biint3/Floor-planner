@@ -17,12 +17,12 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 
 ## Importing a brochure plan
 
-Click **Import** and drop a PDF, an image or a screenshot (pasting works too). Choose a page, crop it to a single floor, then pick a method:
+Click **Import** and drop a PDF, an image or a screenshot (pasting works too). Phone screenshots of listings on boligsiden, nybolig, edc and similar sites work. The wizard finds the drawing and pre-selects the crop, which you can adjust. By default each import becomes **a new project**, so every listing gets its own model. You can also add it as a floor of the current project. Then pick a method:
 
 | Method | What it does |
 |---|---|
 | **AI extraction** | Sends the cropped image to Claude (`claude-opus-5-5` by default) and returns walls, openings, labelled rooms and the scale. Needs an Anthropic API key, which you enter in the wizard or in Settings. |
-| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It thresholds the image, finds wall strokes, merges them into walls and classifies the gaps as doors or windows. Use the threshold and thickness sliders, then press *Detect*. |
+| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It finds wall strokes and merges them into walls. It recognises doors by their swing arc and leaf (which also gives the hinge and swing side) and windows by the glazing lines. Glazed facades are closed across the window bands. Use the threshold and thickness sliders, then press *Detect*. Room names aren't read, so type them into the room list. Danish names set the room type. |
 | **Underlay only** | Places the image under the plan so you can trace it by hand. |
 
 **Scale:** enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.

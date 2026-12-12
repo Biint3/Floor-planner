@@ -1,13 +1,13 @@
 import { floorNameFromLabel } from '../danish';
 import { furnishFloor } from '../autofurnish';
-import { emptyFloor, polyArea, uid, type Floor, type Underlay } from '../model';
+import { emptyFloor, emptyProject, polyArea, uid, type Floor, type Underlay } from '../model';
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
 import { store } from '../store';
 import { DEFAULT_MODEL, describeApiError, extractPlan, type ExtractResult } from './ai';
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
-import { maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
+import { findPlanRegion, maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
 
 type Method = 'ai' | 'trace' | 'underlay';
 type Rect = { x: number; y: number; w: number; h: number };
@@ -121,7 +121,8 @@ export function openImportWizard(onDone: () => void) {
           <div class="stage-wrap"><div class="stage" data-stage="crop"></div>
             <div class="stage-hint">Drag to crop to a single floor (optional) — tighter crops give better results.</div></div>
           <aside class="wiz-side">
-            <label class="field"><span>Target floor</span><select name="target"></select></label>
+            <label class="field"><span>Put the model in</span><select name="target"></select></label>
+            <label class="field new-project-name" hidden><span>Project name</span><input name="projName" placeholder="e.g. the address: Bagsværd Hovedgade 130A"></label>
             <label class="field new-floor-name" hidden><span>New floor name</span><input name="newName" placeholder="e.g. 1. sal"></label>
             <label class="check"><input type="checkbox" name="replace" checked> Replace existing content on that floor</label>
             <div class="field"><span>How should the model be created?</span>
@@ -146,7 +147,7 @@ export function openImportWizard(onDone: () => void) {
       </section>
       <section class="wiz-step" data-step="trace" hidden>
         <div class="wiz-split">
-          <div class="stage-wrap"><div class="stage" data-stage="trace"></div><div class="stage-hint trace-hint">Red = pixels recognised as walls. Adjust until walls are solid and text is gone.</div></div>
+          <div class="stage-wrap"><div class="stage" data-stage="trace"></div><div class="stage-hint trace-hint">Detected walls, windows and doors are drawn over the plan. If walls are missing or text shows up as walls, adjust the threshold and press Detect walls.</div></div>
           <aside class="wiz-side">
             <div class="trace-tune">
               <label class="field"><span>Darkness threshold <output name="thv"></output></span><input type="range" name="threshold" min="40" max="220" step="1"></label>
@@ -200,6 +201,17 @@ export function openImportWizard(onDone: () => void) {
     source = { src, w: img.naturalWidth, h: img.naturalHeight };
     show('setup');
     await cropStage.setImage(src);
+    // Screenshots and brochure pages carry photos and UI around the drawing: pre-select the plan
+    const hint = $('[data-step="setup"] .stage-hint');
+    hint.textContent = 'Drag to crop to a single floor (optional). A tighter crop gives better results.';
+    try {
+      const r = findPlanRegion(await prepare(src, 1200));
+      if (r && r.w * r.h < source.w * source.h * 0.8) {
+        cropStage.crop = r;
+        cropStage.draw();
+        hint.textContent = 'Plan area found automatically. Drag to change the crop, or click outside it to clear it.';
+      }
+    } catch { /* keep the full image */ }
     refreshSetup();
   };
   const handleFile = async (file: File) => {
@@ -239,8 +251,13 @@ export function openImportWizard(onDone: () => void) {
 
   // ---------------------------------------------------------- setup
   const targetSel = $<HTMLSelectElement>('select[name=target]');
-  targetSel.innerHTML = store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('') + '<option value="new">+ New floor…</option>';
-  targetSel.value = String(store.ui.floorIndex);
+  targetSel.innerHTML = '<option value="project">A new project (one per listing)</option>'
+    + `<optgroup label="${esc(store.project.name)}">`
+    + store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('')
+    + '<option value="new">+ New floor…</option></optgroup>';
+  // Each brochure gets its own model, unless the current project is still empty
+  const projectEmpty = store.project.floors.every((f) => !f.walls.length && !f.rooms.length);
+  targetSel.value = projectEmpty ? String(store.ui.floorIndex) : 'project';
   const apikey = $<HTMLInputElement>('input[name=apikey]');
   apikey.value = localStorage.getItem('fp.apiKey') ?? '';
   const method = () => (root.querySelector('input[name=method]:checked') as HTMLInputElement).value as Method;
@@ -250,7 +267,8 @@ export function openImportWizard(onDone: () => void) {
     $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
     $('.furnish-opt').hidden = m === 'underlay';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
-    const f = targetSel.value === 'new' ? null : store.project.floors[+targetSel.value];
+    $('.new-project-name').hidden = targetSel.value !== 'project';
+    const f = targetSel.value === 'new' || targetSel.value === 'project' ? null : store.project.floors[+targetSel.value];
     ($('input[name=replace]') as HTMLInputElement).closest('label')!.hidden = !f || (!f.walls.length && !f.rooms.length);
   };
   root.querySelectorAll('input[name=method]').forEach((r) => r.addEventListener('change', refreshSetup));
@@ -424,8 +442,13 @@ export function openImportWizard(onDone: () => void) {
     };
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
     const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() === 'ai';
+    const toProject = targetSel.value === 'project';
+    if (toProject) {
+      const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;
+      store.open(emptyProject(name));
+    }
     store.mutate((p) => {
-      let idx = targetSel.value === 'new' ? -1 : +targetSel.value;
+      let idx = toProject ? 0 : targetSel.value === 'new' ? -1 : +targetSel.value;
       if (idx < 0) {
         const name = ($('input[name=newName]') as HTMLInputElement).value.trim() || (pending!.label ? floorNameFromLabel(pending!.label) : `Floor ${p.floors.length + 1}`);
         p.floors.push(emptyFloor(name));
