@@ -7,6 +7,7 @@
 // keeping its handlebars (half their width) clear of every obstacle.
 
 import { isBike, specFor } from './bikes';
+import { ceilingAt, slopeZones } from './slopes';
 import { DEF } from './furniture';
 import { pointInPoly, type Floor, type Furniture, type Pt } from './model';
 
@@ -128,10 +129,19 @@ function run(floor: Floor, bikes: Furniture[], viaStairs: boolean): Map<string, 
     r.issues.push({ level, text });
     if (level === 'error') r.ok = false;
   };
-  const H = floor.height;
+  const zones = slopeZones(floor);
 
-  // ---- heights
+  // ---- heights (under a sloped ceiling, the lowest ceiling over the bike's footprint)
   for (const b of bikes) {
+    let H = floor.height;
+    if (zones.length) {
+      const fp = { w: b.w, d: b.d };
+      const c = Math.cos((b.rot * Math.PI) / 180), sn = Math.sin((b.rot * Math.PI) / 180);
+      for (const u of [-0.48, 0, 0.48]) for (const v of [-0.48, 0, 0.48]) {
+        const lx = u * fp.w, ly = v * fp.d;
+        H = Math.min(H, ceilingAt(floor, { x: b.x + lx * c - ly * sn, y: b.y + lx * sn + ly * c }, zones));
+      }
+    }
     const s = specFor(b.kind, b.bikeId);
     const z = b.z ?? (b.mount === 'wall-vertical' ? 0.12 : b.mount === 'wall-horizontal' ? 1.15 : 0);
     if (b.mount === 'wall-vertical') {

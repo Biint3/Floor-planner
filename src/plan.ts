@@ -10,6 +10,7 @@ import {
   type Floor, type Furniture, type Opening, type Pt, type Wall,
 } from './model';
 import { roomAtPoint } from './rooms';
+import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { store, type Tool } from './store';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -139,14 +140,20 @@ export class PlanView {
     const selRoom = sel?.type === 'room' ? f.rooms.find((r) => r.id === sel.id) : undefined;
     if (selRoom) out.push(`<polygon class="room-sel" points="${selRoom.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`);
 
+    // Sloped ceilings
+    const zones = slopeZones(f);
+    if (zones.length) out.push(this.slopesSvg(f, zones, sel?.type === 'wall' ? sel.id : null));
+
     // Furniture
     if (store.ui.showFurniture) {
       const ordered = [...f.furniture].sort((a, b) => Number(b.kind.startsWith('rug')) - Number(a.kind.startsWith('rug')));
       const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
+        const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
+        if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
       }
       // way out for the selected bike
@@ -269,6 +276,51 @@ export class PlanView {
     }
     g += '</g>';
     return g;
+  }
+
+  /** Bands along sloped walls: shaded where the ceiling is low, with height lines. */
+  private slopesSvg(f: Floor, zones: SlopeZone[], selWall: string | null): string {
+    const px = (v: number) => v / this.s;
+    const rooms = f.rooms.filter((r) => r.poly.length >= 3);
+    let s = '<g class="slopes">';
+    if (rooms.length) s += `<clipPath id="slope-clip">${rooms.map((r) => `<polygon points="${r.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`).join('')}</clipPath>`;
+    s += `<g ${rooms.length ? 'clip-path="url(#slope-clip)"' : ''}>`;
+    const at = (z: SlopeZone, p: Pt, d: number) => ({ x: p.x + z.n.x * d, y: p.y + z.n.y * d });
+    const pts = (...ps: Pt[]) => ps.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ');
+    zones.forEach((z, i) => {
+      const a2 = at(z, z.a, z.run), b2 = at(z, z.b, z.run);
+      const on = z.wall.id === selWall;
+      s += `<linearGradient id="slope-g${i}" gradientUnits="userSpaceOnUse" x1="${z.a.x}" y1="${z.a.y}" x2="${a2.x}" y2="${a2.y}"><stop offset="0" stop-color="#2f3b55" stop-opacity="${on ? 0.42 : 0.32}"/><stop offset="1" stop-color="#2f3b55" stop-opacity="0.02"/></linearGradient>`;
+      s += `<polygon class="slope-band${on ? ' on' : ''}" points="${pts(z.a, z.b, b2, a2)}" fill="url(#slope-g${i})"/>`;
+      // hatch where you cannot stand upright (below 1.5 m)
+      const d15 = Math.min(z.run, Math.max(0, (1.5 - z.knee) / z.rise));
+      if (d15 > 0.01) s += `<polygon class="slope-hatch" points="${pts(z.a, z.b, at(z, z.b, d15), at(z, z.a, d15))}" fill="url(#slope-hatch)"/>`;
+      for (const h of [1.0, 1.5, 2.0]) {
+        if (h <= z.knee + 0.05 || h >= z.H - 0.05) continue;
+        const d = (h - z.knee) / z.rise;
+        const p1 = at(z, z.a, d), p2 = at(z, z.b, d);
+        s += `<line class="slope-line${h === 1.5 ? ' key' : ''}" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`;
+      }
+      s += `<line class="slope-end" x1="${a2.x}" y1="${a2.y}" x2="${b2.x}" y2="${b2.y}"/>`;
+    });
+    s += '</g>';
+    // labels on top, unclipped
+    for (const z of zones) {
+      const L = Math.hypot(z.b.x - z.a.x, z.b.y - z.a.y);
+      if (L * this.s < 60) continue;
+      let ang = (Math.atan2(z.b.y - z.a.y, z.b.x - z.a.x) * 180) / Math.PI;
+      if (ang > 90) ang -= 180; else if (ang <= -90) ang += 180;
+      const m = { x: (z.a.x + z.b.x) / 2, y: (z.a.y + z.b.y) / 2 };
+      const lab = (p: Pt, text: string, cls: string) => `<text class="${cls}" transform="translate(${p.x} ${p.y}) rotate(${ang})" font-size="${px(9.5)}" text-anchor="middle" dy="${px(3.3)}">${text}</text>`;
+      s += lab(at(z, m, Math.min(z.run * 0.5, Math.max(px(12), z.run * 0.25))), `Skråvæg · ${z.knee.toFixed(2)} m`, 'slope-title');
+      for (const h of [1.5, 2.0]) {
+        if (h <= z.knee + 0.05 || h >= z.H - 0.05) continue;
+        const d = (h - z.knee) / z.rise;
+        const q = { x: z.a.x + (z.b.x - z.a.x) * 0.82, y: z.a.y + (z.b.y - z.a.y) * 0.82 };
+        if (d * this.s > 14) s += lab(at(z, q, d), `${h.toFixed(1)} m`, 'slope-h');
+      }
+    }
+    return s + '</g>';
   }
 
   private label(text: string, x: number, y: number): string {
