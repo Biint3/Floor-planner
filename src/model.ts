@@ -63,6 +63,10 @@ export interface Furniture {
   z?: number;
   /** Main colour (bike frame, etc.). */
   color?: string;
+  /** Wood finish of tables, legs and frames (set by the interior styles). */
+  finish?: WoodFinish;
+  /** Accent colour for cushions and throws (set by the interior styles). */
+  accent?: string;
   /** How a bike is stored: on the floor, hung on the wall, or hoisted to the ceiling. */
   mount?: BikeMount;
   /** Optional nickname shown in the plan, e.g. "Anna's cargo bike". */
@@ -103,6 +107,9 @@ export interface Floor {
 
 export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey';
 
+/** Wood finishes the detailed 3D furniture can take. */
+export type WoodFinish = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black' | 'white';
+
 export interface Project {
   id: string;
   name: string;
@@ -110,6 +117,8 @@ export interface Project {
   facade: Facade;
   roof: 'gable' | 'flat' | 'hip';
   roofPitch: number;
+  /** Interior style last used to furnish the home (see styles.ts). */
+  style?: string;
   updated: number;
 }
 

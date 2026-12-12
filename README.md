@@ -18,7 +18,7 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
   - *Interior* is a room-level view with ceilings and lamps.
   - *Walk* is first person (WASD + drag).
   - A time-of-day slider moves the sun.
-- **Rooms:** automatic room detection from walls, Danish room-name recognition (Stue, Køkken/alrum, Værelse, Bad, Bryggers, Entré…), and auto-furnishing per room type. Open-plan rooms that combine a kitchen with a living area ("Stue / Køk. / Alrum", "Køkken/alrum") get a kitchen run, fridge, island with stools, sofa corner and, where there is room, a dining table near the kitchen. Furniture is kept inside the room outline, so L-shaped rooms work too.
+- **Rooms:** automatic room detection from walls, Danish room-name recognition (Stue, Køkken/alrum, Værelse, Bad, Bryggers, Entré…), and auto-furnishing per room type in a style you choose (see *Interior designer* below). Open-plan rooms that combine a kitchen with a living area ("Stue / Køk. / Alrum", "Køkken/alrum") get a kitchen run, fridge, island with stools, sofa corner and, where there is room, a dining table near the kitchen. Furniture is kept inside the room outline, so L-shaped rooms work too.
 - **Furniture library:** about 70 items with English and Danish names (Sofa · Sofa, Brændeovn, Køjeseng, Opvaskemaskine, Knagerække, Barnevogn, Pendel…), each with a plan symbol and a built-in 3D model. Wall items such as radiators, coat hooks, bike hooks and shelves snap to the nearest wall and have a height above the floor.
 - **Detailed 3D furniture:** sofas, beds, chairs, tables, kitchens and bathroom pieces are modelled with rounded upholstery, fabric and wood-grain textures, stone worktops and ceramics, in the colour picked in the plan. *Bed with wardrobe wall* (Seng med skabsvæg) wraps a double bed in tall wardrobes, lit shelf niches, floating nightstands and a bridge of cabinets: a good fit for small bedrooms.
 - **My items:** add your own furniture from a shop link (IKEA, JYSK, ILVA, Bolia… – name, photo and width/depth/height are read from the page), from a 3D file (.glb, sized from the model) or from just a photo and a size; pasted size text such as "Bredde: 228 cm Dybde: 95 cm" also works. Items are kept in the browser under *My items*. The plain product photo (on white) is picked from the page's images, and the item's colour is taken from it. The name decides which built-in piece it is drawn as ("Garderobeskab" → wardrobe, "Sofabord" → coffee table…), in the item's own size and colour, in the plan and in 3D; you can change that under *Shown as*. Sizes listed for the shipping package are ignored, and an unlikely size is flagged. Shops rarely offer their 3D models for download, so for the exact look add a GLB from Sketchfab, Poly Haven or the maker.
@@ -26,6 +26,17 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **Bikes and bike storage** (see below).
 - **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
+
+## Interior designer (auto-furnish in a style)
+
+**Furnish & style…** in the room list (or **Furnish room…** on a selected room) opens the designer panel. Click a style and the plan and 3D view are furnished live underneath; try as many as you like, then **Keep this look** (one undo step) or **Cancel** / Esc to put everything back.
+
+- **Styles:** Nordic, Cozy (hygge), Modern, Minimalist, Japandi, Industrial, Mid-century, Boho and Coastal. Each sets the sofa, armchair, rug, bedding and kitchen-front colours, the wood of tables, legs and frames (light oak, oak, white oak, walnut, black or white lacquer), cushion accents, round or rectangular tables, and signature pieces such as a wood stove (Cozy), open shelving (Industrial) or a sideboard (Mid-century).
+- **How full:** *Essentials* (only what you need), *Balanced* or *Layered* (extra armchairs, floor lamps, rugs in every room, more plants). Each style starts at its own level.
+- **Rooms:** the selected room, the current floor or all floors.
+- **Furniture:** *Re-furnish* (new layout), *Fill empty* (keep rooms you furnished yourself) or *Recolour* (keep every piece where it is and only change colours and wood).
+
+The layouts follow common interior-design rules: the sofa goes on a solid wall with a good viewing distance, the coffee table 45 cm in front, a rug under the sofa's front legs and the TV 2–4 m away on the facing wall, with armchairs beside the table and a floor lamp at the arm. Main walkways stay 90 cm wide and door swings clear; beds get a solid headboard wall, nightstands, 60 cm on each side and a rug under the lower two thirds, and the bed moves off-centre when that is what makes room for a wardrobe. Dining tables keep 75–90 cm behind the chairs and get a pendant above; kitchens keep 1.1 m in front of the counters, and the fridge never stands in front of a window. Desks get daylight from the side, tall pieces stay off windows, plants go in the brightest corners, and pieces only go against real walls, never along the open side of an open-plan room. Stairs, radiators and your own bikes are never moved.
 
 ## Photorealistic materials and light
 
@@ -51,7 +62,7 @@ Click **Import** and drop a PDF, an image or a screenshot (pasting works too). P
 
 **Scale:** the trace sets it from the printed dimensions when enough of them agree. Otherwise enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.
 
-After the import, rename rooms if needed. Danish names set the room type automatically. Then use **Furnish all** and switch to 3D.
+After the import, rename rooms if needed. Danish names set the room type automatically. Then use **Furnish & style…**, pick a style and switch to 3D.
 
 ### About the API key
 

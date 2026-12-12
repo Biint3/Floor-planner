@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bedWallParts, chairGapOf, defaultColor } from './furniture';
-import type { Furniture } from './model';
+import type { Furniture, WoodFinish } from './model';
 import { fabricTexture, grainTexture, stoneTexture } from './textures';
 import { applyPbr, metreUV } from './pbr';
 
@@ -24,6 +24,15 @@ export const fabric = (color: string, weave: 'linen' | 'cotton' | 'wool' = 'line
 export const wood = (tone: 'oak' | 'light' | 'walnut' | 'white-oak' = 'oak', vertical = false) => cached(`wood${tone}${vertical}`, () => applyPbr(new THREE.MeshStandardMaterial({
   map: grainTexture({ oak: '#c69462', light: '#dcb684', walnut: '#6e4a33', 'white-oak': '#d9c3a0' }[tone], vertical), roughness: 0.6,
 }), `veneer-${tone}`, { rotate: !vertical }));
+/** Finish of the piece being built (styles set it); null keeps each part's own wood. */
+let FINISH: WoodFinish | undefined;
+const wf = (tone: 'oak' | 'light' | 'walnut' | 'white-oak' = 'oak', vertical = false): THREE.Material => {
+  if (FINISH === 'black') return paint('#26272a', 0.42);
+  if (FINISH === 'white') return paint('#eeece7', 0.4);
+  return wood(FINISH ?? tone, vertical);
+};
+/** Cushion / throw colour of the piece being built (styles set it). */
+let ACCENT: string | undefined;
 export const paint = (color: string, rough = 0.5) => cached(`paint${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
 export const metal = (color = '#c8ccd0', rough = 0.3) => cached(`metal${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.85 }));
 export const ceramic = () => cached('ceramic', () => new THREE.MeshPhysicalMaterial({ color: '#fbfbfa', roughness: 0.12, clearcoat: 0.6 }));
@@ -63,7 +72,7 @@ function taperedLegs(g: THREE.Object3D, w: number, d: number, h: number, inset: 
 
 function sofa(g: THREE.Group, w: number, d: number, col: string, seats?: number) {
   const body = fabric(col), cush = fabric(tint(col, 0.08)), dark = fabric(tint(col, -0.15));
-  taperedLegs(g, w - 0.1, d - 0.1, 0.12, 0.05, wood('walnut'), 0.02);
+  taperedLegs(g, w - 0.1, d - 0.1, 0.12, 0.05, wf('walnut'), 0.02);
   const aw = 0.2;
   rb(g, w, 0.2, d - 0.04, 0.05, dark, 0, 0.12, 0);
   rb(g, aw, 0.48, d, 0.08, body, -w / 2 + aw / 2, 0.12, 0);
@@ -78,14 +87,14 @@ function sofa(g: THREE.Group, w: number, d: number, col: string, seats?: number)
   }
   const accents = ['#e8e2d8', '#d8a03a', '#3f7d6e', '#b5543c'];
   for (const [sx, k] of [[-1, 0], [1, 1]] as const) {
-    const p = rb(g, 0.42, 0.4, 0.12, 0.06, fabric(accents[(k + col.length) % 4]), sx * (w / 2 - aw - 0.26), 0.47, -d / 2 + 0.4);
+    const p = rb(g, 0.42, 0.4, 0.12, 0.06, fabric(ACCENT ? (k ? tint(ACCENT, 0.35) : ACCENT) : accents[(k + col.length) % 4]), sx * (w / 2 - aw - 0.26), 0.47, -d / 2 + 0.4);
     p.rotation.x = -0.25; p.rotation.z = sx * 0.12;
   }
 }
 
 function armchair(g: THREE.Group, w: number, d: number, col: string) {
   const body = fabric(col), cush = fabric(tint(col, 0.08));
-  taperedLegs(g, w - 0.1, d - 0.1, 0.16, 0.05, wood('oak'), 0.02, 0.06);
+  taperedLegs(g, w - 0.1, d - 0.1, 0.16, 0.05, wf('oak'), 0.02, 0.06);
   rb(g, w, 0.2, d - 0.04, 0.07, body, 0, 0.16, 0);
   rb(g, 0.13, 0.36, d - 0.06, 0.06, body, -w / 2 + 0.065, 0.2, 0.02);
   rb(g, 0.13, 0.36, d - 0.06, 0.06, body, w / 2 - 0.065, 0.2, 0.02);
@@ -102,8 +111,8 @@ function chair(g: THREE.Object3D, x: number, z: number, rotY: number) {
     leg.rotation.z = -sx * 0.05; leg.rotation.x = sz * 0.05;
   }
   // moulded oak seat and back on black steel legs
-  rb(c, 0.45, 0.03, 0.43, 0.012, wood('oak'), 0, 0.45, 0);
-  const back = rb(c, 0.44, 0.22, 0.022, 0.01, wood('oak'), 0, 0.64, -0.2);
+  rb(c, 0.45, 0.03, 0.43, 0.012, wf('oak'), 0, 0.45, 0);
+  const back = rb(c, 0.44, 0.22, 0.022, 0.01, wf('oak'), 0, 0.64, -0.2);
   back.rotation.x = -0.12;
   c.position.set(x, 0, z);
   c.rotation.y = rotY;
@@ -122,8 +131,8 @@ function tagChair(c: THREE.Object3D, x: number, z: number, rotY: number) {
 }
 
 function bed(g: THREE.Group, w: number, d: number, col: string, double: boolean) {
-  const frame = wood('light');
-  taperedLegs(g, w, d, 0.1, 0.06, wood('oak'), 0.025);
+  const frame = wf('light');
+  taperedLegs(g, w, d, 0.1, 0.06, wf('oak'), 0.025);
   rb(g, w, 0.22, d, 0.03, frame, 0, 0.1, 0);
   rb(g, w + 0.02, 0.95, 0.1, 0.04, fabric('#d8d1c4'), 0, 0.08, -d / 2 + 0.05);
   const linen = fabric('#f6f4ef', 'cotton');
@@ -142,7 +151,7 @@ function bed(g: THREE.Group, w: number, d: number, col: string, double: boolean)
   }
   const cw = Math.min(0.5, pw * 0.75);
   for (const x of double ? [-cw / 2 - 0.03, cw / 2 + 0.03] : [0]) {
-    const p = rb(g, cw, 0.34, 0.13, 0.06, fabric(tint(col, 0.55)), x, 0.5, -d / 2 + 0.36);
+    const p = rb(g, cw, 0.34, 0.13, 0.06, fabric(ACCENT ?? tint(col, 0.55)), x, 0.5, -d / 2 + 0.36);
     p.rotation.x = -0.28;
   }
   const deco = rb(g, Math.min(0.4, pw * 0.6), 0.24, 0.12, 0.05, fabric(tint(col, 0.2)), 0, 0.53, -d / 2 + 0.5);
@@ -221,7 +230,7 @@ const ledStrip = () => cached('led', () => new THREE.MeshStandardMaterial({ colo
 function bedWall(g: THREE.Group, w: number, d: number, col: string, floorHeight: number) {
   const { sw, nw, bw } = bedWallParts(w);
   const H = Math.min(2.4, floorHeight - 0.05), cd = 0.6, nd = 0.32, z0 = -d / 2;
-  const carcass = wood('white-oak'), front = wood('white-oak', true), back = paint('#e8e1d4', 0.8);
+  const carcass = wf('white-oak'), front = wf('white-oak', true), back = paint('#e8e1d4', 0.8);
   const doorGap = 0.004;
   // tall wardrobes
   for (const sx of [-1, 1]) {
@@ -274,7 +283,7 @@ function bedWall(g: THREE.Group, w: number, d: number, col: string, floorHeight:
   rb(g, bw, bridgeY, 0.02, 0.002, back, 0, 0, z0 + 0.01);
   // a framed print over the headboard
   if (bridgeY > 1.6) {
-    rb(g, Math.min(0.7, bw * 0.45), 0.5, 0.025, 0.004, wood('oak'), 0, bridgeY - 0.72, z0 + 0.035);
+    rb(g, Math.min(0.7, bw * 0.45), 0.5, 0.025, 0.004, wf('oak'), 0, bridgeY - 0.72, z0 + 0.035);
     rb(g, Math.min(0.62, bw * 0.4), 0.42, 0.005, 0.002, art(), 0, bridgeY - 0.68, z0 + 0.05);
   }
   // the bed
@@ -301,6 +310,11 @@ function deskChair(g: THREE.Group, w: number, col: string) {
 
 /** Detailed model for the common pieces, or null to use the simpler built-in one. */
 export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | null {
+  FINISH = f.finish; ACCENT = f.accent;
+  try { return buildDetailedInner(f, floorHeight); } finally { FINISH = undefined; ACCENT = undefined; }
+}
+
+function buildDetailedInner(f: Furniture, floorHeight: number): THREE.Group | null {
   const g = new THREE.Group();
   const { w, d } = f;
   const col = f.color ?? defaultColor(f.kind);
@@ -309,15 +323,15 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
     case 'sofa-bed': sofa(g, w, d, col, 2); break;
     case 'armchair': armchair(g, w, d, col); break;
     case 'coffee-table':
-      rb(g, w, 0.035, d, 0.012, wood('oak'), 0, 0.38, 0);
-      rb(g, w - 0.1, 0.02, d - 0.1, 0.005, wood('oak'), 0, 0.12, 0);
-      taperedLegs(g, w, d, 0.38, 0.05, wood('walnut'), 0.02);
+      rb(g, w, 0.035, d, 0.012, wf('oak'), 0, 0.38, 0);
+      rb(g, w - 0.1, 0.02, d - 0.1, 0.005, wf('oak'), 0, 0.12, 0);
+      taperedLegs(g, w, d, 0.38, 0.05, wf('walnut'), 0.02);
       rb(g, 0.22, 0.03, 0.16, 0.005, fabric('#b5543c'), -w * 0.2, 0.415, 0);
       lathe(g, [[0, 0], [0.04, 0], [0.05, 0.08], [0.025, 0.16], [0.03, 0.18], [0, 0.17]], ceramic(), w * 0.22, 0.415, 0.05);
       break;
     case 'coffee-round':
-      cy(g, w / 2, w / 2, 0.035, wood('oak'), 0, 0.38, 0, 48);
-      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; const l = cy(g, 0.018, 0.012, 0.38, wood('walnut'), Math.cos(a) * w * 0.32, 0, Math.sin(a) * w * 0.32, 8); l.rotation.z = Math.cos(a) * 0.1; l.rotation.x = -Math.sin(a) * 0.1; }
+      cy(g, w / 2, w / 2, 0.035, wf('oak'), 0, 0.38, 0, 48);
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; const l = cy(g, 0.018, 0.012, 0.38, wf('walnut'), Math.cos(a) * w * 0.32, 0, Math.sin(a) * w * 0.32, 8); l.rotation.z = Math.cos(a) * 0.1; l.rotation.x = -Math.sin(a) * 0.1; }
       lathe(g, [[0, 0], [0.05, 0], [0.06, 0.06], [0.04, 0.14], [0, 0.13]], paint('#c47a4f', 0.6), 0.05, 0.415, 0.02);
       break;
     case 'rug':
@@ -329,7 +343,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       cy(g, w / 2 - 0.12, w / 2 - 0.12, 0.013, fabric(tint(col, 0.2), 'wool'), 0, 0, 0, 64);
       break;
     case 'tv-unit':
-      rb(g, w, 0.4, d, 0.01, wood('walnut'), 0, 0.08, 0);
+      rb(g, w, 0.4, d, 0.01, wf('walnut'), 0, 0.08, 0);
       taperedLegs(g, w, d, 0.08, 0.06, metal('#2b2d30'), 0.012);
       for (let i = 1; i < 3; i++) rb(g, 0.004, 0.36, 0.01, 0.001, paint('#3a2a20'), -w / 2 + (w / 3) * i, 0.1, d / 2);
       {
@@ -341,8 +355,8 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       }
       break;
     case 'dining-table': {
-      rb(g, w, 0.035, d, 0.01, wood('oak'), 0, 0.715, 0);
-      taperedLegs(g, w, d, 0.715, 0.09, wood('oak'), 0.028, 0.04);
+      rb(g, w, 0.035, d, 0.01, wf('oak'), 0, 0.715, 0);
+      taperedLegs(g, w, d, 0.715, 0.09, wf('oak'), 0.028, 0.04);
       // chairs stand `gap` out from the edge: tucked in, set for dinner or pulled out
       const gap = chairGapOf(f);
       const n = Math.max(1, Math.round((w - 0.2) / 0.6));
@@ -356,8 +370,8 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       break;
     }
     case 'dining-round': {
-      cy(g, w / 2, w / 2, 0.035, wood('oak'), 0, 0.715, 0, 48);
-      lathe(g, [[0.3, 0], [0.32, 0.02], [0.06, 0.08], [0.05, 0.68], [0.12, 0.715], [0, 0.715]], wood('walnut'));
+      cy(g, w / 2, w / 2, 0.035, wf('oak'), 0, 0.715, 0, 48);
+      lathe(g, [[0.3, 0], [0.32, 0.02], [0.06, 0.08], [0.05, 0.68], [0.12, 0.715], [0, 0.715]], wf('walnut'));
       const n = w > 1.3 ? 6 : 4;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + Math.PI / 4, R = w / 2 + chairGapOf(f);
@@ -373,7 +387,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       add(g, new THREE.TorusGeometry(0.15, 0.008, 6, 32), metal('#2b2d30'), 0, 0.25, 0).rotation.x = Math.PI / 2;
       break;
     case 'kitchen-run': {
-      const front = paint('#f3f1ec', 0.45);
+      const front = paint(f.color ?? '#f3f1ec', 0.45);
       rb(g, w, 0.1, d - 0.08, 0.002, paint('#2b2d30'), 0, 0, -0.04);
       cabinets(g, w, d - 0.02, 0.76, 0.1, front);
       rb(g, w + 0.01, 0.035, d + 0.01, 0.004, stone(), 0, 0.86, 0);
@@ -409,9 +423,9 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
     }
     case 'island': {
       rb(g, w - 0.04, 0.1, d - 0.36, 0.002, paint('#2b2d30'), 0, 0, -0.14);
-      cabinets(g, w - 0.04, d - 0.3, 0.76, 0.1, paint('#f3f1ec', 0.45), -0.15);
+      cabinets(g, w - 0.04, d - 0.3, 0.76, 0.1, paint(f.color ?? '#f3f1ec', 0.45), -0.15);
       rb(g, w, 0.035, d, 0.004, stone(), 0, 0.86, 0);
-      lathe(g, [[0, 0], [0.12, 0], [0.14, 0.05], [0, 0.04]], wood('walnut'), -w * 0.25, 0.895, -0.1);
+      lathe(g, [[0, 0], [0.12, 0], [0.14, 0.05], [0, 0.04]], wf('walnut'), -w * 0.25, 0.895, -0.1);
       for (let i = 0; i < 3; i++) add(g, new THREE.SphereGeometry(0.035, 12, 8), paint(['#e0b04a', '#b5543c', '#79b04f'][i], 0.5), -w * 0.25 + (i - 1) * 0.05, 0.94, -0.1);
       break;
     }
@@ -426,8 +440,8 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
     case 'bed-single': bed(g, w, d, col, false); break;
     case 'bed-wall': bedWall(g, w, d, col, floorHeight); break;
     case 'nightstand':
-      rb(g, w, 0.42, d, 0.01, wood('oak'), 0, 0.1, 0);
-      taperedLegs(g, w, d, 0.1, 0.04, wood('walnut'), 0.015);
+      rb(g, w, 0.42, d, 0.01, wf('oak'), 0, 0.1, 0);
+      taperedLegs(g, w, d, 0.1, 0.04, wf('walnut'), 0.015);
       rb(g, w - 0.04, 0.003, 0.005, 0.001, paint('#5a3a22'), 0, 0.33, d / 2);
       cy(g, 0.015, 0.015, 0.012, metal('#b38b4a', 0.3), 0, 0.27, d / 2 + 0.005, 10).rotation.x = Math.PI / 2;
       lathe(g, [[0, 0], [0.07, 0], [0.075, 0.03], [0.04, 0.12], [0.015, 0.2], [0, 0.2]], ceramic(), 0, 0.52, -0.02);
@@ -448,13 +462,13 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
           const split = 0.085 + (h - 0.09) * 0.46;
           for (const [y0, y1] of [[0.16, split - 0.04], [split + 0.04, h - 0.08]]) rb(g, dw - 0.14, y1 - y0, 0.008, 0.003, tone, x, y0, d / 2 + 0.003);
           add(g, new THREE.SphereGeometry(0.016, 12, 8), metal('#b8955a', 0.3), x + (i % 2 ? -1 : 1) * (dw / 2 - 0.035), split, d / 2 + 0.02);
-        } else rb(g, 0.012, 0.3, 0.02, 0.005, wood('oak'), x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), h / 2 - 0.1, d / 2 + 0.01);
+        } else rb(g, 0.012, 0.3, 0.02, 0.005, wf('oak'), x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), h / 2 - 0.1, d / 2 + 0.01);
       }
       break;
     }
     case 'dresser': {
-      rb(g, w, 0.72, d, 0.01, f.color ? paint(f.color, 0.5) : wood('oak'), 0, 0.14, 0);
-      taperedLegs(g, w, d, 0.14, 0.05, wood('walnut'), 0.018, 0.05);
+      rb(g, w, 0.72, d, 0.01, f.color ? paint(f.color, 0.5) : wf('oak'), 0, 0.14, 0);
+      taperedLegs(g, w, d, 0.14, 0.05, wf('walnut'), 0.018, 0.05);
       for (let i = 0; i < 3; i++) {
         rb(g, w - 0.04, 0.005, 0.006, 0.001, paint('#5a3a22'), 0, 0.37 + i * 0.22, d / 2);
         cy(g, 0.018, 0.018, 0.015, metal('#b38b4a', 0.3), 0, 0.26 + i * 0.22, d / 2 + 0.006, 12).rotation.x = Math.PI / 2;
@@ -464,7 +478,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       break;
     }
     case 'desk': {
-      rb(g, w, 0.03, d, 0.008, wood('light'), 0, 0.72, 0);
+      rb(g, w, 0.03, d, 0.008, wf('light'), 0, 0.72, 0);
       for (const sx of [-1, 1]) {
         rb(g, 0.03, 0.72, 0.03, 0.006, metal('#2b2d30', 0.4), sx * (w / 2 - 0.05), 0, -d / 2 + 0.06);
         rb(g, 0.03, 0.72, 0.03, 0.006, metal('#2b2d30', 0.4), sx * (w / 2 - 0.05), 0, d / 2 - 0.06);
@@ -493,7 +507,7 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       break;
     }
     case 'vanity': {
-      rb(g, w, 0.5, d - 0.02, 0.01, wood('oak'), 0, 0.3, -0.01);
+      rb(g, w, 0.5, d - 0.02, 0.01, wf('oak'), 0, 0.3, -0.01);
       rb(g, w, 0.02, d, 0.005, ceramic(), 0, 0.8, 0);
       const basin = lathe(g, [[0, 0.02], [0.14, 0.02], [0.2, 0.1], [0.21, 0.13], [0.19, 0.13], [0.13, 0.04], [0, 0.04]], ceramic(), 0, 0.8, 0.02);
       basin.scale.set(Math.min(1, w / 0.6), 1, 0.85);
@@ -513,8 +527,8 @@ export function buildDetailed(f: Furniture, floorHeight: number): THREE.Group | 
       lampShade(g, 0.12, 0.2, 0.28, 1.3);
       break;
     case 'sideboard': {
-      rb(g, w, 0.56, d, 0.01, f.color ? paint(f.color, 0.5) : wood('walnut'), 0, 0.2, 0);
-      taperedLegs(g, w, d, 0.2, 0.06, wood('walnut'), 0.018, 0.04);
+      rb(g, w, 0.56, d, 0.01, f.color ? paint(f.color, 0.5) : wf('walnut'), 0, 0.2, 0);
+      taperedLegs(g, w, d, 0.2, 0.06, wf('walnut'), 0.018, 0.04);
       for (let i = 1; i < 3; i++) rb(g, 0.004, 0.52, 0.006, 0.001, paint('#2f2016'), -w / 2 + (w / 3) * i, 0.22, d / 2);
       lathe(g, [[0, 0], [0.07, 0], [0.09, 0.12], [0.04, 0.3], [0.045, 0.32], [0, 0.31]], paint('#c98a9a', 0.3), -w * 0.3, 0.76, 0);
       rb(g, 0.3, 0.04, 0.22, 0.005, fabric('#3f6c8f'), w * 0.25, 0.76, 0);

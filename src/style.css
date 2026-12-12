@@ -479,3 +479,31 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .chair-gap input[type=range] { width: 100%; }
 .range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted, #8a8d93); margin: -2px 0 6px; }
 .chair-gap .btn.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }
+
+/* ---------------- interior designer panel */
+.main { position: relative; }
+.designer { position: absolute; right: 0; top: 0; bottom: 0; z-index: 20; width: 340px; background: #fff; border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(16, 18, 22, 0.08); padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.designer header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.designer h3 { margin: 0 0 2px; font-size: 14.5px; }
+.designer header p { margin: 0; }
+.style-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.style-card { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 6px 6px 7px; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s; }
+.style-card:hover { border-color: var(--line2); transform: translateY(-1px); }
+.style-card.on { border-color: var(--text); box-shadow: 0 0 0 2px rgba(23, 24, 26, 0.08); }
+.style-card .strip { display: flex; width: 100%; height: 26px; border-radius: 6px; overflow: hidden; margin-bottom: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
+.style-card .strip i { flex: 1; }
+.style-card .strip i:first-child { flex: 1.6; }
+.style-card b { font-size: 12.5px; }
+.style-card .da { font-size: 10.5px; color: var(--muted); }
+.style-blurb { margin: 0; font-size: 12px; color: #44474d; }
+.d-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.d-grid .seg { width: 100%; }
+.d-grid .seg button { flex: 1; justify-content: center; padding: 5px 6px; }
+.d-grid .lbl { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.d-grid .seg button:disabled { opacity: 0.4; cursor: default; }
+.d-sum { margin: 0; min-height: 16px; }
+.d-sum .warn { color: #a35a12; }
+.designer .btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.d-rules summary { cursor: pointer; }
+.d-rules ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
+.designer .btn-row .btn.primary { flex: 1; justify-content: center; }
