@@ -6,7 +6,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "predev": "node scripts/copy-ocr.mjs",
+    "prebuild": "node scripts/copy-ocr.mjs",
+    "deploy": "npm run build && wrangler deploy"
   },
   "repository": {
     "type": "git",
@@ -18,13 +21,16 @@
   "homepage": "https://github.com/Biint3/Floor-planner#readme",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@tesseract.js-data/dan": "^1.0.0",
     "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   },
   "private": true,
   "type": "module"

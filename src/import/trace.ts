@@ -2,7 +2,11 @@
 // Works on axis-aligned plans with dark walls (the norm for Danish "plantegninger").
 
 export interface PxWall { x1: number; y1: number; x2: number; y2: number; t: number }
-export interface PxOpening { x: number; y: number; width: number; kind: 'door' | 'window' | 'gap'; wall: number }
+export interface PxOpening {
+  x: number; y: number; width: number; kind: 'door' | 'double' | 'window' | 'gap'; wall: number;
+  /** Hinge jamb and a point on the side the leaf swings into (doors only). */
+  hx?: number; hy?: number; sx?: number; sy?: number;
+}
 export interface TraceResult { walls: PxWall[]; openings: PxOpening[]; width: number; height: number; strokePeak: number }
 export interface TraceOptions { threshold: number; minThickness: number }
 
@@ -31,10 +35,10 @@ export async function prepare(src: string, maxEdge = 1800): Promise<Prepared> {
   const hist = new Uint32Array(256);
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], gg = data[i * 4 + 1], b = data[i * 4 + 2];
-    // Saturated colours (coloured room fills, logos) shouldn't read as walls
+    // Coloured room fills read by their brightest channel: light fills vanish, dark lines over them stay
     const sat = Math.max(r, gg, b) - Math.min(r, gg, b);
     let v = 0.299 * r + 0.587 * gg + 0.114 * b;
-    if (sat > 60) v = Math.max(v, 200);
+    if (sat > 45) v = Math.max(r, gg, b);
     gray[i] = v;
     hist[gray[i]]++;
   }
@@ -112,7 +116,7 @@ export function wallMask(p: Prepared, opts: TraceOptions): { mask: Uint8Array; p
   return { mask, peak, thickPeak };
 }
 
-interface Strip { c: number; a: number; b: number; t: number }
+interface Strip { c: number; a: number; b: number; t: number; real?: boolean }
 
 /** Group runs of the mask along one axis into strips (wall candidates). */
 function strips(mask: Uint8Array, w: number, h: number, horizontal: boolean, minLen: number, maxT: number): Strip[] {
@@ -151,7 +155,9 @@ function strips(mask: Uint8Array, w: number, h: number, horizontal: boolean, min
   return done;
 }
 
-function mergeCollinear(list: Strip[], maxGap: number, gaps: { s: Strip; from: number; to: number }[]): Strip[] {
+interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean }
+
+function mergeCollinear(list: Strip[], maxGap: number, horiz: boolean, gaps: Gap[]): Strip[] {
   list.sort((p, q) => p.c - q.c || p.a - q.a);
   const out: Strip[] = [];
   const used = new Array(list.length).fill(false);
@@ -159,6 +165,7 @@ function mergeCollinear(list: Strip[], maxGap: number, gaps: { s: Strip; from: n
     if (used[i]) continue;
     let cur = { ...list[i] };
     used[i] = true;
+    const pending: Gap[] = [];
     let merged = true;
     while (merged) {
       merged = false;
@@ -170,16 +177,55 @@ function mergeCollinear(list: Strip[], maxGap: number, gaps: { s: Strip; from: n
         if (Math.max(cur.t, o.t) / Math.min(cur.t, o.t) > 1.8) continue;
         const gap = Math.max(o.a - cur.b, cur.a - o.b);
         if (gap > maxGap) continue;
-        if (gap > Math.max(cur.t, o.t)) gaps.push({ s: cur, from: Math.min(cur.b, o.b), to: Math.max(cur.a, o.a) });
-        const L1 = cur.b - cur.a, L2 = o.b - o.a;
-        cur = { c: (cur.c * L1 + o.c * L2) / (L1 + L2), a: Math.min(cur.a, o.a), b: Math.max(cur.b, o.b), t: Math.max(cur.t, o.t) };
+        // Two short stubs only join when the run between them carries real wall evidence later
+        if (gap > Math.max(cur.t, o.t)) pending.push({ horiz, c: 0, t: 0, from: Math.min(cur.b, o.b), to: Math.max(cur.a, o.a) });
+        const L1 = Math.max(1, cur.b - cur.a), L2 = Math.max(1, o.b - o.a);
+        const t = cur.real && !o.real ? cur.t : o.real && !cur.real ? o.t : Math.max(cur.t, o.t);
+        cur = { c: (cur.c * L1 + o.c * L2) / (L1 + L2), a: Math.min(cur.a, o.a), b: Math.max(cur.b, o.b), t, real: cur.real || o.real };
         used[j] = true;
         merged = true;
       }
     }
+    for (const g of pending) gaps.push({ ...g, c: cur.c, t: cur.t });
     out.push(cur);
   }
   return out;
+}
+
+const isH = (w: PxWall) => w.y1 === w.y2;
+const wlen = (w: PxWall) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+/** Distance from a point to a wall's centre segment. */
+function distToWall(x: number, y: number, o: PxWall) {
+  const dx = o.x2 - o.x1, dy = o.y2 - o.y1;
+  const L2 = dx * dx + dy * dy || 1;
+  const u = Math.max(0, Math.min(1, ((x - o.x1) * dx + (y - o.y1) * dy) / L2));
+  return Math.hypot(x - (o.x1 + u * dx), y - (o.y1 + u * dy));
+}
+
+/** Snap endpoints to the centre line of perpendicular walls (corners & T-junctions). */
+function snapEnds(walls: PxWall[]) {
+  for (const wl of walls) {
+    const horiz = isH(wl);
+    for (const end of [1, 2] as const) {
+      const ex = end === 1 ? wl.x1 : wl.x2, ey = end === 1 ? wl.y1 : wl.y2;
+      let best: number | null = null, bd = Infinity;
+      for (const o of walls) {
+        if (o === wl || isH(o) === horiz) continue;
+        const lim = o.t / 2 + wl.t * 1.2 + 3;
+        if (horiz) {
+          const d = Math.abs(o.x1 - ex);
+          if (d < lim && ey >= Math.min(o.y1, o.y2) - wl.t && ey <= Math.max(o.y1, o.y2) + wl.t && d < bd) { bd = d; best = o.x1; }
+        } else {
+          const d = Math.abs(o.y1 - ey);
+          if (d < lim && ex >= Math.min(o.x1, o.x2) - wl.t && ex <= Math.max(o.x1, o.x2) + wl.t && d < bd) { bd = d; best = o.y1; }
+        }
+      }
+      if (best !== null) {
+        if (horiz) { if (end === 1) wl.x1 = best; else wl.x2 = best; }
+        else { if (end === 1) wl.y1 = best; else wl.y2 = best; }
+      }
+    }
+  }
 }
 
 export function trace(p: Prepared, opts: TraceOptions): TraceResult {
@@ -187,23 +233,39 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
   const { mask, peak, thickPeak } = wallMask(p, opts);
   const T = Math.max(3, peak);
   const minLen = Math.max(T * 2.5, 12);
-  const maxT = Math.max(8, T * 3.2, thickPeak * 1.8);
-  const hs = strips(mask, w, h, true, minLen, maxT);
-  const vs = strips(mask, w, h, false, minLen, maxT);
-  // Openings live in gaps between collinear pieces of the same wall
+  const stubMin = Math.max(T * 1.2, 7);
+  const maxT = Math.max(8, T * 4, thickPeak * 2.4);
+  const hs = strips(mask, w, h, true, stubMin, maxT);
+  const vs = strips(mask, w, h, false, stubMin, maxT);
+  // Real wall pieces, plus short thick stubs (window/door jambs, piers) that only survive
+  // if they line up with other pieces of the same wall.
+  const classify = (s: Strip): Strip | null => {
+    const L = s.b - s.a;
+    if (L >= minLen && L > s.t * 1.5) return { ...s, real: true };
+    if (L >= stubMin && s.t >= T * 0.8) return { ...s, real: false };
+    return null;
+  };
   const maxGap = Math.max(w, h) * 0.2;
-  const hGaps: { s: Strip; from: number; to: number }[] = [];
-  const vGaps: { s: Strip; from: number; to: number }[] = [];
-  const keep = (s: Strip) => s.b - s.a >= minLen && s.b - s.a > s.t * 1.5;
-  const H = mergeCollinear(hs.filter(keep), maxGap, hGaps);
-  const V = mergeCollinear(vs.filter(keep), maxGap, vGaps);
+  const gaps: Gap[] = [];
+  const H = mergeCollinear(hs.map(classify).filter((s): s is Strip => !!s), maxGap, true, gaps);
+  const V = mergeCollinear(vs.map(classify).filter((s): s is Strip => !!s), maxGap, false, gaps);
+  const alive = (s: Strip) => s.b - s.a >= minLen && (s.real || s.b - s.a >= minLen * 2);
 
-  const walls: PxWall[] = [];
-  for (const s of H) walls.push({ x1: s.a, y1: s.c, x2: s.b, y2: s.c, t: s.t });
-  for (const s of V) walls.push({ x1: s.c, y1: s.a, x2: s.c, y2: s.b, t: s.t });
+  let walls: PxWall[] = [];
+  for (const s of H) if (alive(s)) walls.push({ x1: s.a, y1: s.c, x2: s.b, y2: s.c, t: s.t });
+  for (const s of V) if (alive(s)) walls.push({ x1: s.c, y1: s.a, x2: s.c, y2: s.b, t: s.t });
 
-  // Keep only the main connected cluster of walls (drops headings, logos, dimension text)
+  // Lines hugging the image border are frames, scrollbars or crop edges
   {
+    const m = T * 1.5 + 3;
+    walls = walls.filter((wl) => isH(wl)
+      ? !((wl.y1 < m || wl.y1 > h - m))
+      : !((wl.x1 < m || wl.x1 > w - m)));
+  }
+
+  // Keep only the main connected cluster of walls (drops headings, logos, dimension text),
+  // plus small pieces lying inside its footprint.
+  if (walls.length) {
     const n = walls.length;
     const parent = walls.map((_, i) => i);
     const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
@@ -217,75 +279,291 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     };
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (touch(walls[i], walls[j])) parent[find(i)] = find(j);
     const total = new Map<number, number>();
-    walls.forEach((wl, i) => total.set(find(i), (total.get(find(i)) ?? 0) + Math.hypot(wl.x2 - wl.x1, wl.y2 - wl.y1)));
-    const best = Math.max(...total.values());
-    const keepIdx = walls.map((_, i) => (total.get(find(i)) ?? 0) >= best * 0.2);
-    const remap = new Map<number, number>();
-    const kept: PxWall[] = [];
-    walls.forEach((wl, i) => { if (keepIdx[i]) { remap.set(i, kept.length); kept.push(wl); } });
-    walls.length = 0;
-    walls.push(...kept);
+    walls.forEach((wl, i) => total.set(find(i), (total.get(find(i)) ?? 0) + wlen(wl)));
+    let bestRoot = -1, best = 0;
+    total.forEach((v, r) => { if (v > best) { best = v; bestRoot = r; } });
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    walls.forEach((wl, i) => {
+      if (find(i) !== bestRoot) return;
+      bx0 = Math.min(bx0, wl.x1, wl.x2); bx1 = Math.max(bx1, wl.x1, wl.x2);
+      by0 = Math.min(by0, wl.y1, wl.y2); by1 = Math.max(by1, wl.y1, wl.y2);
+    });
+    const mg = T * 3;
+    const inside = (wl: PxWall) => Math.min(wl.x1, wl.x2) >= bx0 - mg && Math.max(wl.x1, wl.x2) <= bx1 + mg && Math.min(wl.y1, wl.y2) >= by0 - mg && Math.max(wl.y1, wl.y2) <= by1 + mg;
+    walls = walls.filter((wl, i) => (total.get(find(i)) ?? 0) >= best * 0.2 || (inside(wl) && wl.t >= T * 0.8));
   }
 
-  // Snap endpoints to the centre line of perpendicular walls (corners & T-junctions)
-  for (const wl of walls) {
-    const horiz = wl.y1 === wl.y2;
-    for (const end of [1, 2] as const) {
-      const ex = end === 1 ? wl.x1 : wl.x2, ey = end === 1 ? wl.y1 : wl.y2;
-      let best: number | null = null, bd = Infinity;
-      for (const o of walls) {
-        if (o === wl) continue;
-        const oh = o.y1 === o.y2;
-        if (oh === horiz) continue;
-        if (horiz) {
-          // o is vertical at x = o.x1, spans y1..y2
-          const d = Math.abs(o.x1 - ex);
-          const lim = o.t / 2 + wl.t * 1.2 + 3;
-          if (d < lim && ey >= Math.min(o.y1, o.y2) - wl.t && ey <= Math.max(o.y1, o.y2) + wl.t && d < bd) { bd = d; best = o.x1; }
-        } else {
-          const d = Math.abs(o.y1 - ey);
-          const lim = o.t / 2 + wl.t * 1.2 + 3;
-          if (d < lim && ex >= Math.min(o.x1, o.x2) - wl.t && ex <= Math.max(o.x1, o.x2) + wl.t && d < bd) { bd = d; best = o.y1; }
+  // Merge duplicate parallel walls (double outlines, steps drawn as two lines)
+  for (let changed = true; changed;) {
+    changed = false;
+    outer: for (let i = 0; i < walls.length; i++) for (let j = i + 1; j < walls.length; j++) {
+      const A = walls[i], B = walls[j];
+      if (isH(A) !== isH(B)) continue;
+      const hz = isH(A);
+      const ca = hz ? A.y1 : A.x1, cb = hz ? B.y1 : B.x1;
+      if (Math.abs(ca - cb) > Math.max(A.t, B.t) * 0.9 + 2) continue;
+      const a0 = hz ? Math.min(A.x1, A.x2) : Math.min(A.y1, A.y2), a1 = hz ? Math.max(A.x1, A.x2) : Math.max(A.y1, A.y2);
+      const b0 = hz ? Math.min(B.x1, B.x2) : Math.min(B.y1, B.y2), b1 = hz ? Math.max(B.x1, B.x2) : Math.max(B.y1, B.y2);
+      const ov = Math.min(a1, b1) - Math.max(a0, b0);
+      if (ov < Math.min(T * 2, 0.6 * Math.min(a1 - a0, b1 - b0))) continue;
+      const La = a1 - a0, Lb = b1 - b0;
+      const c = La >= Lb ? ca : cb, s0 = Math.min(a0, b0), s1 = Math.max(a1, b1);
+      const t = La >= Lb ? A.t : B.t;
+      walls[i] = hz ? { x1: s0, y1: c, x2: s1, y2: c, t } : { x1: c, y1: s0, x2: c, y2: s1, t };
+      walls.splice(j, 1);
+      changed = true;
+      break outer;
+    }
+  }
+
+  snapEnds(walls);
+
+  const lineThr = Math.min(235, opts.threshold + 60);
+  const darkAt = (x: number, y: number) => {
+    const xi = Math.round(x), yi = Math.round(y);
+    return xi >= 0 && yi >= 0 && xi < w && yi < h && p.gray[yi * w + xi] < lineThr;
+  };
+  // Point on a gap's axis: u along the wall, v across it
+  const pt = (g: Gap, u: number, v: number) => (g.horiz ? [u, g.c + v] : [g.c + v, u]);
+
+  const thinDark = (x: number, y: number) => darkAt(x, y) && !mask[Math.round(y) * w + Math.round(x)];
+  /**
+   * Door swing test: an arc of radius r centred on a jamb, running from the far jamb (0°)
+   * to the open leaf (20–90°), plus the leaf itself drawn as a straight line at that angle.
+   * Returns a confidence in 0..1.
+   */
+  const doorScore = (g: Gap, hingeU: number, dirU: number, side: number, r: number) => {
+    const P = (rho: number, deg: number) => {
+      const th = (deg * Math.PI) / 180;
+      return pt(g, hingeU + dirU * rho * Math.cos(th), side * (g.t / 2 + rho * Math.sin(th)));
+    };
+    const tol = Math.max(2.5, r * 0.07);
+    const hit: boolean[] = [];
+    for (let deg = 8; deg <= 88; deg += 4) {
+      let ok = false;
+      for (let rr = r - tol; rr <= r + tol && !ok; rr += 1) { const [x, y] = P(rr, deg); ok = thinDark(x, y); }
+      hit.push(ok);
+    }
+    // Longest run from the closed end, allowing single misses
+    let last = -1, miss = 0, cnt = 0;
+    for (let k = 0; k < hit.length; k++) {
+      if (hit[k]) { last = k; cnt++; miss = 0; } else if (++miss > 1) break;
+    }
+    if (last < 0) return 0;
+    const endDeg = 8 + last * 4;
+    const cover = cnt / (last + 1);
+    if (endDeg < 20 || cover < 0.75) return 0;
+    let leaf = 0;
+    for (let d = endDeg - 8; d <= Math.min(92, endDeg + 8); d += 4) {
+      let hits = 0, n = 0;
+      for (let rho = r * 0.2; rho <= r * 0.9; rho += 1.5) {
+        n++;
+        const [x, y] = P(rho, d);
+        if (thinDark(x, y) || thinDark(x + 1, y) || thinDark(x - 1, y) || thinDark(x, y + 1) || thinDark(x, y - 1)) hits++;
+      }
+      leaf = Math.max(leaf, hits / n);
+    }
+    if (leaf >= (endDeg < 44 ? 0.75 : 0.6)) return 0.6 + 0.4 * cover * Math.min(1, endDeg / 60);
+    return endDeg >= 80 && cover >= 0.9 ? 0.65 : 0;
+  };
+
+  /** Glazing: a thin line running along most of the gap inside the wall band. */
+  const lineCoverage = (g: Gap) => {
+    let best = 0;
+    const span = g.to - g.from - 4;
+    if (span <= 0) return 0;
+    for (let k = -g.t / 2 - 1; k <= g.t / 2 + 1; k += 1) {
+      let hits = 0;
+      for (let u = g.from + 2; u < g.to - 2; u += 1) {
+        const [x0, y0] = pt(g, u, k - 0.5), [x1, y1] = pt(g, u, k + 0.5);
+        if (darkAt(x0, y0) || darkAt(x1, y1)) hits++;
+      }
+      best = Math.max(best, hits / span);
+    }
+    return best;
+  };
+
+  type Found = { kind: PxOpening['kind']; hinge?: number; side?: number };
+  const classifyGap = (g: Gap): Found | null => {
+    const len = g.to - g.from;
+    if (len < T * 1.5) return null;
+    // Doors: one arc from a jamb (single) or two half arcs (double)
+    let bestArc: Found | null = null, bestScore = 0.59;
+    for (const side of [1, -1]) {
+      if (len > T * 32) break;
+      if (len > T * 9) {
+        let da = 0, db = 0;
+        for (let f = 0.4; f <= 0.53; f += 0.025) { da = Math.max(da, doorScore(g, g.from, 1, side, len * f)); db = Math.max(db, doorScore(g, g.to, -1, side, len * f)); }
+        if (Math.min(da, db) > bestScore) { bestScore = Math.min(da, db); bestArc = { kind: 'double', side }; }
+      }
+      if (len <= T * 17) for (const [hu, dir] of [[g.from, 1], [g.to, -1]] as const) {
+        for (let f = 0.8; f <= 1.06; f += 0.03) {
+          const sc = doorScore(g, hu, dir, side, len * f);
+          if (sc > bestScore) { bestScore = sc; bestArc = { kind: 'door', hinge: hu, side }; }
         }
       }
-      if (best !== null) {
-        if (horiz) { if (end === 1) wl.x1 = best; else wl.x2 = best; }
-        else { if (end === 1) wl.y1 = best; else wl.y2 = best; }
+    }
+    if (bestArc) return bestArc;
+    if (lineCoverage(g) > 0.75) return { kind: 'window' };
+    if (g.bridged) return len < T * 3 ? { kind: 'gap' } : null;
+    // Danish plans always draw door leaves; an opening without one is a passage
+    return { kind: 'gap' };
+  };
+
+  // Bridge dangling wall ends across glazing or door openings to the wall they point at.
+  // Facades drawn as thin window lines otherwise leave rooms open.
+  {
+    const maxBridge = Math.max(w, h) * 0.3;
+    const connected = (wl: PxWall, x: number, y: number) =>
+      walls.some((o) => o !== wl && distToWall(x, y, o) < o.t / 2 + wl.t / 2 + 3);
+    for (const wl of walls) {
+      const hz = isH(wl);
+      for (const end of [1, 2] as const) {
+        const ex = end === 1 ? wl.x1 : wl.x2, ey = end === 1 ? wl.y1 : wl.y2;
+        if (connected(wl, ex, ey)) continue;
+        const ox = end === 1 ? wl.x2 : wl.x1, oy = end === 1 ? wl.y2 : wl.y1;
+        const dir = hz ? Math.sign(ex - ox) : Math.sign(ey - oy);
+        if (!dir) continue;
+        const eu = hz ? ex : ey, ec = hz ? ey : ex;
+        let bestD = Infinity, stopU = 0, target: PxWall | null = null;
+        for (const o of walls) {
+          if (o === wl) continue;
+          if (isH(o) !== hz) {
+            const oc = hz ? o.x1 : o.y1;
+            const s0 = hz ? Math.min(o.y1, o.y2) : Math.min(o.x1, o.x2), s1 = hz ? Math.max(o.y1, o.y2) : Math.max(o.x1, o.x2);
+            const d = (oc - eu) * dir;
+            if (d > 0 && ec >= s0 - o.t && ec <= s1 + o.t && d < bestD) { bestD = d; stopU = oc - (dir * o.t) / 2; target = o; }
+          } else {
+            const oc = hz ? o.y1 : o.x1;
+            if (Math.abs(oc - ec) > Math.max(o.t, wl.t) * 0.7) continue;
+            const near = dir > 0 ? (hz ? Math.min(o.x1, o.x2) : Math.min(o.y1, o.y2)) : (hz ? Math.max(o.x1, o.x2) : Math.max(o.y1, o.y2));
+            const d = (near - eu) * dir;
+            if (d > 0 && d < bestD) { bestD = d; stopU = near; target = o; }
+          }
+        }
+        if (!target || bestD > maxBridge) continue;
+        const g: Gap = { horiz: hz, c: ec, t: wl.t, from: Math.min(eu, stopU), to: Math.max(eu, stopU), bridged: true };
+        const f = classifyGap(g);
+        if (!f) continue;
+        const newU = isH(target) !== hz ? (hz ? target.x1 : target.y1) : stopU;
+        if (hz) { if (end === 1) wl.x1 = newU; else wl.x2 = newU; } else { if (end === 1) wl.y1 = newU; else wl.y2 = newU; }
+        if (f.kind !== 'gap') gaps.push(g);
       }
     }
+    // Close small L-corner gaps: a dangling end next to another wall's end, offset sideways
+    const extra: PxWall[] = [];
+    for (const wl of walls) {
+      const hz = isH(wl);
+      for (const end of [1, 2] as const) {
+        const ex = end === 1 ? wl.x1 : wl.x2, ey = end === 1 ? wl.y1 : wl.y2;
+        if (connected(wl, ex, ey) || extra.some((o) => distToWall(ex, ey, o) < o.t)) continue;
+        let best: [number, number] | null = null, bd = Infinity;
+        for (const o of walls) {
+          if (o === wl) continue;
+          for (const [qx, qy] of [[o.x1, o.y1], [o.x2, o.y2]]) {
+            const along = hz ? Math.abs(qx - ex) : Math.abs(qy - ey);
+            const side = hz ? Math.abs(qy - ey) : Math.abs(qx - ex);
+            if (along <= T * 0.8 && side > wl.t && side <= T * 8 && side < bd) { bd = side; best = [qx, qy]; }
+          }
+        }
+        let nw: PxWall | null = null;
+        if (best) {
+          const [qx, qy] = best;
+          if (hz) {
+            if (end === 1) wl.x1 = qx; else wl.x2 = qx;
+            nw = { x1: qx, y1: Math.min(ey, qy), x2: qx, y2: Math.max(ey, qy), t: wl.t };
+          } else {
+            if (end === 1) wl.y1 = qy; else wl.y2 = qy;
+            nw = { x1: Math.min(ex, qx), y1: qy, x2: Math.max(ex, qx), y2: qy, t: wl.t };
+          }
+        } else {
+          // No end lines up: close straight across to the nearest parallel wall body beside us.
+          // Only for real walls; short stubs (shower screens, counters) stay free-standing.
+          if (wlen(wl) < T * 8) continue;
+          let hit: number | null = null, hd = Infinity;
+          for (const o of walls) {
+            if (o === wl || isH(o) !== hz) continue;
+            const oc = hz ? o.y1 : o.x1;
+            const s0 = hz ? Math.min(o.x1, o.x2) : Math.min(o.y1, o.y2), s1 = hz ? Math.max(o.x1, o.x2) : Math.max(o.y1, o.y2);
+            const eu = hz ? ex : ey, d = Math.abs(oc - (hz ? ey : ex));
+            if (eu > s0 + o.t / 2 && eu < s1 - o.t / 2 && d > wl.t && d <= T * 8 && d < hd) { hd = d; hit = oc; }
+          }
+          if (hit === null) continue;
+          nw = hz ? { x1: ex, y1: Math.min(ey, hit), x2: ex, y2: Math.max(ey, hit), t: wl.t }
+            : { x1: Math.min(ex, hit), y1: ey, x2: Math.max(ex, hit), y2: ey, t: wl.t };
+          // Only close across when the opening is clearly a door or window
+          const nh0 = isH(nw);
+          const g0: Gap = { horiz: nh0, c: nh0 ? nw.y1 : nw.x1, t: nw.t, from: (nh0 ? nw.x1 : nw.y1) + nw.t / 2, to: (nh0 ? nw.x2 : nw.y2) - nw.t / 2, bridged: true };
+          const f0 = classifyGap(g0);
+          if (!f0 || f0.kind === 'gap') continue;
+        }
+        extra.push(nw);
+        // The closing piece may itself be a door or window
+        const nh = isH(nw);
+        const g: Gap = { horiz: nh, c: nh ? nw.y1 : nw.x1, t: nw.t, from: (nh ? nw.x1 : nw.y1) + nw.t / 2, to: (nh ? nw.x2 : nw.y2) - nw.t / 2, bridged: true };
+        const f = classifyGap(g);
+        if (f && f.kind !== 'gap') gaps.push(g);
+      }
+    }
+    walls.push(...extra);
+    snapEnds(walls);
   }
 
-  // Classify openings: windows have thin parallel lines inside the wall band, doors are mostly empty.
-  const lineThr = Math.min(235, opts.threshold + 60);
-  const dark = (x: number, y: number) => p.gray[Math.round(y) * w + Math.round(x)] < lineThr;
-  const openings: PxOpening[] = [];
-  const addGaps = (gaps: { s: Strip; from: number; to: number }[], horiz: boolean) => {
-    for (const g of gaps) {
-      const len = g.to - g.from;
-      if (len < T * 1.5) continue;
-      let hits = 0, total = 0;
-      for (let u = g.from + 2; u < g.to - 2; u += 1) for (let k = -g.s.t / 2; k <= g.s.t / 2; k += 1) {
-        const x = horiz ? u : g.s.c + k, y = horiz ? g.s.c + k : u;
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        total++; if (dark(x, y)) hits++;
+  /**
+   * A gap can hold a door next to a glazed panel (terrace doors) or a door beside a step in the
+   * wall. If the whole gap isn't one door, look for a door swinging from one end and classify
+   * the rest on its own.
+   */
+  const splitGap = (g: Gap, depth = 0): { g: Gap; f: Found }[] => {
+    const whole = classifyGap(g);
+    if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
+    const len = g.to - g.from;
+    if (depth < 2 && len > T * 5) {
+      let best: { r: number; hinge: number; dir: number; side: number } | null = null, bs = 0.62;
+      for (const side of [1, -1]) for (const [hu, dir] of [[g.from, 1], [g.to, -1]] as const) {
+        for (let r = Math.max(T * 3, len * 0.2); r <= Math.min(len * 0.82, T * 17); r += 1.5) {
+          const sc = doorScore(g, hu, dir, side, r);
+          if (sc > bs) { bs = sc; best = { r, hinge: hu, dir, side }; }
+        }
       }
-      const density = total ? hits / total : 0;
-      const kind: PxOpening['kind'] = density > 0.08 ? 'window' : len > T * 10.5 ? 'gap' : 'door';
-      const c = (g.from + g.to) / 2;
-      const wallIdx = walls.findIndex((wl) => (horiz ? wl.y1 === wl.y2 && Math.abs(wl.y1 - g.s.c) < g.s.t && c > Math.min(wl.x1, wl.x2) && c < Math.max(wl.x1, wl.x2)
-        : wl.x1 === wl.x2 && Math.abs(wl.x1 - g.s.c) < g.s.t && c > Math.min(wl.y1, wl.y2) && c < Math.max(wl.y1, wl.y2)));
-      if (wallIdx < 0) continue;
-      const wl = walls[wallIdx];
-      openings.push({ x: horiz ? c : wl.x1, y: horiz ? wl.y1 : c, width: len, kind, wall: wallIdx });
+      if (best) {
+        const a = best.dir > 0 ? g.from : g.to - best.r, b = a + best.r;
+        const door: Gap = { ...g, from: a, to: b };
+        const rest: Gap = best.dir > 0 ? { ...g, from: b, to: g.to, bridged: true } : { ...g, from: g.from, to: a, bridged: true };
+        const out: { g: Gap; f: Found }[] = [{ g: door, f: { kind: 'door', hinge: best.hinge, side: best.side } }];
+        if (rest.to - rest.from >= T * 1.5) out.push(...splitGap(rest, depth + 1).filter((x) => x.f.kind !== 'gap'));
+        return out;
+      }
     }
+    return whole ? [{ g, f: whole }] : [];
   };
-  addGaps(hGaps, true);
-  addGaps(vGaps, false);
+
+  // Classify openings: doors by their swing arc, windows by thin parallel lines in the wall band.
+  const openings: PxOpening[] = [];
+  for (const { g, f } of gaps.flatMap((g0) => splitGap(g0))) {
+    const c = (g.from + g.to) / 2;
+    const wallIdx = walls.findIndex((wl) => (g.horiz
+      ? isH(wl) && Math.abs(wl.y1 - g.c) < g.t && c > Math.min(wl.x1, wl.x2) && c < Math.max(wl.x1, wl.x2)
+      : !isH(wl) && Math.abs(wl.x1 - g.c) < g.t && c > Math.min(wl.y1, wl.y2) && c < Math.max(wl.y1, wl.y2)));
+    if (wallIdx < 0) continue;
+    const wl = walls[wallIdx];
+    const o: PxOpening = { x: g.horiz ? c : wl.x1, y: g.horiz ? wl.y1 : c, width: g.to - g.from, kind: f.kind, wall: wallIdx };
+    if (f.side) {
+      const [sx, sy] = pt(g, c, f.side * (g.t + 10));
+      o.sx = sx; o.sy = sy;
+    }
+    if (f.hinge !== undefined) { const [hx, hy] = pt(g, f.hinge, 0); o.hx = hx; o.hy = hy; }
+    openings.push(o);
+  }
 
   // Back to source-image pixels
   const k = p.k;
   for (const wl of walls) { wl.x1 *= k; wl.y1 *= k; wl.x2 *= k; wl.y2 *= k; wl.t *= k; }
-  for (const o of openings) { o.x *= k; o.y *= k; o.width *= k; }
+  for (const o of openings) {
+    o.x *= k; o.y *= k; o.width *= k;
+    if (o.sx !== undefined) { o.sx *= k; o.sy! *= k; }
+    if (o.hx !== undefined) { o.hx *= k; o.hy! *= k; }
+  }
   return { walls, openings, width: w * k, height: h * k, strokePeak: peak * k };
 }
 
@@ -302,4 +580,75 @@ export function maskPreview(p: Prepared, opts: TraceOptions): string {
   }
   g.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
+}
+
+/**
+ * Find the floor plan inside a larger image (phone screenshots, brochure pages with photos):
+ * the connected group of dark, line-like strokes with balanced horizontal and vertical
+ * lines and a sparse fill. Returns a rectangle in source-image pixels, or null.
+ */
+export function findPlanRegion(p: Prepared): { x: number; y: number; w: number; h: number } | null {
+  const { width: w, height: h, gray } = p;
+  const thr = Math.min(p.otsu, 170);
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = gray[i] < thr ? 1 : 0;
+  const { hrun, vrun } = strokeWidths(dark, w, h);
+  const minDim = Math.min(w, h);
+  const longRun = Math.max(20, minDim * 0.03);
+  // Union-find over dark pixels (4-connectivity is enough for drawn lines)
+  const parent = new Int32Array(w * h).fill(-1);
+  const find = (i: number) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!dark[i]) continue;
+    parent[i] = i;
+    if (x > 0 && dark[i - 1]) parent[find(i)] = find(i - 1);
+    if (y > 0 && dark[i - w]) { const a = find(i), b = find(i - w); if (a !== b) parent[a] = b; }
+  }
+  interface C { hl: number; vl: number; n: number; x0: number; y0: number; x1: number; y1: number }
+  const comps = new Map<number, C>();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!dark[i]) continue;
+    const r = find(i);
+    let c = comps.get(r);
+    if (!c) { c = { hl: 0, vl: 0, n: 0, x0: x, y0: y, x1: x, y1: y }; comps.set(r, c); }
+    c.n++;
+    if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+    const sw = Math.min(hrun[i], vrun[i]), lw = Math.max(hrun[i], vrun[i]);
+    if (sw <= 30 && lw >= longRun && lw >= sw * 3) { if (hrun[i] >= vrun[i]) c.hl++; else c.vl++; }
+  }
+  let best: C | null = null, bestScore = 0;
+  for (const c of comps.values()) {
+    const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+    if (bw < minDim * 0.15 || bh < minDim * 0.1) continue;
+    const fill = c.n / (bw * bh);
+    const lineFrac = (c.hl + c.vl) / c.n;
+    if (fill > 0.45 || lineFrac < 0.5) continue;
+    const score = Math.min(c.hl, c.vl) * (1 - fill) ** 2 * lineFrac;
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  if (!best) return null;
+  // Glazing and door gaps split a plan into several pieces: absorb nearby line-like pieces
+  const box = { ...best };
+  const gapTol = minDim * 0.06;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const c of comps.values()) {
+      if (c === best || c.hl + c.vl < longRun * 2 || (c.hl + c.vl) / c.n < 0.5) continue;
+      if (c.x0 >= box.x0 && c.x1 <= box.x1 && c.y0 >= box.y0 && c.y1 <= box.y1) continue;
+      const near = c.x0 <= box.x1 + gapTol && c.x1 >= box.x0 - gapTol && c.y0 <= box.y1 + gapTol && c.y1 >= box.y0 - gapTol;
+      // Don't swallow page-wide rules or photo edges
+      if (!near || c.x1 - c.x0 > (box.x1 - box.x0) * 1.6 + gapTol || c.y1 - c.y0 > (box.y1 - box.y0) * 1.6 + gapTol) continue;
+      box.x0 = Math.min(box.x0, c.x0); box.y0 = Math.min(box.y0, c.y0);
+      box.x1 = Math.max(box.x1, c.x1); box.y1 = Math.max(box.y1, c.y1);
+      grew = true;
+    }
+  }
+  best = box;
+  const m = Math.max(best.x1 - best.x0, best.y1 - best.y0) * 0.1;
+  const x0 = Math.max(0, best.x0 - m), y0 = Math.max(0, best.y0 - m);
+  const x1 = Math.min(w, best.x1 + m), y1 = Math.min(h, best.y1 + m);
+  const k = p.k;
+  return { x: x0 * k, y: y0 * k, w: (x1 - x0) * k, h: (y1 - y0) * k };
 }

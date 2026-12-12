@@ -16,7 +16,7 @@ const RULES: [RegExp, RoomType][] = [
   [/depot|opbevaring|kælder|loft(rum)?|pulterkammer|storage|closet|skab|walk-?in|garderobe|hems/i, 'storage'],
   [/kontor|arbejdsværelse|office|study|hjemmekontor/i, 'office'],
   [/terrasse|altan|balkon|overdækket|udestue|deck|terrace|balcony|patio|veranda|orangeri/i, 'deck'],
-  [/garage|carport|udhus|skur|redskab|shed/i, 'garage'],
+  [/garage|carport|udhus|skur|redskab|shed|cykelrum|cykelkælder|bike/i, 'garage'],
   [/trappe|stair/i, 'stairs'],
 ];
 

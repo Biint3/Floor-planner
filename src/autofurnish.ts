@@ -1,3 +1,4 @@
+import { bikeFootprint } from './bikes';
 import { DEF } from './furniture';
 import {
   bboxOf, lerp, polyArea, uid, wallLen,
@@ -258,7 +259,7 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
     case 'utility': {
       const edges = rankEdges(ctx);
       for (const e of edges) if (tryPlace(ctx, 'washer', e, 'start')) {
-        tryPlace(ctx, 'washer', e, 'start');
+        tryPlace(ctx, 'dryer', e, 'start');
         if (edgeLen(b, e) > 2.2) tryPlace(ctx, 'kitchen-run', e, 'end', { w: Math.min(1.6, edgeLen(b, e) - 1.4) });
         break;
       }
@@ -273,6 +274,18 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
     }
     case 'entry': {
       for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, minDim > 1.6 ? 'wardrobe' : 'dresser', e, 'start', { w: 1.0, d: minDim > 1.6 ? 0.6 : 0.4, tall: true })) break;
+      // Danish entrance: coat hooks above a shoe rack
+      for (const e of rankEdges(ctx, true)) {
+        const shoes = tryPlace(ctx, 'shoe-rack', e, 'end', { clearance: 0 });
+        if (shoes) {
+          const hooks = commit(ctx, 'coat-hooks', shoes.x, shoes.y, 0.9, 0.25, shoes.rot);
+          const back = (0.3 - 0.25) / 2;
+          const a = (shoes.rot * Math.PI) / 180;
+          hooks.x = +(shoes.x + Math.sin(a) * back).toFixed(3);
+          hooks.y = +(shoes.y - Math.cos(a) * back).toFixed(3);
+          break;
+        }
+      }
       free(ctx, 'plant', b.minX + 0.3, b.minY + 0.3) ?? free(ctx, 'plant', b.maxX - 0.3, b.minY + 0.3);
       break;
     }
@@ -286,7 +299,9 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
       break;
     }
     case 'garage': {
+      // Shed / skur / bike room: bikes hung on a wall rail, gear on the wall, pump on the floor.
       if (minDim >= 2.4 && Math.max(W, H) >= 4.8) free(ctx, 'car', cx, cy, longIsX ? 90 : 0);
+      else if (minDim >= 1.1 && area >= 2.5) placeBikeWall(ctx);
       break;
     }
     case 'storage': {
@@ -305,6 +320,31 @@ export function furnishRoom(room: Room, f: Floor): Furniture[] {
 }
 
 /** Replace furniture in the given rooms with auto-generated layouts. */
+/** Up to four bikes hung vertically along the best wall, with a hook rail and gear. */
+function placeBikeWall(ctx: Ctx) {
+  const kinds = ['bike-city', 'bike-ebike', 'bike-road', 'bike-kids'];
+  for (const e of rankEdges(ctx, false)) {
+    const L = edgeLen(ctx.b, e);
+    const n = Math.min(kinds.length, Math.floor((L - 0.2) / 0.45));
+    if (n < 1) continue;
+    const placed: Furniture[] = [];
+    for (let i = 0; i < n; i++) {
+      // staggered spacing of 45 cm: handlebars pass each other at different heights
+      const fp = bikeFootprint(kinds[i], 'wall-vertical');
+      const it = tryPlace(ctx, kinds[i], e, 0.35 + i * 0.45, { w: 0.44, d: fp.d, clearance: 0 });
+      if (!it) break;
+      it.w = fp.w;
+      it.mount = 'wall-vertical';
+      it.z = i % 2 ? 0.35 : 0.1;
+      placed.push(it);
+    }
+    if (!placed.length) continue;
+    for (const e2 of perp(e)) if (tryPlace(ctx, 'helmet-rail', e2, 'center', { clearance: 0 })) break;
+    for (const e2 of perp(e)) if (tryPlace(ctx, 'floor-pump', e2, 'start', { clearance: 0 })) break;
+    return;
+  }
+}
+
 export function furnishFloor(f: Floor, rooms: Room[] = f.rooms) {
   const out: Furniture[] = [];
   for (const r of rooms) out.push(...furnishRoom(r, f));

@@ -244,3 +244,47 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
   .wiz-split { grid-template-columns: 1fr; height: auto; }
   .stage { height: 50vh; flex: none; }
 }
+
+/* Claude chat import */
+.chat-steps { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; }
+.chat-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
+.chat-list .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.chat-reply { flex: 1; min-height: 180px; width: 100%; box-sizing: border-box; resize: none; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px; background: #fff; }
+.chat-preview { width: 100%; max-height: 240px; object-fit: contain; border: 1px solid var(--line, #ddd); border-radius: 8px; background: #fff; }
+
+/* furniture catalogue: Danish names, real-model badge, bikes */
+.fu-item { position: relative; }
+.fu-item .da { color: var(--muted, #8a8d93); font-size: 9.5px; margin-top: -3px; }
+.fu-item .glb { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 8.5px; font-weight: 600; color: var(--accent); }
+.file-btn { cursor: pointer; display: inline-flex; align-items: center; }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 3px; }
+.swatches .sw { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .18); cursor: pointer; padding: 0; }
+.swatches .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field .swatches input[type=color] { flex: 0 0 26px; border-radius: 6px;  width: 26px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.plan-svg .fu.lifted > * { stroke-dasharray: 4 3; }
+.plan-svg .fu.bike > * { fill: none; }
+.plan-svg .fu.bike rect { fill: #fff; }
+
+/* bike check */
+.plan-svg .fu.warn > * { stroke: #d64532; }
+.plan-svg .bike-route { fill: none; stroke: #23a35a; stroke-width: 2.5; stroke-dasharray: 7 5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.fit { border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; }
+.fit.good { background: #eaf6ee; color: #1d6b3d; }
+.fit.bad { background: #fdecea; color: #9b2b1e; }
+.fit p { margin: 4px 0 0; }
+.fit p.warn { color: #8a5a00; }
+.bike-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bike-list li { padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid var(--line); }
+.bike-list li:hover { background: #fafafb; }
+.bike-list li .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #23a35a; }
+.bike-list li.bad .dot { background: #d64532; }
+.bike-list li.warn .dot { background: #e0a020; }
+.bike-list li .small { color: var(--muted, #8a8d93); margin-top: 2px; }
+.bad-n { color: #d64532; font-weight: 600; font-size: 12px; }
+.my-bikes-modal { max-height: 90vh; overflow: auto; }
+.my-bikes-modal .mb { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 2px; margin-bottom: 10px; }
+.my-bikes-modal .mb input[type=color] { height: 34px; padding: 2px; }
+.presets { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.preset { display: flex; gap: 12px; align-items: center; justify-content: space-between; border: 1px dashed var(--line2, #ccc); border-radius: 10px; padding: 8px 10px; }

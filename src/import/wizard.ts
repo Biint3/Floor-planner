@@ -1,15 +1,16 @@
-import { floorNameFromLabel } from '../danish';
+import { floorNameFromLabel, roomTypeFromName } from '../danish';
 import { furnishFloor } from '../autofurnish';
-import { emptyFloor, polyArea, uid, type Floor, type Underlay } from '../model';
+import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Underlay } from '../model';
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
 import { store } from '../store';
-import { DEFAULT_MODEL, describeApiError, extractPlan, type ExtractResult } from './ai';
+import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extractPlan, parseChatPlan, type AiPlan, type ExtractResult } from './ai';
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
-import { maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
+import { analyzeLabels, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
+import { findPlanRegion, maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
 
-type Method = 'ai' | 'trace' | 'underlay';
+type Method = 'ai' | 'chat' | 'trace' | 'underlay';
 type Rect = { x: number; y: number; w: number; h: number };
 type P = { x: number; y: number };
 
@@ -121,11 +122,13 @@ export function openImportWizard(onDone: () => void) {
           <div class="stage-wrap"><div class="stage" data-stage="crop"></div>
             <div class="stage-hint">Drag to crop to a single floor (optional) — tighter crops give better results.</div></div>
           <aside class="wiz-side">
-            <label class="field"><span>Target floor</span><select name="target"></select></label>
+            <label class="field"><span>Put the model in</span><select name="target"></select></label>
+            <label class="field new-project-name" hidden><span>Project name</span><input name="projName" placeholder="e.g. the address: Bagsværd Hovedgade 130A"></label>
             <label class="field new-floor-name" hidden><span>New floor name</span><input name="newName" placeholder="e.g. 1. sal"></label>
             <label class="check"><input type="checkbox" name="replace" checked> Replace existing content on that floor</label>
             <div class="field"><span>How should the model be created?</span>
-              <label class="radio-card"><input type="radio" name="method" value="ai" checked><div><b>AI extraction (Claude)</b><small>Reads walls, doors, windows, room names (Danish) and scale. Needs an Anthropic API key.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="chat" checked><div><b>Claude chat (no API key)</b><small>Copy a prompt and the plan image into Claude (claude.ai or Claude Code) on your subscription, then paste the reply back.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="ai"><div><b>AI extraction (API key)</b><small>Same result, done automatically. Reads walls, doors, windows, room names (Danish) and scale. Needs an Anthropic API key.</small></div></label>
               <label class="radio-card"><input type="radio" name="method" value="trace"><div><b>Auto-trace (offline)</b><small>Detects dark walls and openings in the image; you set the scale and name rooms.</small></div></label>
               <label class="radio-card"><input type="radio" name="method" value="underlay"><div><b>Trace manually</b><small>Places the plan under the editor so you can draw walls on top.</small></div></label>
             </div>
@@ -144,18 +147,39 @@ export function openImportWizard(onDone: () => void) {
         <p class="muted small">Large plans can take a minute or two. The image is sent only to the Anthropic API, using your key.</p>
         <button class="btn ghost cancel-ai">Cancel</button></div>
       </section>
+      <section class="wiz-step" data-step="chat" hidden>
+        <div class="wiz-split">
+          <div class="stage-wrap chat-steps">
+            <ol class="chat-list">
+              <li><b>Copy the prompt</b> and paste it into a new Claude chat (claude.ai, the Claude app or Claude Code).
+                <div class="row"><button class="btn copy-prompt">Copy prompt</button></div></li>
+              <li><b>Attach the plan image</b> to the same message. Use this exact image: it is sized so Claude sees the same pixels the coordinates refer to.
+                <div class="row"><button class="btn copy-image">Copy image</button><button class="btn ghost dl-image">Download image</button><span class="muted small chat-size"></span></div></li>
+              <li><b>Paste Claude’s reply</b> (the JSON) below and build the model.</li>
+            </ol>
+            <textarea class="chat-reply" spellcheck="false" placeholder='{"floor_label": "Stueplan", "scale_m_per_px": …, "walls": [ … ] }'></textarea>
+          </div>
+          <aside class="wiz-side">
+            <img class="chat-preview" alt="Plan image to attach">
+            <p class="muted small">Tip: if the reply is cut off, ask Claude to “continue the JSON”, then paste both parts together.</p>
+            <div class="wiz-actions"><button class="btn ghost back-chat">Back</button><button class="btn primary build-chat">Build model</button></div>
+          </aside>
+        </div>
+      </section>
       <section class="wiz-step" data-step="trace" hidden>
         <div class="wiz-split">
-          <div class="stage-wrap"><div class="stage" data-stage="trace"></div><div class="stage-hint trace-hint">Red = pixels recognised as walls. Adjust until walls are solid and text is gone.</div></div>
+          <div class="stage-wrap"><div class="stage" data-stage="trace"></div><div class="stage-hint trace-hint">Detected walls, windows and doors are drawn over the plan. If walls are missing or text shows up as walls, adjust the threshold and press Detect walls.</div></div>
           <aside class="wiz-side">
             <div class="trace-tune">
               <label class="field"><span>Darkness threshold <output name="thv"></output></span><input type="range" name="threshold" min="40" max="220" step="1"></label>
               <label class="field"><span>Min wall thickness (px) <output name="mtv"></output></span><input type="range" name="minT" min="0" max="40" step="1" value="0"></label>
               <button class="btn detect">Detect walls</button>
               <div class="trace-stats muted small"></div>
+              <div class="ocr-status muted small"></div>
             </div>
             <div class="scale-box">
               <div class="field"><span>Scale</span>
+                <label class="radio-row scale-auto" hidden><input type="radio" name="scaleMode" value="auto"> From printed dimensions <span class="muted small scale-auto-info"></span></label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="area" checked> Known floor area (m²)</label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="points"> Measure a known length</label>
               </div>
@@ -182,7 +206,7 @@ export function openImportWizard(onDone: () => void) {
 
   let source: { src: string; w: number; h: number } | null = null;
   let cropped: { dataUrl: string; width: number; height: number } | null = null;
-  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number } | null = null;
+  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number; height?: number } | null = null;
   let abort: AbortController | null = null;
   let prepared: Prepared | null = null;
   let traced: TraceResult | null = null;
@@ -200,6 +224,17 @@ export function openImportWizard(onDone: () => void) {
     source = { src, w: img.naturalWidth, h: img.naturalHeight };
     show('setup');
     await cropStage.setImage(src);
+    // Screenshots and brochure pages carry photos and UI around the drawing: pre-select the plan
+    const hint = $('[data-step="setup"] .stage-hint');
+    hint.textContent = 'Drag to crop to a single floor (optional). A tighter crop gives better results.';
+    try {
+      const r = findPlanRegion(await prepare(src, 1200));
+      if (r && r.w * r.h < source.w * source.h * 0.8) {
+        cropStage.crop = r;
+        cropStage.draw();
+        hint.textContent = 'Plan area found automatically. Drag to change the crop, or click outside it to clear it.';
+      }
+    } catch { /* keep the full image */ }
     refreshSetup();
   };
   const handleFile = async (file: File) => {
@@ -239,18 +274,24 @@ export function openImportWizard(onDone: () => void) {
 
   // ---------------------------------------------------------- setup
   const targetSel = $<HTMLSelectElement>('select[name=target]');
-  targetSel.innerHTML = store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('') + '<option value="new">+ New floor…</option>';
-  targetSel.value = String(store.ui.floorIndex);
+  targetSel.innerHTML = '<option value="project">A new project (one per listing)</option>'
+    + `<optgroup label="${esc(store.project.name)}">`
+    + store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('')
+    + '<option value="new">+ New floor…</option></optgroup>';
+  // Each brochure gets its own model, unless the current project is still empty
+  const projectEmpty = store.project.floors.every((f) => !f.walls.length && !f.rooms.length);
+  targetSel.value = projectEmpty ? String(store.ui.floorIndex) : 'project';
   const apikey = $<HTMLInputElement>('input[name=apikey]');
   apikey.value = localStorage.getItem('fp.apiKey') ?? '';
   const method = () => (root.querySelector('input[name=method]:checked') as HTMLInputElement).value as Method;
   const refreshSetup = () => {
     const m = method();
-    $('.ai-opts').hidden = m !== 'ai';
+    $('.ai-opts').hidden = m !== 'ai' && m !== 'chat';
     $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
     $('.furnish-opt').hidden = m === 'underlay';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
-    const f = targetSel.value === 'new' ? null : store.project.floors[+targetSel.value];
+    $('.new-project-name').hidden = targetSel.value !== 'project';
+    const f = targetSel.value === 'new' || targetSel.value === 'project' ? null : store.project.floors[+targetSel.value];
     ($('input[name=replace]') as HTMLInputElement).closest('label')!.hidden = !f || (!f.walls.length && !f.rooms.length);
   };
   root.querySelectorAll('input[name=method]').forEach((r) => r.addEventListener('change', refreshSetup));
@@ -263,11 +304,73 @@ export function openImportWizard(onDone: () => void) {
     cropped = await cropImage(source.src, c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null, 3200);
     const m = method();
     if (m === 'ai') runAi();
+    else if (m === 'chat') startChat();
     else if (m === 'trace') startTrace();
     else startUnderlayOnly();
   };
 
   // ---------------------------------------------------------- AI
+  /** k: factor from the image Claude saw to the cropped source image. */
+  const planToPending = (plan: AiPlan, k: number, area: number) => {
+    // geometryFromAi wants metres per *source* px
+    let mpp = plan.scale_m_per_px > 0 ? plan.scale_m_per_px / k : 0.01;
+    let geo = geometryFromAi(plan, k, mpp);
+    // Re-check scale against a known area if given
+    if (area > 0) {
+      const fp = footprintPolygon({ ...emptyFloor('tmp'), walls: geo.walls });
+      if (fp) {
+        const corr = Math.sqrt(area / polyArea(fp));
+        if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(plan, k, mpp); }
+      }
+    }
+    pending = { geo, mpp, label: plan.floor_label, note: `Scale: ${plan.scale_basis || 'estimated'}${plan.notes ? ` · ${plan.notes}` : ''}`, listedArea: plan.total_area_m2 };
+  };
+
+  // Chat flow: the user runs the extraction in their own Claude chat
+  let chatImg: { dataUrl: string; w: number; h: number } | null = null;
+  const startChat = async () => {
+    const [w, h] = chatImageSize(cropped!.width, cropped!.height);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(await loadImage(cropped!.dataUrl), 0, 0, w, h);
+    chatImg = { dataUrl: c.toDataURL('image/png'), w, h };
+    ($('.chat-preview') as HTMLImageElement).src = chatImg.dataUrl;
+    $('.chat-size').textContent = `${w} × ${h} px`;
+    show('chat');
+  };
+  const chatPrompt = () => {
+    const area = parseFloat(($('input[name=area]') as HTMLInputElement).value.replace(',', '.'));
+    return buildChatPrompt(chatImg!.w, chatImg!.h, ($('input[name=hint]') as HTMLInputElement).value.trim() || undefined, area > 0 ? area : undefined);
+  };
+  $('.copy-prompt').onclick = async () => {
+    try { await navigator.clipboard.writeText(chatPrompt()); toast('Prompt copied. Paste it into Claude.'); }
+    catch { toast('Clipboard blocked by the browser. Use Download image and copy the prompt from the console.'); console.log(chatPrompt()); }
+  };
+  $('.copy-image').onclick = async () => {
+    try {
+      const blob = await (await fetch(chatImg!.dataUrl)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      toast('Image copied. Paste it into the same Claude message.');
+    } catch { toast('This browser can’t copy images. Use Download image instead.'); }
+  };
+  $('.dl-image').onclick = () => {
+    const a = document.createElement('a');
+    a.href = chatImg!.dataUrl; a.download = `plan-${chatImg!.w}x${chatImg!.h}.png`; a.click();
+  };
+  $('.back-chat').onclick = () => show('setup');
+  $('.build-chat').onclick = () => {
+    const text = ($('.chat-reply') as HTMLTextAreaElement).value;
+    try {
+      const plan = parseChatPlan(text);
+      const area = parseFloat(($('input[name=area]') as HTMLInputElement).value.replace(',', '.'));
+      planToPending(plan, cropped!.width / chatImg!.w, area);
+      showReview('Built from your Claude chat');
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 6000); }
+  };
+
   const runAi = async () => {
     const key = apikey.value.trim() || localStorage.getItem('fp.apiKey') || '';
     if (!key) { toast('Enter your Anthropic API key (or choose Auto-trace).'); $('.key-field').hidden = false; apikey.focus(); return; }
@@ -284,20 +387,7 @@ export function openImportWizard(onDone: () => void) {
         model: localStorage.getItem('fp.model') || DEFAULT_MODEL,
         onStatus: (s) => (status.textContent = s), signal: abort.signal,
       });
-      let mpp = res.plan.scale_m_per_px * res.k > 0 ? res.plan.scale_m_per_px / res.k : 0.01;
-      // mpp is per API-image px; geometryFromAi wants metres per *source* px
-      let geo = geometryFromAi(res.plan, res.k, mpp);
-      // Re-check scale against a known area if given
-      if (area > 0) {
-        const tmp = { ...emptyFloor('tmp'), walls: geo.walls };
-        const fp = footprintPolygon(tmp);
-        if (fp) {
-          const a = polyArea(fp);
-          const corr = Math.sqrt(area / a);
-          if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(res.plan, res.k, mpp); }
-        }
-      }
-      pending = { geo, mpp, label: res.plan.floor_label, note: `Scale: ${res.plan.scale_basis || 'estimated'}${res.plan.notes ? ` · ${res.plan.notes}` : ''}`, listedArea: res.plan.total_area_m2 };
+      planToPending(res.plan, res.k, area);
       showReview(`Extracted with ${res.model}`);
     } catch (e) {
       if (abort?.signal.aborted) { show('setup'); return; }
@@ -335,6 +425,42 @@ export function openImportWizard(onDone: () => void) {
     traced = null;
     updateOutputs();
     detect();
+    runOcr();
+  };
+
+  // Read room names, printed dimensions and ceiling height from the image (offline OCR)
+  let ocrWords: OcrWord[] | null = null;
+  let labels: LabelAnalysis | null = null;
+  let ocrFor: string | null = null;
+  const runOcr = async () => {
+    const src = cropped!.dataUrl;
+    if (ocrFor === src) { updateLabels(); return; }
+    ocrFor = src; ocrWords = null; labels = null;
+    const st = $('.ocr-status');
+    try {
+      const words = await readPlanText(src, (m) => { if (ocrFor === src) st.textContent = m; });
+      if (ocrFor !== src) return;
+      ocrWords = words;
+      updateLabels();
+    } catch (e) {
+      console.error(e);
+      if (ocrFor === src) st.textContent = 'Could not read the labels. Set the scale and name rooms by hand.';
+    }
+  };
+  const updateLabels = () => {
+    if (!ocrWords || !traced) return;
+    labels = analyzeLabels(ocrWords, traced.walls);
+    const parts = [];
+    parts.push(labels.rooms.length ? `Rooms read: ${labels.rooms.map((r) => esc(r.name)).join(', ')}` : 'No room names found');
+    if (labels.ceiling) parts.push(`ceiling height ${labels.ceiling.toFixed(2)} m`);
+    $('.ocr-status').innerHTML = parts.join(' · ');
+    const auto = $('.scale-auto');
+    auto.hidden = !labels.mpp;
+    if (labels.mpp) {
+      $('.scale-auto-info').textContent = `(${labels.dimsUsed} of ${labels.dimsFound} dimensions agree)`;
+      const r = root.querySelector('input[name=scaleMode][value=auto]') as HTMLInputElement;
+      if (!r.dataset.touched) { r.checked = true; r.dispatchEvent(new Event('change')); }
+    }
   };
   const detect = () => {
     if (!prepared) return;
@@ -351,11 +477,13 @@ export function openImportWizard(onDone: () => void) {
       });
     }
     traceStage.draw();
+    updateLabels();
     $('.trace-stats').innerHTML = `${traced.walls.length} wall segments · ${traced.openings.filter((o) => o.kind === 'window').length} windows · ${traced.openings.filter((o) => o.kind === 'door').length} doors<br><span class="legend"><i style="background:#2f6fed"></i>wall <i style="background:#18a0c8"></i>window <i style="background:#e08a1e"></i>door</span>`;
   };
   $('.detect').onclick = detect;
   const scaleMode = () => (root.querySelector('input[name=scaleMode]:checked') as HTMLInputElement).value;
-  root.querySelectorAll('input[name=scaleMode]').forEach((r) => r.addEventListener('change', () => {
+  root.querySelectorAll('input[name=scaleMode]').forEach((r) => r.addEventListener('change', (e) => {
+    if (e.isTrusted) (root.querySelector('input[name=scaleMode][value=auto]') as HTMLInputElement).dataset.touched = '1';
     const m = scaleMode();
     $('.scale-area').hidden = m !== 'area';
     $('.scale-points').hidden = m !== 'points';
@@ -367,7 +495,9 @@ export function openImportWizard(onDone: () => void) {
   $('.create').onclick = () => {
     if (!traced || !traced.walls.length) { toast('No walls detected yet – press "Detect walls" or adjust the threshold.'); return; }
     let mpp = 0;
-    if (scaleMode() === 'area') {
+    if (scaleMode() === 'auto' && labels?.mpp) {
+      mpp = labels.mpp;
+    } else if (scaleMode() === 'area') {
       const a = parseFloat(($('input[name=scaleArea]') as HTMLInputElement).value.replace(',', '.'));
       if (!(a > 0)) { toast('Enter the floor area in m² (printed in the brochure, e.g. "Boligareal 96 m²").'); return; }
       const guess = 0.01;
@@ -383,9 +513,23 @@ export function openImportWizard(onDone: () => void) {
     }
     const geo = geometryFromTrace(traced, mpp);
     const tmp: Floor = { ...emptyFloor('tmp'), walls: geo.walls, openings: geo.openings };
-    const polys = detectRooms(tmp, 1.2).sort((a, b) => polyArea(b) - polyArea(a));
-    geo.rooms = polys.map((poly, i) => ({ id: uid('r'), name: `Room ${i + 1}`, type: 'other', poly }));
-    pending = { geo, mpp, note: 'Rooms were detected from the walls. Rename them (Stue, Køkken, Værelse, Bad…) in the side panel and press "Furnish" to add furniture.' };
+    const polys = detectRooms(tmp, 0.8).sort((a, b) => polyArea(b) - polyArea(a));
+    // Name rooms from the labels printed inside them
+    const PRIORITY = ['living', 'kitchen', 'bedroom', 'bath', 'toilet', 'office', 'dining', 'entry', 'hall', 'utility', 'storage', 'deck', 'garage', 'stairs'];
+    let unnamed = 0;
+    geo.rooms = polys.map((poly) => {
+      const inside = (labels?.rooms ?? []).filter((l) => pointInPoly({ x: l.x * mpp, y: l.y * mpp }, poly));
+      if (!inside.length) return { id: uid('r'), name: `Room ${++unnamed}`, type: 'other' as const, poly };
+      const typed = inside.map((l) => ({ l, t: roomTypeFromName(l.name) })).sort((a, b) => PRIORITY.indexOf(a.t) - PRIORITY.indexOf(b.t));
+      return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly };
+    });
+    const named = geo.rooms.length - unnamed;
+    pending = {
+      geo, mpp, height: labels?.ceiling,
+      note: unnamed
+        ? `${named ? `${named} rooms were named from the plan. ` : ''}Name the remaining rooms (Stue, Køkken, Værelse, Bad…) in the side panel and press "Furnish" to add furniture.`
+        : 'All rooms were named from the labels on the plan.',
+    };
     showReview('Auto-traced');
   };
 
@@ -410,7 +554,7 @@ export function openImportWizard(onDone: () => void) {
       <p class="muted small">Tip: the original plan stays visible under the model so you can correct anything. If the size is off, use the Calibrate tool.</p>`;
     show('review');
   };
-  $('.back3').onclick = () => show(method() === 'trace' ? 'trace' : 'setup');
+  $('.back3').onclick = () => show(method() === 'trace' ? 'trace' : method() === 'chat' ? 'chat' : 'setup');
   $('.apply').onclick = () => applyPending();
 
   const applyPending = async () => {
@@ -423,9 +567,14 @@ export function openImportWizard(onDone: () => void) {
       mpp: mpp * (cropped.width / small.width), opacity: 0.45, visible: true,
     };
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
-    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() === 'ai';
+    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() !== 'underlay';
+    const toProject = targetSel.value === 'project';
+    if (toProject) {
+      const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;
+      store.open(emptyProject(name));
+    }
     store.mutate((p) => {
-      let idx = targetSel.value === 'new' ? -1 : +targetSel.value;
+      let idx = toProject ? 0 : targetSel.value === 'new' ? -1 : +targetSel.value;
       if (idx < 0) {
         const name = ($('input[name=newName]') as HTMLInputElement).value.trim() || (pending!.label ? floorNameFromLabel(pending!.label) : `Floor ${p.floors.length + 1}`);
         p.floors.push(emptyFloor(name));
@@ -439,6 +588,7 @@ export function openImportWizard(onDone: () => void) {
       f.furniture.push(...geo.furniture);
       if (furnish) f.furniture.push(...furnishFloor(f, geo.rooms));
       f.underlay = underlay;
+      if (pending!.height) f.height = pending!.height;
       if (p.floors.length === 1 && pending!.label && /^(floor|ground)/i.test(f.name)) f.name = floorNameFromLabel(pending!.label);
       store.ui.floorIndex = idx;
       store.ui.view = 'plan';

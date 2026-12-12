@@ -1,48 +1,91 @@
 // Furniture catalogue + 2D plan symbols. Local frame: centred, width along x, depth along y,
 // the "back" of each piece is at y = -d/2 (the side that goes against a wall).
 
-export type FurnitureCat = 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Other';
+import { BIKES, bikeSymbol, isBike } from './bikes';
+import type { BikeMount } from './model';
+
+export type FurnitureCat =
+  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Other';
 
 export interface FurnitureDef {
   kind: string;
   label: string;
+  /** Danish name (as used in brochures and shops). */
+  da: string;
   w: number;
   d: number;
   h: number;
   cat: FurnitureCat;
+  /** Hangs on a wall: placement snaps the back of the item to the nearest wall face. */
+  wall?: boolean;
+  /** Hangs from the ceiling. */
+  ceiling?: boolean;
+  /** Default height of the underside above the floor (wall items). */
+  z?: number;
 }
 
 export const CATALOG: FurnitureDef[] = [
-  { kind: 'sofa', label: 'Sofa', w: 2.2, d: 0.9, h: 0.8, cat: 'Living' },
-  { kind: 'armchair', label: 'Armchair', w: 0.8, d: 0.8, h: 0.8, cat: 'Living' },
-  { kind: 'coffee-round', label: 'Round table', w: 0.8, d: 0.8, h: 0.42, cat: 'Living' },
-  { kind: 'coffee-table', label: 'Coffee table', w: 1.2, d: 0.6, h: 0.42, cat: 'Living' },
-  { kind: 'rug-round', label: 'Round rug', w: 1.6, d: 1.6, h: 0.01, cat: 'Living' },
-  { kind: 'rug', label: 'Rug', w: 2.4, d: 1.7, h: 0.01, cat: 'Living' },
-  { kind: 'tv-unit', label: 'TV unit', w: 1.8, d: 0.45, h: 0.5, cat: 'Living' },
-  { kind: 'bookshelf', label: 'Bookshelf', w: 1.0, d: 0.35, h: 2.0, cat: 'Living' },
-  { kind: 'plant', label: 'Plant', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
-  { kind: 'dining-table', label: 'Dining table', w: 1.8, d: 0.9, h: 0.75, cat: 'Dining' },
-  { kind: 'dining-round', label: 'Round dining', w: 1.1, d: 1.1, h: 0.75, cat: 'Dining' },
-  { kind: 'chair', label: 'Chair', w: 0.45, d: 0.5, h: 0.85, cat: 'Dining' },
-  { kind: 'kitchen-run', label: 'Kitchen counter', w: 2.4, d: 0.62, h: 0.9, cat: 'Kitchen' },
-  { kind: 'kitchen-tall', label: 'Tall cabinets', w: 1.2, d: 0.62, h: 2.2, cat: 'Kitchen' },
-  { kind: 'island', label: 'Island', w: 2.0, d: 0.9, h: 0.9, cat: 'Kitchen' },
-  { kind: 'fridge', label: 'Fridge', w: 0.6, d: 0.65, h: 1.9, cat: 'Kitchen' },
-  { kind: 'stool', label: 'Bar stool', w: 0.4, d: 0.4, h: 0.7, cat: 'Kitchen' },
-  { kind: 'bed-double', label: 'Double bed', w: 1.6, d: 2.0, h: 0.55, cat: 'Bedroom' },
-  { kind: 'bed-single', label: 'Single bed', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
-  { kind: 'nightstand', label: 'Nightstand', w: 0.45, d: 0.4, h: 0.5, cat: 'Bedroom' },
-  { kind: 'wardrobe', label: 'Wardrobe', w: 1.2, d: 0.6, h: 2.1, cat: 'Bedroom' },
-  { kind: 'dresser', label: 'Dresser', w: 1.0, d: 0.5, h: 0.85, cat: 'Bedroom' },
-  { kind: 'desk', label: 'Desk', w: 1.4, d: 0.7, h: 0.75, cat: 'Bedroom' },
-  { kind: 'toilet', label: 'Toilet', w: 0.4, d: 0.65, h: 0.8, cat: 'Bath' },
-  { kind: 'vanity', label: 'Vanity', w: 0.8, d: 0.5, h: 0.85, cat: 'Bath' },
-  { kind: 'shower', label: 'Shower', w: 0.9, d: 0.9, h: 2.0, cat: 'Bath' },
-  { kind: 'bathtub', label: 'Bathtub', w: 1.7, d: 0.75, h: 0.55, cat: 'Bath' },
-  { kind: 'washer', label: 'Washer', w: 0.6, d: 0.6, h: 0.85, cat: 'Bath' },
-  { kind: 'stairs', label: 'Stairs', w: 1.0, d: 2.8, h: 2.8, cat: 'Other' },
-  { kind: 'car', label: 'Car', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
+  { kind: 'sofa', label: 'Sofa', da: 'Sofa', w: 2.2, d: 0.9, h: 0.8, cat: 'Living' },
+  { kind: 'sofa-bed', label: 'Sofa bed', da: 'Sovesofa', w: 2.0, d: 0.95, h: 0.85, cat: 'Living' },
+  { kind: 'armchair', label: 'Armchair', da: 'Lænestol', w: 0.8, d: 0.8, h: 0.8, cat: 'Living' },
+  { kind: 'coffee-round', label: 'Round table', da: 'Sofabord, rundt', w: 0.8, d: 0.8, h: 0.42, cat: 'Living' },
+  { kind: 'coffee-table', label: 'Coffee table', da: 'Sofabord', w: 1.2, d: 0.6, h: 0.42, cat: 'Living' },
+  { kind: 'rug-round', label: 'Round rug', da: 'Rundt tæppe', w: 1.6, d: 1.6, h: 0.01, cat: 'Living' },
+  { kind: 'rug', label: 'Rug', da: 'Tæppe', w: 2.4, d: 1.7, h: 0.01, cat: 'Living' },
+  { kind: 'tv-unit', label: 'TV unit', da: 'TV-bænk', w: 1.8, d: 0.45, h: 0.5, cat: 'Living' },
+  { kind: 'sideboard', label: 'Sideboard', da: 'Skænk', w: 1.6, d: 0.45, h: 0.75, cat: 'Living' },
+  { kind: 'bookshelf', label: 'Bookshelf', da: 'Reol', w: 1.0, d: 0.35, h: 2.0, cat: 'Living' },
+  { kind: 'wood-stove', label: 'Wood stove', da: 'Brændeovn', w: 0.5, d: 0.45, h: 1.1, cat: 'Living' },
+  { kind: 'radiator', label: 'Radiator', da: 'Radiator', w: 1.0, d: 0.1, h: 0.6, cat: 'Living', wall: true, z: 0.15 },
+  { kind: 'floor-lamp', label: 'Floor lamp', da: 'Gulvlampe', w: 0.4, d: 0.4, h: 1.6, cat: 'Living' },
+  { kind: 'plant', label: 'Plant', da: 'Plante', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
+  { kind: 'dining-table', label: 'Dining table', da: 'Spisebord', w: 1.8, d: 0.9, h: 0.75, cat: 'Dining' },
+  { kind: 'dining-round', label: 'Round dining', da: 'Rundt spisebord', w: 1.1, d: 1.1, h: 0.75, cat: 'Dining' },
+  { kind: 'chair', label: 'Chair', da: 'Stol', w: 0.45, d: 0.5, h: 0.85, cat: 'Dining' },
+  { kind: 'dining-bench', label: 'Bench', da: 'Spisebænk', w: 1.4, d: 0.35, h: 0.45, cat: 'Dining' },
+  { kind: 'pendant', label: 'Pendant lamp', da: 'Pendel', w: 0.5, d: 0.5, h: 0.3, cat: 'Dining', ceiling: true, z: 1.45 },
+  { kind: 'kitchen-run', label: 'Kitchen counter', da: 'Køkkenbord', w: 2.4, d: 0.62, h: 0.9, cat: 'Kitchen' },
+  { kind: 'kitchen-tall', label: 'Tall cabinets', da: 'Højskabe', w: 1.2, d: 0.62, h: 2.2, cat: 'Kitchen' },
+  { kind: 'island', label: 'Island', da: 'Køkkenø', w: 2.0, d: 0.9, h: 0.9, cat: 'Kitchen' },
+  { kind: 'fridge', label: 'Fridge', da: 'Køleskab', w: 0.6, d: 0.65, h: 1.9, cat: 'Kitchen' },
+  { kind: 'stove', label: 'Cooker', da: 'Komfur', w: 0.6, d: 0.6, h: 0.9, cat: 'Kitchen' },
+  { kind: 'dishwasher', label: 'Dishwasher', da: 'Opvaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Kitchen' },
+  { kind: 'stool', label: 'Bar stool', da: 'Barstol', w: 0.4, d: 0.4, h: 0.7, cat: 'Kitchen' },
+  { kind: 'bed-double', label: 'Double bed', da: 'Dobbeltseng', w: 1.6, d: 2.0, h: 0.55, cat: 'Bedroom' },
+  { kind: 'bed-single', label: 'Single bed', da: 'Enkeltseng', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
+  { kind: 'bunk-bed', label: 'Bunk bed', da: 'Køjeseng', w: 0.98, d: 2.08, h: 1.6, cat: 'Bedroom' },
+  { kind: 'nightstand', label: 'Nightstand', da: 'Natbord', w: 0.45, d: 0.4, h: 0.5, cat: 'Bedroom' },
+  { kind: 'wardrobe', label: 'Wardrobe', da: 'Garderobeskab', w: 1.2, d: 0.6, h: 2.1, cat: 'Bedroom' },
+  { kind: 'dresser', label: 'Dresser', da: 'Kommode', w: 1.0, d: 0.5, h: 0.85, cat: 'Bedroom' },
+  { kind: 'desk', label: 'Desk', da: 'Skrivebord', w: 1.4, d: 0.7, h: 0.75, cat: 'Bedroom' },
+  { kind: 'office-chair', label: 'Desk chair', da: 'Kontorstol', w: 0.6, d: 0.6, h: 1.0, cat: 'Bedroom' },
+  { kind: 'toilet', label: 'Toilet', da: 'Toilet', w: 0.4, d: 0.65, h: 0.8, cat: 'Bath' },
+  { kind: 'vanity', label: 'Vanity', da: 'Håndvask', w: 0.8, d: 0.5, h: 0.85, cat: 'Bath' },
+  { kind: 'shower', label: 'Shower', da: 'Bruseniche', w: 0.9, d: 0.9, h: 2.0, cat: 'Bath' },
+  { kind: 'bathtub', label: 'Bathtub', da: 'Badekar', w: 1.7, d: 0.75, h: 0.55, cat: 'Bath' },
+  { kind: 'washer', label: 'Washer', da: 'Vaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
+  { kind: 'dryer', label: 'Dryer', da: 'Tørretumbler', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
+  { kind: 'drying-rack', label: 'Drying rack', da: 'Tørrestativ', w: 1.6, d: 0.55, h: 0.95, cat: 'Entry & utility' },
+  { kind: 'shoe-rack', label: 'Shoe rack', da: 'Skoreol', w: 0.8, d: 0.3, h: 0.5, cat: 'Entry & utility' },
+  { kind: 'coat-hooks', label: 'Coat hooks', da: 'Knagerække', w: 0.9, d: 0.25, h: 0.9, cat: 'Entry & utility', wall: true, z: 0.85 },
+  { kind: 'pram', label: 'Pram', da: 'Barnevogn', w: 1.0, d: 0.6, h: 1.05, cat: 'Entry & utility' },
+  ...BIKES.map((b): FurnitureDef => ({ kind: b.kind, label: b.label, da: b.da, w: b.len, d: b.bar, h: b.h, cat: 'Bikes' })),
+  { kind: 'bike-rack-floor', label: 'Floor rack', da: 'Cykelstativ', w: 2.0, d: 0.45, h: 0.38, cat: 'Bike storage & gear' },
+  { kind: 'bike-stand', label: 'Wheel stand', da: 'Cykelholder', w: 0.18, d: 0.5, h: 0.4, cat: 'Bike storage & gear' },
+  { kind: 'bike-hook-wall', label: 'Wall hook', da: 'Cykelkrog', w: 0.12, d: 0.22, h: 0.18, cat: 'Bike storage & gear', wall: true, z: 1.9 },
+  { kind: 'bike-rail-wall', label: 'Hook rail', da: 'Cykelskinne', w: 2.4, d: 0.22, h: 0.2, cat: 'Bike storage & gear', wall: true, z: 1.85 },
+  { kind: 'bike-bracket-wall', label: 'Wall bracket', da: 'Vægbeslag', w: 0.5, d: 0.45, h: 0.12, cat: 'Bike storage & gear', wall: true, z: 1.55 },
+  { kind: 'bike-hoist', label: 'Ceiling hoist', da: 'Cykelhejs', w: 1.6, d: 0.35, h: 0.1, cat: 'Bike storage & gear', ceiling: true },
+  { kind: 'repair-stand', label: 'Repair stand', da: 'Montagestativ', w: 0.7, d: 0.7, h: 1.5, cat: 'Bike storage & gear' },
+  { kind: 'pegboard', label: 'Tool wall', da: 'Værktøjstavle', w: 1.2, d: 0.08, h: 0.8, cat: 'Bike storage & gear', wall: true, z: 1.0 },
+  { kind: 'helmet-rail', label: 'Helmet & gear rail', da: 'Hjelmholder', w: 0.9, d: 0.3, h: 0.35, cat: 'Bike storage & gear', wall: true, z: 1.35 },
+  { kind: 'wall-shelf', label: 'Wall shelf', da: 'Væghylde', w: 1.0, d: 0.3, h: 0.25, cat: 'Bike storage & gear', wall: true, z: 1.6 },
+  { kind: 'charging-station', label: 'E-bike charging', da: 'Ladestation', w: 0.5, d: 0.25, h: 0.45, cat: 'Bike storage & gear', wall: true, z: 0.9 },
+  { kind: 'floor-pump', label: 'Floor pump', da: 'Standpumpe', w: 0.25, d: 0.25, h: 0.65, cat: 'Bike storage & gear' },
+  { kind: 'gear-locker', label: 'Gear locker', da: 'Udstyrsskab', w: 0.8, d: 0.5, h: 1.9, cat: 'Bike storage & gear' },
+  { kind: 'bike-shelter', label: 'Bike shelter', da: 'Cykeloverdækning', w: 2.6, d: 2.0, h: 2.1, cat: 'Bike storage & gear' },
+  { kind: 'stairs', label: 'Stairs', da: 'Trappe', w: 1.0, d: 2.8, h: 2.8, cat: 'Other' },
+  { kind: 'car', label: 'Car', da: 'Bil', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
 ];
 
 export const DEF: Record<string, FurnitureDef> = Object.fromEntries(CATALOG.map((d) => [d.kind, d]));
@@ -79,10 +122,12 @@ function chairsAround(w: number, d: number, round: boolean): string {
 }
 
 /** SVG markup for a furniture symbol in local coordinates (metres). */
-export function symbol2D(kind: string, w: number, d: number): string {
+export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string): string {
   const x0 = -w / 2, y0 = -d / 2;
+  if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   switch (kind) {
     case 'sofa':
+    case 'sofa-bed':
       return r(x0, y0, w, d, '', 0.08) + r(x0 + 0.04, y0 + 0.04, w - 0.08, 0.2, '', 0.05) +
         r(x0 + 0.04, y0 + 0.24, 0.18, d - 0.28, '', 0.05) + r(-x0 - 0.22, y0 + 0.24, 0.18, d - 0.28, '', 0.05) +
         l(0, y0 + 0.26, 0, -y0 - 0.06);
@@ -164,7 +209,97 @@ export function symbol2D(kind: string, w: number, d: number): string {
     case 'bathtub':
       return r(x0, y0, w, d, '', 0.06) + r(x0 + 0.08, y0 + 0.08, w - 0.16, d - 0.16, '', 0.2) + c(x0 + 0.22, 0, 0.04);
     case 'washer':
-      return r(x0, y0, w, d, '', 0.03) + c(0, 0.03, Math.min(w, d) * 0.3);
+    case 'dryer':
+      return r(x0, y0, w, d, '', 0.03) + c(0, 0.03, Math.min(w, d) * 0.3) + (kind === 'dryer' ? c(0, 0.03, Math.min(w, d) * 0.18) : '');
+    case 'dishwasher':
+      return r(x0, y0, w, d, '', 0.02) + l(x0 + 0.06, -y0 - 0.06, -x0 - 0.06, -y0 - 0.06) + `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" class="sym-text">DW</text>`;
+    case 'stove':
+      return r(x0, y0, w, d, '', 0.02) + c(-w * 0.22, -d * 0.2, 0.09) + c(w * 0.22, -d * 0.2, 0.07) + c(-w * 0.22, d * 0.2, 0.07) + c(w * 0.22, d * 0.2, 0.09);
+    case 'sideboard':
+      return r(x0, y0, w, d, '', 0.02) + l(x0 + w / 3, y0, x0 + w / 3, -y0) + l(x0 + 2 * w / 3, y0, x0 + 2 * w / 3, -y0);
+    case 'wood-stove':
+      return r(x0, y0, w, d, '', 0.03) + c(0, -d * 0.12, Math.min(w, d) * 0.18, 'class="dark"') + r(x0 + 0.06, -y0 - 0.06, w - 0.12, 0.03);
+    case 'radiator': {
+      let s = r(x0, y0, w, d);
+      for (let x = x0 + 0.05; x < -x0; x += 0.05) s += l(x, y0, x, -y0);
+      return s;
+    }
+    case 'floor-lamp':
+      return c(0, 0, Math.min(w, d) / 2, 'class="soft"') + c(0, 0, 0.04, 'class="dark"');
+    case 'pendant':
+      return c(0, 0, Math.min(w, d) / 2, 'class="soft" stroke-dasharray="4 3"') + c(0, 0, Math.min(w, d) * 0.3, 'class="soft"') + c(0, 0, 0.03, 'class="dark"');
+    case 'dining-bench':
+      return r(x0, y0, w, d, '', 0.03) + l(x0 + 0.08, 0, -x0 - 0.08, 0);
+    case 'office-chair': {
+      let s = '';
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; s += l(0, 0, Math.cos(a) * w * 0.45, Math.sin(a) * d * 0.45); }
+      return s + r(-w * 0.32, -d * 0.3, w * 0.64, d * 0.6, '', 0.08) + r(-w * 0.3, y0 + 0.02, w * 0.6, 0.08, '', 0.04);
+    }
+    case 'bunk-bed':
+      return r(x0, y0, w, d, '', 0.03) + r(x0 + 0.06, y0 + 0.06, w - 0.12, 0.3, '', 0.06) + l(x0, y0, -x0, -y0) + l(-x0, y0, x0, -y0) +
+        r(-x0 - 0.04, -y0 - 0.7, 0.04, 0.5);
+    case 'drying-rack': {
+      let s = r(x0, y0, w, d, 'class="soft"');
+      for (let y = y0 + 0.07; y < -y0; y += 0.07) s += l(x0, y, -x0, y);
+      return s;
+    }
+    case 'shoe-rack':
+      return r(x0, y0, w, d) + l(x0, 0, -x0, 0) + r(x0 + 0.06, y0 + 0.04, 0.1, d - 0.08, '', 0.04) + r(x0 + 0.2, y0 + 0.04, 0.1, d - 0.08, '', 0.04);
+    case 'coat-hooks': {
+      let s = r(x0, y0, w, 0.03);
+      const n = Math.max(2, Math.round(w / 0.18));
+      for (let i = 0; i < n; i++) s += c(x0 + (w / n) * (i + 0.5), y0 + 0.08, 0.025);
+      return s + r(x0 + 0.08, y0 + 0.05, w * 0.35, d - 0.06, 'class="soft"', 0.06);
+    }
+    case 'pram':
+      return r(x0 + 0.05, y0 + 0.06, w * 0.68, d - 0.12, '', 0.12) + l(-x0 - 0.25, y0 + 0.08, -x0, y0 + 0.08) + l(-x0 - 0.25, -y0 - 0.08, -x0, -y0 - 0.08) + l(-x0, y0 + 0.08, -x0, -y0 - 0.08) +
+        r(x0 + 0.1, y0, 0.16, 0.05) + r(x0 + 0.1, -y0 - 0.05, 0.16, 0.05) + r(-x0 - 0.42, y0, 0.16, 0.05) + r(-x0 - 0.42, -y0 - 0.05, 0.16, 0.05);
+    case 'bike-rack-floor': {
+      let s = r(x0, y0, w, d, 'class="soft"');
+      const n = Math.max(1, Math.round(w / 0.4));
+      for (let i = 0; i < n; i++) { const x = x0 + (w / n) * (i + 0.5); s += r(x - 0.035, y0 + 0.03, 0.07, d - 0.06, '', 0.03); }
+      return s;
+    }
+    case 'bike-stand':
+      return r(x0, y0, w, d, 'class="soft"') + r(-0.035, y0 + 0.05, 0.07, d - 0.1, '', 0.03);
+    case 'bike-hook-wall':
+      return r(x0, y0, w, 0.03) + `<path d="M0 ${y0 + 0.03} L0 ${-y0 - 0.04} Q0 ${-y0} -0.04 ${-y0}" fill="none"/>`;
+    case 'bike-rail-wall': {
+      let s = r(x0, y0, w, 0.04);
+      const n = Math.max(1, Math.round(w / 0.4));
+      for (let i = 0; i < n; i++) { const x = x0 + (w / n) * (i + 0.5); s += l(x, y0 + 0.04, x, -y0); }
+      return s;
+    }
+    case 'bike-bracket-wall':
+      return r(x0, y0, w, 0.04) + r(x0 + 0.04, y0, 0.04, d) + r(-x0 - 0.08, y0, 0.04, d);
+    case 'bike-hoist':
+      return r(x0, y0, w, d, 'class="soft" stroke-dasharray="4 3"') + c(x0 + 0.2, 0, 0.07) + c(-x0 - 0.2, 0, 0.07);
+    case 'repair-stand':
+      return l(0, 0, x0 + 0.05, -y0 - 0.05) + l(0, 0, -x0 - 0.05, -y0 - 0.05) + l(0, 0, 0, y0 + 0.05) + c(0, 0, 0.04) + r(-0.04, -0.3, 0.08, 0.3, 'class="dark"');
+    case 'pegboard': {
+      let s = r(x0, y0, w, d);
+      for (let x = x0 + 0.1; x < -x0; x += 0.1) s += c(x, 0, 0.006);
+      return s;
+    }
+    case 'helmet-rail': {
+      let s = r(x0, y0, w, 0.03);
+      const n = Math.max(1, Math.round(w / 0.3));
+      for (let i = 0; i < n; i++) s += `<ellipse cx="${x0 + (w / n) * (i + 0.5)}" cy="${y0 + d * 0.55}" rx="${Math.min(0.13, w / n / 2 - 0.01)}" ry="${d * 0.4}" class="soft"/>`;
+      return s;
+    }
+    case 'wall-shelf':
+      return r(x0, y0, w, d, 'class="soft"') + r(x0 + 0.05, y0 + 0.04, 0.25, d - 0.08) + r(x0 + 0.4, y0 + 0.04, 0.2, d - 0.1);
+    case 'charging-station':
+      return r(x0, y0, w, d) + r(x0 + 0.05, y0 + 0.05, 0.16, 0.1, 'class="dark"') + r(-x0 - 0.21, y0 + 0.05, 0.16, 0.1, 'class="dark"') + `<text x="0" y="${-y0 - 0.03}" font-size="0.08" text-anchor="middle" class="sym-text">⚡</text>`;
+    case 'floor-pump':
+      return c(0, 0.04, 0.05) + r(x0, -y0 - 0.06, w, 0.06, '', 0.02) + l(-w * 0.4, y0 + 0.02, w * 0.4, y0 + 0.02);
+    case 'gear-locker':
+      return r(x0, y0, w, d) + l(0, y0, 0, -y0) + l(x0 + 0.05, -y0 - 0.05, -0.05, -y0 - 0.05) + l(0.05, -y0 - 0.05, -x0 - 0.05, -y0 - 0.05);
+    case 'bike-shelter': {
+      let s = r(x0, y0, w, d, 'class="soft" stroke-dasharray="4 3"');
+      s += r(x0, y0, 0.08, 0.08) + r(-x0 - 0.08, y0, 0.08, 0.08) + r(x0, -y0 - 0.08, 0.08, 0.08) + r(-x0 - 0.08, -y0 - 0.08, 0.08, 0.08);
+      return s + l(x0, y0 + 0.02, -x0, y0 + 0.02);
+    }
     case 'stairs': {
       const steps = Math.max(3, Math.round(d / 0.27));
       let s = r(x0, y0, w, d);

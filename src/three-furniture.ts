@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { isBike, specFor } from './bikes';
 import { DEF } from './furniture';
 import type { Furniture } from './model';
+import { fittedModel } from './models';
+import { buildBike, buildBikeGear } from './three-bikes';
 
 // Low-poly furniture built from primitives. Local frame: origin at floor centre,
 // x = width, z = depth (back at -d/2), y up.
@@ -19,7 +22,7 @@ const C = {
   dark: '#2c2d30', steel: '#b9bcc0', black: '#1d1e20', leaf: '#4f7d3c', pot: '#d9d2c6', ceramic: '#fbfbfa',
 };
 
-function box(g: THREE.Group, w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0, rough = 0.8, metal = 0) {
+export function box(g: THREE.Object3D, w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0, rough = 0.8, metal = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, rough, metal));
   m.position.set(x, y + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
@@ -27,7 +30,7 @@ function box(g: THREE.Group, w: number, h: number, d: number, color: string, x =
   return m;
 }
 
-function cyl(g: THREE.Group, rt: number, rb: number, h: number, color: string, x = 0, y = 0, z = 0, seg = 24, rough = 0.8) {
+export function cyl(g: THREE.Object3D, rt: number, rb: number, h: number, color: string, x = 0, y = 0, z = 0, seg = 24, rough = 0.8) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, rough));
   m.position.set(x, y + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
@@ -81,14 +84,15 @@ function plant(g: THREE.Group, w: number, h: number) {
   }
 }
 
-export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
+function buildBuiltIn(f: Furniture, floorHeight: number): THREE.Group {
   const g = new THREE.Group();
   const { w, d } = f;
   const def = DEF[f.kind];
   const H = def?.h ?? 0.8;
   const accent = [C.terracotta, C.sage, '#6c86a6', '#d0a24b'][hash(f.id) % 4];
   switch (f.kind) {
-    case 'sofa': {
+    case 'sofa':
+    case 'sofa-bed': {
       box(g, w, 0.12, d, C.dark, 0, 0.05, 0);
       rounded(g, w, 0.28, d, 0.06, C.fabric, 0, 0.12, 0);
       rounded(g, w, 0.4, 0.22, 0.06, C.fabric, 0, 0.36, -d / 2 + 0.11);
@@ -291,9 +295,146 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
       rounded(g, w - 0.14, 0.02, d - 0.14, 0.15, '#cfe3ea', 0, 0.51, 0);
       break;
     case 'washer':
+    case 'dryer':
       box(g, w, 0.85, d, C.ceramic, 0, 0, 0, 0.3);
+      if (f.kind === 'dryer') box(g, w - 0.04, 0.08, 0.01, '#d5d8db', 0, 0.72, d / 2);
       { const door = cyl(g, 0.18, 0.18, 0.03, '#9aa3ab', 0, 0.42, d / 2, 24, 0.2); door.rotation.x = Math.PI / 2; door.position.y = 0.42; }
       break;
+    case 'sideboard':
+      box(g, w, 0.55, d, C.woodLight, 0, 0.2, 0);
+      for (let i = 1; i < 3; i++) box(g, 0.005, 0.5, 0.01, C.woodDark, -w / 2 + (w / 3) * i, 0.22, d / 2);
+      legs(g, w, d, 0.2, 0.06, C.woodDark, 0.018);
+      break;
+    case 'wood-stove': {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.04, 0.12, 0.04, C.black, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05));
+      box(g, w, 0.85, d, C.black, 0, 0.12, 0, 0.6, 0.3);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.62, 0.36), new THREE.MeshStandardMaterial({ color: '#2a1408', emissive: '#ff7a1a', emissiveIntensity: 0.9, roughness: 0.3 }));
+      glass.position.set(0, 0.62, d / 2 + 0.002);
+      g.add(glass);
+      box(g, w * 0.7, 0.02, 0.02, C.steel, 0, 0.42, d / 2 + 0.01, 0.3, 0.8);
+      cyl(g, 0.075, 0.075, Math.max(0.2, floorHeight - 0.97), C.black, 0, 0.97, -0.03, 20, 0.6);
+      box(g, w + 0.3, 0.01, 0.5, '#4a4c50', 0, 0, d / 2 + 0.2, 0.4);
+      break;
+    }
+    case 'radiator': {
+      const z0 = f.z ?? 0.15, h = 0.6;
+      for (let x = -w / 2 + 0.025; x < w / 2; x += 0.05) box(g, 0.035, h, d * 0.7, C.white, x, z0, 0.01, 0.4, 0.2);
+      box(g, w, 0.03, d * 0.4, C.white, 0, z0 + h - 0.03, 0.01, 0.4, 0.2);
+      cyl(g, 0.015, 0.015, z0, C.steel, -w / 2 + 0.04, 0, 0, 8);
+      break;
+    }
+    case 'floor-lamp':
+      cyl(g, w * 0.4, w * 0.45, 0.03, C.dark, 0, 0, 0, 20, 0.4);
+      cyl(g, 0.012, 0.012, 1.35, C.dark, 0, 0.03, 0, 8, 0.4);
+      cyl(g, 0.08, w * 0.45, 0.25, '#f3ead8', 0, 1.35, 0, 24, 0.9);
+      break;
+    case 'pendant': {
+      const z0 = f.z ?? 1.45;
+      cyl(g, 0.004, 0.004, Math.max(0.05, floorHeight - z0 - 0.25), C.dark, 0, z0 + 0.25, 0, 6);
+      const shade = (rt: number, rb: number, hh: number, y: number) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, hh, 32, 1, true), new THREE.MeshStandardMaterial({ color: '#f2f0eb', roughness: 0.4, side: THREE.DoubleSide, emissive: '#fff2d6', emissiveIntensity: 0.25 }));
+        m.position.set(0, y, 0);
+        g.add(m);
+      };
+      const R = Math.min(w, d) / 2;
+      shade(R * 0.3, R * 0.55, 0.1, z0 + 0.22);
+      shade(R * 0.5, R * 0.8, 0.08, z0 + 0.12);
+      shade(R * 0.75, R, 0.06, z0 + 0.03);
+      break;
+    }
+    case 'dining-bench':
+      box(g, w, 0.04, d, C.wood, 0, 0.41, 0);
+      for (const sx of [-1, 1]) box(g, 0.04, 0.41, d - 0.06, C.woodDark, sx * (w / 2 - 0.1), 0, 0);
+      break;
+    case 'stove':
+      box(g, w, 0.86, d, C.white, 0, 0, 0, 0.35, 0.2);
+      box(g, w, 0.03, d, C.black, 0, 0.86, 0, 0.2, 0.3);
+      for (const [x, z, r] of [[-0.14, -0.13, 0.09], [0.14, -0.13, 0.07], [-0.14, 0.13, 0.07], [0.14, 0.13, 0.09]]) cyl(g, r, r, 0.003, '#4b4d52', x * w / 0.6, 0.89, z * d / 0.6, 24, 0.4);
+      box(g, w - 0.08, 0.38, 0.01, '#202226', 0, 0.2, d / 2, 0.2, 0.3);
+      box(g, w - 0.12, 0.02, 0.03, C.steel, 0, 0.62, d / 2 + 0.02, 0.3, 0.8);
+      break;
+    case 'dishwasher':
+      box(g, w, 0.85, d, C.white, 0, 0, 0, 0.3, 0.2);
+      box(g, w - 0.04, 0.1, 0.01, '#cfd2d6', 0, 0.72, d / 2);
+      box(g, w - 0.2, 0.02, 0.03, C.steel, 0, 0.68, d / 2 + 0.02, 0.3, 0.8);
+      break;
+    case 'bunk-bed': {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.06, 1.6, 0.06, C.woodLight, sx * (w / 2 - 0.03), 0, sz * (d / 2 - 0.03));
+      for (const y of [0.18, 1.12]) {
+        box(g, w, 0.12, d, C.woodLight, 0, y, 0);
+        rounded(g, w - 0.08, 0.14, d - 0.1, 0.04, C.white, 0, y + 0.12, 0);
+        rounded(g, w - 0.25, 0.1, 0.32, 0.04, C.ceramic, 0, y + 0.26, -d / 2 + 0.25);
+        rounded(g, w - 0.06, 0.04, d * 0.45, 0.02, accent, 0, y + 0.26, d / 2 - d * 0.23);
+      }
+      box(g, w, 0.18, 0.03, C.woodLight, 0, 1.36, d / 2 - 0.015);
+      for (let y = 0.35; y < 1.2; y += 0.25) box(g, 0.03, 0.03, 0.4, C.woodLight, w / 2 + 0.02, y, d / 2 - 0.45);
+      for (const z of [d / 2 - 0.65, d / 2 - 0.25]) box(g, 0.04, 1.35, 0.04, C.woodLight, w / 2 + 0.02, 0, z);
+      break;
+    }
+    case 'office-chair': {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const leg = box(g, 0.03, 0.03, w * 0.45, C.dark, Math.sin(a) * w * 0.22, 0.04, Math.cos(a) * w * 0.22);
+        leg.rotation.y = a;
+      }
+      cyl(g, 0.025, 0.025, 0.38, C.steel, 0, 0.06, 0, 10, 0.3);
+      rounded(g, 0.48, 0.07, 0.46, 0.06, C.dark, 0, 0.44, 0.02);
+      rounded(g, 0.44, 0.48, 0.06, 0.05, C.dark, 0, 0.55, -0.24);
+      break;
+    }
+    case 'drying-rack': {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const leg = box(g, 0.02, 0.95, 0.02, C.steel, sx * (w / 2 - 0.05), 0, sz * 0.2, 0.3, 0.7);
+        leg.rotation.x = sz * 0.22;
+      }
+      for (let z = -d / 2 + 0.05; z <= d / 2 - 0.05 + 1e-6; z += 0.06) box(g, w - 0.1, 0.006, 0.006, C.steel, 0, 0.9, z, 0.3, 0.7);
+      box(g, 0.5, 0.3, 0.01, accent, -w / 4, 0.62, 0, 0.9);
+      box(g, 0.35, 0.25, 0.01, C.offwhite, w / 5, 0.66, 0.06, 0.9);
+      break;
+    }
+    case 'shoe-rack': {
+      for (const y of [0.0, 0.24, 0.48]) box(g, w, 0.02, d, C.woodLight, 0, y, 0);
+      for (const sx of [-1, 1]) box(g, 0.02, 0.5, d, C.woodLight, sx * (w / 2 - 0.01), 0, 0);
+      const cols = ['#3a2a20', C.dark, '#c9b79c', accent];
+      for (let i = 0; i < Math.floor(w / 0.2); i++) {
+        box(g, 0.09, 0.08, d - 0.04, cols[i % 4], -w / 2 + 0.12 + i * 0.2, 0.02, 0, 0.8);
+        box(g, 0.09, 0.07, d - 0.04, cols[(i + 2) % 4], -w / 2 + 0.12 + i * 0.2, 0.26, 0, 0.8);
+      }
+      break;
+    }
+    case 'coat-hooks': {
+      const z0 = f.z ?? 0.85;
+      box(g, w, 0.1, 0.02, C.woodLight, 0, z0 + 0.8, -d / 2 + 0.01);
+      const n = Math.max(2, Math.round(w / 0.18));
+      const cols = [accent, '#2c3e57', '#7d6a55', C.dark];
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + (w / n) * (i + 0.5);
+        const k = cyl(g, 0.015, 0.015, 0.08, C.woodDark, x, z0 + 0.85, -d / 2 + 0.06, 8);
+        k.rotation.x = Math.PI / 2;
+        if (i % 2 === 0) rounded(g, 0.3, 0.75, 0.12, 0.05, cols[i % 4], x, z0 + 0.06, -d / 2 + 0.1);
+      }
+      break;
+    }
+    case 'pram': {
+      for (const sx of [-w / 2 + 0.2, w / 2 - 0.35]) for (const sz of [-1, 1]) {
+        const wh = cyl(g, 0.14, 0.14, 0.03, C.black, sx, 0.14, sz * (d / 2 - 0.03), 20);
+        wh.rotation.x = Math.PI / 2; wh.position.y = 0.14;
+      }
+      tube3(g, -w / 2 + 0.2, w / 2 - 0.35, d);
+      rounded(g, w * 0.66, 0.32, d - 0.16, 0.12, '#2c3e57', -w / 2 + w * 0.36, 0.38, 0);
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 10, 0, Math.PI, 0, Math.PI / 2), mat('#2c3e57', 0.8));
+      hood.rotation.y = Math.PI / 2;
+      hood.scale.set(1, 0.9, 0.95);
+      hood.position.set(-w / 2 + 0.26, 0.68, 0);
+      g.add(hood);
+      for (const sz of [-1, 1]) box(g, 0.02, 0.02, 0.02, C.steel, w / 2 - 0.05, 0.98, sz * (d / 2 - 0.05));
+      box(g, 0.03, 0.03, d - 0.1, C.dark, w / 2 - 0.05, 1.0, 0);
+      for (const sz of [-1, 1]) {
+        const bar = box(g, 0.02, 0.8, 0.02, C.steel, w / 2 - 0.2, 0.25, sz * (d / 2 - 0.05), 0.3, 0.8);
+        bar.rotation.z = 0.35;
+      }
+      break;
+    }
     case 'stairs': {
       const steps = Math.max(3, Math.round(floorHeight / 0.18));
       const run = d / steps;
@@ -316,6 +457,37 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
     }
     default:
       box(g, w, H, d, C.grey, 0, 0, 0);
+  }
+  return g;
+}
+
+function tube3(g: THREE.Group, x0: number, x1: number, d: number) {
+  for (const sz of [-1, 1]) box(g, x1 - x0, 0.02, 0.02, C.steel, (x0 + x1) / 2, 0.15, sz * (d / 2 - 0.05), 0.3, 0.8);
+}
+
+/** Height of the underside of a wall/ceiling item above the floor. */
+export function elevation(f: Furniture): number {
+  return f.z ?? DEF[f.kind]?.z ?? 0;
+}
+
+/**
+ * The 3D object for a furniture item: a real model (GLB) when one has been added
+ * for its kind, otherwise the built-in procedural model.
+ */
+export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
+  let g: THREE.Group | null = null;
+  const def = DEF[f.kind];
+  if (isBike(f.kind)) {
+    const b = specFor(f.kind, f.bikeId);
+    g = buildBike(f, floorHeight, fittedModel(f.kind, b.len, b.bar, b.h));
+  } else {
+    const h = def?.h ?? 0.8;
+    const custom = fittedModel(f.kind, f.w, f.d, h);
+    if (custom) {
+      custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling ? elevation(f) : 0;
+      g = new THREE.Group();
+      g.add(custom);
+    } else g = buildBikeGear(f, floorHeight) ?? buildBuiltIn(f, floorHeight);
   }
   g.position.set(f.x, 0, f.y);
   g.rotation.y = (-f.rot * Math.PI) / 180;

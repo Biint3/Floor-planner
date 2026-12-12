@@ -13,19 +13,23 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
   - *Walk* is first person (WASD + drag).
   - A time-of-day slider moves the sun.
 - **Rooms:** automatic room detection from walls, Danish room-name recognition (Stue, Køkken/alrum, Værelse, Bad, Bryggers, Entré…), and auto-furnishing per room type.
+- **Furniture library:** about 70 items with English and Danish names (Sofa · Sofa, Brændeovn, Køjeseng, Opvaskemaskine, Knagerække, Barnevogn, Pendel…), each with a plan symbol and a built-in 3D model. Wall items such as radiators, coat hooks, bike hooks and shelves snap to the nearest wall and have a height above the floor.
+- **Bikes and bike storage** (see below).
+- **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
 
 ## Importing a brochure plan
 
-Click **Import** and drop a PDF, an image or a screenshot (pasting works too). Choose a page, crop it to a single floor, then pick a method:
+Click **Import** and drop a PDF, an image or a screenshot (pasting works too). Phone screenshots of listings on boligsiden, nybolig, edc and similar sites work. The wizard finds the drawing and pre-selects the crop, which you can adjust. By default each import becomes **a new project**, so every listing gets its own model. You can also add it as a floor of the current project. Then pick a method:
 
 | Method | What it does |
 |---|---|
+| **Claude chat (no API key)** | Uses your Claude subscription instead of API credits. Click *Copy prompt* and *Copy image* (or *Download image*), paste both into a Claude chat (claude.ai, the desktop/mobile app or Claude Code) and paste Claude's JSON reply back into the wizard. The image is resized so no chat app rescales it, which keeps the pixel coordinates in the reply valid. |
 | **AI extraction** | Sends the cropped image to Claude (`claude-opus-5-5` by default) and returns walls, openings, labelled rooms and the scale. Needs an Anthropic API key, which you enter in the wizard or in Settings. |
-| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It thresholds the image, finds wall strokes, merges them into walls and classifies the gaps as doors or windows. Use the threshold and thickness sliders, then press *Detect*. |
+| **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It finds wall strokes and merges them into walls. It recognises doors by their swing arc and leaf (which also gives the hinge and swing side) and windows by the glazing lines. Glazed facades are closed across the window bands. Use the threshold and thickness sliders, then press *Detect*. It also reads the plan's labels with offline OCR (tesseract.js with the Danish model, self-hosted under `public/ocr`, no network needed). Room names (Stue, Køkken, Værelse, Bad…) name and type the rooms. Printed dimensions ("3,45m") are matched with the wall-to-wall spans through them to set the scale automatically. "H:2,59m" sets the ceiling height. |
 | **Underlay only** | Places the image under the plan so you can trace it by hand. |
 
-**Scale:** enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.
+**Scale:** the trace sets it from the printed dimensions when enough of them agree. Otherwise enter the gross floor area from the brochure (e.g. "Boligareal 134 m²") or click two points with a known distance. You can also recalibrate later with the calibrate tool. Alt+drag moves the underlay.
 
 After the import, rename rooms if needed. Danish names set the room type automatically. Then use **Furnish all** and switch to 3D.
 
@@ -33,11 +37,51 @@ After the import, rename rooms if needed. Danish names set the room type automat
 
 The key is stored only in your browser's localStorage. It is sent directly from the browser to `api.anthropic.com`, using the SDK's `dangerouslyAllowBrowser` mode. That is fine for personal or local use, but don't deploy this publicly with a shared key.
 
+## Bikes and bike storage
+
+The *Bikes* category has a city bike, road bike, mountain bike, e-bike, kids bike, a box cargo trike, a Long John cargo bike and a child trailer. Each bike in the plan has:
+
+- **Storage:** on the floor (kickstand), front wheel in a stand with the nose to the wall, hung vertically on a wall hook, flat against the wall on brackets, or hoisted to the ceiling. Changing it updates the plan footprint (a vertically hung bike takes about 0.6 × 1.0 m of floor), snaps the bike to the nearest wall and redraws the 3D model in that position with its hook, brackets, stand or pulleys. The cargo trike only goes on the floor.
+- **Frame colour**, a **name** shown in the plan (e.g. "Anna's cargo bike") and, for wall storage, the height of the lowest point above the floor. Vertical bikes look best staggered: about 45 cm apart, alternating 10 and 35 cm off the floor.
+
+The *Bike storage & gear* category has a multi-slot floor rack, a single wheel stand, a wall hook, a hook rail, a horizontal wall bracket, a ceiling hoist, a repair stand, a tool wall, a helmet and gear rail, a wall shelf, an e-bike charging station, a floor pump, a gear locker and an outdoor bike shelter.
+
+### My bikes
+
+**Add my bikes…** (furniture tool, top of the list) stores your own bikes with their real measurements: wheelbase, wheel diameter, tyre width, handlebar width, frame size and rim depth. Presets with published geometry are included for the **Scott Speedster Gravel 20** (M/54) and the **Felt AR Advanced 2020** (56). Change the numbers if your frame size differs. Your bikes are placed like any item, are drawn to size in the plan and in 3D, and stay in sync when you edit them.
+
+### Bike check
+
+When a floor has bikes, the side panel shows a **Bike check**, and bikes with a problem are outlined in red. Select a bike to see its way out drawn as a green line. It checks:
+
+- **Way out:** a route from the bike to the outside (or to the stairs on other floors) through door openings and between furniture, with room for the handlebars (half the bar width, at most 30 cm, on each side; the full width for cargo trikes and trailers).
+- **Height:** a vertically hung bike must fit under the ceiling, and a hoisted bike must not hang below head height.
+- **Handlebar clashes** between bikes hung side by side on the same wall: they need half of both bar widths between them, or heights staggered by 25 cm or more.
+- **Overlaps** with furniture on the floor.
+
+Rooms named *Skur*, *Udhus*, *Cykelrum* or *Garage* that are too small for a car get bikes on a wall, a helmet rail and a pump when you use *Furnish*.
+
+## Real 3D models
+
+The built-in models are made from simple shapes in code. To use real models instead:
+
+- Open the furniture tool and use **Import model files…** under *Real 3D models*. Select many `.glb` files at once. Files from the free Kenney *Furniture Kit* (CC0, from kenney.nl; use its GLB folder) are matched to items by file name, e.g. `loungeSofa.glb` → Sofa, `bedDouble.glb` → Double bed, `kitchenStove.glb` → Cooker. A file named after an item, such as `bike-city.glb` or `wood-stove.glb`, is used for that item.
+- Or select an item and use **Upload .glb** in its *3D model* panel. **Turn model 90°** fixes models whose front faces the wrong way.
+
+A model is scaled to the item's width, depth and height and is used for every item of that type in all projects. Bike models should be modelled along their length with the wheels on the ground; they are then hung or hoisted like the built-in bikes. Models are kept in this browser (IndexedDB), not in the project file. Use single-file `.glb` files: a `.gltf` that points to separate `.bin` or texture files is rejected.
+
+## Deploying (Cloudflare)
+
+The app is a static site, so it is served by a Cloudflare Worker with static assets (`wrangler.jsonc`, no server code). Everything a visitor stores (projects, API key, my bikes, 3D models) stays in their own browser.
+
+- **From your computer:** `npm install`, `npx wrangler login` (opens the browser), then `npm run deploy`. It prints the `https://floor-planner.<your-subdomain>.workers.dev` address.
+- **Automatic deploys from GitHub:** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository, and use build command `npm run build` and deploy command `npx wrangler deploy`. Each push to the chosen branch then deploys.
+
 ## Development
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173 (copies the OCR engine into public/ocr first)
 npm run build      # typecheck + production build into dist/
 npm run preview
 ```

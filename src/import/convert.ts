@@ -8,7 +8,7 @@ import type { TraceResult } from './trace';
 
 export interface Geometry { walls: Wall[]; openings: Opening[]; rooms: Room[]; furniture: Furniture[] }
 
-function attachOpening(walls: Wall[], a: Pt, b: Pt, kind: OpeningKind, swing?: Pt): Opening | null {
+function attachOpening(walls: Wall[], a: Pt, b: Pt, kind: OpeningKind, swing?: Pt, hingePt?: Pt): Opening | null {
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   let best: { w: Wall; t: number; d: number } | null = null;
   for (const w of walls) {
@@ -30,6 +30,7 @@ function attachOpening(walls: Wall[], a: Pt, b: Pt, kind: OpeningKind, swing?: P
       const c = { x: best.w.a.x + (best.w.b.x - best.w.a.x) * t, y: best.w.a.y + (best.w.b.y - best.w.a.y) * t };
       o.side = (swing.x - c.x) * n.x + (swing.y - c.y) * n.y >= 0 ? 1 : -1;
     }
+    if (hingePt && kind === 'door') o.hinge = projectOnSegment(hingePt, best.w.a, best.w.b).t < t ? 'a' : 'b';
   }
   return o;
 }
@@ -93,7 +94,9 @@ export function geometryFromTrace(tr: TraceResult, mpp: number, interiorT = 0.12
     const half = (o.width * mpp) / 2;
     const a = horiz ? { x: c.x - half, y: c.y } : { x: c.x, y: c.y - half };
     const b = horiz ? { x: c.x + half, y: c.y } : { x: c.x, y: c.y + half };
-    const op = attachOpening(walls, a, b, o.kind);
+    const swing = o.sx !== undefined ? { x: o.sx * mpp, y: o.sy! * mpp } : undefined;
+    const hinge = o.hx !== undefined ? { x: o.hx * mpp, y: o.hy! * mpp } : undefined;
+    const op = attachOpening(walls, a, b, o.kind, swing, hinge);
     if (op) openings.push(op);
   }
   // Mark the outermost walls as exterior when thickness didn't separate them
