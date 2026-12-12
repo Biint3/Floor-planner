@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIKE, isBike } from './bikes';
+import { isBike, specFor } from './bikes';
 import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { fittedModel } from './models';
@@ -478,7 +478,7 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
   let g: THREE.Group | null = null;
   const def = DEF[f.kind];
   if (isBike(f.kind)) {
-    const b = BIKE[f.kind];
+    const b = specFor(f.kind, f.bikeId);
     g = buildBike(f, floorHeight, fittedModel(f.kind, b.len, b.bar, b.h));
   } else {
     const h = def?.h ?? 0.8;

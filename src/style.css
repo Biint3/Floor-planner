@@ -266,3 +266,25 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
 .plan-svg .fu.lifted > * { stroke-dasharray: 4 3; }
 .plan-svg .fu.bike > * { fill: none; }
 .plan-svg .fu.bike rect { fill: #fff; }
+
+/* bike check */
+.plan-svg .fu.warn > * { stroke: #d64532; }
+.plan-svg .bike-route { fill: none; stroke: #23a35a; stroke-width: 2.5; stroke-dasharray: 7 5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.fit { border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; }
+.fit.good { background: #eaf6ee; color: #1d6b3d; }
+.fit.bad { background: #fdecea; color: #9b2b1e; }
+.fit p { margin: 4px 0 0; }
+.fit p.warn { color: #8a5a00; }
+.bike-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bike-list li { padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid var(--line); }
+.bike-list li:hover { background: #fafafb; }
+.bike-list li .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #23a35a; }
+.bike-list li.bad .dot { background: #d64532; }
+.bike-list li.warn .dot { background: #e0a020; }
+.bike-list li .small { color: var(--muted, #8a8d93); margin-top: 2px; }
+.bad-n { color: #d64532; font-weight: 600; font-size: 12px; }
+.my-bikes-modal { max-height: 90vh; overflow: auto; }
+.my-bikes-modal .mb { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 2px; margin-bottom: 10px; }
+.my-bikes-modal .mb input[type=color] { height: 34px; padding: 2px; }
+.presets { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.preset { display: flex; gap: 12px; align-items: center; justify-content: space-between; border: 1px dashed var(--line2, #ccc); border-radius: 10px; padding: 8px 10px; }

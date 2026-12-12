@@ -46,6 +46,19 @@ The *Bikes* category has a city bike, road bike, mountain bike, e-bike, kids bik
 
 The *Bike storage & gear* category has a multi-slot floor rack, a single wheel stand, a wall hook, a hook rail, a horizontal wall bracket, a ceiling hoist, a repair stand, a tool wall, a helmet and gear rail, a wall shelf, an e-bike charging station, a floor pump, a gear locker and an outdoor bike shelter.
 
+### My bikes
+
+**Add my bikes…** (furniture tool, top of the list) stores your own bikes with their real measurements: wheelbase, wheel diameter, tyre width, handlebar width, frame size and rim depth. Presets with published geometry are included for the **Scott Speedster Gravel 20** (M/54) and the **Felt AR Advanced 2020** (56). Change the numbers if your frame size differs. Your bikes are placed like any item, are drawn to size in the plan and in 3D, and stay in sync when you edit them.
+
+### Bike check
+
+When a floor has bikes, the side panel shows a **Bike check**, and bikes with a problem are outlined in red. Select a bike to see its way out drawn as a green line. It checks:
+
+- **Way out:** a route from the bike to the outside (or to the stairs on other floors) through door openings and between furniture, with room for the handlebars (half the bar width, at most 30 cm, on each side; the full width for cargo trikes and trailers).
+- **Height:** a vertically hung bike must fit under the ceiling, and a hoisted bike must not hang below head height.
+- **Handlebar clashes** between bikes hung side by side on the same wall: they need half of both bar widths between them, or heights staggered by 25 cm or more.
+- **Overlaps** with furniture on the floor.
+
 Rooms named *Skur*, *Udhus*, *Cykelrum* or *Garage* that are too small for a car get bikes on a wall, a helmet rail and a pump when you use *Furnish*.
 
 ## Real 3D models
@@ -56,6 +69,13 @@ The built-in models are made from simple shapes in code. To use real models inst
 - Or select an item and use **Upload .glb** in its *3D model* panel. **Turn model 90°** fixes models whose front faces the wrong way.
 
 A model is scaled to the item's width, depth and height and is used for every item of that type in all projects. Bike models should be modelled along their length with the wheels on the ground; they are then hung or hoisted like the built-in bikes. Models are kept in this browser (IndexedDB), not in the project file. Use single-file `.glb` files: a `.gltf` that points to separate `.bin` or texture files is rejected.
+
+## Deploying (Cloudflare)
+
+The app is a static site, so it is served by a Cloudflare Worker with static assets (`wrangler.jsonc`, no server code). Everything a visitor stores (projects, API key, my bikes, 3D models) stays in their own browser.
+
+- **From your computer:** `npm install`, `npx wrangler login` (opens the browser), then `npm run deploy`. It prints the `https://floor-planner.<your-subdomain>.workers.dev` address.
+- **Automatic deploys from GitHub:** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository, and use build command `npm run build` and deploy command `npx wrangler deploy`. Each push to the chosen branch then deploys.
 
 ## Development
 

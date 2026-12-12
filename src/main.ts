@@ -1,7 +1,8 @@
 import './style.css';
 import { furnishRoom } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
-import { BIKE, BIKE_COLORS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL } from './bikes';
+import { checkBikes } from './bikefit';
+import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
 import { CATALOG, DEF, symbol2D } from './furniture';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
@@ -209,9 +210,16 @@ function renderSide() {
   if (ui.tool === 'furniture') {
     const cats = [...new Set(CATALOG.map((c) => c.cat))];
     const n = modelCount();
+    const mine = myBikes();
     side.innerHTML = `<div class="panel"><h4>Furniture · Møbler</h4><p class="muted small">Pick an item, then click in the plan to place it. Wall items (hooks, rails, radiators) snap to the nearest wall.</p>
+      <div class="cat">My bikes</div>
+      ${mine.length ? `<div class="fu-grid">${mine.map((m) => { const sp = specFor(m.base, m.id); return `
+        <button class="fu-item my-bike ${ui.furnitureBikeId === m.id ? 'on' : ''}" data-kind="${m.base}" data-bike="${m.id}" title="${esc(m.model)} – ${sp.len.toFixed(2)} m long">
+          <svg viewBox="${-sp.len / 2 - 0.15} ${-sp.bar / 2 - 0.15} ${sp.len + 0.3} ${sp.bar + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(m.base, sp.len, sp.bar, 'floor', m.id)}</g></svg>
+          <span>${esc(m.name)}</span><span class="da">${esc(m.model.replace(/\s*\(.*\)$/, ''))}</span></button>`; }).join('')}</div>` : '<p class="muted small">Add your own bikes with their real sizes, then place them like any item.</p>'}
+      <div class="btn-row"><button class="btn small my-bikes">${mine.length ? 'Edit my bikes…' : 'Add my bikes…'}</button></div>
       ${cats.map((cat) => `<div class="cat">${cat}</div><div class="fu-grid">${CATALOG.filter((c) => c.cat === cat).map((c) => `
-        <button class="fu-item ${ui.furnitureKind === c.kind ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} · ${c.da} – ${c.w}×${c.d} m${modelInfo(c.kind) ? ' (3D model: ' + esc(modelInfo(c.kind)!.name) + ')' : ''}">
+        <button class="fu-item ${ui.furnitureKind === c.kind && !ui.furnitureBikeId ? 'on' : ''}" data-kind="${c.kind}" title="${c.label} · ${c.da} – ${c.w}×${c.d} m${modelInfo(c.kind) ? ' (3D model: ' + esc(modelInfo(c.kind)!.name) + ')' : ''}">
           <svg viewBox="${-c.w / 2 - 0.15} ${-c.d / 2 - 0.15} ${c.w + 0.3} ${c.d + 0.3}" class="fu-thumb"><g class="fu">${symbol2D(c.kind, c.w, c.d)}</g></svg>
           <span>${c.label}</span><span class="da">${c.da}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}</button>`).join('')}</div>`).join('')}</div>
       <div class="panel"><h4>Real 3D models</h4>
@@ -220,8 +228,9 @@ function renderSide() {
         ${n ? `<p class="muted small">${n} item type${n > 1 ? 's' : ''} use a real model. <button class="linklike m-clear">Remove all</button></p>` : ''}
       </div>`;
     side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
-      b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind! }, 'furniture-kind'); };
+      b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null }, 'furniture-kind'); };
     });
+    side.querySelector('.my-bikes')!.addEventListener('click', openMyBikes);
     const inp = side.querySelector<HTMLInputElement>('.m-import')!;
     inp.onchange = async () => {
       const files = [...(inp.files ?? [])];
@@ -257,6 +266,7 @@ function renderSide() {
       <button class="btn small ghost clear-fu" ${f.furniture.length ? '' : 'disabled'}>Clear furniture</button>
     </div>
   </div>
+  ${renderBikeCheck()}
   <div class="panel">
     <h4>Floor</h4>
     <div class="grid2">
@@ -287,6 +297,9 @@ function renderSide() {
 
 function bindDefaultPanel(side: HTMLElement) {
   const f = store.floor;
+  side.querySelectorAll<HTMLLIElement>('.bike-list li').forEach((li) => {
+    li.onclick = () => store.setUI({ selection: { type: 'furniture', id: li.dataset.fu! } }, 'select');
+  });
   side.querySelectorAll<HTMLLIElement>('.room-list li').forEach((li) => {
     const r = f.rooms.find((x) => x.id === li.dataset.room)!;
     const name = li.querySelector<HTMLInputElement>('.rname')!;
@@ -396,8 +409,12 @@ function renderProps(): string {
   let extra = '';
   if (bike) {
     const mount = fu.mount ?? 'floor';
+    const fit = checkBikes(f, store.ui.floorIndex > 0).get(fu.id);
+    extra += `<div class="fit ${fit?.ok === false ? 'bad' : 'good'}">${fit?.ok === false ? '' : `<b>✓ Fits${fit?.path ? ' and can get out' : ''}</b>`}${(fit?.issues ?? []).map((i) => `<p class="${i.level}">${i.level === 'error' ? '✕' : '!'} ${esc(i.text)}</p>`).join('')}
+      ${fit?.path ? '<p class="muted small">The green line shows the way out.</p>' : ''}</div>
+      <label class="field"><span>My bike</span><select class="p-mybike"><option value="">– generic ${esc(bike.label.toLowerCase())} –</option>${myBikes().map((m) => `<option value="${m.id}" ${m.id === fu.bikeId ? 'selected' : ''}>${esc(m.name)} · ${esc(m.model)}</option>`).join('')}</select></label>`;
     extra += `<label class="field"><span>Name (shown in plan)</span><input class="p-name" placeholder="e.g. Anna's cargo bike" value="${esc(fu.name ?? '')}"></label>
-      <label class="field"><span>Bike type</span><select class="p-bike">${BIKES.map((b) => `<option value="${b.kind}" ${b.kind === fu.kind ? 'selected' : ''}>${b.label} · ${b.da}</option>`).join('')}</select></label>
+      <label class="field" ${fu.bikeId ? 'hidden' : ''}><span>Bike type</span><select class="p-bike">${BIKES.map((b) => `<option value="${b.kind}" ${b.kind === fu.kind ? 'selected' : ''}>${b.label} · ${b.da}</option>`).join('')}</select></label>
       <label class="field"><span>Storage</span><select class="p-mount">${bike.mounts.map((m) => `<option value="${m}" ${m === mount ? 'selected' : ''}>${MOUNT_LABEL[m].en} · ${MOUNT_LABEL[m].da}</option>`).join('')}</select></label>
       <div class="field"><span>Frame colour</span><div class="swatches">${BIKE_COLORS.map(([c, n]) => `<button class="sw ${(fu.color ?? bike.color) === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${fu.color ?? bike.color}" title="Custom colour"></div></div>`;
     if (mount === 'wall-vertical' || mount === 'wall-horizontal')
@@ -494,13 +511,20 @@ function bindProps(side: HTMLElement) {
     q<HTMLInputElement>('.p-color')?.addEventListener('change', (e) => setColor((e.target as HTMLInputElement).value));
     const remount = (mount: BikeMount) => {
       fu.mount = mount;
-      Object.assign(fu, bikeFootprint(fu.kind, mount));
+      Object.assign(fu, bikeFootprint(fu.kind, mount, fu.bikeId));
       fu.z = undefined;
       if (isWallMount(mount)) { const ws = wallSnap(f, fu, fu.w, fu.d, 3); if (ws) Object.assign(fu, ws); }
     };
     q<HTMLSelectElement>('.p-mount')?.addEventListener('change', (e) => store.mutate(() => remount((e.target as HTMLSelectElement).value as BikeMount)));
     q<HTMLSelectElement>('.p-bike')?.addEventListener('change', (e) => store.mutate(() => {
       fu.kind = (e.target as HTMLSelectElement).value;
+      const spec = BIKE[fu.kind];
+      remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
+    }));
+    q<HTMLSelectElement>('.p-mybike')?.addEventListener('change', (e) => store.mutate(() => {
+      const m = myBike((e.target as HTMLSelectElement).value);
+      fu.bikeId = m?.id;
+      if (m) { fu.kind = m.base; fu.name = m.name; fu.color = m.color; }
       const spec = BIKE[fu.kind];
       remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
@@ -519,6 +543,105 @@ function bindProps(side: HTMLElement) {
     q('.p-yaw')?.addEventListener('click', () => { void setModelYaw(fu.kind, (modelInfo(fu.kind)?.yaw ?? 0) + 90); });
     q('.p-unglb')?.addEventListener('click', () => { void removeModel(fu.kind); });
   }
+}
+
+function renderBikeCheck(): string {
+  const f = store.floor;
+  const bikes = f.furniture.filter((x) => isBike(x.kind));
+  if (!bikes.length) return '';
+  const fit = checkBikes(f, store.ui.floorIndex > 0);
+  const bad = bikes.filter((b) => fit.get(b.id)?.ok === false).length;
+  return `<div class="panel">
+    <div class="panel-head"><h4>Bike check</h4><span class="${bad ? 'bad-n' : 'muted'}">${bad ? `${bad} problem${bad > 1 ? 's' : ''}` : `all ${bikes.length} fit`}</span></div>
+    <ul class="bike-list">${bikes.map((b) => {
+      const r = fit.get(b.id);
+      const first = r?.issues.find((i) => i.level === 'error') ?? r?.issues[0];
+      return `<li data-fu="${b.id}" class="${r?.ok === false ? 'bad' : r?.issues.length ? 'warn' : 'good'}">
+        <span class="dot"></span><b>${esc(b.name || DEF[b.kind]?.label || b.kind)}</b> <span class="muted">${esc(MOUNT_LABEL[b.mount ?? 'floor'].en.toLowerCase())}</span>
+        ${first ? `<div class="small">${esc(first.text)}</div>` : ''}</li>`;
+    }).join('')}</ul>
+    <p class="muted small">Checks the way out through doors (handlebar width), ceiling height, handlebar clashes between hung bikes and overlaps. Click a bike to see its route.</p>
+  </div>`;
+}
+
+/** Re-size and rename every bike in the project that is linked to one of my bikes. */
+function syncMyBikes(list: MyBike[]) {
+  store.mutate((p) => {
+    for (const fl of p.floors) for (const fu of fl.furniture) {
+      if (!fu.bikeId) continue;
+      const m = list.find((x) => x.id === fu.bikeId);
+      if (!m) { fu.bikeId = undefined; continue; }
+      fu.kind = m.base; fu.name = m.name; fu.color = m.color;
+      if (!BIKE[fu.kind].mounts.includes(fu.mount ?? 'floor')) fu.mount = 'floor';
+      Object.assign(fu, bikeFootprint(fu.kind, fu.mount ?? 'floor', fu.bikeId));
+    }
+  });
+}
+
+function openMyBikes() {
+  const root = document.createElement('div');
+  root.className = 'modal-backdrop';
+  let list: MyBike[] = myBikes().map((b) => ({ ...b }));
+  const mm = (m: number) => Math.round(m * 1000);
+  const draw = () => {
+    root.innerHTML = `<div class="modal small my-bikes-modal"><header><div><h2>My bikes</h2><p class="muted small">Your own bikes with their real sizes. They are kept in this browser and used in every project.</p></div><button class="icon-btn close">✕</button></header>
+      ${list.map((b, i) => `<div class="mb" data-i="${i}">
+        <div class="grid2">
+          <label class="field"><span>Name</span><input data-k="name" value="${esc(b.name)}"></label>
+          <label class="field"><span>Model</span><input data-k="model" value="${esc(b.model)}"></label>
+          <label class="field"><span>Looks like</span><select data-k="base">${BIKES.filter((x) => x.style !== 'trailer').map((x) => `<option value="${x.kind}" ${x.kind === b.base ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
+          <label class="field"><span>Frame colour</span><input type="color" data-k="color" value="${b.color}"></label>
+          <label class="field"><span>Wheelbase (mm)</span><input type="number" data-k="wb" data-mm value="${mm(b.wb)}"></label>
+          <label class="field"><span>Wheel diameter incl. tyre (mm)</span><input type="number" data-k="wheel" data-mm value="${mm(b.wheel)}"></label>
+          <label class="field"><span>Tyre width (mm)</span><input type="number" data-k="tyre" data-mm value="${mm(b.tyre)}"></label>
+          <label class="field"><span>Handlebar width (mm)</span><input type="number" data-k="bar" data-mm value="${mm(b.bar)}"></label>
+          <label class="field"><span>Frame size (cm)</span><input type="number" data-k="frame" data-cm value="${Math.round(b.frame * 100)}"></label>
+          <label class="field"><span>Rim depth (mm)</span><input type="number" data-k="rimDepth" data-mm value="${mm(b.rimDepth)}"></label>
+        </div>
+        <p class="muted small">Length ${(b.wb + b.wheel + 0.04).toFixed(2)} m · hung vertically needs ${(b.wb + b.wheel + 0.04 + 0.12).toFixed(2)} m of wall height. <button class="linklike del">Remove</button></p>
+      </div>`).join('') || '<p class="muted small">No bikes yet.</p>'}
+      <h4>Add a bike</h4>
+      <div class="presets">${BIKE_PRESETS.map((p, i) => `<div class="preset"><div><b>${esc(p.model)}</b><div class="muted small">${esc(p.note)} ${p.sources.map((u, j) => `<a href="${u}" target="_blank" rel="noopener">source${p.sources.length > 1 ? ' ' + (j + 1) : ''}</a>`).join(' · ')}</div></div><button class="btn small add-preset" data-p="${i}">Add</button></div>`).join('')}
+        <div class="preset"><div><b>Other bike</b><div class="muted small">Start from a generic road bike and enter your measurements (from the maker's geometry chart).</div></div><button class="btn small add-blank">Add</button></div></div>
+      <div class="btn-row"><button class="btn primary save">Save</button><button class="btn ghost close2">Cancel</button></div></div>`;
+    const close = () => root.remove();
+    root.querySelector<HTMLButtonElement>('.close')!.onclick = close;
+    root.querySelector<HTMLButtonElement>('.close2')!.onclick = close;
+    root.querySelectorAll<HTMLElement>('.mb').forEach((row) => {
+      const b = list[+row.dataset.i!];
+      row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((inp) => {
+        inp.addEventListener('change', () => {
+          const k = inp.dataset.k as keyof MyBike;
+          const v = inp.value;
+          if ('mm' in inp.dataset) (b as unknown as Record<string, number>)[k] = Math.max(0, +v) / 1000;
+          else if ('cm' in inp.dataset) (b as unknown as Record<string, number>)[k] = Math.max(0, +v) / 100;
+          else (b as unknown as Record<string, string>)[k] = v;
+          draw();
+        });
+      });
+      row.querySelector('.del')!.addEventListener('click', () => { list = list.filter((x) => x !== b); draw(); });
+    });
+    const used = (n: string) => list.some((b) => b.name === n);
+    root.querySelectorAll<HTMLButtonElement>('.add-preset').forEach((btn) => btn.addEventListener('click', () => {
+      const { note: _n, sources: _s, ...p } = BIKE_PRESETS[+btn.dataset.p!];
+      const base = p.model.split(' ').slice(0, 2).join(' ');
+      list.push({ ...p, id: uid('bike'), name: used(base) ? `${base} ${list.length + 1}` : base });
+      draw();
+    }));
+    root.querySelector('.add-blank')!.addEventListener('click', () => {
+      list.push({ id: uid('bike'), name: `Bike ${list.length + 1}`, model: '', base: 'bike-road', wb: 1.0, wheel: 0.68, tyre: 0.028, bar: 0.42, frame: 0.56, rimDepth: 0, color: '#2c3e57' });
+      draw();
+    });
+    root.querySelector<HTMLButtonElement>('.save')!.onclick = () => {
+      saveMyBikes(list);
+      syncMyBikes(list);
+      if (list.length) store.setUI({ tool: 'furniture' }, 'tool');
+      toast(list.length ? 'Saved. Pick a bike under “My bikes” and click in the plan to place it.' : 'Saved.');
+      close();
+    };
+  };
+  draw();
+  document.body.append(root);
 }
 
 function renderViewPanel(): string {

@@ -22,6 +22,8 @@ export interface UIState {
   bothFloors: boolean;
   hour: number;
   furnitureKind: string;
+  /** When placing one of the user's own bikes. */
+  furnitureBikeId: string | null;
   interiorRoomId: string | null;
 }
 
@@ -35,7 +37,7 @@ class Store {
   ui: UIState = {
     view: 'plan', floorIndex: 0, tool: 'select', selection: null,
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
-    hour: 19, furnitureKind: 'sofa', interiorRoomId: null,
+    hour: 19, furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
   };
   private undoStack: string[] = [];
   private redoStack: string[] = [];

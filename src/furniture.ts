@@ -122,9 +122,9 @@ function chairsAround(w: number, d: number, round: boolean): string {
 }
 
 /** SVG markup for a furniture symbol in local coordinates (metres). */
-export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount): string {
+export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string): string {
   const x0 = -w / 2, y0 = -d / 2;
-  if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor');
+  if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   switch (kind) {
     case 'sofa':
     case 'sofa-bed':

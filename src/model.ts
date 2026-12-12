@@ -63,6 +63,8 @@ export interface Furniture {
   mount?: BikeMount;
   /** Optional nickname shown in the plan, e.g. "Anna's cargo bike". */
   name?: string;
+  /** Links a bike to one of the user's own bikes (sizes come from there). */
+  bikeId?: string;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';

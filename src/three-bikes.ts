@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIKE, defaultBikeZ, type BikeSpec } from './bikes';
+import { defaultBikeZ, specFor, type BikeSpec } from './bikes';
 import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { box, cyl, mat } from './three-furniture';
@@ -49,13 +49,19 @@ function orientedBox(g: THREE.Object3D, a: V, b: V, w: number, t: number, color:
 
 const spokeMat = new THREE.LineBasicMaterial({ color: '#9ea4aa' });
 
-function wheel(g: THREE.Object3D, R: number, tyre: number, x: number, y: number, z = 0, spokes = 28) {
+function wheel(g: THREE.Object3D, R: number, tyre: number, x: number, y: number, z = 0, spokes = 28, rimDepth = 0) {
   const w = new THREE.Group();
   const t = new THREE.Mesh(new THREE.TorusGeometry(R - tyre / 2, tyre / 2, 8, 48), mat(P.tyre, 0.9));
   t.castShadow = true;
   w.add(t);
-  const rimR = R - tyre - 0.008;
-  w.add(new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.011, 6, 48), mat(P.rim, 0.3, 0.8)));
+  let rimR = R - tyre - 0.008;
+  if (rimDepth > 0.02) {
+    // deep aero rim: a dark carbon band
+    const band = new THREE.Mesh(new THREE.TorusGeometry(rimR - rimDepth / 2 + 0.01, rimDepth / 2, 6, 48), mat('#18191b', 0.35, 0.2));
+    band.scale.z = 0.022 / rimDepth;
+    w.add(band);
+    rimR -= rimDepth - 0.01;
+  } else w.add(new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.011, 6, 48), mat(P.rim, 0.3, 0.8)));
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.1, 12), mat(P.steel, 0.3, 0.7));
   hub.rotation.x = Math.PI / 2;
   w.add(hub);
@@ -138,15 +144,15 @@ function twoWheeler(b: BikeSpec, color: string): THREE.Group {
   const long = b.style === 'longjohn';
   const bb = v(rear.x + (long ? 0.44 : b.wb * 0.4), b.R - 0.07 * k);
   const seatDir = dirAt(73);
-  const seatLen = (b.style === 'sport' ? 0.46 : 0.55) * k;
+  const seatLen = b.seat ?? (b.style === 'sport' ? 0.46 : 0.55) * k;
   const seatTop = bb.clone().addScaledVector(seatDir, seatLen);
   const headDir = dirAt(71);
   // Head tube: on a Long John it sits behind the cargo box, steering the front wheel by a rod.
   const headBottom = long ? v(bb.x + 0.42, 0.74) : front.clone().addScaledVector(headDir, 0.42 * k);
   const headTop = headBottom.clone().addScaledVector(headDir, 0.15 * k);
 
-  wheel(g, b.R, b.tyre, rear.x, rear.y);
-  wheel(g, Rf, b.tyre, front.x, front.y, 0, Rf < 0.3 ? 20 : 28);
+  wheel(g, b.R, b.tyre, rear.x, rear.y, 0, b.rimDepth ? 20 : 28, b.rimDepth);
+  wheel(g, Rf, b.tyre, front.x, front.y, 0, Rf < 0.3 ? 20 : b.rimDepth ? 18 : 28, b.rimDepth);
 
   tube(g, headBottom, headTop, fr * 1.4, color);
   if (b.style === 'step') {
@@ -383,7 +389,7 @@ export function mountBike(f: Furniture, inner: THREE.Object3D, floorHeight: numb
 }
 
 export function buildBike(f: Furniture, floorHeight: number, custom?: THREE.Object3D | null): THREE.Group {
-  const b = BIKE[f.kind];
+  const b = specFor(f.kind, f.bikeId);
   const inner = custom ?? buildBikeModel(b, f.color ?? b.color);
   return mountBike(f, inner, floorHeight);
 }

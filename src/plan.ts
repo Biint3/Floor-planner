@@ -1,5 +1,6 @@
 import { roomTypeFromName } from './danish';
-import { bikeFootprint, isBike } from './bikes';
+import { checkBikes } from './bikefit';
+import { bikeFootprint, isBike, myBike } from './bikes';
 import { DEF, symbol2D } from './furniture';
 import { wallSnap } from './wallsnap';
 import {
@@ -130,12 +131,16 @@ export class PlanView {
     // Furniture
     if (store.ui.showFurniture) {
       const ordered = [...f.furniture].sort((a, b) => Number(b.kind.startsWith('rug')) - Number(a.kind.startsWith('rug')));
+      const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${symbol2D(fu.kind, fu.w, fu.d, fu.mount)}</g>`);
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
       }
+      // way out for the selected bike
+      const sf = sel?.type === 'furniture' ? fit.get(sel.id) : undefined;
+      if (sf?.path && sf.path.length > 1) out.push(`<polyline class="bike-route" points="${sf.path.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ')}"/>`);
     }
 
     // Walls
@@ -344,7 +349,8 @@ export class PlanView {
       if (def) {
         const ws = def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
-        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})">${symbol2D(def.kind, def.w, def.d)}</g>`;
+        const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
+        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})">${symbol2D(def.kind, sz.w, sz.d, 'floor', store.ui.furnitureBikeId ?? undefined)}</g>`;
       }
     }
     if (this.snapInfo && (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate')) {
@@ -509,7 +515,12 @@ export class PlanView {
         const def = DEF[store.ui.furnitureKind];
         if (!def) return;
         const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, 0.05), y: snap(p.y, 0.05), w: def.w, d: def.d, rot: 0 };
-        if (isBike(def.kind)) { item.mount = 'floor'; Object.assign(item, bikeFootprint(def.kind, 'floor')); }
+        if (isBike(def.kind)) {
+          const mb = myBike(store.ui.furnitureBikeId ?? undefined);
+          item.mount = 'floor';
+          if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
+          Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
+        }
         const ws = def.wall ? wallSnap(f, p, item.w, item.d) : null;
         if (ws) Object.assign(item, ws);
         store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
