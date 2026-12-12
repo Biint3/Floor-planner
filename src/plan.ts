@@ -4,6 +4,7 @@ import { bikeFootprint, isBike, myBike } from './bikes';
 import { DEF, defaultColor, symbol2D } from './furniture';
 import { ensureSharedDefs, floorOf } from './floors';
 import { wallSnap } from './wallsnap';
+import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
   projectOnSegment, snap, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
@@ -18,8 +19,8 @@ const ACCENT = '#2f6fed';
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
-  | { kind: 'furniture'; id: string; off: Pt; moved: boolean }
-  | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean }
+  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop }
+  | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; moved: boolean }
   | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; moved: boolean }
@@ -37,6 +38,8 @@ export class PlanView {
   private underlayImg: SVGImageElement | null = null;
   s = 60; tx = 0; ty = 0;
   private drag: Drag | null = null;
+  /** Furniture currently held back by a wall while dragging (drawn red). */
+  private blocked: string | null = null;
   private draft: Pt[] = [];
   private cursor: Pt | null = null;
   private snapInfo: { pt: Pt; kind: string } | null = null;
@@ -152,7 +155,7 @@ export class PlanView {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
+        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
       }
@@ -721,7 +724,10 @@ export class PlanView {
         case 'furniture': {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
-          fu.x = snap(p.x - d.off.x, e.shiftKey ? 0.001 : 0.05); fu.y = snap(p.y - d.off.y, e.shiftKey ? 0.001 : 0.05);
+          const to = { x: snap(p.x - d.off.x, e.shiftKey ? 0.001 : 0.05), y: snap(p.y - d.off.y, e.shiftKey ? 0.001 : 0.05) };
+          // walls stop the item (hold Alt to pass through)
+          if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
+          else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuResize': {
@@ -735,8 +741,14 @@ export class PlanView {
           let cx = 0, cy = 0, w = o.w, dd = o.d;
           if (d.hx) { const fixed = -d.hx * o.w / 2; w = Math.max(0.1, snap((lx - fixed) * d.hx, step)); cx = fixed + d.hx * w / 2; }
           if (d.hy) { const fixed = -d.hy * o.d / 2; dd = Math.max(0.1, snap((ly - fixed) * d.hy, step)); cy = fixed + d.hy * dd / 2; }
-          fu.w = +w.toFixed(3); fu.d = +dd.toFixed(3);
-          fu.x = +(o.x + cx * ca - cy * sa).toFixed(4); fu.y = +(o.y + cx * sa + cy * ca).toFixed(4);
+          let next = { x: o.x + cx * ca - cy * sa, y: o.y + cx * sa + cy * ca, w, d: dd, rot: o.rot };
+          this.blocked = null;
+          if (!e.altKey && wallsStop(fu)) {
+            const r = (d.stop ??= new WallStop(f)).resize({ x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot }, next);
+            next = r.box; if (r.blocked) this.blocked = fu.id;
+          }
+          fu.w = +next.w.toFixed(3); fu.d = +next.d.toFixed(3);
+          fu.x = +next.x.toFixed(4); fu.y = +next.y.toFixed(4);
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuRotate': {
@@ -808,6 +820,7 @@ export class PlanView {
     this.svg.releasePointerCapture?.(e.pointerId);
     const d = this.drag;
     this.drag = null;
+    if (this.blocked) { this.blocked = null; this.render(); }
     if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
       // nothing changed – drop the checkpoint we created
       store.undoDiscard();

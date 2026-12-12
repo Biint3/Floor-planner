@@ -445,6 +445,7 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .plan-svg .slope-h { font-weight: 500; letter-spacing: 0; fill-opacity: .85; }
 .plan-svg .fu.too-low > * { stroke: #d64532; }
 .plan-svg .fu.too-low { filter: drop-shadow(0 0 0.04px #d64532); }
+.plan-svg .fu.blocked > * { stroke: #d64532; stroke-width: 2; }
 .plan-svg .headroom-badge { pointer-events: none; }
 .plan-svg .headroom-badge circle { fill: #d64532; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .plan-svg .headroom-badge text { fill: #fff; font-weight: 700; }
@@ -468,7 +469,9 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 /* ---------- 3D: editing furniture ---------- */
 .item-bar { position: absolute; transform: translate(-50%, -100%); display: flex; gap: 2px; padding: 4px; background: rgba(255, 255, 255, .96); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(20, 24, 33, .16); z-index: 5; pointer-events: auto; }
 .item-bar[hidden] { display: none; }
-.item-bar button { border: 0; background: none; width: 32px; height: 30px; border-radius: 8px; font-size: 16px; cursor: pointer; color: #2b2d30; }
+.item-bar button { border: 0; background: none; width: 34px; height: 32px; border-radius: 8px; cursor: pointer; color: #2b2d30; display: grid; place-items: center; padding: 0; }
+.item-bar button svg { display: block; }
+.item-bar button.del { color: #d64532; }
 .item-bar button:hover { background: #f0f2f6; }
 .item-bar button.del:hover { background: #fdecea; }
 .hint-3d { margin: 12px 14px 0; }

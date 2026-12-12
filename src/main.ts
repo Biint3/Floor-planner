@@ -224,7 +224,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : '<p class="muted small hint-3d">Click furniture to select it, drag it to move it.</p>') + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : '<p class="muted small hint-3d">Click furniture to select it, drag it to move it, and drag the round handles to resize it. Walls stop it (hold Alt to pass through).</p>') + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
@@ -619,7 +619,7 @@ function renderProps(): string {
     </div>
     <label class="field"><span>Turn</span><input class="p-rot-range" type="range" min="0" max="345" step="15" value="${((fu.rot % 360) + 360) % 360}"></label>
     <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button>${wallish ? '<button class="btn small p-snap">Snap to wall</button>' : ''}</div>
-    <p class="muted small">In the plan: drag the item to move it, the square handles to resize it and the round knob to turn it (Shift = fine).</p>
+    <p class="muted small">Drag the item to move it and the handles to resize it, in the plan or in 3D; in the plan the round knob turns it (Shift = fine). Walls stop it; hold Alt to pass through.</p>
     <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>
     <div class="panel"><h4>3D model</h4>
       <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Built-in model. Upload a .glb to use a real model for every item of this type.'}</p>
