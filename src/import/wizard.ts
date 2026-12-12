@@ -4,12 +4,12 @@ import { emptyFloor, emptyProject, polyArea, uid, type Floor, type Underlay } fr
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
 import { store } from '../store';
-import { DEFAULT_MODEL, describeApiError, extractPlan, type ExtractResult } from './ai';
+import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extractPlan, parseChatPlan, type AiPlan, type ExtractResult } from './ai';
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
 import { findPlanRegion, maskPreview, prepare, trace, type Prepared, type TraceResult } from './trace';
 
-type Method = 'ai' | 'trace' | 'underlay';
+type Method = 'ai' | 'chat' | 'trace' | 'underlay';
 type Rect = { x: number; y: number; w: number; h: number };
 type P = { x: number; y: number };
 
@@ -126,7 +126,8 @@ export function openImportWizard(onDone: () => void) {
             <label class="field new-floor-name" hidden><span>New floor name</span><input name="newName" placeholder="e.g. 1. sal"></label>
             <label class="check"><input type="checkbox" name="replace" checked> Replace existing content on that floor</label>
             <div class="field"><span>How should the model be created?</span>
-              <label class="radio-card"><input type="radio" name="method" value="ai" checked><div><b>AI extraction (Claude)</b><small>Reads walls, doors, windows, room names (Danish) and scale. Needs an Anthropic API key.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="chat" checked><div><b>Claude chat (no API key)</b><small>Copy a prompt and the plan image into Claude (claude.ai or Claude Code) on your subscription, then paste the reply back.</small></div></label>
+              <label class="radio-card"><input type="radio" name="method" value="ai"><div><b>AI extraction (API key)</b><small>Same result, done automatically. Reads walls, doors, windows, room names (Danish) and scale. Needs an Anthropic API key.</small></div></label>
               <label class="radio-card"><input type="radio" name="method" value="trace"><div><b>Auto-trace (offline)</b><small>Detects dark walls and openings in the image; you set the scale and name rooms.</small></div></label>
               <label class="radio-card"><input type="radio" name="method" value="underlay"><div><b>Trace manually</b><small>Places the plan under the editor so you can draw walls on top.</small></div></label>
             </div>
@@ -144,6 +145,25 @@ export function openImportWizard(onDone: () => void) {
         <div class="ai-progress"><div class="spinner"></div><div class="ai-status">Preparing…</div>
         <p class="muted small">Large plans can take a minute or two. The image is sent only to the Anthropic API, using your key.</p>
         <button class="btn ghost cancel-ai">Cancel</button></div>
+      </section>
+      <section class="wiz-step" data-step="chat" hidden>
+        <div class="wiz-split">
+          <div class="stage-wrap chat-steps">
+            <ol class="chat-list">
+              <li><b>Copy the prompt</b> and paste it into a new Claude chat (claude.ai, the Claude app or Claude Code).
+                <div class="row"><button class="btn copy-prompt">Copy prompt</button></div></li>
+              <li><b>Attach the plan image</b> to the same message. Use this exact image: it is sized so Claude sees the same pixels the coordinates refer to.
+                <div class="row"><button class="btn copy-image">Copy image</button><button class="btn ghost dl-image">Download image</button><span class="muted small chat-size"></span></div></li>
+              <li><b>Paste Claude’s reply</b> (the JSON) below and build the model.</li>
+            </ol>
+            <textarea class="chat-reply" spellcheck="false" placeholder='{"floor_label": "Stueplan", "scale_m_per_px": …, "walls": [ … ] }'></textarea>
+          </div>
+          <aside class="wiz-side">
+            <img class="chat-preview" alt="Plan image to attach">
+            <p class="muted small">Tip: if the reply is cut off, ask Claude to “continue the JSON”, then paste both parts together.</p>
+            <div class="wiz-actions"><button class="btn ghost back-chat">Back</button><button class="btn primary build-chat">Build model</button></div>
+          </aside>
+        </div>
       </section>
       <section class="wiz-step" data-step="trace" hidden>
         <div class="wiz-split">
@@ -263,7 +283,7 @@ export function openImportWizard(onDone: () => void) {
   const method = () => (root.querySelector('input[name=method]:checked') as HTMLInputElement).value as Method;
   const refreshSetup = () => {
     const m = method();
-    $('.ai-opts').hidden = m !== 'ai';
+    $('.ai-opts').hidden = m !== 'ai' && m !== 'chat';
     $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
     $('.furnish-opt').hidden = m === 'underlay';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
@@ -281,11 +301,73 @@ export function openImportWizard(onDone: () => void) {
     cropped = await cropImage(source.src, c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null, 3200);
     const m = method();
     if (m === 'ai') runAi();
+    else if (m === 'chat') startChat();
     else if (m === 'trace') startTrace();
     else startUnderlayOnly();
   };
 
   // ---------------------------------------------------------- AI
+  /** k: factor from the image Claude saw to the cropped source image. */
+  const planToPending = (plan: AiPlan, k: number, area: number) => {
+    // geometryFromAi wants metres per *source* px
+    let mpp = plan.scale_m_per_px > 0 ? plan.scale_m_per_px / k : 0.01;
+    let geo = geometryFromAi(plan, k, mpp);
+    // Re-check scale against a known area if given
+    if (area > 0) {
+      const fp = footprintPolygon({ ...emptyFloor('tmp'), walls: geo.walls });
+      if (fp) {
+        const corr = Math.sqrt(area / polyArea(fp));
+        if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(plan, k, mpp); }
+      }
+    }
+    pending = { geo, mpp, label: plan.floor_label, note: `Scale: ${plan.scale_basis || 'estimated'}${plan.notes ? ` · ${plan.notes}` : ''}`, listedArea: plan.total_area_m2 };
+  };
+
+  // Chat flow: the user runs the extraction in their own Claude chat
+  let chatImg: { dataUrl: string; w: number; h: number } | null = null;
+  const startChat = async () => {
+    const [w, h] = chatImageSize(cropped!.width, cropped!.height);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(await loadImage(cropped!.dataUrl), 0, 0, w, h);
+    chatImg = { dataUrl: c.toDataURL('image/png'), w, h };
+    ($('.chat-preview') as HTMLImageElement).src = chatImg.dataUrl;
+    $('.chat-size').textContent = `${w} × ${h} px`;
+    show('chat');
+  };
+  const chatPrompt = () => {
+    const area = parseFloat(($('input[name=area]') as HTMLInputElement).value.replace(',', '.'));
+    return buildChatPrompt(chatImg!.w, chatImg!.h, ($('input[name=hint]') as HTMLInputElement).value.trim() || undefined, area > 0 ? area : undefined);
+  };
+  $('.copy-prompt').onclick = async () => {
+    try { await navigator.clipboard.writeText(chatPrompt()); toast('Prompt copied. Paste it into Claude.'); }
+    catch { toast('Clipboard blocked by the browser. Use Download image and copy the prompt from the console.'); console.log(chatPrompt()); }
+  };
+  $('.copy-image').onclick = async () => {
+    try {
+      const blob = await (await fetch(chatImg!.dataUrl)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      toast('Image copied. Paste it into the same Claude message.');
+    } catch { toast('This browser can’t copy images. Use Download image instead.'); }
+  };
+  $('.dl-image').onclick = () => {
+    const a = document.createElement('a');
+    a.href = chatImg!.dataUrl; a.download = `plan-${chatImg!.w}x${chatImg!.h}.png`; a.click();
+  };
+  $('.back-chat').onclick = () => show('setup');
+  $('.build-chat').onclick = () => {
+    const text = ($('.chat-reply') as HTMLTextAreaElement).value;
+    try {
+      const plan = parseChatPlan(text);
+      const area = parseFloat(($('input[name=area]') as HTMLInputElement).value.replace(',', '.'));
+      planToPending(plan, cropped!.width / chatImg!.w, area);
+      showReview('Built from your Claude chat');
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 6000); }
+  };
+
   const runAi = async () => {
     const key = apikey.value.trim() || localStorage.getItem('fp.apiKey') || '';
     if (!key) { toast('Enter your Anthropic API key (or choose Auto-trace).'); $('.key-field').hidden = false; apikey.focus(); return; }
@@ -302,20 +384,7 @@ export function openImportWizard(onDone: () => void) {
         model: localStorage.getItem('fp.model') || DEFAULT_MODEL,
         onStatus: (s) => (status.textContent = s), signal: abort.signal,
       });
-      let mpp = res.plan.scale_m_per_px * res.k > 0 ? res.plan.scale_m_per_px / res.k : 0.01;
-      // mpp is per API-image px; geometryFromAi wants metres per *source* px
-      let geo = geometryFromAi(res.plan, res.k, mpp);
-      // Re-check scale against a known area if given
-      if (area > 0) {
-        const tmp = { ...emptyFloor('tmp'), walls: geo.walls };
-        const fp = footprintPolygon(tmp);
-        if (fp) {
-          const a = polyArea(fp);
-          const corr = Math.sqrt(area / a);
-          if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(res.plan, res.k, mpp); }
-        }
-      }
-      pending = { geo, mpp, label: res.plan.floor_label, note: `Scale: ${res.plan.scale_basis || 'estimated'}${res.plan.notes ? ` · ${res.plan.notes}` : ''}`, listedArea: res.plan.total_area_m2 };
+      planToPending(res.plan, res.k, area);
       showReview(`Extracted with ${res.model}`);
     } catch (e) {
       if (abort?.signal.aborted) { show('setup'); return; }
@@ -428,7 +497,7 @@ export function openImportWizard(onDone: () => void) {
       <p class="muted small">Tip: the original plan stays visible under the model so you can correct anything. If the size is off, use the Calibrate tool.</p>`;
     show('review');
   };
-  $('.back3').onclick = () => show(method() === 'trace' ? 'trace' : 'setup');
+  $('.back3').onclick = () => show(method() === 'trace' ? 'trace' : method() === 'chat' ? 'chat' : 'setup');
   $('.apply').onclick = () => applyPending();
 
   const applyPending = async () => {
@@ -441,7 +510,7 @@ export function openImportWizard(onDone: () => void) {
       mpp: mpp * (cropped.width / small.width), opacity: 0.45, visible: true,
     };
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
-    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() === 'ai';
+    const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && (method() === 'ai' || method() === 'chat');
     const toProject = targetSel.value === 'project';
     if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;

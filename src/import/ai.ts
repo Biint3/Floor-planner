@@ -178,3 +178,57 @@ export function describeApiError(e: unknown): string {
   if (e instanceof Anthropic.APIError) return `API error ${e.status ?? ''}: ${e.message}`;
   return e instanceof Error ? e.message : String(e);
 }
+
+// ------------------------------------------------------------------ chat (no API key)
+// Same extraction, but run by the user in a Claude chat on their own subscription:
+// we hand them a prompt + an image sized so no chat app resizes it, and parse the reply.
+
+/** Size for the image the user attaches in a chat: small enough that no client downsizes it. */
+export function chatImageSize(width: number, height: number): [number, number] {
+  const k = Math.min(1, 1568 / Math.max(width, height), Math.sqrt(1_150_000 / (width * height)));
+  return [Math.round(width * k), Math.round(height * k)];
+}
+
+export function buildChatPrompt(w: number, h: number, hint?: string, knownArea?: number): string {
+  return [
+    SYSTEM,
+    '',
+    `The attached image is ${w} × ${h} pixels. Extract the floor plan as structured data, using pixel coordinates in that ${w} × ${h} frame.`,
+    hint ? `Only extract this floor / part of the page: ${hint}.` : 'If the page shows several floors, extract the largest one.',
+    knownArea ? `The gross area of this floor is ${knownArea} m² (measured to the outside of exterior walls). Use it to check the scale.` : '',
+    '',
+    'Reply with only one JSON object (no prose) that matches this JSON Schema:',
+    JSON.stringify(SCHEMA),
+  ].filter((l) => l !== null).join('\n');
+}
+
+/** Parse a chat reply into a plan, tolerating code fences, surrounding prose and missing fields. */
+export function parseChatPlan(text: string): AiPlan {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('No JSON object found. Paste Claude’s whole reply.');
+  let raw: Record<string, unknown>;
+  try { raw = JSON.parse(text.slice(a, b + 1)); } catch { throw new Error('The pasted text is not valid JSON. Ask Claude to reply with only the JSON object.'); }
+  const n = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : Number(v) || 0);
+  const arr = <T>(v: unknown, f: (o: Record<string, unknown>) => T): T[] => (Array.isArray(v) ? v.filter((o) => o && typeof o === 'object').map((o) => f(o as Record<string, unknown>)) : []);
+  const plan: AiPlan = {
+    floor_label: String(raw.floor_label ?? ''),
+    scale_m_per_px: n(raw.scale_m_per_px),
+    scale_basis: String(raw.scale_basis ?? ''),
+    total_area_m2: n(raw.total_area_m2),
+    walls: arr(raw.walls, (o) => ({ x1: n(o.x1), y1: n(o.y1), x2: n(o.x2), y2: n(o.y2), thickness_px: n(o.thickness_px), exterior: !!o.exterior })),
+    openings: arr(raw.openings, (o) => ({
+      kind: (['door', 'double', 'slider', 'window', 'gap'].includes(String(o.kind)) ? o.kind : 'door') as AiOpening['kind'],
+      x1: n(o.x1), y1: n(o.y1), x2: n(o.x2), y2: n(o.y2), swing_x: n(o.swing_x), swing_y: n(o.swing_y),
+    })),
+    rooms: arr(raw.rooms, (o) => ({
+      name: String(o.name ?? 'Room'),
+      type: (ROOM_TYPES.includes(o.type as RoomType) ? o.type : 'other') as RoomType,
+      area_m2: n(o.area_m2),
+      polygon: arr(o.polygon, (p) => ({ x: n(p.x), y: n(p.y) })),
+    })),
+    stairs: arr(raw.stairs, (o) => ({ x: n(o.x), y: n(o.y), w: n(o.w), h: n(o.h), direction: (['up', 'down'].includes(String(o.direction)) ? o.direction : 'unknown') as AiStair['direction'] })),
+    notes: String(raw.notes ?? ''),
+  };
+  if (!plan.walls.length) throw new Error('The JSON has no walls.');
+  return plan;
+}

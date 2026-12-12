@@ -21,6 +21,7 @@ Click **Import** and drop a PDF, an image or a screenshot (pasting works too). P
 
 | Method | What it does |
 |---|---|
+| **Claude chat (no API key)** | Uses your Claude subscription instead of API credits. Click *Copy prompt* and *Copy image* (or *Download image*), paste both into a Claude chat (claude.ai, the desktop/mobile app or Claude Code) and paste Claude's JSON reply back into the wizard. The image is resized so no chat app rescales it, which keeps the pixel coordinates in the reply valid. |
 | **AI extraction** | Sends the cropped image to Claude (`claude-opus-5-5` by default) and returns walls, openings, labelled rooms and the scale. Needs an Anthropic API key, which you enter in the wizard or in Settings. |
 | **Trace (offline)** | Computer-vision tracing that runs entirely in the browser. It finds wall strokes and merges them into walls. It recognises doors by their swing arc and leaf (which also gives the hinge and swing side) and windows by the glazing lines. Glazed facades are closed across the window bands. Use the threshold and thickness sliders, then press *Detect*. Room names aren't read, so type them into the room list. Danish names set the room type. |
 | **Underlay only** | Places the image under the plan so you can trace it by hand. |

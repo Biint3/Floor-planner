@@ -244,3 +244,11 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
   .wiz-split { grid-template-columns: 1fr; height: auto; }
   .stage { height: 50vh; flex: none; }
 }
+
+/* Claude chat import */
+.chat-steps { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; }
+.chat-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
+.chat-list .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.chat-reply { flex: 1; min-height: 180px; width: 100%; box-sizing: border-box; resize: none; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px; background: #fff; }
+.chat-preview { width: 100%; max-height: 240px; object-fit: contain; border: 1px solid var(--line, #ddd); border-radius: 8px; background: #fff; }
