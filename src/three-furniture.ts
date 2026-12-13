@@ -206,6 +206,7 @@ function buildBuiltIn(f: Furniture, floorHeight: number): THREE.Group {
         leg.rotation.z = Math.cos(a) * 0.08; leg.rotation.x = -Math.sin(a) * 0.08;
       }
       break;
+    case 'utility-counter':
     case 'kitchen-run': {
       box(g, w, 0.1, d - 0.05, C.dark, 0, 0, 0.0);
       box(g, w, 0.76, d - 0.02, C.woodDark, 0, 0.1, -0.01);
@@ -217,7 +218,7 @@ function buildBuiltIn(f: Furniture, floorHeight: number): THREE.Group {
       if (w >= 1.2) {
         box(g, 0.5, 0.01, 0.38, C.steel, -w / 2 + w * 0.18 + 0.25, 0.9, 0.0, 0.3, 0.8);
         cyl(g, 0.015, 0.015, 0.28, C.steel, -w / 2 + w * 0.18 + 0.25, 0.9, -d / 2 + 0.1, 8);
-        box(g, 0.6, 0.01, 0.5, C.black, w / 2 - w * 0.3, 0.9, 0.0, 0.2);
+        if (f.kind === 'kitchen-run') box(g, 0.6, 0.01, 0.5, C.black, w / 2 - w * 0.3, 0.9, 0.0, 0.2);
       }
       // wall cabinets
       if (floorHeight > 2.3) {

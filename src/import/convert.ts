@@ -69,6 +69,20 @@ export function geometryFromAi(plan: AiPlan, k: number, mpp: number): Geometry {
       w: +(vertical ? w : h).toFixed(2), d: +(vertical ? h : w).toFixed(2), rot: vertical ? 0 : 90,
     };
   });
+  // fittings drawn on the plan: kept by the designer
+  const ROT = { n: 0, e: 90, s: 180, w: -90 } as const;
+  for (const fx of plan.fixtures ?? []) {
+    const a = P(fx.x, fx.y), b = P(fx.x + fx.w, fx.y + fx.h);
+    const bw = Math.abs(b.x - a.x), bh = Math.abs(b.y - a.y);
+    if (!(bw > 0.1 && bh > 0.1) || bw > 8 || bh > 8) continue;
+    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+    const side = fx.wall === 'none' ? null : fx.wall;
+    // w runs along the wall it backs onto, d away from it
+    const along = side ? (side === 'n' || side === 's' ? bw : bh) : Math.max(bw, bh);
+    const deep = side ? (side === 'n' || side === 's' ? bh : bw) : Math.min(bw, bh);
+    const rot = side ? ROT[side] : bw >= bh ? 0 : 90;
+    furniture.push({ id: uid('f'), kind: fx.kind, x: +x.toFixed(3), y: +y.toFixed(3), w: +along.toFixed(2), d: +deep.toFixed(2), rot, fixed: true });
+  }
   return { walls, openings, rooms, furniture };
 }
 

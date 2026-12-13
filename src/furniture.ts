@@ -67,6 +67,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'bathtub', label: 'Bathtub', da: 'Badekar', w: 1.7, d: 0.75, h: 0.55, cat: 'Bath' },
   { kind: 'washer', label: 'Washer', da: 'Vaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
   { kind: 'dryer', label: 'Dryer', da: 'Tørretumbler', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
+  { kind: 'utility-counter', label: 'Utility counter', da: 'Bryggerbord', w: 1.2, d: 0.6, h: 0.9, cat: 'Entry & utility' },
   { kind: 'drying-rack', label: 'Drying rack', da: 'Tørrestativ', w: 1.6, d: 0.55, h: 0.95, cat: 'Entry & utility' },
   { kind: 'shoe-rack', label: 'Shoe rack', da: 'Skoreol', w: 0.8, d: 0.3, h: 0.5, cat: 'Entry & utility' },
   { kind: 'coat-hooks', label: 'Coat hooks', da: 'Knagerække', w: 0.9, d: 0.25, h: 0.9, cat: 'Entry & utility', wall: true, z: 0.85 },
@@ -220,6 +221,10 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       return r(x0, y0, w, d, 'class="m-chair"', 0.08) + r(x0 + 0.04, y0 + 0.02, w - 0.08, 0.08, 'class="m-chair-d"', 0.03);
     case 'stool':
       return c(0, 0, Math.min(w, d) / 2, 'class="m-chair-d"') + c(0, 0, Math.min(w, d) / 2 - 0.04, 'class="m-c"');
+    case 'utility-counter':
+      // a utility room counter: a deep sink, no hob
+      return r(x0, y0, w, d, 'class="m-counter"') + r(x0, -y0 - 0.03, w, 0.03, 'class="m-cab"')
+        + (w >= 0.7 ? r(-0.22, y0 + 0.1, 0.44, 0.38, 'class="m-steel"', 0.05) + r(-0.18, y0 + 0.14, 0.36, 0.3, 'class="m-steel-d"', 0.04) + c(0, y0 + 0.07, 0.025, 'class="m-steel-d"') : '');
     case 'kitchen-run': {
       let s = r(x0, y0, w, d, 'class="m-counter"') + r(x0, -y0 - 0.03, w, 0.03, 'class="m-cab"');
       if (w >= 1.2) {

@@ -11,6 +11,8 @@ export interface AiWall { x1: number; y1: number; x2: number; y2: number; thickn
 export interface AiOpening { kind: 'door' | 'double' | 'slider' | 'window' | 'gap'; x1: number; y1: number; x2: number; y2: number; swing_x: number; swing_y: number }
 export interface AiRoom { name: string; type: RoomType; area_m2: number; polygon: { x: number; y: number }[] }
 export interface AiStair { x: number; y: number; w: number; h: number; direction: 'up' | 'down' | 'unknown' }
+export const AI_FIXTURE_KINDS = ['kitchen-run', 'kitchen-tall', 'island', 'fridge', 'toilet', 'vanity', 'shower', 'bathtub', 'washer', 'dryer', 'utility-counter', 'wardrobe'] as const;
+export interface AiFixture { kind: (typeof AI_FIXTURE_KINDS)[number]; x: number; y: number; w: number; h: number; wall: 'n' | 'e' | 's' | 'w' | 'none' }
 export interface AiPlan {
   floor_label: string;
   scale_m_per_px: number;
@@ -20,6 +22,7 @@ export interface AiPlan {
   openings: AiOpening[];
   rooms: AiRoom[];
   stairs: AiStair[];
+  fixtures: AiFixture[];
   notes: string;
 }
 
@@ -59,6 +62,15 @@ const SCHEMA = obj({
     type: 'array',
     items: obj({ x: num, y: num, w: num, h: num, direction: { type: 'string', enum: ['up', 'down', 'unknown'] } }),
   },
+  fixtures: {
+    type: 'array',
+    description: 'Built-in fittings drawn on the plan (part of the home): kitchen units, sanitary ware, washing machines, built-in wardrobes.',
+    items: obj({
+      kind: { type: 'string', enum: [...AI_FIXTURE_KINDS] },
+      x: { ...num, description: 'Left edge of its axis-aligned box.' }, y: { ...num, description: 'Top edge.' }, w: num, h: num,
+      wall: { type: 'string', enum: ['n', 'e', 's', 'w', 'none'], description: 'Side of the box that stands against a wall (n = top, e = right, s = bottom, w = left), or none for an island.' },
+    }),
+  },
   notes: { type: 'string' },
 });
 
@@ -85,7 +97,10 @@ Rules:
   can be one room; follow the printed labels.
 - Derive scale_m_per_px from printed dimension lines if present, otherwise from printed room areas
   (compare the printed m² with the polygon's pixel area), otherwise assume a 10–12 cm interior wall.
-- Ignore furniture, text, hatching, dimension lines, north arrows, logos and anything outside the selected floor.`;
+- List built-in fittings drawn on the plan as fixtures: each kitchen counter run (one box per straight run; an L is two),
+  tall cabinets and fridge columns, islands, toilets, basins (vanity), showers, bathtubs (a corner bath is a near-square
+  bathtub), washing machines (often marked VM) and dryers (TT), utility-room counters (Bryggers), built-in wardrobes.
+- Ignore loose furniture, text, hatching, dimension lines, north arrows, logos and anything outside the selected floor.`;
 
 /** Size the API will process an image at (high-resolution tier), so coordinates map 1:1. */
 export function resizedSize(width: number, height: number, maxEdge = 2576, maxTokens = 4784): [number, number] {
@@ -228,6 +243,11 @@ export function parseChatPlan(text: string): AiPlan {
       polygon: arr(o.polygon, (p) => ({ x: n(p.x), y: n(p.y) })),
     })),
     stairs: arr(raw.stairs, (o) => ({ x: n(o.x), y: n(o.y), w: n(o.w), h: n(o.h), direction: (['up', 'down'].includes(String(o.direction)) ? o.direction : 'unknown') as AiStair['direction'] })),
+    fixtures: arr(raw.fixtures, (o) => ({
+      kind: (AI_FIXTURE_KINDS as readonly string[]).includes(String(o.kind)) ? o.kind as AiFixture['kind'] : 'kitchen-run',
+      x: n(o.x), y: n(o.y), w: n(o.w), h: n(o.h),
+      wall: (['n', 'e', 's', 'w'].includes(String(o.wall)) ? o.wall : 'none') as AiFixture['wall'],
+    })).filter((f) => f.w > 0 && f.h > 0),
     notes: String(raw.notes ?? ''),
   };
   if (!plan.walls.length) throw new Error('The JSON has no walls.');

@@ -62,10 +62,17 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
 
   // 3. Ink: thin dark lines inside a room that are not part of the building. Solid dark fills
   //    (shafts, columns, chimneys) are left out with a margin round them.
+  // In kitchens, worktops are often shaded grey: only near-black fills count as solid there
+  const kitchenRoom = rooms.map((r) => r.type === 'kitchen' || isOpenPlanKitchen(r.name));
+  const blackBelow = Math.min(threshold, 90);
   const sum = new Int32Array((W + 1) * (H + 1));
   for (let y = 0; y < H; y++) {
     let row = 0;
-    for (let x = 0; x < W; x++) { row += p.gray[y * W + x] < threshold ? 1 : 0; sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row; }
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x, r = roomAt[i];
+      row += p.gray[i] < (r >= 0 && kitchenRoom[r] ? blackBelow : threshold) ? 1 : 0;
+      sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+    }
   }
   const darkIn = (x0: number, y0: number, x1: number, y1: number) => {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1);
@@ -141,10 +148,22 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
       const nested = ix > 0 && iy > 0 && ix * iy >= 0.5 * Math.min(areaOf(A), areaOf(B));
       // A tall unit (fridge, oven column) drawn as its own box a hair apart, in line with a run
       const small = (q: Box) => Math.max(q.maxX - q.minX, q.maxY - q.minY) < px(0.3);
+      // the floor between two units in line: shaded like a worktop, so one counter
+      const shadedGap = () => {
+        const hz = Math.max(A.minX, B.minX) > Math.min(A.maxX, B.maxX);
+        const g: Box = hz
+          ? { minX: Math.min(A.maxX, B.maxX) + 1, maxX: Math.max(A.minX, B.minX) - 1, minY: Math.max(A.minY, B.minY), maxY: Math.min(A.maxY, B.maxY) }
+          : { minY: Math.min(A.maxY, B.maxY) + 1, maxY: Math.max(A.minY, B.minY) - 1, minX: Math.max(A.minX, B.minX), maxX: Math.min(A.maxX, B.maxX) };
+        if (g.maxX < g.minX || g.maxY < g.minY) return true;
+        let n = 0, d = 0;
+        for (let y = g.minY; y <= g.maxY; y++) for (let x = g.minX; x <= g.maxX; x++) { n++; if (p.gray[y * W + x] < 215) d++; }
+        return d > n * 0.5;
+      };
+      const reach = (gap: number, near: number) => gap <= px(0.15) || (gap <= px(0.6) && near > 0 && shadedGap());
       const inLine = isKitchen && !small(A) && !small(B) && (
-        (Math.max(A.minX, B.minX) - Math.min(A.maxX, B.maxX) <= px(0.15) && iy >= 0.6 * Math.min(A.maxY - A.minY, B.maxY - B.minY)
+        (reach(Math.max(A.minX, B.minX) - Math.min(A.maxX, B.maxX), iy) && iy >= 0.6 * Math.min(A.maxY - A.minY, B.maxY - B.minY)
           && (Math.abs(A.minY - B.minY) <= px(0.08) || Math.abs(A.maxY - B.maxY) <= px(0.08)))
-        || (Math.max(A.minY, B.minY) - Math.min(A.maxY, B.maxY) <= px(0.15) && ix >= 0.6 * Math.min(A.maxX - A.minX, B.maxX - B.minX)
+        || (reach(Math.max(A.minY, B.minY) - Math.min(A.maxY, B.maxY), ix) && ix >= 0.6 * Math.min(A.maxX - A.minX, B.maxX - B.minX)
           && (Math.abs(A.minX - B.minX) <= px(0.08) || Math.abs(A.maxX - B.maxX) <= px(0.08))));
       if (!inLine) {
         if (A.minX - join > B.maxX || B.minX - join > A.maxX || A.minY - join > B.maxY || B.minY - join > A.maxY) continue;
@@ -297,6 +316,7 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
   };
 
   const toilets: { f: Furniture; room: number; rect: number; m: Box; along?: Edge }[] = [];
+  const machines = new Map<number, number>();
   const queue: (Box & { room: number; n: number; cut?: boolean })[] = [...groups];
   while (queue.length) {
     const g = queue.shift()!;
@@ -368,8 +388,26 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     }
     if (wet) {
       if (!g.cut) { const parts = split(g); if (parts.length > 1) { queue.push(...parts); continue; } }
+      const util = r.type === 'utility';
+      // a corner bath: a big near-square in a corner, its front curved (so its outline is partly open)
+      if (!util && edges.length >= 2 && small >= 1.05 && big <= 1.8 && big / small < 1.3 && (small >= 1.3 || rect < 0.75)) { add('bathtub', m, edges[0]); continue; }
       if (edges.length >= 1 && small >= 0.7 && big <= 1.25 && big / small < 1.3 && rect >= 0.7) { add('shower', m, null); continue; }
-      if (edges.length >= 1 && small >= 0.6 && small <= 0.9 && big >= 1.4 && big <= 2.0) { add('bathtub', m, gw >= gh ? (edges.find((e) => e === 'n' || e === 's') ?? null) : (edges.find((e) => e === 'e' || e === 'w') ?? null)); continue; }
+      // utility room counter (bryggerbord): a run 45–85 cm deep along a wall
+      if (util) {
+        const e = pick(0.45, 0.85);
+        if (e && lenOf(e) >= 0.9 && rect >= 0.35) { add('utility-counter', m, e, Math.min(0.65, Math.max(0.55, depthOf(e)))); continue; }
+      }
+      // washing machine / dryer: a closed 60 cm square box against a wall
+      if (edges.length >= 1 && small >= 0.5 && big <= 0.75 && big / small < 1.12 && rect >= 0.6) {
+        const e = edges.find((x) => frontCover(g, x) >= 0.6);
+        if (e) {
+          const n = machines.get(g.room) ?? 0;
+          machines.set(g.room, n + 1);
+          add(n % 2 ? 'dryer' : 'washer', m, e, Math.min(0.65, depthOf(e)));
+          continue;
+        }
+      }
+      if (!util && edges.length >= 1 && small >= 0.6 && small <= 0.9 && big >= 1.4 && big <= 2.0) { add('bathtub', m, gw >= gh ? (edges.find((e) => e === 'n' || e === 's') ?? null) : (edges.find((e) => e === 'e' || e === 'w') ?? null)); continue; }
       // a toilet (with its cistern box on the wall, if drawn) sticks out further than it is wide
       // and ends in a rounded bowl
       const t = edges.find((e) => depthOf(e) >= 0.45 && depthOf(e) <= 0.9 && lenOf(e) >= 0.28 && lenOf(e) <= 0.85 && depthOf(e) >= lenOf(e) * 0.75 && frontCover(g, e) < 0.6);

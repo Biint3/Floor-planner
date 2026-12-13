@@ -131,7 +131,7 @@ export function dress(fu: Furniture, s: InteriorStyle): Furniture {
   else if (k === 'rug' || k === 'rug-round') fu.color = s.rug;
   else if (k === 'bed-double' || k === 'bed-single' || k === 'bed-wall') { fu.color = s.bed; fu.accent = s.accent; }
   else if (k === 'stool') fu.color = s.stool;
-  else if (k === 'kitchen-run' || k === 'kitchen-tall' || k === 'island') fu.color = s.kitchen;
+  else if (k === 'kitchen-run' || k === 'kitchen-tall' || k === 'island' || k === 'utility-counter') fu.color = s.kitchen;
   else if (k === 'wardrobe' || k === 'dresser' || k === 'sideboard') fu.color = s.cabinet;
   else if (k === 'office-chair') fu.color = s.finish === 'black' || s.id === 'industrial' ? '#3b3d41' : s.armchair;
   if (WOODEN.has(k)) fu.finish = s.finish;
