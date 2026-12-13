@@ -674,7 +674,10 @@ function drawnKitchen(ctx: Ctx, runs: Furniture[]): Edge {
   const e = edgeOfRot(main.rot);
   const total = runs.reduce((t, r) => t + r.w, 0);
   const isl = ctx.fixed.find((x) => x.kind === 'island');
-  ctx.notes.push(`Kitchen kept as drawn on the plan: ${total.toFixed(1)} m of units${runs.length > 1 ? ' in an L' : ''}${isl ? ' and an island' : ''}.`);
+  const walls = new Set(runs.map((r) => edgeOfRot(r.rot)));
+  const facing = (walls.has('n') && walls.has('s')) || (walls.has('e') && walls.has('w'));
+  const shape = walls.size < 2 ? '' : walls.size > 2 ? ' on three walls' : facing ? ' on facing walls' : ' in an L';
+  ctx.notes.push(`Kitchen kept as drawn on the plan: ${total.toFixed(1)} m of units${shape}${isl ? ' and an island' : ''}.`);
   if (isl) {
     // stools on the side away from the counters, facing the island
     const long = isl.w >= isl.d;
@@ -852,6 +855,7 @@ function bedroom(ctx: Ctx, area: number) {
     if (needRobe && ctx.wish.wardrobe) gotOrMissed(ctx, 'wardrobe', !!robe, 'Wardrobe: no solid wall left with 70–90 cm in front for the doors.');
     break;
   }
+  if (!ctx.bed) tightBed(ctx, kind, bw);
   if (want(ctx, 'desk', !double && minDim >= 2.0)) {
     gotOrMissed(ctx, 'desk', placeDesk(ctx, [[1.2, 0.6], [1.0, 0.5]]), 'Desk: no free wall of 1 m with 75 cm for the chair – try another layout or a smaller bed.');
   }
@@ -875,6 +879,45 @@ function bedroom(ctx: Ctx, area: number) {
   // reading corner: an armchair with its back to a wall and a floor lamp tucked into the corner
   if (want(ctx, 'reading', area >= 13 && (lvl >= 2 || (lvl >= 1 && s.armchairs >= 2)))) gotOrMissed(ctx, 'reading', readingCorner(ctx), 'Reading chair: no free corner left.');
   plants(ctx, lvl >= 1 ? Math.min(2, Math.max(1, s.plants - 1) + (lvl - 1)) : 0);
+}
+
+/**
+ * A small bedroom without room for a walkway round the bed: the bed goes into a corner with one
+ * long side against the wall (as most small Danish bedrooms are furnished), a nightstand on the
+ * open side and as much floor as is left at the foot.
+ */
+function tightBed(ctx: Ctx, kind: string, bw: number) {
+  const { b } = ctx;
+  const area = polyArea(ctx.poly);
+  const W = b.maxX - b.minX, H = b.maxY - b.minY;
+  // a 140 cm double still goes into a corner of a 6.5 m² room; else 120, then a single
+  const sizes: [string, number][] = kind === 'bed-double' || (area >= 6.5 && Math.max(W, H) >= 2.6)
+    ? [['bed-double', Math.min(bw, 1.6)], ['bed-double', 1.4], ['bed-double', 1.2], ['bed-single', 0.9]]
+    : [['bed-single', bw]];
+  const seen = new Set<string>();
+  for (const [k, w] of sizes) {
+    if (seen.has(k + w)) continue;
+    seen.add(k + w);
+    const def = DEF[k];
+    for (const e of bedEdges(ctx, w + 0.05, def.d + 0.05)) {
+      for (const pref of ['start', 'end'] as const) {
+        const bed = tryPlace(ctx, k, e, pref, { w, d: def.d });
+        if (!bed) continue;
+        const along = alongOf(ctx, e, bed);
+        const open = pref === 'start' ? 1 : -1;
+        tryPlace(ctx, 'nightstand', e, along + open * (w / 2 + 0.25), { maxShift: 0.1 });
+        // 50 cm to get in on the open side
+        reserve(ctx, open > 0 ? edgeBox(ctx, e, along + w / 2, along + w / 2 + 0.5, 0.42, def.d) : edgeBox(ctx, e, along - w / 2 - 0.5, along - w / 2, 0.42, def.d));
+        const footRoom = depthFrom(b, e) - def.d;
+        reserve(ctx, edgeBox(ctx, e, along - w / 2, along + w / 2, def.d, def.d + Math.max(0, Math.min(0.6, footRoom))));
+        ctx.bed = { e, it: bed };
+        ctx.cost += 2;
+        ctx.notes.push(`Small room: a ${Math.round(w * 100)} cm bed in the corner against the ${WALL_NAME[e]} wall, ${Math.max(0, Math.round(footRoom * 100))} cm free at the foot.`);
+        return;
+      }
+    }
+  }
+  ctx.missed.push('Bed: the room is too small for a bed with a way to get in.');
 }
 
 function placeDesk(ctx: Ctx, sizes: [number, number][]): boolean {
@@ -988,7 +1031,11 @@ function layoutRoom(ctx: Ctx, room: Room) {
           for (const e of edges) if ((ok = !!tryPlace(ctx, 'shower', e, 'end', { w: Math.min(sz, minDim), d: Math.min(sz, minDim) }))) break;
           if (ok) break;
         }
-        if (!ok) ctx.missed.push('Shower: no corner of 80 × 80 cm clear of the door.');
+        // Small baths often draw the shower as just a floor drain beside the fittings
+        if (!ok) {
+          if (has('toilet') || has('vanity')) ctx.notes.push('No shower drawn; the open floor by the drain is the shower area.');
+          else ctx.missed.push('Shower: no corner of 80 × 80 cm clear of the door.');
+        }
       }
       // 60 cm in front of the toilet and the basin
       if (!has('toilet')) for (const e of edges) if (tryPlace(ctx, 'toilet', e, 'start', { clearance: 0.6 })) break;

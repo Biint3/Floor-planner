@@ -155,7 +155,7 @@ function strips(mask: Uint8Array, w: number, h: number, horizontal: boolean, min
   return done;
 }
 
-interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean; window?: boolean }
+interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean; window?: boolean; facade?: boolean }
 
 function mergeCollinear(list: Strip[], maxGap: number, horiz: boolean, gaps: Gap[]): Strip[] {
   list.sort((p, q) => p.c - q.c || p.a - q.a);
@@ -332,10 +332,13 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
    * to the open leaf (20–90°), plus the leaf itself drawn as a straight line at that angle.
    * Returns a confidence in 0..1.
    */
-  const doorScore = (g: Gap, hingeU: number, dirU: number, side: number, r: number) => {
+  // Most plans swing the leaf from the wall face; some (thick walls) from the wall's centre line
+  const doorScore = (g: Gap, hingeU: number, dirU: number, side: number, r: number) =>
+    Math.max(doorScoreAt(g, hingeU, dirU, side, r, g.t / 2), g.t > T * 1.2 ? doorScoreAt(g, hingeU, dirU, side, r, 0) : 0);
+  const doorScoreAt = (g: Gap, hingeU: number, dirU: number, side: number, r: number, off: number) => {
     const P = (rho: number, deg: number) => {
       const th = (deg * Math.PI) / 180;
-      return pt(g, hingeU + dirU * rho * Math.cos(th), side * (g.t / 2 + rho * Math.sin(th)));
+      return pt(g, hingeU + dirU * rho * Math.cos(th), side * (off + rho * Math.sin(th)));
     };
     const tol = Math.max(2.5, r * 0.07);
     const hit: boolean[] = [];
@@ -383,6 +386,24 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     return best;
   };
 
+  /** Glazing set in a niche: thin lines parallel to the gap a little outside the wall line
+   *  (windows in a stepped-out bay). Only thin lines count, not the body of another wall. */
+  const nicheCoverage = (g: Gap) => {
+    const span = g.to - g.from - 4;
+    if (span <= 0) return 0;
+    const cov = (k: number) => {
+      let hits = 0;
+      for (let u = g.from + 2; u < g.to - 2; u += 1) { const [x, y] = pt(g, u, k); if (darkAt(x, y)) hits++; }
+      return hits / span;
+    };
+    let best = 0;
+    for (const sgn of [1, -1]) for (let d = g.t / 2 + 1; d <= g.t / 2 + T * 4; d += 1) {
+      const c = cov(sgn * d);
+      if (c > best && (cov(sgn * (d + 3)) < 0.5 || cov(sgn * (d - 3)) < 0.5)) best = c;
+    }
+    return best;
+  };
+
   type Found = { kind: PxOpening['kind']; hinge?: number; side?: number };
   const classifyGap = (g: Gap): Found | null => {
     const len = g.to - g.from;
@@ -406,6 +427,8 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     // Glazing drawn right across the gap is a window, even when lettering just beside it (a "2,89m"
     // printed against the wall) looks like two half arcs; real double doors leave the gap open.
     if (bestArc?.kind === 'double' && bestScore < 0.85 && lineCoverage(g) > 0.95) return { kind: 'window' };
+    // a window in a niche: the gap itself is open, its glazing sits just outside the wall line
+    if ((!bestArc || (bestArc.kind === 'double' && bestScore < 0.85)) && lineCoverage(g) < 0.5 && nicheCoverage(g) > 0.75) return { kind: 'window' };
     if (bestArc) return bestArc;
     if (lineCoverage(g) > 0.75) return { kind: 'window' };
     if (g.bridged) return len < T * 3 ? { kind: 'gap' } : null;
@@ -413,10 +436,41 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     return { kind: 'gap' };
   };
 
+  // A merged run whose gap reaches from one crossing wall to the next is no opening: the wall
+  // simply isn't there (an entry open to its corridor). Split it again.
+  const openRuns: Gap[] = [];
+  {
+    const crossesAt = (g: Gap, u: number) => walls.some((o) => {
+      if (isH(o) === g.horiz) return false;
+      const oc = g.horiz ? o.x1 : o.y1;
+      if (Math.abs(oc - u) > o.t / 2 + 3) return false;
+      const s0 = g.horiz ? Math.min(o.y1, o.y2) : Math.min(o.x1, o.x2), s1 = g.horiz ? Math.max(o.y1, o.y2) : Math.max(o.x1, o.x2);
+      return s0 < g.c - g.t / 2 - T * 3 && s1 > g.c + g.t / 2 + T * 3;
+    });
+    for (let i = gaps.length - 1; i >= 0; i--) {
+      const g = gaps[i];
+      if (g.bridged || !crossesAt(g, g.from) || !crossesAt(g, g.to)) continue;
+      const wi = walls.findIndex((wl) => isH(wl) === g.horiz && Math.abs((g.horiz ? wl.y1 : wl.x1) - g.c) < g.t
+        && (g.horiz ? Math.min(wl.x1, wl.x2) : Math.min(wl.y1, wl.y2)) < g.from && (g.horiz ? Math.max(wl.x1, wl.x2) : Math.max(wl.y1, wl.y2)) > g.to);
+      if (wi < 0) continue;
+      const wl = walls[wi];
+      const lo = g.horiz ? Math.min(wl.x1, wl.x2) : Math.min(wl.y1, wl.y2), hi = g.horiz ? Math.max(wl.x1, wl.x2) : Math.max(wl.y1, wl.y2);
+      const piece = (a: number, b: number): PxWall => (g.horiz ? { x1: a, y1: wl.y1, x2: b, y2: wl.y1, t: wl.t } : { x1: wl.x1, y1: a, x2: wl.x1, y2: b, t: wl.t });
+      walls.splice(wi, 1, piece(lo, g.from), piece(g.to, hi));
+      openRuns.push(...gaps.splice(i, 1));
+    }
+  }
+
   // Bridge dangling wall ends across glazing or door openings to the wall they point at.
   // Facades drawn as thin window lines otherwise leave rooms open.
   {
     const maxBridge = Math.max(w, h) * 0.3;
+    const env = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const o of walls) {
+      env.x0 = Math.min(env.x0, o.x1, o.x2); env.x1 = Math.max(env.x1, o.x1, o.x2);
+      env.y0 = Math.min(env.y0, o.y1, o.y2); env.y1 = Math.max(env.y1, o.y1, o.y2);
+    }
+    const onEnvelope = (c: number, hz: boolean) => (hz ? Math.min(Math.abs(c - env.y0), Math.abs(c - env.y1)) : Math.min(Math.abs(c - env.x0), Math.abs(c - env.x1))) < T * 2;
     const connected = (wl: PxWall, x: number, y: number) =>
       walls.some((o) => o !== wl && distToWall(x, y, o) < o.t / 2 + wl.t / 2 + 3);
     for (const wl of walls) {
@@ -430,6 +484,7 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
         const dir = hz ? Math.sign(ex - ox) : Math.sign(ey - oy);
         if (!dir) continue;
         const eu = hz ? ex : ey, ec = hz ? ey : ex;
+        if (openRuns.some((r) => r.horiz === hz && Math.abs(r.c - ec) < r.t && (Math.abs(r.from - eu) < 2 || Math.abs(r.to - eu) < 2))) continue;
         let bestD = Infinity, stopU = 0, target: PxWall | null = null;
         for (const o of walls) {
           if (o === wl) continue;
@@ -449,8 +504,20 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
         if (!target || bestD > maxBridge) continue;
         const g: Gap = { horiz: hz, c: ec, t: wl.t, from: Math.min(eu, stopU), to: Math.max(eu, stopU), bridged: true };
         let f = classifyGap(g);
-        if (atCorner) { f = lineCoverage(g) > 0.75 ? { kind: 'window' } : null; g.window = true; }
+        // A break in the outer wall line between two pieces of the same facade is a row of
+        // openings (window, French doors, window): close it and sort the pieces out below
+        if (!f && !atCorner && isH(target) === hz && onEnvelope(ec, hz)) { f = { kind: 'window' }; g.facade = true; }
+        // A door leaf with its swing arc is evidence too (a front door beside a corner).
+        if (atCorner && !(f?.kind === 'door' && f.side !== undefined)) { f = lineCoverage(g) > 0.75 ? { kind: 'window' } : null; g.window = true; }
         if (!f) continue;
+        // A thin line running close beside a parallel wall is the front of kitchen units or a
+        // wardrobe, not glazing: windows sit in facades, not 60 cm in front of another wall
+        if (f.kind === 'window' && walls.some((o) => {
+          if (o === wl || isH(o) !== hz) return false;
+          const oc = hz ? o.y1 : o.x1, d = Math.abs(oc - ec);
+          const s0 = hz ? Math.min(o.x1, o.x2) : Math.min(o.y1, o.y2), s1 = hz ? Math.max(o.x1, o.x2) : Math.max(o.y1, o.y2);
+          return d > (o.t + wl.t) / 2 && d < T * 9 && Math.min(s1, g.to) - Math.max(s0, g.from) > (g.to - g.from) * 0.6;
+        })) continue;
         const newU = isH(target) !== hz ? (hz ? target.x1 : target.y1) : stopU;
         if (hz) { if (end === 1) wl.x1 = newU; else wl.x2 = newU; } else { if (end === 1) wl.y1 = newU; else wl.y2 = newU; }
         if (f.kind !== 'gap') gaps.push(g);
@@ -515,6 +582,43 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     snapEnds(walls);
   }
 
+  /** A row of openings in a facade: glazed runs are windows, the open runs between them doors. */
+  const facadeSplit = (g: Gap): { g: Gap; f: Found }[] => {
+    const hit = (u: number) => {
+      for (let k = -g.t / 2 - 1; k <= g.t / 2 + 1; k += 1) { const [x, y] = pt(g, u, k); if (darkAt(x, y)) return true; }
+      return false;
+    };
+    const runs: { a: number; b: number; on: boolean }[] = [];
+    let holeFrom = -1;
+    for (let u = g.from; u <= g.to; u++) {
+      const on = u < g.to && hit(u);
+      const last = runs[runs.length - 1];
+      if (on) {
+        if (last?.on && holeFrom >= 0 && u - holeFrom <= 3) { last.b = u; holeFrom = -1; continue; }
+        if (last?.on && holeFrom < 0) { last.b = u; continue; }
+        if (holeFrom >= 0 && last?.on) runs.push({ a: holeFrom, b: u, on: false });
+        runs.push({ a: u, b: u, on: true }); holeFrom = -1;
+      } else if (last?.on && holeFrom < 0) holeFrom = u;
+    }
+    // rebuild a clean alternating list over the whole gap
+    const parts: { a: number; b: number; on: boolean }[] = [];
+    let cur = g.from;
+    for (const r of runs.filter((r) => r.on && r.b - r.a >= T * 3)) {
+      if (r.a > cur) parts.push({ a: cur, b: r.a, on: false });
+      parts.push({ a: r.a, b: r.b, on: true }); cur = r.b;
+    }
+    if (cur < g.to) parts.push({ a: cur, b: g.to, on: false });
+    const out: { g: Gap; f: Found }[] = [];
+    for (const r of parts) {
+      if (r.b - r.a < T * 2) continue;
+      const sub: Gap = { ...g, from: r.a, to: r.b, facade: false, bridged: true };
+      if (r.on) { out.push({ g: sub, f: { kind: 'window' } }); continue; }
+      const f = classifyGap(sub);
+      if (f && f.kind !== 'gap') out.push({ g: sub, f });
+    }
+    return out;
+  };
+
   /**
    * A gap can hold a door next to a glazed panel (terrace doors) or a door beside a step in the
    * wall. If the whole gap isn't one door, look for a door swinging from one end and classify
@@ -522,10 +626,11 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
    */
   const splitGap = (g: Gap, depth = 0): { g: Gap; f: Found }[] => {
     if (g.window) return [{ g, f: { kind: 'window' } }];
+    if (g.facade) return facadeSplit(g);
     const whole = classifyGap(g);
     if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
     // glazing right across: one window (a terrace door leaves part of the gap without a line)
-    if (whole?.kind === 'window' && lineCoverage(g) > 0.95) return [{ g, f: whole }];
+    if (whole?.kind === 'window' && (lineCoverage(g) > 0.95 || nicheCoverage(g) > 0.75)) return [{ g, f: whole }];
     const len = g.to - g.from;
     if (depth < 2 && len > T * 5) {
       let best: { r: number; hinge: number; dir: number; side: number } | null = null, bs = 0.62;

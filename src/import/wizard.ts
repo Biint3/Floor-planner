@@ -452,6 +452,9 @@ export function openImportWizard(onDone: () => void) {
       if (ocrFor === src) st.textContent = 'Could not read the labels. Set the scale and name rooms by hand.';
     }
   };
+  // Printed room names and dimensions, kept out of fixture detection
+  const labelBoxes = () => (ocrWords ?? []).filter((w) => w.conf >= 25 && Math.max(w.x1 - w.x0, w.y1 - w.y0) < (source?.w ?? 1e9) * 0.25
+    && (/^\d{1,2}[,.]\d{1,2}\s*m?$/i.test(w.text.trim()) || /\p{L}{3,}/u.test(w.text)));
   // Trace again with the lettering blanked out, so bold labels don't become walls.
   const applyTextMask = () => {
     if (!ocrWords) return;
@@ -540,7 +543,7 @@ export function openImportWizard(onDone: () => void) {
       return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly, labels: at };
     });
     // Kitchen units, sanitary ware and built-in wardrobes drawn on the plan
-    try { geo.furniture.push(...detectFixtures(prepared!, traced, geo.rooms, mpp, +thr.value)); } catch (e) { console.error(e); }
+    try { geo.furniture.push(...detectFixtures(prepared!, traced, geo.rooms, mpp, +thr.value, labelBoxes())); } catch (e) { console.error(e); }
     const named = geo.rooms.length - unnamed;
     pending = {
       geo, mpp, height: labels?.ceiling,

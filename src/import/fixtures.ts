@@ -17,7 +17,8 @@ interface Box { minX: number; minY: number; maxX: number; maxY: number }
  * and a shape becomes a fixture when its size and place fit one (a 60 cm deep run along a kitchen
  * wall, a free-standing block in the kitchen, a toilet against a bathroom wall…).
  */
-export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp: number, threshold: number): Furniture[] {
+export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp: number, threshold: number,
+  words: { x0: number; y0: number; x1: number; y1: number }[] = []): Furniture[] {
   const { width: W, height: H, k } = p;
   if (!rooms.length || !(mpp > 0)) return [];
   const s = k * mpp; // metres per analysis pixel
@@ -37,6 +38,8 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     if (horizOf(w)) fill(w.x1 / k - ht, w.y1 / k - ht, w.x2 / k + ht, w.y2 / k + ht);
     else fill(w.x1 / k - ht, w.y1 / k - ht, w.x2 / k + ht, w.y2 / k + ht);
   }
+  // Printed labels and dimensions (source px): their faint letter edges would glue shapes together
+  for (const wd of words) fill(wd.x0 / k - 1, wd.y0 / k - 1, wd.x1 / k + 1, wd.y1 / k + 1);
   for (const o of tr.openings) {
     if (o.kind === 'window' || o.kind === 'gap') continue;
     const w = tr.walls[o.wall];
@@ -131,14 +134,24 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     outer: for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) {
       const A = groups[a], B = groups[b];
       if (A.room !== B.room) continue;
-      if (A.minX - join > B.maxX || B.minX - join > A.maxX || A.minY - join > B.maxY || B.minY - join > A.maxY) continue;
-      // Kitchen units drawn side by side join up; elsewhere only a shape drawn inside another one
-      // (the drain in a shower, a tap on a basin) does, so a toilet next to a shower stays apart
       const r = rooms[A.room];
-      if (!(r && (r.type === 'kitchen' || isOpenPlanKitchen(r.name)))) {
-        const ix = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX), iy = Math.min(A.maxY, B.maxY) - Math.max(A.minY, B.minY);
-        const areaOf = (q: Box) => (q.maxX - q.minX + 1) * (q.maxY - q.minY + 1);
-        if (ix <= 0 || iy <= 0 || ix * iy < 0.5 * Math.min(areaOf(A), areaOf(B))) continue;
+      const isKitchen = !!r && (r.type === 'kitchen' || isOpenPlanKitchen(r.name));
+      const ix = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX), iy = Math.min(A.maxY, B.maxY) - Math.max(A.minY, B.minY);
+      const areaOf = (q: Box) => (q.maxX - q.minX + 1) * (q.maxY - q.minY + 1);
+      const nested = ix > 0 && iy > 0 && ix * iy >= 0.5 * Math.min(areaOf(A), areaOf(B));
+      // A tall unit (fridge, oven column) drawn as its own box a hair apart, in line with a run
+      const small = (q: Box) => Math.max(q.maxX - q.minX, q.maxY - q.minY) < px(0.3);
+      const inLine = isKitchen && !small(A) && !small(B) && (
+        (Math.max(A.minX, B.minX) - Math.min(A.maxX, B.maxX) <= px(0.15) && iy >= 0.6 * Math.min(A.maxY - A.minY, B.maxY - B.minY)
+          && (Math.abs(A.minY - B.minY) <= px(0.08) || Math.abs(A.maxY - B.maxY) <= px(0.08)))
+        || (Math.max(A.minY, B.minY) - Math.min(A.maxY, B.maxY) <= px(0.15) && ix >= 0.6 * Math.min(A.maxX - A.minX, B.maxX - B.minX)
+          && (Math.abs(A.minX - B.minX) <= px(0.08) || Math.abs(A.maxX - B.maxX) <= px(0.08))));
+      if (!inLine) {
+        if (A.minX - join > B.maxX || B.minX - join > A.maxX || A.minY - join > B.maxY || B.minY - join > A.maxY) continue;
+        // Kitchen units drawn side by side join up; elsewhere only a shape drawn inside another one
+        // (the drain in a shower, a tap on a basin) does, so a toilet next to a shower stays apart.
+        // Small marks (letters of a printed dimension) join a kitchen unit only when inside it.
+        if (!nested && (!isKitchen || small(A) || small(B))) continue;
       }
       A.minX = Math.min(A.minX, B.minX); A.minY = Math.min(A.minY, B.minY);
       A.maxX = Math.max(A.maxX, B.maxX); A.maxY = Math.max(A.maxY, B.maxY); A.n += B.n;
@@ -182,6 +195,32 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     if (e === 'n' || e === 's') { const y = e === 'n' ? g.maxY : g.minY; for (let x = g.minX; x <= g.maxX; x++) { n++; if (at(x, y)) hit++; } }
     else { const x = e === 'w' ? g.maxX : g.minX; for (let y = g.minY; y <= g.maxY; y++) { n++; if (at(x, y)) hit++; } }
     return n ? hit / n : 0;
+  };
+  /** The front edge of units standing against wall `e` of box `m` (metres): the line parallel to
+   *  the wall, 0.45–0.85 m out, with the most ink, if it runs at least 0.9 m and 70% of the box. */
+  const frontLine = (m: Box, edges: Edge[]): { e: Edge; d: number; a: number; b: number } | null => {
+    let best: { e: Edge; d: number; a: number; b: number; cov: number } | null = null;
+    for (const e of edges) {
+      const hz = e === 'n' || e === 's';
+      const lo = Math.round((hz ? m.minX : m.minY) / s), hi = Math.round((hz ? m.maxX : m.maxY) / s);
+      const face = e === 'n' ? m.minY : e === 's' ? m.maxY : e === 'w' ? m.minX : m.maxX;
+      const sgn = e === 'n' || e === 'w' ? 1 : -1;
+      for (let d = 0.45; d <= 0.85; d += s) {
+        const c = Math.round((face + sgn * d) / s);
+        let n = 0, first = -1, last = -1;
+        for (let u = lo; u <= hi; u++) {
+          let on = false;
+          for (let k2 = -1; k2 <= 1 && !on; k2++) {
+            const x = hz ? u : c + k2, y = hz ? c + k2 : u;
+            on = x >= 0 && y >= 0 && x < W && y < H && !!ink[y * W + x];
+          }
+          if (on) { n++; if (first < 0) first = u; last = u; }
+        }
+        const cov = n / Math.max(1, hi - lo + 1);
+        if (cov >= 0.7 && (last - first) * s >= 0.9 && (!best || cov > best.cov)) best = { e, d, a: first * s, b: (last + 1) * s, cov };
+      }
+    }
+    return best;
   };
   const inkIn = (g: Box) => {
     let c = 0, n = 0;
@@ -290,6 +329,17 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     if (kitchen) {
       const e = pick(0.45, 0.85);
       if (e && lenOf(e) >= 0.9 && rect >= 0.35) { add('kitchen-run', m, e, Math.min(0.65, Math.max(0.55, depthOf(e)))); continue; }
+      // Counter front: a straight line 45–85 cm out from the wall along most of the shape (a label
+      // printed in front of the units can make the shape itself too deep)
+      const front = frontLine(m, edges);
+      if (front) {
+        const b: Box = { ...m };
+        if (front.e === 'n') b.maxY = b.minY + front.d; else if (front.e === 's') b.minY = b.maxY - front.d;
+        else if (front.e === 'w') b.maxX = b.minX + front.d; else b.minX = b.maxX - front.d;
+        if (front.e === 'n' || front.e === 's') { b.minX = front.a; b.maxX = front.b; } else { b.minY = front.a; b.maxY = front.b; }
+        add('kitchen-run', b, front.e, Math.min(0.65, Math.max(0.55, front.d)));
+        continue;
+      }
       // L-shaped kitchen: two runs meeting in a corner, empty floor inside the L
       const corner: Edge[] = [...edges.filter((x) => x === 'n' || x === 's').slice(0, 1), ...edges.filter((x) => x === 'e' || x === 'w').slice(0, 1)];
       if (corner.length === 2 && small >= 0.9 && rect >= 0.3) {
