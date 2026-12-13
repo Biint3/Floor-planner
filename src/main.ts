@@ -1,5 +1,5 @@
 import './style.css';
-import { openDesigner } from './designer-ui';
+import { designerOpen, openDesigner } from './designer-ui';
 import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
@@ -180,8 +180,13 @@ function renderFloors() {
 document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => {
   b.onclick = () => store.setUI({ tool: b.dataset.tool as Tool }, 'tool');
 });
-$('[data-act=undo]').onclick = () => store.undo();
-$('[data-act=redo]').onclick = () => store.redo();
+// while the designer is open its preview is not a step of its own: Cancel undoes it
+const undo = (redo = false) => {
+  if (designerOpen()) { toast('Close the designer first: Cancel puts the room back as it was.'); return; }
+  if (redo) store.redo(); else store.undo();
+};
+$('[data-act=undo]').onclick = () => undo();
+$('[data-act=redo]').onclick = () => undo(true);
 
 // ------------------------------------------------------------------ bottom bar
 
@@ -1097,8 +1102,8 @@ async function exportPlanPng() {
 window.addEventListener('keydown', (e) => {
   if (isTyping(e) || document.querySelector('.modal-backdrop')) return;
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
-  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); store.redo(); return; }
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
   if (mod) return;
   if (store.ui.view === 'walk') return;

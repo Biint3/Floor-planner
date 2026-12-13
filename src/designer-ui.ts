@@ -21,6 +21,8 @@ const MODES: { id: Mode; name: string; hint: string }[] = [
 ];
 
 let open: HTMLElement | null = null;
+/** Whether the designer panel is open (undo waits until it is closed: Cancel undoes its preview). */
+export const designerOpen = () => !!open?.isConnected;
 
 const inRoom = (fu: Furniture, r: Room) => pointInPoly(fu, r.poly);
 /** Room types that have wishes, in the order the panel lists them. */
@@ -28,19 +30,23 @@ const WISH_TYPES: RoomType[] = ['living', 'bedroom', 'office', 'kitchen', 'bath'
 
 export function openDesigner(start: { roomId?: string } = {}) {
   open?.querySelector<HTMLButtonElement>('.d-cancel')?.click();
-  const p = store.project;
+  // always the project as it is now (undo and opening a project replace the object)
+  const P = () => store.project;
   const sel = store.ui.selection;
-  const floor = () => p.floors[store.ui.floorIndex];
-  const room = start.roomId ? floor().rooms.find((r) => r.id === start.roomId) : sel?.type === 'room' ? floor().rooms.find((r) => r.id === sel.id) : undefined;
+  const floor = () => P().floors[store.ui.floorIndex];
+  let room = start.roomId ? floor().rooms.find((r) => r.id === start.roomId) : sel?.type === 'room' ? floor().rooms.find((r) => r.id === sel.id) : undefined;
+  const roomId = room?.id;
+  /** The selected room as it is in the current project. */
+  const fresh = () => { if (roomId) room = floor().rooms.find((r) => r.id === roomId) ?? room; };
   if (sel && sel.type !== 'room') store.ui.selection = null;
 
-  let styleId = p.style ?? 'nordic';
+  let styleId = P().style ?? 'nordic';
   let density: Density = styleById(styleId).density;
   let densityTouched = false;
   let scope: Scope = room ? 'room' : 'floor';
   let mode: Mode = 'replace';
-  const hasFurniture = p.floors.some((f) => f.furniture.some((fu) => !keepOnRefurnish(fu)));
-  if (hasFurniture && !room && p.style) mode = 'restyle';
+  const hasFurniture = P().floors.some((f) => f.furniture.some((fu) => !keepOnRefurnish(fu)));
+  if (hasFurniture && !room && P().style) mode = 'restyle';
   /** Wishes per room type set in the panel (unset = each room's own, else the designer decides). */
   let wishes: Partial<Record<RoomType, Wishes>> = {};
   const roomWishes = () => { wishes = room ? { [room.type]: { ...(room.wishes as Wishes | undefined) } } : {}; };
@@ -53,11 +59,11 @@ export function openDesigner(start: { roomId?: string } = {}) {
   let chatReq = '', chatReply = '', chatOpen = false, chatErr = '';
 
   // everything is restored from here on each change, and on Cancel
-  const original = JSON.stringify(p.floors.map((f) => f.furniture));
+  const original = JSON.stringify(P().floors.map((f) => f.furniture));
   store.checkpoint();
-  const restore = () => { const saved = JSON.parse(original) as Furniture[][]; p.floors.forEach((f, i) => { f.furniture = saved[i]; }); };
+  const restore = () => { const saved = JSON.parse(original) as Furniture[][]; P().floors.forEach((f, i) => { f.furniture = saved[i]; }); };
   /** What was in the selected room before the designer opened. */
-  const roomBefore = () => room ? (JSON.parse(original) as Furniture[][])[store.ui.floorIndex].filter((fu) => inRoom(fu, room)) : [];
+  const roomBefore = () => { const r = room; return r ? (JSON.parse(original) as Furniture[][])[store.ui.floorIndex].filter((fu) => inRoom(fu, r)) : []; };
 
   const el = document.createElement('div');
   el.className = 'designer';
@@ -66,7 +72,7 @@ export function openDesigner(start: { roomId?: string } = {}) {
 
   const targets = (): [Floor, Room[]][] => {
     if (scope === 'room' && room) return [[floor(), [room]]];
-    const fs = scope === 'house' ? p.floors : [floor()];
+    const fs = scope === 'house' ? P().floors : [floor()];
     return fs.map((f) => [f, f.rooms]);
   };
   /** The wishes a room is furnished with: the panel's for its type over the room's own. */
@@ -77,6 +83,7 @@ export function openDesigner(start: { roomId?: string } = {}) {
   };
 
   const apply = () => {
+    fresh();
     restore();
     const s = styleById(styleId);
     let added = 0, rooms = 0, recoloured = 0;
@@ -128,7 +135,7 @@ export function openDesigner(start: { roomId?: string } = {}) {
 
   const close = () => { el.remove(); if (open === el) open = null; document.removeEventListener('keydown', onKey, true); };
   const keep = () => {
-    p.style = styleId;
+    P().style = styleId;
     // remember the wishes on each room, so re-furnishing later honours them
     if (mode !== 'restyle') for (const [, rs] of targets()) for (const r of rs) {
       const w = Object.fromEntries(Object.entries(effective(r)).filter(([, v]) => v !== undefined));
@@ -145,6 +152,8 @@ export function openDesigner(start: { roomId?: string } = {}) {
     store.changed('project');
   };
   const onKey = (e: KeyboardEvent) => {
+    // typing in the chat boxes: Enter is a new line, not "keep"
+    if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
     if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
     else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.stopPropagation(); keep(); }
   };
@@ -193,8 +202,8 @@ export function openDesigner(start: { roomId?: string } = {}) {
     const s = styleById(styleId);
     const scopes: { id: Scope; name: string; hint: string; disabled?: boolean }[] = [
       ...(room ? [{ id: 'room' as Scope, name: esc(room.name), hint: 'Only the selected room' }] : []),
-      { id: 'floor', name: p.floors.length > 1 ? esc(floor().name) : 'Whole home', hint: 'Every room on this floor' },
-      ...(p.floors.length > 1 ? [{ id: 'house' as Scope, name: 'All floors', hint: 'Every room in the house' }] : []),
+      { id: 'floor', name: P().floors.length > 1 ? esc(floor().name) : 'Whole home', hint: 'Every room on this floor' },
+      ...(P().floors.length > 1 ? [{ id: 'house' as Scope, name: 'All floors', hint: 'Every room in the house' }] : []),
     ];
     el.innerHTML = `
       <header>
@@ -258,15 +267,23 @@ export function openDesigner(start: { roomId?: string } = {}) {
       reply.oninput = () => { chatReply = reply.value; };
       // typing in the boxes must not trigger the panel's Enter = keep
       for (const t of [req, reply]) t.onkeydown = (e) => e.stopPropagation();
-      chatEl.querySelector<HTMLButtonElement>('.d-copy')!.onclick = () =>
-        copy(buildRoomPrompt(room, floor(), roomBefore(), styleById(styleId), chatReq), 'Prompt copied. Paste it into a new Claude chat.');
+      chatEl.querySelector<HTMLButtonElement>('.d-copy')!.onclick = () => { fresh(); return room &&
+        copy(buildRoomPrompt(room, floor(), roomBefore(), styleById(styleId), chatReq), 'Prompt copied. Paste it into a new Claude chat.'); };
       chatEl.querySelector<HTMLButtonElement>('.d-place')!.onclick = () => {
         chatErr = '';
+        fresh();
+        if (!room) return;
         try {
           chat = parseRoomReply(chatReply, room, floor(), roomBefore(), styleById(styleId));
           mode = 'replace';
         } catch (e) { chat = null; chatErr = e instanceof Error ? e.message : String(e); }
         render(); apply();
+        // the plan shows the current project: make sure the pieces really landed there
+        const placed = chat?.items[0];
+        if (placed && !store.floor.furniture.some((fu) => fu.id === placed.id)) {
+          chatErr = 'The layout could not be placed in the open project. Cancel, open the designer again and press Place it once more.';
+          chat = null; render(); apply();
+        }
       };
       chatEl.querySelector<HTMLButtonElement>('.d-unchat')?.addEventListener('click', () => { chat = null; chatErr = ''; render(); apply(); });
       chatEl.querySelector<HTMLButtonElement>('.d-fix')?.addEventListener('click', () => { if (chat) copy(fixupPrompt(chat.problems), 'Fix-up message copied. Send it in the same Claude chat.'); });
