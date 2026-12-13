@@ -113,6 +113,13 @@ export class ThreeView {
   private raf = 0;
   private composer: EffectComposer;
   private ao: GTAOPass;
+  private bloom: UnrealBloomPass;
+  /** Draw frames until then (ms): something changed and textures or models may still be arriving. */
+  private dirtyUntil = 0;
+  /** Last time the camera moved (ms): while it moves the costly passes are skipped. */
+  private lastMotion = -1e9;
+  /** A full-quality frame is owed once the camera stops. */
+  private owed = false;
   /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
   private sky: { env: THREE.Texture; bg: THREE.Texture } | null = null;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
@@ -145,10 +152,12 @@ export class ThreeView {
 
   constructor(el: HTMLElement) {
     this.el = el;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // the sun's shadows only change with the scene or the hour, not with the camera: draw them on demand
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     el.append(this.renderer.domElement);
@@ -169,13 +178,18 @@ export class ThreeView {
     this.ao.blendIntensity = 0.9;
     this.composer.addPass(this.ao);
     // a soft glow around lamps, LED strips and bright window light
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.screenSpacePanning = true;
+    this.controls.addEventListener('change', () => { this.lastMotion = performance.now(); });
+    // textures and models load in the background: keep drawing (and re-cast shadows) as they arrive
+    const mgr = THREE.DefaultLoadingManager, prev = mgr.onProgress;
+    mgr.onProgress = (...a) => { prev?.(...a); this.invalidate(true); };
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
@@ -214,10 +228,24 @@ export class ThreeView {
     this.bar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => this.onItemAction?.(b.dataset.a as 'left'); });
     el.append(this.bar);
     this.bindEdit();
+    // any pointer or key input may change what is shown (selection, dragging, handles)
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointerdown', () => this.invalidate());
+    canvas.addEventListener('pointermove', (e) => { if (e.buttons || this.drag) this.invalidate(!!this.drag?.moved); });
+    canvas.addEventListener('pointerup', () => this.invalidate(true));
+    canvas.addEventListener('wheel', () => this.invalidate(), { passive: true });
+    window.addEventListener('keydown', () => { if (this.active) this.invalidate(true); });
+  }
+
+  /** Something in the scene changed: draw again (and re-cast the sun's shadows when `shadows`). */
+  invalidate(shadows = false, ms = 600) {
+    this.dirtyUntil = Math.max(this.dirtyUntil, performance.now() + ms);
+    if (shadows) this.renderer.shadowMap.needsUpdate = true;
   }
 
   setActive(on: boolean) {
     this.active = on;
+    this.invalidate(true);
     cancelAnimationFrame(this.raf);
     if (on) { this.resize(); this.lastT = performance.now(); this.loop(); }
   }
@@ -233,6 +261,7 @@ export class ThreeView {
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = r.width / r.height;
     this.camera.updateProjectionMatrix();
+    this.invalidate();
   }
 
   private loop = () => {
@@ -241,16 +270,42 @@ export class ThreeView {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.lastT) / 1000);
     this.lastT = now;
-    if (this.mode === 'walk') this.stepWalk(dt);
-    else this.controls.update();
-    if (this.mode === 'walk') this.renderer.render(this.scene, this.camera);
-    else this.composer.render();
+    if (this.mode === 'walk') {
+      // walking: draw while a key is held or the view is being turned
+      if (this.keys.size || this.dragLook) { this.stepWalk(dt); this.lastMotion = now; }
+      if (now - this.lastMotion > 150 && now > this.dirtyUntil) return;
+      this.renderer.render(this.scene, this.camera);
+      this.placeBar();
+      return;
+    }
+    this.controls.update();
+    // only draw when something changed; while the camera moves, skip ambient occlusion and glow
+    // (the costly passes), then draw one full-quality frame once it stops
+    const moving = now - this.lastMotion < 120;
+    if (!moving && !this.owed && now > this.dirtyUntil) return;
+    this.ao.enabled = this.bloom.enabled = !moving;
+    this.owed = moving;
+    this.composer.render();
     this.placeBar();
   };
 
   // ------------------------------------------------------------ build
 
+  /** Only the selection changed: move the highlight instead of rebuilding the house. */
+  updateSelection() {
+    const sel = store.ui.selection;
+    for (const [id, g] of this.items) {
+      for (const c of [...g.children]) if (c.userData.sel) { g.remove(c); disposeTree(c); }
+      if (sel?.type === 'furniture' && sel.id === id) {
+        const fu = store.floor.furniture.find((x) => x.id === id);
+        if (fu) g.add(Object.assign(selectionBox(g, fu), { userData: { helper: true, sel: true } }));
+      }
+    }
+    this.invalidate();
+  }
+
   rebuild() {
+    this.invalidate(true, 1200);
     const p = store.project;
     const ui = store.ui;
     this.mode = ui.view;
@@ -369,7 +424,7 @@ export class ThreeView {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
         const sel = store.ui.selection;
-        if (sel?.type === 'furniture' && sel.id === fu.id) fg.add(selectionBox(fg, fu));
+        if (sel?.type === 'furniture' && sel.id === fu.id) fg.add(Object.assign(selectionBox(fg, fu), { userData: { helper: true, sel: true } }));
       }
       g.add(fg);
     }
@@ -569,6 +624,7 @@ export class ThreeView {
   // ------------------------------------------------------------ lighting
 
   applyHour(h: number) {
+    this.invalidate(true);
     const mode = store.ui.view;
     const el = Math.max(-0.2, Math.sin((Math.PI * (h - 5)) / 16)) * (58 * Math.PI) / 180;
     const az = (Math.PI * (h - 5)) / 16;
@@ -587,7 +643,11 @@ export class ThreeView {
     const night = Math.min(1, Math.max(0, (h - 18.5) / 2.5, (6.5 - h) / 1.5));
     this.hemi.intensity = (0.15 + day * 0.45 + (1 - night) * 0.05) * (this.sky ? (mode === 'exterior' ? 0.6 : 1.1) : 1);
     this.hemi.color.setRGB(1 - night * 0.5, 1 - night * 0.4, 1 - night * 0.1);
-    for (const l of this.roomLights) l.intensity = night * 6 + (mode === 'interior' || mode === 'walk' ? 1.5 : 0);
+    for (const l of this.roomLights) {
+      l.intensity = night * 6 + (mode === 'interior' || mode === 'walk' ? 1.5 : 0);
+      // a light at zero still costs every pixel its share of the shading: leave it out of the scene
+      l.visible = l.intensity > 0;
+    }
     this.root.traverse((o) => {
       if ((o as THREE.Mesh).userData?.lamp) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 1.5;
     });
@@ -615,6 +675,7 @@ export class ThreeView {
   // ------------------------------------------------------------ cameras
 
   frame() {
+    this.invalidate();
     const b = this.bounds;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
     const R = Math.max(6, Math.hypot(b.maxX - b.minX, b.maxY - b.minY));
@@ -939,7 +1000,9 @@ export class ThreeView {
   }
 
   screenshot(): string {
-    this.renderer.render(this.scene, this.camera);
+    // drawn and read in one go, so the canvas needs no preserved buffer (which slows every frame)
+    if (this.mode === 'walk') this.renderer.render(this.scene, this.camera);
+    else { this.ao.enabled = this.bloom.enabled = true; this.composer.render(); }
     return this.renderer.domElement.toDataURL('image/png');
   }
 }

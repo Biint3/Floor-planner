@@ -1339,3 +1339,75 @@ export function furnishFloor(f: Floor, rooms: Room[] = f.rooms, opts: FurnishOpt
 
 /** Rooms the furnisher has a plan for. */
 export const furnishable = (r: Room) => r.type !== 'other';
+
+// ---------------------------------------------------------------- outside layouts (Claude chat)
+
+/** What a room looks like to someone furnishing it: its frame, doors and windows per wall. */
+export interface RoomFrame {
+  /** Room bounds (world metres); room-local coordinates start at (minX, minY). */
+  b: BBox;
+  /** Per wall (n/e/s/w): doors and windows as [from, to] metres along it (west→east, north→south). */
+  doors: Record<Edge, [number, number][]>;
+  windows: Record<Edge, [number, number][]>;
+  /** Stretches of each edge that are wall (open-plan sides have none); null when unknown. */
+  walls: Record<Edge, [number, number][]> | null;
+  /** Pieces in the room that stay put (fixtures, radiators, stairs, the user's bikes). */
+  fixed: Furniture[];
+}
+
+export function roomFrame(room: Room, f: Floor): RoomFrame {
+  const ctx = buildCtx(room, f, {});
+  // the door intervals carry 15 cm of clearance each side: hand out the real leaf
+  const doors = Object.fromEntries(EDGES.map((e) => [e, ctx.doors[e].map(([a, c]) => [a + 0.15, c - 0.15] as [number, number])])) as RoomFrame['doors'];
+  return { b: ctx.b, doors, windows: ctx.windows, walls: ctx.walls, fixed: ctx.fixed };
+}
+
+/** Pieces that hang on a wall or from the ceiling, or lie flat: they don't take floor from others. */
+const offFloor = (fu: Furniture) => {
+  const d = DEF[fu.kind];
+  return !!d?.wall || !!d?.ceiling || fu.kind === 'rug' || fu.kind === 'rug-round' || fu.mount === 'wall-horizontal' || fu.mount === 'ceiling';
+};
+
+/**
+ * Checks a layout made outside the designer (a Claude chat) the way the designer checks its own:
+ * inside the room, clear of door swings, not on top of each other or of the fixtures, tall pieces
+ * clear of windows, room for the chairs of a table. One message per problem, naming the piece.
+ */
+export function checkLayout(room: Room, f: Floor, items: Furniture[], label: (fu: Furniture) => string): string[] {
+  const ctx = buildCtx(room, f, {});
+  const out: string[] = [];
+  const fpOf = (fu: Furniture) => footprint(fu.x, fu.y, fu.w, fu.d, fu.rot);
+  const tol = 0.04;
+  const floorFixed = ctx.fixed.filter((x) => !offFloor(x));
+  items.forEach((fu, i) => {
+    const fp = fpOf(fu), name = label(fu), { b } = ctx;
+    const over = [['west', b.minX - fp.minX], ['east', fp.maxX - b.maxX], ['north', b.minY - fp.minY], ['south', fp.maxY - b.maxY]] as const;
+    const worst = over.reduce((p, q) => (q[1] > p[1] ? q : p));
+    if (worst[1] > tol) { out.push(`${name} goes ${Math.round(worst[1] * 100)} cm through the ${worst[0]} wall.`); return; }
+    if (!inRoom(ctx, fp)) { out.push(`${name} is outside the room's outline (it is not a rectangle).`); return; }
+    if (fu.kind === 'pendant') return;
+    if (!DEF[fu.kind]?.wall && !DEF[fu.kind]?.ceiling && fu.kind !== 'rug' && fu.kind !== 'rug-round' && blocksDoorSwing(ctx, fp)) out.push(`${name} is in the swing of a door.`);
+    if (offFloor(fu)) return;
+    for (const x of floorFixed) if (overlap(fp, fpOf(x))) out.push(`${name} overlaps the ${DEF[x.kind]?.label.toLowerCase() ?? x.kind} that stays in the room.`);
+    for (let j = 0; j < i; j++) {
+      const o = items[j];
+      if (offFloor(o) || o.kind === 'pendant') continue;
+      if (overlap(fp, fpOf(o))) out.push(`${name} overlaps ${label(o)}.`);
+    }
+    // tall pieces in front of a window
+    const h = DEF[fu.kind]?.h ?? 0;
+    if (h > 1.2) for (const e of EDGES) {
+      const near = e === 'n' ? fp.minY - b.minY : e === 's' ? b.maxY - fp.maxY : e === 'w' ? fp.minX - b.minX : b.maxX - fp.maxX;
+      if (near > 0.3) continue;
+      const lo = e === 'n' || e === 's' ? fp.minX - b.minX : fp.minY - b.minY, hi = e === 'n' || e === 's' ? fp.maxX - b.minX : fp.maxY - b.minY;
+      if (ctx.windows[e].some(([a, c]) => lo < c - 0.05 && hi > a + 0.05)) out.push(`${name} (${h.toFixed(1)} m tall) stands in front of a window on the ${WALL_NAME[e]} wall.`);
+    }
+    // a table's chairs stand out ~55 cm; they must not land on another piece
+    if (fu.kind === 'dining-table' || fu.kind === 'dining-round') {
+      const z = { minX: fp.minX - 0.5, maxX: fp.maxX + 0.5, minY: fp.minY - 0.5, maxY: fp.maxY + 0.5 };
+      const hit = items.filter((o) => o !== fu && !offFloor(o) && o.kind !== 'pendant' && o.kind !== 'chair' && overlap(z, fpOf(o), 0.05));
+      if (hit.length) out.push(`${name}: its chairs need ~50 cm all round but ${hit.map(label).join(', ')} ${hit.length > 1 ? 'are' : 'is'} in the way.`);
+    }
+  });
+  return out;
+}
