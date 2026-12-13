@@ -447,6 +447,10 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .plan-svg .fu.too-low > * { stroke: #d64532; }
 .plan-svg .fu.too-low { filter: drop-shadow(0 0 0.04px #d64532); }
 .plan-svg .fu.blocked > * { stroke: #d64532; stroke-width: 2; }
+.plan-svg .fixed-badge { pointer-events: none; }
+.plan-svg .fixed-badge circle { fill: #3d4452; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.plan-svg .fixed-badge rect { fill: #fff; }
+.plan-svg .fixed-badge path { fill: none; stroke: #fff; }
 .plan-svg .headroom-badge { pointer-events: none; }
 .plan-svg .headroom-badge circle { fill: #d64532; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .plan-svg .headroom-badge text { fill: #fff; font-weight: 700; }

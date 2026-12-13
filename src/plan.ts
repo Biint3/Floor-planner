@@ -164,6 +164,13 @@ export class PlanView {
         out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
+        if (fu.fixed && !isBike(fu.kind)) {
+          // a small pin in the piece's corner: part of the home, kept by the designer
+          const r = px(7), a = (fu.rot * Math.PI) / 180;
+          const lx = Math.max(0, fu.w / 2 - r * 1.4), ly = -Math.max(0, fu.d / 2 - r * 1.4);
+          const bx = fu.x + lx * Math.cos(a) - ly * Math.sin(a), by = fu.y + lx * Math.sin(a) + ly * Math.cos(a);
+          out.push(`<g class="fixed-badge" transform="translate(${bx} ${by})"><title>Part of the home (drawn on the plan): the designer keeps it and furnishes around it</title><circle r="${r}"/><rect x="${-r * 0.42}" y="${-r * 0.05}" width="${r * 0.84}" height="${r * 0.6}" rx="${r * 0.1}"/><path d="M${-r * 0.26} ${-r * 0.05}V${-r * 0.3}A${r * 0.26} ${r * 0.26} 0 0 1 ${r * 0.26} ${-r * 0.3}V${-r * 0.05}" stroke-width="${px(1.4)}"/></g>`);
+        }
       }
       // way out for the selected bike
       const sf = sel?.type === 'furniture' ? fit.get(sel.id) : undefined;

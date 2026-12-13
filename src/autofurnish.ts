@@ -804,24 +804,40 @@ function bedroom(ctx: Ctx, area: number) {
   const bw = double && rankOf(ctx, 3) ? bw0 - 0.2 : bw0;
   // Layouts to try: the bed centred on its wall, then pushed to one end so a wardrobe fits beside it.
   const edges = vary(ctx, 0, bedEdges(ctx, bw + (double ? 0.9 : 0.1), def.d + 0.6));
-  let layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number }[] = [];
+  let layouts: { e: Edge; pref: 'center' | 'start' | 'end' | number; exact?: boolean }[] = [];
   const builtIn = ctx.have.has('wardrobe');
   if (builtIn) { ctx.notes.push('Built-in wardrobe kept as drawn on the plan.'); if (ctx.wish.wardrobe) ctx.got.add('wardrobe'); }
   const needRobe = want(ctx, 'wardrobe', true) && !builtIn;
-  for (const e of edges.slice(0, 2)) {
+  for (const e of double ? edges : edges.slice(0, 2)) {
     const L = edgeLen(b, e);
-    if (double) layouts.push({ e, pref: 'center' }, { e, pref: L - bw / 2 - 0.5 }, { e, pref: bw / 2 + 0.5 });
+    if (double) {
+      if (edges.indexOf(e) < 2) layouts.push({ e, pref: 'center' }, { e, pref: L - bw / 2 - 0.5 }, { e, pref: bw / 2 + 0.5 });
+      // then every other spot along the wall, nearest the middle first: room for both nightstands
+      // may be just past a wardrobe's door clearance (the walk-in beside the bed can share it)
+      const spots: number[] = [];
+      for (let a = bw / 2 + 0.42; a <= L - bw / 2 - 0.42 + 1e-6; a += 0.05) spots.push(a);
+      spots.sort((p, q) => Math.abs(p - L / 2) - Math.abs(q - L / 2));
+      for (const a of spots) layouts.push({ e, pref: a, exact: true });
+    }
     else layouts.push({ e, pref: 'start' }, { e, pref: 'end' });
   }
   layouts = vary(ctx, 2, layouts);
-  for (let i = 0; i < layouts.length; i++) {
-    const { e: be, pref } = layouts[i];
+  // a double bed first looks for a spot with a nightstand on both sides
+  // then one with a real way in on each side (or the bed against a wall), then anything
+  for (const pass of double ? [2, 1, 0] : [1, 0]) for (let i = 0; i < layouts.length && !ctx.bed; i++) {
+    const both = pass === 2;
+    const { e: be, pref, exact } = layouts[i];
     const mark = { placed: ctx.placed.length, out: ctx.out.length };
-    const bed = tryPlace(ctx, kind, be, pref, { w: bw, d: def.d });
+    const bed = tryPlace(ctx, kind, be, pref, { w: bw, d: def.d, maxShift: exact ? 0 : undefined });
     if (!bed) continue;
     const along = alongOf(ctx, be, bed);
-    tryPlace(ctx, 'nightstand', be, along - bw / 2 - 0.25, { maxShift: 0.1 });
-    if (double) tryPlace(ctx, 'nightstand', be, along + bw / 2 + 0.25, { maxShift: 0.1 });
+    // a 45 cm nightstand, or a slim 40 cm one where that is what fits
+    const stand = (dir: number) => tryPlace(ctx, 'nightstand', be, along + dir * (bw / 2 + 0.25), { maxShift: 0.1 })
+      ?? tryPlace(ctx, 'nightstand', be, along + dir * (bw / 2 + 0.2), { w: 0.4, maxShift: 0.02 });
+    const ns1 = stand(-1);
+    const ns2 = double ? stand(1) : ns1;
+    const gap = Math.min(along - bw / 2, edgeLen(b, be) - along - bw / 2);
+    if ((both && (!ns1 || !ns2)) || (pass === 1 && gap > 0.05 && gap < 0.42)) { ctx.placed.length = mark.placed; ctx.out.length = mark.out; continue; }
     // 60 cm to get in on each side (in front of the nightstands), 60–70 cm at the foot
     const foot = depthFrom(b, be) - def.d >= 1.3 ? 0.7 : 0.6;
     reserve(ctx, edgeBox(ctx, be, along - bw / 2 - 0.6, along - bw / 2, 0.62, def.d));
@@ -836,7 +852,7 @@ function bedroom(ctx: Ctx, area: number) {
         ?? tryPlace(ctx, 'wardrobe', e, 'start', { tall: true, w: 1.0, clearance: 0.7 });
       if (robe) break;
     }
-    if (needRobe && !robe && i < layouts.length - 1) {
+    if (needRobe && !robe && (pass > 0 || i < layouts.length - 1)) {
       // undo and try the next layout
       ctx.placed.length = mark.placed; ctx.out.length = mark.out;
       continue;
@@ -851,7 +867,11 @@ function bedroom(ctx: Ctx, area: number) {
     const doorInView = EDGES.some((e) => e !== be && ctx.doors[e].length);
     if (bw < bw0) ctx.cost += 4;
     if (bw < bw0) ctx.notes.push(`A ${Math.round(bw * 100)} cm bed instead of ${Math.round(bw0 * 100)} cm leaves room for everything.`);
-    ctx.notes.push(`Bed against the ${WALL_NAME[be]} wall${doorInView ? ' with the door in view' : ''}, 60 cm free on each side${robe ? `, wardrobe on the ${WALL_NAME[edgeOf(ctx, robe)]} wall with 90 cm to open it` : ''}.`);
+    const s1 = along - bw / 2, s2 = edgeLen(b, be) - along - bw / 2, side = Math.min(s1, s2);
+    const sides = side >= 0.58 ? '60 cm free on each side'
+      : side < 0.1 ? `one side against the wall, ${Math.round(Math.min(0.6, Math.max(s1, s2)) * 100)} cm free on the other`
+      : `a nightstand and ${Math.round(side * 100)} cm to get in on each side`;
+    ctx.notes.push(`Bed against the ${WALL_NAME[be]} wall${doorInView ? ' with the door in view' : ''}, ${sides}${robe ? `, wardrobe on the ${WALL_NAME[edgeOf(ctx, robe)]} wall with 90 cm to open it` : ''}.`);
     if (needRobe && ctx.wish.wardrobe) gotOrMissed(ctx, 'wardrobe', !!robe, 'Wardrobe: no solid wall left with 70–90 cm in front for the doors.');
     break;
   }
