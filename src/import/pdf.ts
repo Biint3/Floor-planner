@@ -1,6 +1,6 @@
 // Render PDF pages (e.g. a Danish salgsopstilling / brochure) to images in the browser.
 
-export interface PageImage { dataUrl: string; width: number; height: number; page: number }
+export interface PageImage { dataUrl: string; width: number; height: number; page: number; /** text lines, when the PDF has a text layer */ lines: string[] }
 
 export async function pdfToImages(file: File, targetLongEdge = 2600, maxPages = 30): Promise<PageImage[]> {
   const pdfjs = await import('pdfjs-dist');
@@ -22,7 +22,18 @@ export async function pdfToImages(file: File, targetLongEdge = 2600, maxPages = 
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
-    out.push({ dataUrl: canvas.toDataURL('image/jpeg', 0.9), width: canvas.width, height: canvas.height, page: i });
+    // text layer, grouped into lines by baseline
+    const rows = new Map<number, { x: number; s: string }[]>();
+    try {
+      const tc = await page.getTextContent();
+      for (const it of tc.items) {
+        if (!('str' in it) || !it.str.trim()) continue;
+        const y = Math.round(it.transform[5] / 3);
+        (rows.get(y) ?? rows.set(y, []).get(y)!).push({ x: it.transform[4], s: it.str });
+      }
+    } catch { /* image-only page */ }
+    const lines = [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, r]) => r.sort((a, b) => a.x - b.x).map((q) => q.s).join(' '));
+    out.push({ dataUrl: canvas.toDataURL('image/jpeg', 0.9), width: canvas.width, height: canvas.height, page: i, lines });
   }
   return out;
 }

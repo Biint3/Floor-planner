@@ -7,8 +7,10 @@ import { store } from '../store';
 import { buildChatPrompt, chatImageSize, DEFAULT_MODEL, describeApiError, extractPlan, parseChatPlan, type AiPlan, type ExtractResult } from './ai';
 import { geometryFromAi, geometryFromTrace, type Geometry } from './convert';
 import { cropImage, fileToDataUrl, loadImage, pdfToImages, type PageImage } from './pdf';
-import { analyzeLabels, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
+import { analyzeLabels, readPageLines, readPlanText, type LabelAnalysis, type OcrWord } from './ocr';
+import { findAddress } from './address';
 import { detectFixtures } from './fixtures';
+import { balconiesFromLabels } from './balcony';
 import { findPlanRegion, maskPreview, maskableWords, maskText, prepare, trace, type Prepared, type TraceResult } from './trace';
 
 type Method = 'ai' | 'chat' | 'trace' | 'underlay';
@@ -221,9 +223,19 @@ export function openImportWizard(onDone: () => void) {
   const fileInput = $<HTMLInputElement>('.dropzone input');
   const dz = $('.dropzone');
   const pages = $('.pages');
+  // The listing's address names the project: from the PDF's text, else read off the page
+  let address: string | null = null;
+  let addressJob: Promise<unknown> | null = null;
+  const setAddress = (a: string | null) => {
+    if (!a || address) return;
+    address = a;
+    const inp = root.querySelector<HTMLInputElement>('input[name=projName]');
+    if (inp && !inp.value.trim()) inp.value = a;
+  };
   const pickImage = async (src: string) => {
     const img = await loadImage(src);
     source = { src, w: img.naturalWidth, h: img.naturalHeight };
+    if (!address) addressJob = readPageLines(src).then((l) => setAddress(findAddress(l))).catch(() => undefined);
     show('setup');
     await cropStage.setImage(src);
     // Screenshots and brochure pages carry photos and UI around the drawing: pre-select the plan
@@ -244,6 +256,7 @@ export function openImportWizard(onDone: () => void) {
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
         pages.innerHTML = '<div class="muted">Rendering PDF pages…</div>';
         const imgs: PageImage[] = await pdfToImages(file);
+        setAddress(findAddress(imgs.flatMap((p) => p.lines)));
         pages.innerHTML = '<p class="muted">Choose the page with the floor plan (plantegning):</p><div class="page-grid"></div>';
         const grid = pages.querySelector('.page-grid')!;
         for (const p of imgs) {
@@ -557,6 +570,10 @@ export function openImportWizard(onDone: () => void) {
       const at = inside.map((l) => ({ name: l.name, x: +(l.x * mpp).toFixed(2), y: +(l.y * mpp).toFixed(2) }));
       return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly, labels: at };
     });
+    // balconies drawn only with thin lines: from their label and printed size
+    geo.rooms.push(...balconiesFromLabels(geo.walls, geo.rooms,
+      (labels?.rooms ?? []).map((l) => ({ name: l.name, x: l.x * mpp, y: l.y * mpp })),
+      (labels?.dims ?? []).map((d) => ({ v: d.v, x: d.x * mpp, y: d.y * mpp }))));
     // Kitchen units, sanitary ware and built-in wardrobes drawn on the plan. A small room whose
     // name wasn't read is tried as a bathroom: a toilet, shower or tub drawn in it settles it.
     const guess = geo.rooms.filter((r) => r.type === 'other' && polyArea(r.poly) < 7);
@@ -627,11 +644,15 @@ export function openImportWizard(onDone: () => void) {
     const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() !== 'underlay';
     if (!($('input[name=fixtures]') as HTMLInputElement).checked) geo.furniture = geo.furniture.filter((fu) => !fu.fixed);
     const toProject = targetSel.value === 'project';
+    // the address is usually read by now; give it a moment if not
+    if (!address && addressJob) await Promise.race([addressJob, new Promise((r) => setTimeout(r, 8000))]);
     if (toProject) {
-      const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || `Imported plan ${new Date().toLocaleDateString()}`;
+      const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || address || `Imported plan ${new Date().toLocaleDateString()}`;
       store.open(emptyProject(name));
     }
     store.mutate((p) => {
+      // a project still without a name takes the listing's address
+      if (!toProject && address && /^(untitled house|imported plan)/i.test(p.name)) p.name = address;
       let idx = toProject ? 0 : targetSel.value === 'new' ? -1 : +targetSel.value;
       if (idx < 0) {
         const name = ($('input[name=newName]') as HTMLInputElement).value.trim() || (pending!.label ? floorNameFromLabel(pending!.label) : `Floor ${p.floors.length + 1}`);

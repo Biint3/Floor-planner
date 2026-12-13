@@ -35,12 +35,50 @@ function getWorker(): Promise<Worker> {
   return workerP;
 }
 
+// One job on the shared engine at a time (page reading switches its layout mode)
+let busy: Promise<unknown> = Promise.resolve();
+function exclusive<T>(job: () => Promise<T>): Promise<T> {
+  const run = busy.then(job, job);
+  busy = run.catch(() => undefined);
+  return run;
+}
+
+/** Text lines of a whole brochure page (to find the listing's address). */
+export function readPageLines(src: string): Promise<string[]> {
+  return exclusive(async () => {
+    const worker = await getWorker();
+    const { PSM } = await import('tesseract.js');
+    const img = await loadImg(src);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    // small print: about 2400 px across
+    const s = Math.max(1, Math.min(3, 2400 / W, 9000 / H));
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * s); c.height = Math.round(H * s);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+    try {
+      const { data } = await worker.recognize(c, {}, { blocks: true });
+      const out: string[] = [];
+      for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) out.push(l.text.trim());
+      return out;
+    } finally {
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    }
+  });
+}
+
 function loadImg(src: string) {
   return new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 }
 
 /** Read all words in the image, in three orientations (labels along vertical walls are rotated). */
-export async function readPlanText(src: string, onStatus?: (s: string) => void): Promise<OcrWord[]> {
+export function readPlanText(src: string, onStatus?: (s: string) => void): Promise<OcrWord[]> {
+  return exclusive(() => readPlanText0(src, onStatus));
+}
+async function readPlanText0(src: string, onStatus?: (s: string) => void): Promise<OcrWord[]> {
   onStatus?.('Loading text recognition…');
   const worker = await getWorker();
   const img0 = await loadImg(src);
@@ -102,6 +140,8 @@ export interface LabelAnalysis {
   rooms: { name: string; x: number; y: number }[];
   /** Ceiling height printed as e.g. "H:2,59m" or "Loftshøjde 2,50 m". */
   ceiling?: number;
+  /** Every printed dimension (metres) with its centre in source pixels. */
+  dims: { v: number; x: number; y: number }[];
 }
 
 const DIM = /^(\d{1,2})[,.](\d{1,2})\s*m?$/i;
@@ -124,7 +164,7 @@ const dimOf = (text: string): number | null => {
  * that agree with each other win; the rest (overall lengths, heights) are ignored.
  */
 export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis {
-  const res: LabelAnalysis = { dimsUsed: 0, dimsFound: 0, rooms: [] };
+  const res: LabelAnalysis = { dimsUsed: 0, dimsFound: 0, rooms: [], dims: [] };
   // Merge duplicates from different passes: keep the most confident word per spot
   const uniq: OcrWord[] = [];
   for (const w of [...words].sort((a, b) => b.conf - a.conf)) {
@@ -171,6 +211,7 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
     const v = dimOf(w.text);
     if (v === null || !(v >= 0.5 && v <= 30)) continue;
     const id = res.dimsFound++;
+    res.dims.push({ v, x: (w.x0 + w.x1) / 2, y: (w.y0 + w.y1) / 2 });
     for (const own of [true, false]) {
       const sp = span((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, own ? !w.vertical : w.vertical);
       if (sp && sp > 10) cands.push({ v: v / sp, id, own });
