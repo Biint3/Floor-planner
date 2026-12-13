@@ -415,6 +415,19 @@ function buildDetailedInner(f: Furniture, floorHeight: number): THREE.Group | nu
       } else if (floorHeight > 2.3) cabinets(g, w, 0.35, 0.7, 1.45, front, -d / 2 + 0.175, false);
       break;
     }
+    case 'utility-counter': {
+      // counter with a deep steel sink, no hob
+      const front = paint(f.color ?? '#f3f1ec', 0.45);
+      rb(g, w, 0.1, d - 0.08, 0.002, paint('#2b2d30'), 0, 0, -0.04);
+      cabinets(g, w, d - 0.02, 0.76, 0.1, front);
+      rb(g, w + 0.01, 0.035, d + 0.01, 0.004, stone(), 0, 0.86, 0);
+      if (w >= 0.7) {
+        rb(g, 0.46, 0.005, 0.4, 0.01, metal('#b9bec3', 0.25), 0, 0.893, 0);
+        rb(g, 0.4, 0.004, 0.34, 0.02, metal('#8d949b', 0.3), 0, 0.896, 0);
+        cy(g, 0.014, 0.014, 0.22, metal(), 0, 0.895, -d / 2 + 0.1, 10);
+      }
+      break;
+    }
     case 'kitchen-tall': {
       const h = Math.min(2.2, floorHeight - 0.1);
       rb(g, w, 0.1, d - 0.08, 0.002, paint('#2b2d30'), 0, 0, -0.04);

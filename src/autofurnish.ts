@@ -180,7 +180,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   // what stays in the room takes its floor, plus the space to use it
   const fixed = f.furniture.filter((fu) => keepOnRefurnish(fu) && pointInPoly(fu, room.poly));
   const placed: BBox[] = [];
-  const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6 };
+  const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6, dryer: 0.6, 'utility-counter': 0.8 };
   for (const fu of fixed) {
     const fp = footprint(fu.x, fu.y, fu.w, fu.d, fu.rot);
     placed.push(fp);
@@ -1072,9 +1072,10 @@ function layoutRoom(ctx: Ctx, room: Room) {
     }
     case 'utility': {
       const edges = rankEdges(ctx);
-      for (const e of edges) if (tryPlace(ctx, 'washer', e, 'start', { clearance: 0.8 })) {
+      if (ctx.have.has('washer') || ctx.have.has('utility-counter')) ctx.notes.push('Utility fittings kept as drawn on the plan.');
+      if (!ctx.have.has('washer')) for (const e of edges) if (tryPlace(ctx, 'washer', e, 'start', { clearance: 0.8 })) {
         tryPlace(ctx, 'dryer', e, 'start');
-        if (edgeLen(b, e) > 2.2) tryPlace(ctx, 'kitchen-run', e, 'end', { w: Math.min(1.6, edgeLen(b, e) - 1.4) });
+        if (edgeLen(b, e) > 2.2 && !ctx.have.has('utility-counter')) tryPlace(ctx, 'utility-counter', e, 'end', { w: Math.min(1.6, edgeLen(b, e) - 1.4) });
         break;
       }
       if (lvl >= 1 && area > 5) for (const e of rankEdges(ctx, true)) if (tryPlace(ctx, 'drying-rack', e, 'center')) break;

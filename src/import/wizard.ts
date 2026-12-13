@@ -304,7 +304,7 @@ export function openImportWizard(onDone: () => void) {
     $('.ai-opts').hidden = m !== 'ai' && m !== 'chat';
     $('.key-field').hidden = m !== 'ai' || !!localStorage.getItem('fp.apiKey');
     $('.furnish-opt').hidden = m === 'underlay';
-    $('.fixtures-opt').hidden = m !== 'trace';
+    $('.fixtures-opt').hidden = m === 'underlay';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
     $('.new-project-name').hidden = targetSel.value !== 'project';
     const f = targetSel.value === 'new' || targetSel.value === 'project' ? null : store.project.floors[+targetSel.value];
