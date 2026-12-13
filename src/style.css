@@ -529,6 +529,15 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .d-note { margin-top: 6px; }
 .d-note p { margin: 2px 0 0; color: #44474d; }
 .d-note p.warn, .d-notes .warn { color: #a35a12; }
+.d-chat { border: 1px solid #d9d0f2; background: #faf8ff; border-radius: 9px; padding: 7px 9px; }
+.d-chat summary { cursor: pointer; font-size: 12.5px; }
+.d-chat ol { margin: 8px 0 4px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.d-chat textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; resize: vertical; background: #fff; }
+.d-chat .d-reply { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+.d-chat .row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.d-chat p { margin: 6px 0 0; }
+.d-chat .warn { color: #a35a12; }
+.d-chat .ok { color: #2f7a46; }
 
 .check.fixed-opt { align-items: flex-start; font-size: 12px; line-height: 1.35; background: var(--panel-2, #f4f3ef); border-radius: 8px; padding: 7px 9px; }
 .check.fixed-opt input { margin-top: 2px; }

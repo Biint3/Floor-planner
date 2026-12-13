@@ -118,6 +118,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const plan = new PlanView($('#plan'));
 loadMyItems();
 let three: ThreeView | null = null;
+/** The view the 3D scene was last built for (a selection change alone need not rebuild it). */
+let built3d = '';
 const getThree = () => {
   if (!three) {
     three = new ThreeView($('#three'));
@@ -1161,13 +1163,16 @@ function syncAll(reason: string) {
   if (reason === 'tool') plan.setTool(ui.tool);
   if (isPlan) {
     three?.setActive(false);
+    built3d = '';
     if (reason === 'floor' || reason === 'open' || reason === 'import') plan.requestFit(); else plan.render();
   } else {
     const t = getThree();
     t.setActive(true);
     clearTimeout(threeTimer);
     const rebuild = () => t.rebuild();
-    if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150); else rebuild();
+    if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150);
+    else if (reason === 'select' && built3d === ui.view) t.updateSelection();
+    else { rebuild(); built3d = ui.view; }
   }
   // interior room chips / walk help
   const chips = $('.room-chips');
