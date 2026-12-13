@@ -601,8 +601,13 @@ function renderProps(): string {
       <div class="field"><span>Frame colour</span><div class="swatches">${BIKE_COLORS.map(([c, n]) => `<button class="sw ${(fu.color ?? bike.color) === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${fu.color ?? bike.color}" title="Custom colour"></div></div>`;
     if (mount === 'wall-vertical' || mount === 'wall-horizontal')
       extra += `<label class="field"><span>Lowest point above floor (m)</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? defaultBikeZ(mount)}"></label>`;
-  } else if (def?.wall || def?.ceiling) {
-    extra += `<label class="field"><span>${fu.kind === 'pendant' ? 'Bottom of lamp above floor (m)' : 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
+  } else if (def?.wall || def?.ceiling || def?.onTop) {
+    if (fu.kind === 'projector-screen') {
+      const down = fu.down !== false;
+      extra += `<div class="field"><span>Screen</span><div class="seg p-screen"><button data-down="1" class="${down ? 'on' : ''}">▼ Pulled down</button><button data-down="0" class="${down ? '' : 'on'}">▲ Rolled up</button></div></div>`;
+    }
+    const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
+    extra += `<label class="field"><span>${zLabel[fu.kind] ?? 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
   const wallish = def?.wall || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
@@ -739,6 +744,7 @@ function bindProps(side: HTMLElement) {
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
+    side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
     q<HTMLInputElement>('.p-z')?.addEventListener('change', (e) => store.mutate(() => { fu.z = Math.max(0, +(e.target as HTMLInputElement).value); }));
     const setColor = (c: string) => store.mutate(() => { fu.color = c; });
     side.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c!)));

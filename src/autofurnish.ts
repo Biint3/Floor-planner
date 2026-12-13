@@ -1365,7 +1365,7 @@ export function roomFrame(room: Room, f: Floor): RoomFrame {
 /** Pieces that hang on a wall or from the ceiling, or lie flat: they don't take floor from others. */
 const offFloor = (fu: Furniture) => {
   const d = DEF[fu.kind];
-  return !!d?.wall || !!d?.ceiling || fu.kind === 'rug' || fu.kind === 'rug-round' || fu.mount === 'wall-horizontal' || fu.mount === 'ceiling';
+  return !!d?.wall || !!d?.ceiling || !!d?.onTop || fu.kind === 'rug' || fu.kind === 'rug-round' || fu.mount === 'wall-horizontal' || fu.mount === 'ceiling';
 };
 
 /**

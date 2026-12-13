@@ -83,6 +83,8 @@ export interface Furniture {
   /** Part of the home as drawn on the imported plan (kitchen units, toilet, built-in wardrobes):
    *  the interior designer keeps it where it is and furnishes around it. */
   fixed?: boolean;
+  /** Projector screen: pulled down (true, the default) or rolled up into its case. */
+  down?: boolean;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';

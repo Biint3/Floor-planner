@@ -23,6 +23,8 @@ export interface FurnitureDef {
   ceiling?: boolean;
   /** Default height of the underside above the floor (wall items). */
   z?: number;
+  /** Stands on top of other furniture (a projector on a coffee table or shelf). */
+  onTop?: boolean;
 }
 
 export const CATALOG: FurnitureDef[] = [
@@ -38,6 +40,9 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'bookshelf', label: 'Bookshelf', da: 'Reol', w: 1.0, d: 0.35, h: 2.0, cat: 'Living' },
   { kind: 'wood-stove', label: 'Wood stove', da: 'Brændeovn', w: 0.5, d: 0.45, h: 1.1, cat: 'Living' },
   { kind: 'radiator', label: 'Radiator', da: 'Radiator', w: 1.0, d: 0.1, h: 0.6, cat: 'Living', wall: true, z: 0.15 },
+  { kind: 'projector', label: 'Projector', da: 'Projektor', w: 0.3, d: 0.25, h: 0.11, cat: 'Living', onTop: true, z: 0.42 },
+  { kind: 'projector-ceiling', label: 'Ceiling projector', da: 'Loftprojektor', w: 0.35, d: 0.3, h: 0.12, cat: 'Living', ceiling: true, z: 2.2 },
+  { kind: 'projector-screen', label: 'Projector screen', da: 'Lærred', w: 2.0, d: 0.1, h: 1.3, cat: 'Living', wall: true, z: 2.25 },
   { kind: 'floor-lamp', label: 'Floor lamp', da: 'Gulvlampe', w: 0.4, d: 0.4, h: 1.6, cat: 'Living' },
   { kind: 'plant', label: 'Plant', da: 'Plante', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
   { kind: 'dining-table', label: 'Dining table', da: 'Spisebord', w: 1.8, d: 0.9, h: 0.75, cat: 'Dining' },
@@ -310,6 +315,17 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
     }
     case 'floor-lamp':
       return c(0, 0, Math.min(w, d) / 2, 'class="soft"') + c(0, 0, 0.04, 'class="dark"');
+    case 'projector':
+    case 'projector-ceiling': {
+      // body, lens at the front (+y) and the start of the light beam
+      const lx = -w * 0.22, ceil = kind === 'projector-ceiling';
+      return r(x0, y0, w, d, ceil ? 'class="soft" stroke-dasharray="4 3"' : '', 0.03) + c(lx, -y0 - 0.05, Math.min(w, d) * 0.16, 'class="dark"') +
+        `<path d="M${lx - 0.04} ${-y0} L${lx - 0.22} ${-y0 + 0.45} M${lx + 0.04} ${-y0} L${lx + 0.22} ${-y0 + 0.45}" class="soft" stroke-dasharray="3 3"/>` +
+        (ceil ? c(0, 0, 0.03, 'class="dark"') : '');
+    }
+    case 'projector-screen':
+      // the case on the wall; pulled down, the fabric hangs just in front of it
+      return r(x0, y0, w, Math.min(d, 0.1), 'class="dark"', 0.03);
     case 'pendant':
       return c(0, 0, Math.min(w, d) / 2, 'class="soft" stroke-dasharray="4 3"') + c(0, 0, Math.min(w, d) * 0.3, 'class="soft"') + c(0, 0, 0.03, 'class="dark"');
     case 'dining-bench':
