@@ -141,27 +141,36 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
     }
     return isFinite(lo) && isFinite(hi) && hi > lo ? hi - lo : null;
   };
-  const cands: number[] = [];
+  // Each printed dimension is tried along its text direction and across it: some plans print
+  // side dimensions horizontally. A dimension counts once in the agreement; ties go to the
+  // reading that uses more dimensions along their own direction.
+  const cands: { v: number; id: number; own: boolean }[] = [];
   for (const w of uniq) {
     const m = w.text.replace(/\s/g, '').match(DIM);
     if (!m) continue;
     const v = parseFloat(`${m[1]}.${m[2]}`);
     if (!(v >= 0.5 && v <= 30)) continue;
-    res.dimsFound++;
-    const sp = span((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, !w.vertical);
-    if (sp && sp > 10) cands.push(v / sp);
+    const id = res.dimsFound++;
+    for (const own of [true, false]) {
+      const sp = span((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, own ? !w.vertical : w.vertical);
+      if (sp && sp > 10) cands.push({ v: v / sp, id, own });
+    }
   }
-  if (cands.length >= 2) {
-    let best: number[] = [];
-    for (const c of cands) {
-      const near = cands.filter((o) => Math.abs(o / c - 1) < 0.07);
-      if (near.length > best.length) best = near;
-    }
-    if (best.length >= 2) {
-      best.sort((a, b) => a - b);
-      res.mpp = best[Math.floor(best.length / 2)];
-      res.dimsUsed = best.length;
-    }
+  let best: typeof cands = [], bestN = 0, bestOwn = 0;
+  for (const c of cands) {
+    const near = cands.filter((o) => Math.abs(o.v / c.v - 1) < 0.07);
+    const ids = new Map<number, (typeof cands)[number]>();
+    for (const o of near) { const p = ids.get(o.id); if (!p || (o.own && !p.own)) ids.set(o.id, o); }
+    const pick = [...ids.values()], own = pick.filter((o) => o.own).length;
+    // readings across the text direction only count with more support (chance agreement)
+    if (own < pick.length && (pick.length < 3 || own < 1)) continue;
+    if (!c.own && own === pick.length) continue; // centre the plain case on a real reading
+    if (pick.length > bestN || (pick.length === bestN && own > bestOwn)) { best = pick; bestN = pick.length; bestOwn = own; }
+  }
+  if (bestN >= 2) {
+    const vs = best.map((o) => o.v).sort((a, b) => a - b);
+    res.mpp = vs[Math.floor(vs.length / 2)];
+    res.dimsUsed = bestN;
   }
 
   // Room names: words (or adjacent words on one line) that name a room type
@@ -181,7 +190,7 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
         box = { ...box, x0: Math.min(box.x0, o.x0), y0: Math.min(box.y0, o.y0), x1: Math.max(box.x1, o.x1), y1: Math.max(box.y1, o.y1) };
       }
     }
-    name = name.replace(/[^\p{L}\d/ .\-]/gu, '').trim();
+    name = name.replace(/[^\p{L}\d/ .\-]/gu, '').replace(/[ .\-/]+$/, '').trim();
     // "Fransk altan" is a French balcony door, not a room
     if (roomTypeFromName(name) === 'other' || /fransk/i.test(name)) continue;
     used.add(w);
