@@ -1,3 +1,4 @@
+import { flattenFills } from './fills';
 // Offline wall detection for scanned/brochure floor plans.
 // Works on axis-aligned plans with dark walls (the norm for Danish "plantegninger").
 
@@ -31,15 +32,13 @@ export async function prepare(src: string, maxEdge = 1800): Promise<Prepared> {
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
   g.drawImage(img, 0, 0, w, h);
   const data = g.getImageData(0, 0, w, h).data;
+  // Coloured room fills are paper: walls are drawn in black or grey
+  flattenFills(data, w, h, false);
   const gray = new Uint8Array(w * h);
   const hist = new Uint32Array(256);
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], gg = data[i * 4 + 1], b = data[i * 4 + 2];
-    // Coloured room fills read by their brightest channel: light fills vanish, dark lines over them stay
-    const sat = Math.max(r, gg, b) - Math.min(r, gg, b);
-    let v = 0.299 * r + 0.587 * gg + 0.114 * b;
-    if (sat > 45) v = Math.max(r, gg, b);
-    gray[i] = v;
+    gray[i] = 0.299 * r + 0.587 * gg + 0.114 * b;
     hist[gray[i]]++;
   }
   return { width: w, height: h, k: 1 / k0, gray, otsu: otsu(hist, w * h) };
@@ -155,7 +154,7 @@ function strips(mask: Uint8Array, w: number, h: number, horizontal: boolean, min
   return done;
 }
 
-interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean; window?: boolean; facade?: boolean }
+interface Gap { horiz: boolean; c: number; t: number; from: number; to: number; bridged?: boolean; window?: boolean; facade?: boolean; diag?: boolean }
 
 function mergeCollinear(list: Strip[], maxGap: number, horiz: boolean, gaps: Gap[]): Strip[] {
   list.sort((p, q) => p.c - q.c || p.a - q.a);
@@ -405,6 +404,18 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
   };
 
   type Found = { kind: PxOpening['kind']; hinge?: number; side?: number };
+  // Walls on both sides close by: an inner wall. Flats have no windows there, so a thin line
+  // across such a gap is a door leaf drawn shut (its swing too faint to read).
+  const enclosed = (g: Gap) => {
+    const u = (g.from + g.to) / 2;
+    return [1, -1].every((s) => {
+      for (let v = g.t; v <= T * 45; v += 2) {
+        const [x, y] = pt(g, u, s * v);
+        if (walls.some((o) => isH(o) === g.horiz && distToWall(x, y, o) < o.t / 2)) return true;
+      }
+      return false;
+    });
+  };
   const classifyGap = (g: Gap): Found | null => {
     const len = g.to - g.from;
     if (len < T * 1.5) return null;
@@ -430,7 +441,7 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
     // a window in a niche: the gap itself is open, its glazing sits just outside the wall line
     if ((!bestArc || (bestArc.kind === 'double' && bestScore < 0.85)) && lineCoverage(g) < 0.5 && nicheCoverage(g) > 0.75) return { kind: 'window' };
     if (bestArc) return bestArc;
-    if (lineCoverage(g) > 0.75) return { kind: 'window' };
+    if (lineCoverage(g) > 0.75) return enclosed(g) ? { kind: 'door' } : { kind: 'window' };
     if (g.bridged) return len < T * 3 ? { kind: 'gap' } : null;
     // Danish plans always draw door leaves; an opening without one is a passage
     return { kind: 'gap' };
@@ -440,13 +451,19 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
   // simply isn't there (an entry open to its corridor). Split it again.
   const openRuns: Gap[] = [];
   {
-    const crossesAt = (g: Gap, u: number) => walls.some((o) => {
-      if (isH(o) === g.horiz) return false;
-      const oc = g.horiz ? o.x1 : o.y1;
-      if (Math.abs(oc - u) > o.t / 2 + 3) return false;
-      const s0 = g.horiz ? Math.min(o.y1, o.y2) : Math.min(o.x1, o.x2), s1 = g.horiz ? Math.max(o.y1, o.y2) : Math.max(o.x1, o.x2);
-      return s0 < g.c - g.t / 2 - T * 3 && s1 > g.c + g.t / 2 + T * 3;
-    });
+    // the crossing wall runs on past the line both ways (its pieces taken together: a door in it
+    // right beside the line doesn't count as an end)
+    const crossesAt = (g: Gap, u: number) => {
+      let lo = Infinity, hi = -Infinity;
+      for (const o of walls) {
+        if (isH(o) === g.horiz) continue;
+        const oc = g.horiz ? o.x1 : o.y1;
+        if (Math.abs(oc - u) > o.t / 2 + 3) continue;
+        lo = Math.min(lo, g.horiz ? Math.min(o.y1, o.y2) : Math.min(o.x1, o.x2));
+        hi = Math.max(hi, g.horiz ? Math.max(o.y1, o.y2) : Math.max(o.x1, o.x2));
+      }
+      return lo < g.c - g.t / 2 - T * 2 && hi > g.c + g.t / 2 + T * 2;
+    };
     for (let i = gaps.length - 1; i >= 0; i--) {
       const g = gaps[i];
       if (g.bridged || !crossesAt(g, g.from) || !crossesAt(g, g.to)) continue;
@@ -536,8 +553,17 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
           for (const [qx, qy] of [[o.x1, o.y1], [o.x2, o.y2]]) {
             const along = hz ? Math.abs(qx - ex) : Math.abs(qy - ey);
             const side = hz ? Math.abs(qy - ey) : Math.abs(qx - ex);
-            if (along <= T * 0.8 && side > wl.t && side <= T * 8 && side < bd) { bd = side; best = [qx, qy]; }
+            if (along <= T * 0.8 && side > wl.t && side <= T * 14 && side < bd) { bd = side; best = [qx, qy]; }
           }
+        }
+        // Past a short step, only close across a clear door or window (thin-walled plans)
+        if (best && bd > T * 8) {
+          const [qx, qy] = best;
+          const pg: Gap = hz
+            ? { horiz: false, c: qx, t: wl.t, from: Math.min(ey, qy) + wl.t / 2, to: Math.max(ey, qy) - wl.t / 2, bridged: true }
+            : { horiz: true, c: qy, t: wl.t, from: Math.min(ex, qx) + wl.t / 2, to: Math.max(ex, qx) - wl.t / 2, bridged: true };
+          const pf = classifyGap(pg);
+          if (!pf || pf.kind === 'gap') best = null;
         }
         let nw: PxWall | null = null;
         if (best) {
@@ -559,7 +585,7 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
             const oc = hz ? o.y1 : o.x1;
             const s0 = hz ? Math.min(o.x1, o.x2) : Math.min(o.y1, o.y2), s1 = hz ? Math.max(o.x1, o.x2) : Math.max(o.y1, o.y2);
             const eu = hz ? ex : ey, d = Math.abs(oc - (hz ? ey : ex));
-            if (eu > s0 + o.t / 2 && eu < s1 - o.t / 2 && d > wl.t && d <= T * 8 && d < hd) { hd = d; hit = oc; }
+            if (eu > s0 + o.t / 2 && eu < s1 - o.t / 2 && d > wl.t && d <= T * 14 && d < hd) { hd = d; hit = oc; }
           }
           if (hit === null) continue;
           nw = hz ? { x1: ex, y1: Math.min(ey, hit), x2: ex, y2: Math.max(ey, hit), t: wl.t }
@@ -579,6 +605,54 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
       }
     }
     walls.push(...extra);
+
+    // A short diagonal wall (an entry door set across a corner): two wall ends offset both ways,
+    // with the diagonal drawn as thick stubs at both ends. Close it with an L holding a door.
+    const ends: [number, number][] = walls.filter((wl) => wlen(wl) > 1).flatMap((wl) => [[wl.x1, wl.y1], [wl.x2, wl.y2]] as [number, number][]);
+    const thick = (x0: number, y0: number, x1: number, y1: number, fa = 0.04, fb = 0.22) => {
+      let n = 0, hit = 0;
+      for (let f = fa; f <= fb + 1e-9; f += 0.02) {
+        n++;
+        const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f;
+        // dark across the line: a wall stub, not a thin swing line
+        const nx = -(y1 - y0), ny = x1 - x0, L = Math.hypot(nx, ny) || 1;
+        let run = 0, best = 0;
+        for (let v = -T * 1.2; v <= T * 1.2; v += 1) {
+          if (darkAt(x + (nx / L) * v, y + (ny / L) * v)) best = Math.max(best, ++run); else run = 0;
+        }
+        if (best >= Math.max(2, T * 0.5)) hit++;
+      }
+      return hit / n;
+    };
+    const done = new Set<string>();
+    for (let i = 0; i < ends.length; i++) for (let j = 0; j < ends.length; j++) {
+      if (i === j) continue;
+      const [ax, ay] = ends[i], [bx, by] = ends[j];
+      const dx = bx - ax, dy = by - ay;
+      if (dx < T * 2 || Math.abs(dy) < T * 2 || dx > T * 16 || Math.abs(dy) > T * 16) continue;
+      // set across a corner: roughly 45 degrees
+      if (Math.abs(dy) > dx * 1.8 || dx > Math.abs(dy) * 1.8) continue;
+      const key = `${Math.round(ax)},${Math.round(ay)}|${Math.round(bx)},${Math.round(by)}`;
+      if (done.has(key)) continue;
+      if (thick(ax, ay, bx, by) < 0.7 || thick(bx, by, ax, ay) < 0.7) continue;
+      // no wall already runs between them
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (walls.some((o) => distToWall(mx, my, o) < Math.min(Math.abs(dx), Math.abs(dy)) / 2)) continue;
+      done.add(key);
+      // L: across at the lower end's height, then up to the other end; the door goes in the longer leg
+      const [lx, ly, ux, uy] = ay > by ? [ax, ay, bx, by] : [bx, by, ax, ay];
+      const h1: PxWall = { x1: Math.min(lx, ux), y1: ly, x2: Math.max(lx, ux), y2: ly, t: T };
+      const v1: PxWall = { x1: ux, y1: uy, x2: ux, y2: ly, t: T };
+      walls.push(h1, v1);
+      const legH = Math.abs(ux - lx) >= Math.abs(ly - uy);
+      const leg = legH ? h1 : v1;
+      const g: Gap = legH
+        ? { horiz: true, c: leg.y1, t: T, from: leg.x1 + T / 2, to: leg.x2 - T / 2, bridged: true }
+        : { horiz: false, c: leg.x1, t: T, from: leg.y1 + T / 2, to: leg.y2 - T / 2, bridged: true };
+      // a diagonal drawn solid through its middle is a plain wall; a door leaves it open
+      const solid = thick(ax, ay, bx, by, 0.3, 0.7) > 0.8;
+      if (!solid && g.to - g.from > T * 3) { g.window = false; gaps.push({ ...g, diag: true }); }
+    }
     snapEnds(walls);
   }
 
@@ -627,6 +701,8 @@ export function trace(p: Prepared, opts: TraceOptions): TraceResult {
   const splitGap = (g: Gap, depth = 0): { g: Gap; f: Found }[] => {
     if (g.window) return [{ g, f: { kind: 'window' } }];
     if (g.facade) return facadeSplit(g);
+    // the opening of a diagonal door wall, moved onto its L
+    if (g.diag) return [{ g, f: { kind: 'door' } }];
     const whole = classifyGap(g);
     if (whole && (whole.kind === 'door' || whole.kind === 'double') && whole.side) return [{ g, f: whole }];
     // glazing right across: one window (a terrace door leaves part of the gap without a line)
@@ -753,7 +829,13 @@ export function findPlanRegion(p: Prepared): { x: number; y: number; w: number; 
       if (c.x0 >= box.x0 && c.x1 <= box.x1 && c.y0 >= box.y0 && c.y1 <= box.y1) continue;
       const near = c.x0 <= box.x1 + gapTol && c.x1 >= box.x0 - gapTol && c.y0 <= box.y1 + gapTol && c.y1 >= box.y0 - gapTol;
       // Don't swallow page-wide rules or photo edges
-      if (!near || c.x1 - c.x0 > (box.x1 - box.x0) * 1.6 + gapTol || c.y1 - c.y0 > (box.y1 - box.y0) * 1.6 + gapTol) continue;
+      if (!near) continue;
+      const big = c.x1 - c.x0 > (box.x1 - box.x0) * 1.6 + gapTol || c.y1 - c.y0 > (box.y1 - box.y0) * 1.6 + gapTol;
+      // a bigger piece still belongs when it is drawn like a plan (walls both ways, open inside)
+      // and isn't page-wide
+      const planLike = Math.min(c.hl, c.vl) > longRun * 2 && c.n / ((c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1)) < 0.45
+        && c.x1 - c.x0 < w * 0.85 && c.y1 - c.y0 < h * 0.85;
+      if (big && !planLike) continue;
       box.x0 = Math.min(box.x0, c.x0); box.y0 = Math.min(box.y0, c.y0);
       box.x1 = Math.max(box.x1, c.x1); box.y1 = Math.max(box.y1, c.y1);
       grew = true;

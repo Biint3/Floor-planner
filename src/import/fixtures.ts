@@ -296,6 +296,7 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     return [];
   };
 
+  const toilets: { f: Furniture; room: number; rect: number; m: Box; along?: Edge }[] = [];
   const queue: (Box & { room: number; n: number; cut?: boolean })[] = [...groups];
   while (queue.length) {
     const g = queue.shift()!;
@@ -372,7 +373,13 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
       // a toilet (with its cistern box on the wall, if drawn) sticks out further than it is wide
       // and ends in a rounded bowl
       const t = edges.find((e) => depthOf(e) >= 0.45 && depthOf(e) <= 0.9 && lenOf(e) >= 0.28 && lenOf(e) <= 0.85 && depthOf(e) >= lenOf(e) * 0.75 && frontCover(g, e) < 0.6);
-      if (t) { add('toilet', m, t, Math.min(0.7, depthOf(t))); continue; }
+      if (t) {
+        add('toilet', m, t, Math.min(0.7, depthOf(t)));
+        // the wall it lies along lengthwise, should it turn out to be the basin
+        const along = edges.find((e) => lenOf(e) > depthOf(e) && depthOf(e) <= 0.62);
+        toilets.push({ f: out[out.length - 1], room: g.room, rect, m: { ...m }, along });
+        continue;
+      }
       const v = edges.find((e) => depthOf(e) >= 0.3 && depthOf(e) <= 0.62 && lenOf(e) >= 0.4 && lenOf(e) <= 1.6 && lenOf(e) >= depthOf(e) * 1.05 && frontCover(g, e) >= 0.6);
       if (v) { add('vanity', m, v); continue; }
       continue;
@@ -380,6 +387,18 @@ export function detectFixtures(p: Prepared, tr: TraceResult, rooms: Room[], mpp:
     if (robes) {
       const e = pick(0.45, 0.8);
       if (e && lenOf(e) >= 0.8 && rect >= 0.45) add('wardrobe', m, e, Math.max(0.55, depthOf(e)));
+    }
+  }
+  // One toilet per room: of two look-alikes (a half-round basin is as deep as a toilet is wide),
+  // the more fully drawn one is the toilet and the other the basin, along the wall it lies on
+  const byRoom = new Map<number, typeof toilets>();
+  for (const t of toilets) byRoom.set(t.room, [...(byRoom.get(t.room) ?? []), t]);
+  for (const list of byRoom.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => b.rect - a.rect);
+    for (const t of list.slice(1)) {
+      out.splice(out.indexOf(t.f), 1);
+      if (t.along) add('vanity', t.m, t.along);
     }
   }
   return out;

@@ -1,4 +1,4 @@
-import { floorNameFromLabel, roomTypeFromName } from '../danish';
+import { floorNameFromLabel, ROOM_TYPE_LABEL, roomTypeFromName } from '../danish';
 import { furnishFloor } from '../autofurnish';
 import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Furniture, type Underlay } from '../model';
 import { esc, toast } from '../plan';
@@ -181,7 +181,7 @@ export function openImportWizard(onDone: () => void) {
             </div>
             <div class="scale-box">
               <div class="field"><span>Scale</span>
-                <label class="radio-row scale-auto" hidden><input type="radio" name="scaleMode" value="auto"> From printed dimensions <span class="muted small scale-auto-info"></span></label>
+                <label class="radio-row scale-auto" hidden><input type="radio" name="scaleMode" value="auto"> <span class="scale-auto-name">From printed dimensions</span> <span class="muted small scale-auto-info"></span></label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="area" checked> Known floor area (m²)</label>
                 <label class="radio-row"><input type="radio" name="scaleMode" value="points"> Measure a known length</label>
               </div>
@@ -304,7 +304,8 @@ export function openImportWizard(onDone: () => void) {
   $('.next').onclick = async () => {
     if (!source) return;
     const c = cropStage.crop;
-    cropped = await cropImage(source.src, c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null, 3200);
+    // lossless: JPEG noise puts colour into white labels on coloured fills
+    cropped = await cropImage(source.src, c ? { x: c.x, y: c.y, w: c.w, h: c.h } : null, 3200, 'png');
     const m = method();
     if (m === 'ai') runAi();
     else if (m === 'chat') startChat();
@@ -453,8 +454,14 @@ export function openImportWizard(onDone: () => void) {
     }
   };
   // Printed room names and dimensions, kept out of fixture detection
-  const labelBoxes = () => (ocrWords ?? []).filter((w) => w.conf >= 25 && Math.max(w.x1 - w.x0, w.y1 - w.y0) < (source?.w ?? 1e9) * 0.25
-    && (/^\d{1,2}[,.]\d{1,2}\s*m?$/i.test(w.text.trim()) || /\p{L}{3,}/u.test(w.text)));
+  const labelBoxes = () => {
+    const words = (ocrWords ?? []).filter((w) => w.conf >= 50
+      && (/^\d{1,2}[,.]\d{1,2}\s*m?$|^\d{3}$/i.test(w.text.trim()) || /^\p{L}{3,}\.?$/u.test(w.text.trim())));
+    // letter-sized boxes only: a misread scrap can span half a room
+    const hs = words.map((w) => Math.min(w.x1 - w.x0, w.y1 - w.y0)).sort((a, b) => a - b);
+    const med = hs[hs.length >> 1] ?? 0;
+    return words.filter((w) => Math.min(w.x1 - w.x0, w.y1 - w.y0) <= med * 1.8);
+  };
   // Trace again with the lettering blanked out, so bold labels don't become walls.
   const applyTextMask = () => {
     if (!ocrWords) return;
@@ -472,10 +479,18 @@ export function openImportWizard(onDone: () => void) {
     parts.push(labels.rooms.length ? `Rooms read: ${labels.rooms.map((r) => esc(r.name)).join(', ')}` : 'No room names found');
     if (labels.ceiling) parts.push(`ceiling height ${labels.ceiling.toFixed(2)} m`);
     $('.ocr-status').innerHTML = parts.join(' · ');
+    // No printed dimensions to go by: estimate from the doors (interior door openings are about
+    // 80–90 cm on Danish plans), so the model comes out at about the right size
+    let fromDoors = false;
+    if (!labels.mpp) {
+      const doors = traced.openings.filter((o) => o.kind === 'door').map((o) => o.width).sort((a, b) => a - b);
+      if (doors.length >= 2) { labels.mpp = 0.85 / doors[doors.length >> 1]; fromDoors = true; }
+    }
     const auto = $('.scale-auto');
     auto.hidden = !labels.mpp;
     if (labels.mpp) {
-      $('.scale-auto-info').textContent = `(${labels.dimsUsed} of ${labels.dimsFound} dimensions agree)`;
+      $('.scale-auto-name').textContent = fromDoors ? 'Estimated from door widths' : 'From printed dimensions';
+      $('.scale-auto-info').textContent = fromDoors ? '(check one length with "Measure")' : `(${labels.dimsUsed} of ${labels.dimsFound} dimensions agree)`;
       const r = root.querySelector('input[name=scaleMode][value=auto]') as HTMLInputElement;
       if (!r.dataset.touched) { r.checked = true; r.dispatchEvent(new Event('change')); }
     }
@@ -542,8 +557,20 @@ export function openImportWizard(onDone: () => void) {
       const at = inside.map((l) => ({ name: l.name, x: +(l.x * mpp).toFixed(2), y: +(l.y * mpp).toFixed(2) }));
       return { id: uid('r'), name: inside.map((l) => l.name).join(' / '), type: typed[0].t, poly, labels: at };
     });
-    // Kitchen units, sanitary ware and built-in wardrobes drawn on the plan
+    // Kitchen units, sanitary ware and built-in wardrobes drawn on the plan. A small room whose
+    // name wasn't read is tried as a bathroom: a toilet, shower or tub drawn in it settles it.
+    const guess = geo.rooms.filter((r) => r.type === 'other' && polyArea(r.poly) < 7);
+    for (const r of guess) r.type = 'bath';
     try { geo.furniture.push(...detectFixtures(prepared!, traced, geo.rooms, mpp, +thr.value, labelBoxes())); } catch (e) { console.error(e); }
+    for (const r of guess) {
+      const mine = geo.furniture.filter((f) => f.fixed && pointInPoly({ x: f.x, y: f.y }, r.poly));
+      if (mine.some((f) => f.kind === 'toilet' || f.kind === 'shower' || f.kind === 'bathtub')) {
+        r.name = ROOM_TYPE_LABEL.bath.da; unnamed--;
+      } else {
+        r.type = 'other';
+        geo.furniture = geo.furniture.filter((f) => !mine.includes(f));
+      }
+    }
     const named = geo.rooms.length - unnamed;
     pending = {
       geo, mpp, height: labels?.ceiling,
