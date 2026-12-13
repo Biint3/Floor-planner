@@ -344,6 +344,52 @@ function buildBuiltIn(f: Furniture, floorHeight: number): THREE.Group {
       cyl(g, 0.012, 0.012, 1.35, C.dark, 0, 0.03, 0, 8, 0.4);
       cyl(g, 0.08, w * 0.45, 0.25, '#f3ead8', 0, 1.35, 0, 24, 0.9);
       break;
+    case 'projector':
+    case 'projector-ceiling': {
+      const ceil = f.kind === 'projector-ceiling';
+      const z0 = elevation(f), bh = Math.min(0.12, H);
+      if (ceil) {
+        // rod and plate up to the ceiling
+        cyl(g, 0.02, 0.02, Math.max(0.02, floorHeight - z0 - bh), C.dark, 0, z0 + bh, 0, 10, 0.5);
+        cyl(g, 0.07, 0.07, 0.015, C.dark, 0, floorHeight - 0.015, 0, 20, 0.5);
+      } else for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, 0.012, 0.012, 0.015, C.dark, sx * (w / 2 - 0.04), z0, sz * (d / 2 - 0.04), 8);
+      const body = box(g, w, bh - 0.015, d, ceil ? '#ece9e4' : '#2b2c30', 0, z0 + (ceil ? 0 : 0.015), 0, 0.45);
+      void body;
+      const lx = -w * 0.22, ly = z0 + (ceil ? 0 : 0.015) + (bh - 0.015) / 2;
+      const ring = cyl(g, 0.045, 0.045, 0.03, '#1a1a1c', lx, 0, d / 2 + 0.015, 24, 0.3);
+      ring.rotation.x = Math.PI / 2; ring.position.y = ly;
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.035, 24), new THREE.MeshStandardMaterial({ color: '#223', roughness: 0.1, metalness: 0.3, emissive: '#cfe0ff', emissiveIntensity: 0.6 }));
+      glass.position.set(lx, ly, d / 2 + 0.031);
+      g.add(glass);
+      for (let i = 0; i < 5; i++) box(g, 0.006, bh * 0.5, 0.006, '#555', w / 2 - 0.05 - i * 0.015, ly - bh * 0.25, d / 2 + 0.001, 0.6);
+      break;
+    }
+    case 'projector-screen': {
+      // the case hangs on the wall at z; pulled down, the fabric drops from it (black border, white face)
+      const z0 = elevation(f), cd = Math.min(d, 0.1);
+      const caseMesh = cyl(g, cd / 2, cd / 2, w, '#2b2b2b', 0, 0, -d / 2 + cd / 2, 20, 0.5);
+      caseMesh.rotation.z = Math.PI / 2; caseMesh.position.y = z0 + cd / 2;
+      if (f.down !== false) {
+        const drop = Math.min(H, Math.max(0.3, z0 - 0.5));
+        const fw = w - 0.08;
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(fw, drop), new THREE.MeshStandardMaterial({ color: '#f7f7f5', roughness: 0.95, side: THREE.DoubleSide }));
+        cloth.position.set(0, z0 - drop / 2, -d / 2 + cd / 2 + 0.002);
+        cloth.receiveShadow = true;
+        g.add(cloth);
+        const blk = (bw: number, bh: number, x: number, y: number) => {
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.9, side: THREE.DoubleSide }));
+          m.position.set(x, y, -d / 2 + cd / 2 + 0.003);
+          g.add(m);
+        };
+        // black drop at the top, borders round the picture
+        blk(fw, Math.min(0.3, drop * 0.25), 0, z0 - Math.min(0.3, drop * 0.25) / 2);
+        blk(fw, 0.04, 0, z0 - drop + 0.02);
+        blk(0.04, drop, -fw / 2 + 0.02, z0 - drop / 2);
+        blk(0.04, drop, fw / 2 - 0.02, z0 - drop / 2);
+        box(g, fw + 0.02, 0.02, 0.025, '#2b2b2b', 0, z0 - drop - 0.02, -d / 2 + cd / 2, 0.5);
+      }
+      break;
+    }
     case 'pendant': {
       const z0 = f.z ?? 1.45;
       cyl(g, 0.004, 0.004, Math.max(0.05, floorHeight - z0 - 0.25), C.dark, 0, z0 + 0.25, 0, 6);
@@ -523,7 +569,7 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
     const h = def?.h ?? 0.8;
     const custom = fittedModel(f.kind, f.w, f.d, h);
     if (custom) {
-      custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling ? elevation(f) : 0;
+      custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling || def?.onTop ? elevation(f) : 0;
       g = new THREE.Group();
       g.add(custom);
     } else g = buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h, floorHeight) ?? buildBuiltIn(f, floorHeight);

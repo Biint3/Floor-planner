@@ -63,7 +63,7 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
   const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && fits(d.cat))
-    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.ceiling ? ', hangs from the ceiling' : ''})`);
+    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
   return [
     'You are an interior designer. Furnish the room below in a floor-planning app. Reply with only one JSON object (no prose, no code fences) so the app can place the pieces.',
     '',
@@ -92,7 +92,8 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     'GEOMETRY: x, y is the centre of the piece. w is its width along its back, d its depth. rot is 0, 90, 180 or -90: 0 = back against the north wall (faces south), 90 = back to the east wall (faces west), 180 = back to the south wall, -90 = back to the west wall. A piece against a wall touches it: e.g. a 0.9 m deep sofa on the north wall has y = 0.45 and rot 0.',
     '',
     'REPLY FORMAT:',
-    '{"items": [{"kind": "sofa", "x": 1.6, "y": 0.45, "w": 2.2, "d": 0.9, "rot": 0, "keep": "optional id of a piece in the room now", "color": "#optional hex", "bike_id": "optional", "mount": "optional, bikes only", "why": "short reason"}], "notes": ["one line per decision the user should know"]}',
+    '{"items": [{"kind": "sofa", "x": 1.6, "y": 0.45, "w": 2.2, "d": 0.9, "rot": 0, "keep": "optional id of a piece in the room now", "color": "#optional hex", "z": "optional: height above the floor of wall, ceiling and table-top pieces", "down": "optional, projector-screen only: true = pulled down, false = rolled up", "bike_id": "optional", "mount": "optional, bikes only", "why": "short reason"}], "notes": ["one line per decision the user should know"]}',
+    'A projector screen hangs on a wall like other wall pieces (back to that wall); a ceiling projector usually sits 2.5–4 m in front of it, lens facing it.',
     'List every piece that should be in the room (except the ones that stay where they are).',
   ].filter((l) => l !== null && l !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -134,7 +135,9 @@ export function parseRoomReply(text: string, room: Room, f: Floor, current: Furn
     Object.assign(fu, { x: +(fr.b.minX + num(o.x, 0)).toFixed(3), y: +(fr.b.minY + num(o.y, 0)).toFixed(3), w: +w.toFixed(3), d: +d.toFixed(3), rot });
     if (!keep) dress(fu, style);
     if (typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color)) fu.color = o.color;
+    if (typeof o.z === 'number' && isFinite(o.z) && (def.wall || def.ceiling || def.onTop)) fu.z = Math.max(0, Math.min(f.height, o.z));
     if (def.z !== undefined && fu.z === undefined) fu.z = def.z;
+    if (kind === 'projector-screen' && typeof o.down === 'boolean') fu.down = o.down;
     if (kind.startsWith('bike-') && kind in DEF) {
       const id = typeof o.bike_id === 'string' && bikes.some((x) => x.id === o.bike_id) ? o.bike_id : undefined;
       if (id) fu.bikeId = id;
