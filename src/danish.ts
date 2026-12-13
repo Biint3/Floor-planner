@@ -6,7 +6,7 @@ const RULES: [RegExp, RoomType][] = [
   [/(gæste)?toilet|^wc\b|\bwc\b|gæste-?wc|powder/i, 'toilet'],
   [/bad(eværelse)?|bath|brus|shower/i, 'bath'],
   [/alrum|køkken[\s/-]*alrum|kitchen[\s/-]*family/i, 'kitchen'],
-  [/køkken|kitchen|kokken|(^|[^a-zæøå])køk(\.|$|[^a-zæøå])/i, 'kitchen'],
+  [/køkken|kitchen|kokken|k[øo][bh]ken|(^|[^a-zæøå])køk(\.|$|[^a-zæøå])/i, 'kitchen'],
   [/spise(stue|køkken|plads|rum)?|dining/i, 'dining'],
   [/soveværelse|sovevær|sove|værelse|vaerelse|børneværelse|bedroom|master|vær\.|\bvær\b|gæsteværelse/i, 'bedroom'],
   [/stue|opholdsstue|dagligstue|tv-?stue|living|lounge|family/i, 'living'],

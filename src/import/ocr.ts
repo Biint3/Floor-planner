@@ -2,6 +2,7 @@
 // The engine and the Danish model are self-hosted under ./ocr/ (copied by scripts/copy-ocr.mjs),
 // so nothing is sent anywhere and no API key or network is needed.
 import type { Worker } from 'tesseract.js';
+import { flattenFills } from './fills';
 import { roomTypeFromName } from '../danish';
 import type { PxWall } from './trace';
 
@@ -42,15 +43,30 @@ function loadImg(src: string) {
 export async function readPlanText(src: string, onStatus?: (s: string) => void): Promise<OcrWord[]> {
   onStatus?.('Loading text recognition…');
   const worker = await getWorker();
-  const img = await loadImg(src);
-  const W = img.naturalWidth, H = img.naturalHeight;
+  const img0 = await loadImg(src);
+  const W = img0.naturalWidth, H = img0.naturalHeight;
+  // Coloured room fills confuse binarisation: they become paper, and white labels on them ink.
+  // Done at the source size, before scaling softens the letters.
+  const img = document.createElement('canvas');
+  img.width = W; img.height = H;
+  let filled = false;
+  {
+    const g0 = img.getContext('2d', { willReadFrequently: true })!;
+    g0.fillStyle = '#fff'; g0.fillRect(0, 0, W, H);
+    g0.drawImage(img0, 0, 0);
+    const id = g0.getImageData(0, 0, W, H);
+    filled = flattenFills(id.data, W, H, true);
+    g0.putImageData(id, 0, 0);
+  }
   // Tesseract wants text ~25–40 px tall; brochure screenshots are often much smaller
   const s = Math.max(1, Math.min(3, 2400 / Math.max(W, H)));
   const words: OcrWord[] = [];
-  const passes: { rot: 0 | 90 | -90; label: string }[] = [
+  const passes: { rot: 0 | 90 | -90; label: string; raw?: boolean }[] = [
     { rot: 0, label: 'horizontal' }, { rot: 90, label: 'vertical (bottom to top)' }, { rot: -90, label: 'vertical (top to bottom)' },
   ];
-  for (const { rot, label } of passes) {
+  // With coloured fills, also read the plan as it is: each version catches labels the other misses
+  if (filled) passes.splice(1, 0, { rot: 0, label: 'coloured', raw: true });
+  for (const { rot, label, raw } of passes) {
     onStatus?.(`Reading ${label} labels…`);
     const c = document.createElement('canvas');
     const sw = Math.round(W * s), sh = Math.round(H * s);
@@ -60,16 +76,8 @@ export async function readPlanText(src: string, onStatus?: (s: string) => void):
     g.imageSmoothingQuality = 'high';
     if (rot === 90) { g.translate(sh, 0); g.rotate(Math.PI / 2); }      // clockwise: text written bottom-to-top becomes upright
     if (rot === -90) { g.translate(0, sw); g.rotate(-Math.PI / 2); }
-    g.drawImage(img, 0, 0, sw, sh);
+    g.drawImage(raw ? img0 : img, 0, 0, sw, sh);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    // Coloured room fills (blue bathrooms, green terraces) confuse binarisation: lift them to white
-    // by using the brightest channel, which keeps dark text on top of them dark.
-    const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
-      if (mx - mn > 45) d[i] = d[i + 1] = d[i + 2] = mx;
-    }
-    g.putImageData(id, 0, 0);
     const { data } = await worker.recognize(c, {}, { blocks: true });
     for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const wd of l.words) {
       const t = wd.text.trim();
@@ -97,6 +105,17 @@ export interface LabelAnalysis {
 }
 
 const DIM = /^(\d{1,2})[,.](\d{1,2})\s*m?$/i;
+/** Centimetres, as DE salgsopstillinger print them ("469", "360 cm"). */
+const DIM_CM = /^(\d{3})(cm)?$/i;
+/** A printed dimension in metres, or null. */
+const dimOf = (text: string): number | null => {
+  const t = text.replace(/\s/g, '');
+  const m = t.match(DIM);
+  if (m) return parseFloat(`${m[1]}.${m[2]}`);
+  const c = t.match(DIM_CM);
+  if (c) { const v = +c[1] / 100; return v >= 1 && v <= 9.99 ? v : null; }
+  return null;
+};
 
 /**
  * Turn OCR words into scale, room names and ceiling height.
@@ -119,6 +138,9 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
     const t = uniq[i].text.replace(/\s/g, '');
     const m = t.match(/^H[:.]?(\d)[,.](\d{1,2})m?$/i) || (/^(loftshøjde|lofth)/i.test(t) ? (uniq[i + 1]?.text.match(/^(\d)[,.](\d{1,2})/) ?? null) : null);
     if (m) { const v = parseFloat(`${m[1]}.${m[2]}`); if (v > 1.9 && v < 4.5) res.ceiling = v; }
+    // "H:258" in centimetres
+    const cm = t.match(/^H[:.]?(\d{3})(cm)?$/i);
+    if (cm) { const v = +cm[1] / 100; if (v > 1.9 && v < 4.5) res.ceiling = v; }
   }
 
   // Printed dimensions → scale candidates
@@ -146,10 +168,8 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
   // reading that uses more dimensions along their own direction.
   const cands: { v: number; id: number; own: boolean }[] = [];
   for (const w of uniq) {
-    const m = w.text.replace(/\s/g, '').match(DIM);
-    if (!m) continue;
-    const v = parseFloat(`${m[1]}.${m[2]}`);
-    if (!(v >= 0.5 && v <= 30)) continue;
+    const v = dimOf(w.text);
+    if (v === null || !(v >= 0.5 && v <= 30)) continue;
     const id = res.dimsFound++;
     for (const own of [true, false]) {
       const sp = span((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, own ? !w.vertical : w.vertical);
@@ -174,7 +194,7 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
   }
 
   // Room names: words (or adjacent words on one line) that name a room type
-  const textWords = uniq.filter((w) => /[a-zæøå]{2,}/i.test(w.text) && !DIM.test(w.text));
+  const textWords = uniq.filter((w) => /[a-zæøå]{2,}/i.test(w.text) && dimOf(w.text) === null);
   const used = new Set<OcrWord>();
   for (const w of textWords) {
     if (used.has(w)) continue;
@@ -185,8 +205,13 @@ export function analyzeLabels(words: OcrWord[], walls: PxWall[]): LabelAnalysis 
       if (o === w || used.has(o) || o.vertical !== w.vertical) continue;
       const sameLine = w.vertical ? Math.abs((o.x0 + o.x1) / 2 - (box.x0 + box.x1) / 2) < h * 0.6 : Math.abs((o.y0 + o.y1) / 2 - (box.y0 + box.y1) / 2) < h * 0.6;
       const gapAlong = w.vertical ? Math.min(Math.abs(o.y1 - box.y0), Math.abs(o.y0 - box.y1)) : Math.abs(o.x0 - box.x1);
+      // an all-caps scrap next to a lowercase label is noise, not part of the name
+      const caps = (t: string) => /\p{L}{2,}/u.test(t) && t === t.toUpperCase();
+      const lower = (t: string) => /\p{L}{2,}/u.test(t) && t === t.toLowerCase();
+      if ((caps(o.text) && lower(w.text)) || (lower(o.text) && caps(w.text))) continue;
       if (sameLine && gapAlong < h * 1.2) {
-        name += ' ' + o.text; used.add(o);
+        // pieces of one word split by the reader ("køk" + "ken") join without a space
+        name += (gapAlong < h * 0.3 && /^\p{Ll}/u.test(o.text) ? '' : ' ') + o.text; used.add(o);
         box = { ...box, x0: Math.min(box.x0, o.x0), y0: Math.min(box.y0, o.y0), x1: Math.max(box.x1, o.x1), y1: Math.max(box.y1, o.y1) };
       }
     }

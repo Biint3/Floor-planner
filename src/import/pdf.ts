@@ -46,7 +46,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Crop and/or downscale an image; returns a JPEG/PNG data URL. */
-export async function cropImage(src: string, rect: { x: number; y: number; w: number; h: number } | null, maxLongEdge = 3000): Promise<{ dataUrl: string; width: number; height: number }> {
+export async function cropImage(src: string, rect: { x: number; y: number; w: number; h: number } | null, maxLongEdge = 3000, format: 'jpeg' | 'png' = 'jpeg'): Promise<{ dataUrl: string; width: number; height: number }> {
   const img = await loadImage(src);
   const r = rect ?? { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
   const k = Math.min(1, maxLongEdge / Math.max(r.w, r.h));
@@ -58,5 +58,5 @@ export async function cropImage(src: string, rect: { x: number; y: number; w: nu
   g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingQuality = 'high';
   g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
-  return { dataUrl: c.toDataURL('image/jpeg', 0.92), width: c.width, height: c.height };
+  return { dataUrl: format === 'png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92), width: c.width, height: c.height };
 }
