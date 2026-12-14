@@ -67,6 +67,7 @@ export function deleteMyItem(kind: string) {
 function persist() {
   localStorage.setItem(KEY, JSON.stringify(items));
   register();
+  dispatchEvent(new Event('fp:saved'));
 }
 
 // ---------- reading a product page ----------
