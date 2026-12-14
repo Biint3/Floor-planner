@@ -26,6 +26,7 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **Bikes and bike storage** (see below).
 - **Real 3D models:** any item can use a glTF/GLB model instead of its built-in shape (see below).
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
+- **Sync with your email:** *Sign in to sync* (top right) emails you a 6-digit code, no password. Once signed in, projects, *My items*, *My bikes* and the wall/model settings are saved to your account and kept the same on every device where you sign in with that email. Changes go up a few seconds after you make them and come down when you open or return to the app. The Anthropic API key and imported 3D model files stay in each browser.
 
 ## Interior designer (auto-furnish in a style)
 
@@ -108,12 +109,22 @@ A model is scaled to the item's width, depth and height and is used for every it
 
 ## Deploying (Cloudflare)
 
-The app is a static site, so it is served by a Cloudflare Worker with static assets (`wrangler.jsonc`, no server code). Everything a visitor stores (projects, API key, my bikes, 3D models) stays in their own browser.
+The app is served by a Cloudflare Worker with static assets (`wrangler.jsonc`). Everything a visitor stores stays in their own browser unless they sign in to sync: then projects, My items, My bikes and settings are also kept in the Worker's D1 database under their email (`worker/sync.js`).
 
 - **From your computer:** `npm install`, `npx wrangler login` (opens the browser), then `npm run deploy`. It prints the `https://floor-planner.<your-subdomain>.workers.dev` address.
 - **Automatic deploys from GitHub:** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository, and use build command `npm run build` and deploy command `npx wrangler deploy`. Each push to the chosen branch then deploys.
 
 The Worker (`worker/index.js`) serves the built app and one small endpoint, `/api/fetch?url=…`, which reads shop pages, photos and 3D files for *My items* (browsers can't read other sites directly). It only answers the app itself, only fetches public http(s) addresses, only passes pages, images and 3D files, and caps downloads at 25 MB. `npm run dev` serves the same endpoint.
+
+### Setting up sync (once, in the Cloudflare dashboard)
+
+1. **Email Service:** *Compute → Email Service → Email Sending → Onboard Domain* and pick `kontoro.app`. Cloudflare adds the DNS records itself (a few minutes). The codes come from `MAIL_FROM` in `wrangler.jsonc` (`login@kontoro.app`).
+2. **Your address:** on the Workers Free plan codes only reach verified destination addresses: add yours under *Email Routing → Destination addresses* and click the link Cloudflare emails you.
+3. **Optional:** add a secret `ALLOWED_EMAILS` (comma-separated) to the Worker under *Settings → Variables and Secrets* to let only those emails sign in.
+
+The D1 database (`SYNC_DB`) is created by the first deploy and its tables on first use. Until steps 1–2 are done the app works as before; asking for a code shows why it could not be sent.
+
+The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, the same file as in the Apartment analyzer) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
 
 ## Development
 

@@ -21,6 +21,7 @@ import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
+import { startSync } from './sync';
 
 const ICON: Record<string, string> = {
   select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
@@ -68,6 +69,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="top-right">
     <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
     <div class="seg views">${VIEWS.map((v) => `<button data-view="${v.id}">${v.id === '3d' ? icon('cube') : ''}${v.label}</button>`).join('')}</div>
+    <span class="sync-host"></span>
     <button class="icon-btn menu-btn" title="Menu">${icon('menu')}</button>
   </div>
 </header>
@@ -1042,7 +1044,7 @@ function openProjects() {
       <ul class="project-list">${list.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
         <div><b>${esc(p.name)}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
         <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup">Copy</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
-      <p class="muted small">Projects are stored in this browser (localStorage). Use “Save project file” to back them up.</p></div>`;
+      <p class="muted small">${sync.state.email ? `Projects are synced to ${esc(sync.state.email)} and kept the same on every device where you sign in.` : `Projects are stored in this browser. ${sync.state.configured ? 'Sign in with your email (top right) to keep them on every device, or use' : 'Use'} “Save project file” to back them up.`}</p></div>`;
     root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
     root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
       const p = list.find((x) => x.id === li.dataset.id)!;
@@ -1201,6 +1203,7 @@ function syncAll(reason: string) {
 
 store.on(syncAll);
 void initModels(() => store.setUI({}, 'models'));
+const sync = startSync($('.sync-host'), (what) => store.setUI({}, what === 'catalog' ? 'models' : 'projects'));
 syncAll('init');
 plan.setTool(store.ui.tool);
 requestAnimationFrame(() => plan.requestFit());

@@ -1,0 +1,82 @@
+// Email sign-in and sync of projects, My items, My bikes and settings through the app's Worker
+// (worker/sync.js). The engine and the button are shared with the Apartment analyzer (sync-core.js, sync-ui.js).
+// The Anthropic API key and imported 3D model files stay in this browser.
+
+import { createSync, syncHash, type SyncState } from './sync-core';
+import { mountSyncButton } from './sync-ui';
+import type { Project } from './model';
+import { store } from './store';
+import { loadMyItems } from './myitems';
+import { reloadMyBikes } from './bikes';
+
+const LS_ITEMS = 'fp.myItems';
+const LS_BIKES = 'fp.myBikes';
+const SETTINGS = ['fp.wallT', 'fp.model'];
+
+const settingsText = () => JSON.stringify(Object.fromEntries(SETTINGS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v != null)));
+
+export function startSync(host: HTMLElement, changed: (what: string) => void) {
+  let update: (s: SyncState) => void = () => {};
+  const sync = createSync({
+    prefix: 'fp',
+    adapter: {
+      list() {
+        const out: Record<string, string> = {};
+        for (const p of store.listProjects()) out[`project:${p.id}`] = `${p.updated}`;
+        const items = localStorage.getItem(LS_ITEMS);
+        if (items && items !== '[]') out.myitems = syncHash(items);
+        const bikes = localStorage.getItem(LS_BIKES);
+        if (bikes && bikes !== '[]') out.mybikes = syncHash(bikes);
+        const set = settingsText();
+        if (set !== '{}') out.settings = syncHash(set);
+        return out;
+      },
+      read(k) {
+        if (k.startsWith('project:')) {
+          const id = k.slice(8);
+          return JSON.stringify(store.listProjects().find((p) => p.id === id) ?? null);
+        }
+        if (k === 'myitems') return localStorage.getItem(LS_ITEMS) || '[]';
+        if (k === 'mybikes') return localStorage.getItem(LS_BIKES) || '[]';
+        if (k === 'settings') return settingsText();
+        return 'null';
+      },
+      write(k, text) {
+        if (k.startsWith('project:')) {
+          const p = JSON.parse(text) as Project | null;
+          if (p && Array.isArray(p.floors)) store.putProject(p);
+        } else if (k === 'myitems') { localStorage.setItem(LS_ITEMS, text); loadMyItems(); }
+        else if (k === 'mybikes') { localStorage.setItem(LS_BIKES, text); reloadMyBikes(); }
+        else if (k === 'settings') {
+          const s = JSON.parse(text) as Record<string, string>;
+          for (const key of SETTINGS) if (s[key] != null) localStorage.setItem(key, s[key]); else localStorage.removeItem(key);
+        }
+      },
+      remove(k) {
+        if (k.startsWith('project:')) store.dropProject(k.slice(8));
+        else if (k === 'myitems') { localStorage.removeItem(LS_ITEMS); loadMyItems(); }
+        else if (k === 'mybikes') { localStorage.removeItem(LS_BIKES); reloadMyBikes(); }
+        else if (k === 'settings') for (const key of SETTINGS) localStorage.removeItem(key);
+      },
+      // My items and My bikes are lists: on a conflict keep every entry, this device's copy where both have it
+      merge(k, local, remote, first) {
+        const id = k === 'myitems' ? 'kind' : k === 'mybikes' ? 'id' : '';
+        if (!id) return first ? remote : local;
+        try {
+          const a = JSON.parse(local) as Record<string, unknown>[], b = JSON.parse(remote) as Record<string, unknown>[];
+          const out = [...a];
+          for (const x of b) if (!a.some((y) => y[id] === x[id])) out.push(x);
+          return JSON.stringify(out);
+        } catch { return local; }
+      },
+    },
+    onApplied(keys) {
+      changed(keys.some((k) => k === 'myitems' || k === 'mybikes') ? 'catalog' : 'projects');
+    },
+    onChange: (s) => update(s),
+  });
+  update = mountSyncButton(host, sync, { appName: 'Floor planner', what: 'Your projects, My items and My bikes' });
+  addEventListener('fp:saved', () => sync.touch());
+  void sync.init();
+  return sync;
+}

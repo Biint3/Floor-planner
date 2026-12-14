@@ -205,7 +205,11 @@ export function myBikes(): MyBike[] {
 export function saveMyBikes(list: MyBike[]) {
   mine = list;
   localStorage.setItem(LS_MY, JSON.stringify(list));
+  dispatchEvent(new Event('fp:saved'));
 }
+
+/** Forget the cached list so it is read again (after sync brought a new one). */
+export function reloadMyBikes() { mine = null; }
 
 export const myBike = (id?: string) => (id ? myBikes().find((b) => b.id === id) : undefined);
 

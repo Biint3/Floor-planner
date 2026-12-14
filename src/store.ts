@@ -118,6 +118,7 @@ class Store {
       if (idx >= 0) all[idx] = copy; else all.unshift(copy);
       localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
       localStorage.setItem(LS_CURRENT, this.project.id);
+      dispatchEvent(new Event('fp:saved'));
     } catch (e) {
       console.warn('Could not save project (storage full? large underlay images count against the quota)', e);
       this.emit('save-error');
@@ -145,6 +146,32 @@ class Store {
   deleteProject(id: string) {
     const all = this.listProjects().filter((p) => p.id !== id);
     localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
+    dispatchEvent(new Event('fp:saved'));
+    this.emit('projects');
+  }
+
+  // ------------------------------------------------------------ sync (sync.ts)
+
+  /** Store a project that came from another device; the open one is replaced in place (its undo history is dropped). */
+  putProject(p: Project) {
+    if (p.id === this.project.id) {
+      clearTimeout(this.saveTimer);
+      this.project = p;
+      this.undoStack = []; this.redoStack = [];
+      this.ui.selection = null;
+      if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
+    }
+    const all = this.listProjects();
+    const idx = all.findIndex((x) => x.id === p.id);
+    if (idx >= 0) all[idx] = p; else all.push(p);
+    localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
+    this.emit(p.id === this.project.id ? 'sync' : 'projects');
+  }
+
+  /** Delete a project that was deleted on another device (the open one stays until another is opened). */
+  dropProject(id: string) {
+    if (id === this.project.id) return;
+    localStorage.setItem(LS_PROJECTS, JSON.stringify(this.listProjects().filter((p) => p.id !== id)));
     this.emit('projects');
   }
 }
