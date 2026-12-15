@@ -126,6 +126,10 @@ The D1 database (`SYNC_DB`) is created by the first deploy and its tables on fir
 
 The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, the same file as in the Apartment analyzer) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
 
+### Adding projects from a script
+
+`node scripts/add-to-account.mjs project.json --base https://<this app's address>` uploads project files straight into one account, so they appear under *My projects* on every signed-in device. It authenticates with two Worker secrets: `IMPORT_TOKEN` (a long random string, at least 32 characters) and `IMPORT_EMAIL` (the account it writes to). The script sends `Authorization: Bearer <IMPORT_TOKEN>`, from the `SYNC_TOKEN` variable or added by a proxy. Without these secrets the token route is off.
+
 ## Development
 
 ```bash
