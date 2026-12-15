@@ -566,6 +566,8 @@ export class PlanView {
   private bind() {
     const svg = this.svg;
     svg.addEventListener('wheel', (e) => {
+      // shown inside another page: plain scrolling scrolls that page; pinch or Ctrl + scroll zooms
+      if (store.readOnly && !e.ctrlKey) { embedHint(); return; }
       e.preventDefault();
       if (e.ctrlKey || Math.abs(e.deltaY) > 0 && !e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY) * 0.5 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 4) {
         this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
@@ -599,7 +601,7 @@ export class PlanView {
     const p = this.toWorld(e.clientX, e.clientY);
     const tool = store.ui.tool;
     this.svg.setPointerCapture(e.pointerId);
-    if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan') {
+    if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan' || store.readOnly) {
       this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
       return;
     }
@@ -977,6 +979,16 @@ const round = (p: Pt): Pt => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(
 
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+
+/** Embed mode: a short hint that Ctrl + scroll zooms, shown when someone scrolls over the view. */
+let hintTimer = 0;
+export function embedHint() {
+  const el = document.querySelector<HTMLElement>('.embed-zoom-hint');
+  if (!el) return;
+  el.classList.add('show');
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => el.classList.remove('show'), 1200);
 }
 
 export function isTyping(e: KeyboardEvent): boolean {

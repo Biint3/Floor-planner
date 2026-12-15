@@ -1,4 +1,5 @@
-import { cloneProject, type Floor, type Project } from './model';
+import { cloneProject, emptyProject, type Floor, type Project } from './model';
+import { EMBED, embedId } from './embed';
 import { sampleProject } from './sample';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
@@ -44,8 +45,31 @@ class Store {
   private listeners = new Set<Listener>();
   private saveTimer = 0;
 
+  /** Shown inside another page (embed.ts): nothing is saved and the open project is never changed. */
+  readonly readOnly = EMBED;
+
   constructor() {
-    this.project = this.loadCurrent() ?? sampleProject();
+    this.project = EMBED ? this.embedded() : this.loadCurrent() ?? sampleProject();
+  }
+
+  /** The project asked for by #embed=<id>, or an empty one while there is none. */
+  private embedded(): Project {
+    const id = embedId();
+    return (id && this.listProjects().find((p) => p.id === id)) || emptyProject('');
+  }
+
+  /** Embed mode: show the project the hash now asks for (after a hash change or new data). */
+  showEmbedded() {
+    const p = this.embedded();
+    const same = p.id === this.project.id && p.updated === this.project.updated;
+    if (same) return;
+    const fit = p.id !== this.project.id;
+    this.project = p;
+    this.undoStack = []; this.redoStack = [];
+    this.ui.selection = null;
+    if (fit) this.ui.floorIndex = 0;
+    else if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
+    this.emit(fit ? 'open' : 'sync');
   }
 
   get floor(): Floor {
@@ -111,6 +135,7 @@ class Store {
   }
 
   save() {
+    if (this.readOnly) return;
     try {
       const all = this.listProjects();
       const idx = all.findIndex((p) => p.id === this.project.id);
@@ -136,6 +161,7 @@ class Store {
   }
 
   open(p: Project) {
+    if (this.readOnly) return;
     this.save();
     this.project = cloneProject(p);
     this.undoStack = []; this.redoStack = [];

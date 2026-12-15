@@ -104,7 +104,8 @@ class Stage {
   }
 }
 
-export function openImportWizard(onDone: () => void) {
+/** `name`: the project's name when it is known already (the flat's address, from the Apartment analyzer). */
+export function openImportWizard(onDone: () => void, opts: { name?: string } = {}) {
   const root = document.createElement('div');
   root.className = 'modal-backdrop';
   root.innerHTML = `
@@ -232,6 +233,7 @@ export function openImportWizard(onDone: () => void) {
     const inp = root.querySelector<HTMLInputElement>('input[name=projName]');
     if (inp && !inp.value.trim()) inp.value = a;
   };
+  if (opts.name) setAddress(opts.name);
   const pickImage = async (src: string) => {
     const img = await loadImage(src);
     source = { src, w: img.naturalWidth, h: img.naturalHeight };

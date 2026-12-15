@@ -16,12 +16,13 @@ import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project,
 } from './model';
-import { esc, isTyping, PlanView, toast } from './plan';
+import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
+import { EMBED, tellParent } from './embed';
 
 const ICON: Record<string, string> = {
   select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
@@ -88,6 +89,7 @@ document.querySelector('#app')!.innerHTML = `
       <svg viewBox="0 0 40 52"><path d="M20 6 L30 40 L20 33 L10 40 Z" fill="none" stroke="#222" stroke-width="1.6"/><path d="M20 6 L20 33 L10 40 Z" fill="#222"/><text x="20" y="5" font-size="7" text-anchor="middle">N</text></svg>
     </div>
     <div class="overlay room-chips" hidden></div>
+    <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
     <div class="overlay empty-hint" hidden>
       <h3>Start your floor plan</h3>
@@ -154,6 +156,7 @@ $('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
 function renderFloors() {
   const el = $('.floors');
   const p = store.project;
+  el.hidden = EMBED && p.floors.length < 2;
   el.innerHTML = p.floors.map((f, i) => `<button data-floor="${i}" class="${i === store.ui.floorIndex ? 'on' : ''}">${esc(f.name)}</button>`).join('') +
     '<button class="add-floor" title="Add floor">+</button>';
   el.querySelectorAll<HTMLButtonElement>('[data-floor]').forEach((b) => {
@@ -1108,7 +1111,7 @@ async function exportPlanPng() {
 // ------------------------------------------------------------------ keyboard
 
 window.addEventListener('keydown', (e) => {
-  if (isTyping(e) || document.querySelector('.modal-backdrop')) return;
+  if (isTyping(e) || document.querySelector('.modal-backdrop') || store.readOnly) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
@@ -1171,7 +1174,7 @@ function syncAll(reason: string) {
   $('.status').textContent = isPlan
     ? `${f.name} · ${bb ? `${(bb.maxX - bb.minX).toFixed(1)} × ${(bb.maxY - bb.minY).toFixed(1)} m footprint` : 'empty'}${f.rooms.length ? ` · ${f.rooms.length} rooms` : ''}`
     : '';
-  $('.empty-hint').hidden = !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
+  $('.empty-hint').hidden = EMBED || !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
 
   if (reason === 'tool') plan.setTool(ui.tool);
   if (isPlan) {
@@ -1203,9 +1206,47 @@ function syncAll(reason: string) {
 
 store.on(syncAll);
 void initModels(() => store.setUI({}, 'models'));
-const sync = startSync($('.sync-host'), (what) => store.setUI({}, what === 'catalog' ? 'models' : 'projects'));
+// Embed mode (embed.ts): a view-only plan and 3D for the Apartment analyzer. It keeps up with the
+// designs (sync, or another tab of the planner saving) and tells the analyzer what there is.
+const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
+const sync = EMBED
+  ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
+  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); takeHash(); });
+if (EMBED) {
+  document.body.classList.add('embed');
+  addEventListener('hashchange', showEmbedded);
+  addEventListener('storage', (e) => { if (e.key === 'fp.projects.v1') showEmbedded(); });
+  // plain scrolling over the 3D view scrolls the page around it; pinch or Ctrl + scroll zooms
+  $('#three').addEventListener('wheel', (e) => { if (!e.ctrlKey) { e.stopPropagation(); embedHint(); } }, { capture: true });
+}
 syncAll('init');
 plan.setTool(store.ui.tool);
+if (EMBED) showEmbedded();
+
+// Links from the Apartment analyzer: #open=<project id> opens that design, #new=<address> starts one from
+// a brochure with the flat's address as its name (or opens the design that already has that name).
+let pendingOpen: string | null = null;
+function takeHash() {
+  if (EMBED) return;
+  const open = /^#open=([\w-]+)/.exec(location.hash)?.[1];
+  const name = /^#new=(.+)$/.exec(location.hash)?.[1];
+  if (open || name) history.replaceState(null, '', location.pathname + location.search);
+  const id = open ?? pendingOpen;
+  if (id) {
+    const p = store.listProjects().find((x) => x.id === id);
+    if (p) { pendingOpen = null; if (p.id !== store.project.id) store.open(p); store.setUI({ view: 'plan' }, 'view'); plan.requestFit(); }
+    else if (open) { pendingOpen = open; toast('Looking for that design… sign in (top right) to bring it from your other devices.', 6000); }
+  }
+  if (name) {
+    let n = name;
+    try { n = decodeURIComponent(name); } catch { /* keep as is */ }
+    const same = store.listProjects().find((x) => x.name.trim().toLowerCase() === n.trim().toLowerCase());
+    if (same) { store.open(same); plan.requestFit(); toast(`“${n}” already has a design: here it is.`); }
+    else void import('./import/wizard').then((m) => m.openImportWizard(() => plan.requestFit(), { name: n }));
+  }
+}
+addEventListener('hashchange', takeHash);
+takeHash();
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
 (window as unknown as { fp: unknown }).fp = { store, plan, get three() { return three; } };

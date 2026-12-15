@@ -541,3 +541,24 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 
 .check.fixed-opt { align-items: flex-start; font-size: 12px; line-height: 1.35; background: var(--panel-2, #f4f3ef); border-radius: 8px; padding: 7px 9px; }
 .check.fixed-opt input { margin-top: 2px; }
+
+/* ---------------- embed mode (embed.ts): view-only, inside the Apartment analyzer's case page */
+.embed-zoom-hint { display: none; }
+body.embed #app { grid-template-rows: 1fr; position: relative; height: 100vh; }
+body.embed .topbar { position: absolute; z-index: 6; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; padding: 0; pointer-events: none; }
+body.embed .topbar > * { pointer-events: auto; }
+body.embed .topbar .floors { display: inline-flex; }
+body.embed .topbar .floors[hidden] { display: none !important; }
+body.embed .topbar .seg { box-shadow: var(--shadow); background: rgba(243, 243, 245, 0.92); backdrop-filter: blur(6px); }
+body.embed .top-right { margin-left: auto; }
+body.embed .brand, body.embed .import-btn, body.embed .sync-host, body.embed .menu-btn, body.embed .add-floor,
+body.embed .views [data-view='walk'] { display: none !important; }
+body.embed .main, body.embed[data-view] .main { grid-template-columns: 1fr !important; border: 0; }
+body.embed .toolbar, body.embed .side { display: none !important; }
+body.embed .bottombar { position: absolute; z-index: 6; right: 10px; bottom: 10px; display: block; padding: 0; background: none; border: 0; }
+body.embed .bb-left, body.embed .bb-center, body.embed .bottombar .hint { display: none !important; }
+body.embed .zoom { background: rgba(255, 255, 255, 0.92); border: 1px solid var(--line); border-radius: 9px; padding: 2px; box-shadow: var(--shadow); }
+body.embed #plan svg { cursor: grab; }
+body.embed #plan svg:active { cursor: grabbing; }
+body.embed .embed-zoom-hint { display: block; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(23, 24, 26, 0.78); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 7; }
+body.embed .embed-zoom-hint.show { opacity: 1; }

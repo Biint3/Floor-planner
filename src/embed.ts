@@ -1,0 +1,45 @@
+// View-only mode for showing a design inside another app, the Apartment analyzer's case page:
+// https://floor-planner.kontoro.app/#embed=<project id>. Nothing is edited or saved; the page only shows
+// the plan and the 3D views. It tells the page around it which designs there are (name, area, rooms)
+// with postMessage, and only to the analyzer's own sites, so the analyzer can find the design of a flat
+// by its address. The hash is never sent to a server.
+
+import { polyArea, type Project } from './model';
+
+export const EMBED = /^#embed\b/.test(location.hash);
+
+/** The project the embedding page asks for, from #embed=<id>. */
+export const embedId = (): string | null => /^#embed=([\w-]+)/.exec(location.hash)?.[1] ?? null;
+
+/** Pages that may embed the planner and hear about its designs: the kontoro.app apps, and local development. */
+const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*kontoro\.app$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+function parentOrigin(): string | null {
+  if (window.parent === window) return null;
+  let o = (location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins?.[0] ?? '';
+  if (!o && document.referrer) try { o = new URL(document.referrer).origin; } catch { /* no referrer */ }
+  return ALLOWED.test(o) ? o : null;
+}
+
+export interface DesignSummary {
+  id: string;
+  name: string;
+  updated: number;
+  floors: number;
+  /** Floor area of the rooms, without decks and garages (m²). */
+  area: number;
+  rooms: { name: string; type: string; area: number }[];
+}
+
+export function designSummary(p: Project): DesignSummary {
+  const rooms = p.floors.flatMap((f) => f.rooms.map((r) => ({ name: r.name, type: r.type, area: Math.round(polyArea(r.poly) * 10) / 10 })));
+  const area = rooms.filter((r) => r.type !== 'deck' && r.type !== 'garage').reduce((s, r) => s + r.area, 0);
+  return { id: p.id, name: p.name, updated: p.updated, floors: p.floors.length, area: Math.round(area * 10) / 10, rooms };
+}
+
+/** Tell the embedding page what designs there are and which one is shown. */
+export function tellParent(projects: Project[], shown: string | null) {
+  const o = parentOrigin();
+  if (!o) return;
+  parent.postMessage({ source: 'floor-planner', kind: 'designs', designs: projects.map(designSummary), shown }, o);
+}
