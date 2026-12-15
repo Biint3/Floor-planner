@@ -757,7 +757,7 @@ export class ThreeView {
   private bindEdit() {
     const canvas = this.renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.mode === 'walk' || this.mode === 'exterior' || e.button !== 0) return;
+      if (this.mode === 'walk' || this.mode === 'exterior' || e.button !== 0 || store.readOnly) return;
       this.down = { x: e.clientX, y: e.clientY };
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;

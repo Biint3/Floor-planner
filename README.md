@@ -107,6 +107,16 @@ The built-in models are made from simple shapes in code. To use real models inst
 
 A model is scaled to the item's width, depth and height and is used for every item of that type in all projects. Bike models should be modelled along their length with the wheels on the ground; they are then hung or hoisted like the built-in bikes. Models are kept in this browser (IndexedDB), not in the project file. Use single-file `.glb` files: a `.gltf` that points to separate `.bin` or texture files is rejected.
 
+## In the Apartment analyzer
+
+Each flat's case page in the [Apartment analyzer](https://apartments.kontoro.app) shows its design from this planner: the plan, 3D, Interior and Exterior views, the rooms with their areas, and *Edit in Floor planner ↗*. A design belongs to a flat when its name is the flat's address, which the brochure import gives it; the case page can also link one by hand. The page links into the planner with:
+
+- `#embed=<project id>`: a view-only planner for a frame (`src/embed.ts`). Nothing can be edited or saved, scrolling scrolls the page around it (pinch or Ctrl + scroll zooms), and it tells the page which designs there are (id, name, area, rooms) with `postMessage`, only to `*.kontoro.app` and localhost. It follows changes saved in another tab and synced from other devices.
+- `#open=<project id>` opens that design in the editor.
+- `#new=<address>` starts the import wizard for a new design named after the address (or opens the design that already has that name).
+
+The analyzer and the planner are both on kontoro.app, so the frame sees the designs saved in this browser and the signed-in account.
+
 ## Deploying (Cloudflare)
 
 The app is served by a Cloudflare Worker with static assets (`wrangler.jsonc`). Everything a visitor stores stays in their own browser unless they sign in to sync: then projects, My items, My bikes and settings are also kept in the Worker's D1 database under their email (`worker/sync.js`).
