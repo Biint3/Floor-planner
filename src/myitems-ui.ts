@@ -9,7 +9,7 @@ import { deleteMyItem, guessLike, imageToDataUrl, isMyItem, myItem, pickProductI
 import { esc, toast } from './plan';
 import { store } from './store';
 
-const CATS: FurnitureCat[] = ['Living', 'Dining', 'Kitchen', 'Bedroom', 'Bath', 'Entry & utility', 'Bike storage & gear', 'Other'];
+const CATS: FurnitureCat[] = ['Living', 'Dining', 'Kitchen', 'Bedroom', 'Bath', 'Entry & utility', 'Bike storage & gear', 'Outdoor', 'Other'];
 
 const SOURCES: [string, string, string][] = [
   ['IKEA', 'https://www.ikea.com/dk/da/', 'Paste a product link: name, photo and size are read from the page.'],

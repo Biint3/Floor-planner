@@ -210,6 +210,7 @@ const LIKE: [RegExp, string][] = [
   [/tæppe|\brug\b|carpet/i, 'rug'],
   [/gulvlampe|floor ?lamp/i, 'floor-lamp'],
   [/pendel|pendant|loftlampe/i, 'pendant'],
+  [/grill|\bbbq\b|barbecue/i, 'balcony-bbq'],
   [/plante|plant/i, 'plant'],
   [/køleskab|fridge|refrigerator|fryser/i, 'fridge'],
   [/opvaskemaskine|dishwasher/i, 'dishwasher'],

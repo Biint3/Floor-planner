@@ -6,7 +6,7 @@ import type { BikeMount } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Other' | 'My items';
+  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items';
 
 export interface FurnitureDef {
   kind: string;
@@ -92,6 +92,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'floor-pump', label: 'Floor pump', da: 'Standpumpe', w: 0.25, d: 0.25, h: 0.65, cat: 'Bike storage & gear' },
   { kind: 'gear-locker', label: 'Gear locker', da: 'Udstyrsskab', w: 0.8, d: 0.5, h: 1.9, cat: 'Bike storage & gear' },
   { kind: 'bike-shelter', label: 'Bike shelter', da: 'Cykeloverdækning', w: 2.6, d: 2.0, h: 2.1, cat: 'Bike storage & gear' },
+  { kind: 'balcony-bbq', label: 'Balcony BBQ', da: 'Altangrill', w: 0.95, d: 0.5, h: 1.0, cat: 'Outdoor' },
   { kind: 'stairs', label: 'Stairs', da: 'Trappe', w: 1.0, d: 2.8, h: 2.8, cat: 'Other' },
   { kind: 'car', label: 'Car', da: 'Bil', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
 ];
@@ -101,10 +102,11 @@ const KIND_COLOR: Record<string, string> = {
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
+  'balcony-bbq': '#2c2d30',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
   Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
-  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Other: '#e3ddd3', 'My items': '#d9cbb5',
+  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Other: '#e3ddd3', 'My items': '#d9cbb5',
 };
 /** Colour presets offered in the properties panel. */
 export const FURNITURE_COLORS: [string, string][] = [
@@ -405,6 +407,16 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       let s = r(x0, y0, w, d, 'class="m-wood-l"');
       for (let i = 1; i < steps; i++) s += r(x0, y0 + (d / steps) * i - 0.012, w, 0.024, 'class="m-wood"');
       s += `<path d="M0 ${-y0 - 0.15} L0 ${y0 + 0.25} M-0.08 ${y0 + 0.38} L0 ${y0 + 0.22} L0.08 ${y0 + 0.38}" fill="none" class="arrow"/>`;
+      return s;
+    }
+    case 'balcony-bbq': {
+      // compact lidded grill on a cart: fold-out side shelves, grate in the middle, knobs at the front (+y)
+      const fw = Math.min(w, Math.max(0.35, w * 0.55)), sw = (w - fw) / 2;
+      let s = '';
+      if (sw > 0.03) s += r(x0, y0 + 0.06, sw, d - 0.12, 'class="m-steel"', 0.02) + r(-x0 - sw, y0 + 0.06, sw, d - 0.12, 'class="m-steel"', 0.02);
+      s += r(-fw / 2, y0, fw, d, 'class="m-c"', 0.08) + r(-fw / 2 + 0.04, y0 + 0.04, fw - 0.08, d - 0.12, 'class="m-hob"', 0.04);
+      for (let x = -fw / 2 + 0.08; x < fw / 2 - 0.05; x += 0.05) s += `<line x1="${x}" y1="${y0 + 0.06}" x2="${x}" y2="${-y0 - 0.1}" stroke="#8c9096" stroke-width="0.6"/>`;
+      for (const kx of [-fw * 0.25, 0, fw * 0.25]) s += c(kx, -y0 - 0.035, 0.018, 'class="m-steel"');
       return s;
     }
     case 'car':
