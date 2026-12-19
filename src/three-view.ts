@@ -701,8 +701,20 @@ export class ThreeView {
       const f = store.floor;
       const r = f.rooms.find((x) => x.id === store.ui.interiorRoomId) ?? largestRoom(f);
       const c = r ? polyCentroid(r.poly) : { x: cx, y: cz };
-      this.controls.target.set(c.x, elev + 1.45, c.y);
-      this.camera.position.set(c.x - 0.015, elev + 1.45, c.y + 0.01);
+      // stand back toward one wall and look along the room's longest open view, not into a corner
+      let dir = { x: 1, y: -0.66 }, at = c;
+      if (r) {
+        let best = -1;
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2, d = { x: Math.cos(a), y: Math.sin(a) };
+          const ahead = rayToEdge(r.poly, c, d), back = rayToEdge(r.poly, c, { x: -d.x, y: -d.y });
+          const span = ahead + Math.min(back * 0.6, 1.6);
+          if (span > best) { best = span; dir = d; at = { x: c.x - d.x * Math.min(back * 0.6, 1.6), y: c.y - d.y * Math.min(back * 0.6, 1.6) }; }
+        }
+      }
+      const n = Math.hypot(dir.x, dir.y);
+      this.controls.target.set(at.x, elev + 1.45, at.y);
+      this.camera.position.set(at.x - (dir.x / n) * 0.015, elev + 1.45, at.y - (dir.y / n) * 0.015);
     } else if (mode === 'walk') {
       const f = store.floor;
       const r = f.rooms.find((x) => x.type === 'entry') ?? f.rooms.find((x) => x.type === 'hall') ?? largestRoom(f);
@@ -712,6 +724,20 @@ export class ThreeView {
       this.applyWalkCamera();
     }
     this.controls.update();
+  }
+
+  /** Camera presets for the dollhouse and exterior views: the usual angle, or straight down. */
+  cameraPreset(preset: 'angle' | 'top') {
+    if (store.ui.view !== '3d' && store.ui.view !== 'exterior') return;
+    if (preset === 'angle') { this.frame(); return; }
+    const b = this.bounds;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
+    const R = Math.max(6, Math.hypot(b.maxX - b.minX, b.maxY - b.minY));
+    const t = this.controls.target;
+    t.set(cx, t.y, cz);
+    this.camera.position.set(cx, t.y + R * 1.45, cz + 0.02);
+    this.controls.update();
+    this.invalidate();
   }
 
   // ------------------------------------------------------------ walk mode
@@ -1096,4 +1122,19 @@ function trisGeometry(tris: THREE.Vector3[][], orientUp = true): THREE.BufferGeo
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   return g;
+}
+
+/** Distance from p along the unit direction d to the nearest edge of the polygon (0 when outside). */
+function rayToEdge(poly: { x: number; y: number }[], p: { x: number; y: number }, d: { x: number; y: number }): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const ex = b.x - a.x, ey = b.y - a.y;
+    const den = d.x * ey - d.y * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((a.x - p.x) * ey - (a.y - p.y) * ex) / den;
+    const u = ((a.x - p.x) * d.y - (a.y - p.y) * d.x) / den;
+    if (t > 1e-6 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return Number.isFinite(best) ? best : 0;
 }
