@@ -43,6 +43,7 @@ const ICON: Record<string, string> = {
   trash: '<path d="M4 6h12M8 6V4h4v2M6 6l.8 10.5h6.4L14 6"/>',
   sun: '<circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
   camera: '<path d="M3 7h3l1.5-2h5L14 7h3v9H3z"/><circle cx="10" cy="11.5" r="2.8"/>',
+  home: '<path d="M3 9.5L10 3.5l7 6"/><path d="M5 8.5V16.5h10V8.5"/><path d="M8.5 16.5v-4h3v4"/>',
   chevron: '<path d="M6 8l4 4 4-4"/>',
   sparkle: '<path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
   rotl: '<path d="M4 4v4h4"/><path d="M4.6 8A6 6 0 1 1 5 13"/>',
@@ -124,8 +125,10 @@ document.querySelector('#app')!.innerHTML = `
       <button class="btn primary hint-import">${icon('import')} Import floor plan</button>
     </div>
   </div>
+  <button class="sheet-grab" aria-label="Show or hide the panel"><i></i></button>
   <aside class="side"></aside>
 </main>
+<nav class="views tabbar">${VIEWS.filter((v) => v.id !== 'walk').map((v) => `<button data-view="${v.id}">${icon(v.id === 'plan' ? 'room' : v.id === '3d' ? 'cube' : v.id === 'interior' ? 'furniture' : 'home')}<span>${v.label}</span></button>`).join('')}</nav>
 <div class="menu-pop" hidden></div>
 <div class="tool-tip" hidden></div>
 `;
@@ -164,6 +167,11 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
 const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
 $('.projects-btn').onclick = () => openProjects();
+// On a phone the side panel is a sheet under the canvas: the grab bar opens and closes it
+const PHONE = window.matchMedia('(max-width: 760px)');
+const setSheet = (open: boolean) => { document.body.classList.toggle('sheet-open', open); };
+$('.sheet-grab').onclick = () => setSheet(!document.body.classList.contains('sheet-open'));
+setSheet(true);
 $('.furnish-top').onclick = () => {
   if (!store.floor.rooms.length) { toast('Import a plan or draw rooms first.'); return; }
   if (store.ui.view !== 'plan') store.setUI({ view: 'plan', selection: null }, 'view');
@@ -1295,6 +1303,11 @@ function syncAll(reason: string) {
   const bb = wallsBBox(f);
   $('.empty-hint').hidden = EMBED || !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
 
+  if (PHONE.matches) {
+    // the 3D views get the whole screen; the plan and a new selection bring the sheet back (before the views measure themselves)
+    if (reason === 'view') setSheet(ui.view === 'plan');
+    else if (reason === 'select' && ui.selection) setSheet(true);
+  }
   if (reason === 'tool') plan.setTool(ui.tool);
   if (isPlan) {
     three?.setActive(false);

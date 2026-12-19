@@ -282,12 +282,18 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
 #toast { position: fixed; left: 50%; bottom: 60px; transform: translate(-50%, 20px); background: var(--text); color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 200; max-width: 80vw; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+.tabbar, .sheet-grab { display: none; }
 @media (max-width: 1000px) {
-  .main { grid-template-columns: 48px 1fr 0; }
-  body[data-view]:not([data-view='plan']) .main { grid-template-columns: 1fr 0; }
-  .side { display: none; }
-  .topbar { grid-template-columns: 1fr auto; }
-  .import-btn span { display: none; }
+  .main { grid-template-columns: 48px 1fr 320px; }
+  body[data-view]:not([data-view='plan']) .main { grid-template-columns: 1fr 320px; }
+  .room-list li { grid-template-columns: 30px minmax(0, 1fr) 92px 46px; gap: 5px; }
+  .layers { font-size: 11px; }
+  .layers .toggle { padding: 4px 5px; gap: 4px; }
+  .layers .toggle input { width: 12px; height: 12px; }
+  .plan-style { padding: 4px 7px; font-size: 11px; }
+  .floors.overlay button { padding: 5px 9px; }
+  .import-btn span, .furnish-top span { display: none; }
+  .brand .logo { display: none; }
   .wiz-split { grid-template-columns: 1fr; height: auto; }
   .stage { height: 50vh; flex: none; }
 }
@@ -644,3 +650,37 @@ body[data-view='interior'] .layers { top: 56px; }
 .floors.overlay button.on { background: var(--chip); box-shadow: none; }
 .floors.overlay[hidden] { display: none; }
 .brand .title-measure { position: absolute; visibility: hidden; white-space: pre; width: auto; pointer-events: none; }
+
+/* ---------------- phone: tab bar at the bottom, the side panel as a sheet under the canvas */
+@media (max-width: 760px) {
+  body:not(.embed) #app { grid-template-rows: 52px 1fr auto; height: 100dvh; }
+  body:not(.embed) .topbar { grid-template-columns: minmax(0, 1fr) auto; padding: 0 8px 0 12px; gap: 6px; }
+  body:not(.embed) .topbar .views:not(.tabbar), body:not(.embed) .subtitle, body:not(.embed) [data-act=redo] { display: none; }
+  body:not(.embed) .brand .title { font-size: 14px; max-width: 46vw; }
+  body:not(.embed) .top-right { gap: 2px; }
+  body:not(.embed) .top-right .btn { padding: 6px 8px; }
+  body:not(.embed) .syncx-btn { max-width: 34px; padding: 5px 9px; }
+  body:not(.embed) .syncx-btn span { display: none; }
+  body:not(.embed) .main, body:not(.embed)[data-view] .main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto auto; }
+  body:not(.embed) .toolbar { display: none; }
+  body:not(.embed) .sheet-grab { display: block; border: 0; border-top: 1px solid var(--line); background: #fbfaf8; height: 22px; cursor: pointer; padding: 0; box-shadow: 0 -4px 14px rgba(0, 0, 0, .06); border-radius: 16px 16px 0 0; margin-top: -10px; position: relative; z-index: 4; }
+  body:not(.embed) .sheet-grab i { display: block; width: 38px; height: 5px; border-radius: 3px; background: #cfd0d5; margin: 0 auto; }
+  body:not(.embed) .side { border-left: 0; height: 0; overflow: hidden; }
+  body.sheet-open:not(.embed) .side { height: 40dvh; overflow-y: auto; }
+  body.sheet-open:not(.embed) .scalebar, body.sheet-open:not(.embed) .zoom.overlay { display: none; }
+  body:not(.embed) .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: #fff; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); }
+  body:not(.embed) .tabbar button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 0; }
+  body:not(.embed) .tabbar button .ic { width: 20px; height: 20px; }
+  body:not(.embed) .tabbar button.on { color: var(--text); font-weight: 600; }
+  body:not(.embed) .floors.overlay { top: 10px; left: 10px; }
+  body:not(.embed) .layers { top: 10px; right: 10px; }
+  body:not(.embed) .layers .toggle.plan-only { display: none; }
+  body:not(.embed) .layers .toggle { padding: 4px 7px; white-space: nowrap; }
+  body:not(.embed)[data-view='interior'] .layers { top: 54px; }
+  body:not(.embed) .room-chips { top: 10px; left: auto; right: 10px; transform: none; max-width: 60%; justify-content: flex-end; }
+  body:not(.embed) .north { display: none; }
+  body:not(.embed) .scalebar { left: 10px; bottom: 18px; }
+  body:not(.embed) .zoom.overlay { right: 10px; bottom: 18px; }
+  body:not(.embed) .side-tabs { padding-top: 4px; }
+  #toast { bottom: 90px; }
+}
