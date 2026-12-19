@@ -26,6 +26,8 @@ function parentOrigin(): string | null {
 export interface DesignSummary {
   id: string;
   name: string;
+  /** Variant label, when the flat has several designs (all named after its address). */
+  variant?: string;
   updated: number;
   floors: number;
   /** Floor area of the rooms, without decks and garages (m²). */
@@ -40,7 +42,7 @@ export interface DesignSummary {
 export function designSummary(p: Project): DesignSummary {
   const rooms = p.floors.flatMap((f) => f.rooms.map((r) => ({ name: r.name, type: r.type, area: Math.round(polyArea(r.poly) * 10) / 10 })));
   const area = rooms.filter((r) => r.type !== 'deck' && r.type !== 'garage').reduce((s, r) => s + r.area, 0);
-  const out: DesignSummary = { id: p.id, name: p.name, updated: p.updated, floors: p.floors.length, area: Math.round(area * 10) / 10, rooms };
+  const out: DesignSummary = { id: p.id, name: p.name, ...(p.variant ? { variant: p.variant } : {}), updated: p.updated, floors: p.floors.length, area: Math.round(area * 10) / 10, rooms };
   const b = renoBudget(p);
   if (b.lines.length) out.reno = { low: b.low, high: b.high, jobs: b.lines.map((l) => ({ label: l.label, low: Math.round(l.low), high: Math.round(l.high) })) };
   if (p.north != null) {

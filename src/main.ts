@@ -23,6 +23,7 @@ import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { EMBED, tellParent } from './embed';
+import { caseUrl, isAddress, variantLabel, variantsOf } from './flat';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
 
@@ -51,6 +52,8 @@ const ICON: Record<string, string> = {
   rotl: '<path d="M4 4v4h4"/><path d="M4.6 8A6 6 0 1 1 5 13"/>',
   rotr: '<path d="M16 4v4h-4"/><path d="M15.4 8A6 6 0 1 0 15 13"/>',
   copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>',
+  chart: '<path d="M3 17h14"/><path d="M5.5 14v-4M9 14V6M12.5 14v-6M16 14V4"/>',
+  layers: '<path d="M10 3l7 3.5-7 3.5-7-3.5z"/><path d="M3 10l7 3.5 7-3.5M3 13.5l7 3.5 7-3.5"/>',
   menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
 };
 const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
@@ -79,7 +82,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="brand">
     <span class="logo" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 3h14v14H3zM3 10h7V3M10 10v4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
     <div class="brand-text">
-      <div class="title-row"><input class="title" spellcheck="false" aria-label="Project name"><button class="icon-btn projects-btn" title="My projects" aria-label="My projects">${icon('chevron')}</button></div>
+      <div class="title-row"><input class="title" spellcheck="false" aria-label="Project name"><button class="icon-btn projects-btn" title="My projects" aria-label="My projects">${icon('chevron')}</button><button class="chip-btn variant-btn" title="Designs of this flat: switch, rename or add a variant" hidden></button><a class="icon-btn case-link" target="_blank" rel="noopener" title="Open this flat's case in the Apartment analyzer (buy vs rent)" aria-label="Open the financial case" hidden>${icon('chart')}</a></div>
       <div class="subtitle"></div>
     </div>
   </div>
@@ -169,6 +172,7 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
 const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
 $('.projects-btn').onclick = () => openProjects();
+$('.variant-btn').onclick = () => openVariants();
 // On a phone the side panel is a sheet under the canvas: the grab bar opens and closes it
 const PHONE = window.matchMedia('(max-width: 760px)');
 const setSheet = (open: boolean) => { document.body.classList.toggle('sheet-open', open); };
@@ -1220,6 +1224,8 @@ function openMenu() {
     <button data-m="new">New blank project</button>
     <button data-m="sample">New from sample (Garden House)</button>
     <button data-m="projects">My projects…</button>
+    ${isAddress(store.project.name) ? `<button data-m="variant">New variant of this flat</button>
+    <a href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">Open the flat's financial case ↗</a>` : ''}
     <hr>
     <button data-m="import">Import floor plan (PDF / image)…</button>
     <button data-m="json-in">Open project file (.json)…</button>
@@ -1229,6 +1235,7 @@ function openMenu() {
     <button data-m="settings">Settings (AI key)…</button>`;
   pop.hidden = false;
   pop.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => { pop.hidden = true; menuAction(b.dataset.m!); }));
+  pop.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => { pop.hidden = true; }));
 }
 $('.menu-btn').onclick = (e) => { e.stopPropagation(); openMenu(); };
 document.addEventListener('pointerdown', (e) => {
@@ -1245,6 +1252,7 @@ function menuAction(m: string) {
     }
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
     case 'projects': openProjects(); break;
+    case 'variant': newVariant(store.project); break;
     case 'import': openImportWizard(() => plan.requestFit()); break;
     case 'json-out': {
       const blob = new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' });
@@ -1280,14 +1288,17 @@ function openProjects() {
     const list = store.listProjects();
     root.innerHTML = `<div class="modal small"><header><h2>My projects</h2><button class="icon-btn close">✕</button></header>
       <ul class="project-list">${list.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
-        <div><b>${esc(p.name)}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
-        <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup">Copy</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
+        <div><b>${esc(p.name)}${p.variant ? ` <span class="variant-tag">${esc(p.variant)}</span>` : ''}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
+        <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup" title="${isAddress(p.name) ? 'A new variant of this flat, linked to the same case' : 'A copy of this project'}">${isAddress(p.name) ? 'New variant' : 'Copy'}</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
       <p class="muted small">${sync.state.email ? `Projects are synced to ${esc(sync.state.email)} and kept the same on every device where you sign in.` : `Projects are stored in this browser. ${sync.state.configured ? 'Sign in with your email (top right) to keep them on every device, or use' : 'Use'} “Save project file” to back them up.`}</p></div>`;
     root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
     root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
       const p = list.find((x) => x.id === li.dataset.id)!;
       li.querySelector<HTMLButtonElement>('.open')!.onclick = () => { store.open(p); plan.requestFit(); root.remove(); };
-      li.querySelector<HTMLButtonElement>('.dup')!.onclick = () => { const c = cloneProject(p); c.id = uid('proj'); c.name += ' (copy)'; store.open(c); store.save(); render(); };
+      li.querySelector<HTMLButtonElement>('.dup')!.onclick = () => {
+        if (isAddress(p.name)) { newVariant(p); render(); return; }
+        const c = cloneProject(p); c.id = uid('proj'); c.name += ' (copy)'; c.created = Date.now(); store.open(c); store.save(); render();
+      };
       li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
         if (p.id === store.project.id) { toast('Open another project before deleting this one.'); return; }
         if (confirm(`Delete "${p.name}"?`)) { store.deleteProject(p.id); render(); }
@@ -1296,6 +1307,72 @@ function openProjects() {
   };
   document.body.append(root);
   render();
+}
+
+// ------------------------------------------------------------------ variants of a flat (flat.ts)
+
+/** Copy p as a new variant of the same flat: same name (the address, which links it to the flat's case), its own label. */
+function newVariant(p: Project) {
+  const vs = variantsOf(p, store.listProjects());
+  if (!p.variant) {
+    // the first design gets a label too, so the two can be told apart
+    if (p.id === store.project.id) store.mutate((q) => { q.variant = variantLabel(q, vs); }, 'meta');
+    else store.putProject({ ...p, variant: variantLabel(p, vs) });
+  }
+  const src = p.id === store.project.id ? store.project : p;
+  const c = cloneProject(src);
+  c.id = uid('proj'); c.created = Date.now(); c.updated = Date.now();
+  let n = vs.length + 1;
+  const used = new Set(vs.map((x) => variantLabel(x, vs).toLowerCase()));
+  while (used.has(`variant ${n}`)) n++;
+  c.variant = `Variant ${n}`;
+  store.open(c); store.save(); plan.requestFit();
+  toast(`${c.variant} of this flat: change it freely, the others stay as they are. All of them show on the flat's case.`, 5000);
+}
+
+function openVariants() {
+  const root = document.createElement('div');
+  root.className = 'modal-backdrop';
+  const render = () => {
+    store.save();
+    const vs = variantsOf(store.project, store.listProjects());
+    root.innerHTML = `<div class="modal small"><header><div><h2>Designs of this flat</h2><p class="muted small">${esc(store.project.name)}</p></div><button class="icon-btn close">✕</button></header>
+      <ul class="project-list">${vs.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
+        <div><input class="variant-name" value="${esc(variantLabel(p, vs))}" aria-label="Variant name" spellcheck="false"><span class="muted small">${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
+        <div class="btn-row">${p.id === store.project.id ? '<span class="muted small">Open</span>' : '<button class="btn small open">Open</button>'}<button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
+      <div class="btn-row"><button class="btn primary add">${icon('copy')} New variant from the open one</button><a class="btn ghost" href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">${icon('chart')} Financial case ↗</a></div>
+      <p class="muted small">Every variant keeps the flat's address as its name, so all of them belong to the flat's one case in the Apartment analyzer, where you can switch between them.</p></div>`;
+    root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
+    root.querySelector<HTMLButtonElement>('.add')!.onclick = () => { newVariant(store.project); render(); };
+    root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
+      const p = vs.find((x) => x.id === li.dataset.id)!;
+      li.querySelector<HTMLButtonElement>('.open')?.addEventListener('click', () => { store.open(p); plan.requestFit(); root.remove(); });
+      li.querySelector<HTMLInputElement>('.variant-name')!.onchange = (e) => {
+        const v = (e.target as HTMLInputElement).value.trim();
+        if (p.id === store.project.id) store.mutate((q) => { q.variant = v || undefined; }, 'meta');
+        else store.putProject({ ...p, variant: v || undefined, updated: Date.now() });
+      };
+      li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
+        if (p.id === store.project.id) { toast('Open another variant before deleting this one.'); return; }
+        if (confirm(`Delete “${variantLabel(p, vs)}”?`)) { store.deleteProject(p.id); render(); }
+      };
+    });
+  };
+  document.body.append(root);
+  render();
+}
+
+/** The flat's links in the top bar: its variants (when there are several) and its case in the analyzer. */
+function renderFlatLinks() {
+  const p = store.project;
+  const flat = isAddress(p.name);
+  const vs = flat ? variantsOf(p, store.listProjects()) : [];
+  const vb = $<HTMLButtonElement>('.variant-btn');
+  vb.hidden = vs.length < 2;
+  if (!vb.hidden) vb.innerHTML = `${icon('layers')}<span>${esc(variantLabel(p, vs))}</span><span class="muted">${vs.findIndex((x) => x.id === p.id) + 1}/${vs.length}</span>`;
+  const cl = $<HTMLAnchorElement>('.case-link');
+  cl.hidden = !flat;
+  if (flat) cl.href = caseUrl(p);
 }
 
 function openSettings() {
@@ -1389,6 +1466,7 @@ function syncAll(reason: string) {
   const ui = store.ui;
   const p = store.project;
   if (document.activeElement !== titleInput) { titleInput.value = p.name; sizeTitle(); }
+  if (/^(init|open|meta|projects|sync|undo|redo)$/.test(reason)) renderFlatLinks();
   const s = projectStats(p);
   $('.subtitle').textContent = `${s.floors} floor${s.floors === 1 ? '' : 's'} · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'} · ${s.baths} bath${s.baths === 1 ? '' : 's'}`;
   if (ui.floorIndex >= p.floors.length) ui.floorIndex = p.floors.length - 1;
