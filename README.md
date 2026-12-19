@@ -47,6 +47,28 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 
 The layouts follow common interior-design rules: the sofa goes on a solid wall with a good viewing distance, the coffee table 45 cm in front, a rug under the sofa's front legs and the TV 2–4 m away on the facing wall, with armchairs beside the table and a floor lamp at the arm. Main walkways stay 90 cm wide and door swings clear; beds get a solid headboard wall, nightstands, 60 cm on each side and a rug under the lower two thirds, and the bed moves off-centre when that is what makes room for a wardrobe. Dining tables keep 75–90 cm behind the chairs and get a pendant above; kitchens keep 1.1 m in front of the counters, and the fridge never stands in front of a window. Desks get daylight from the side, tall pieces stay off windows, plants go in the brightest corners, and pieces only go against real walls, never along the open side of an open-plan room. Stairs, radiators and your own bikes are never moved.
 
+## Sunlight
+
+Under **☀ Sunlight** in the Rooms tab, turn the arrow to where north is on the plan (the brochure's compass; the
+Claude-chat import reads it as `north_deg` and sets it for you). The planner then finds each room's windows and
+glazed doors on the outer walls, and a balcony's open sides, and gives each room the way it faces and its hours of
+direct sun on 21 December, 20 March and 21 June, with the clock times (Copenhagen's latitude, Danish summer time).
+*Horizon* is the height of the buildings opposite, in degrees: 5° is an open view, 15–20° a street of five-storey
+blocks (in December the sun never climbs above 11°). With north set, the 3D views' daylight follows the real sun
+for the chosen day (21 Dec, 20 Mar, 21 Jun or today) and the plan's north arrow turns with it. Code: `src/sun.ts`.
+
+## Renovation budget
+
+**🔨 Renovation budget** in the Rooms tab lists the usual jobs after buying a flat: a new kitchen, a new bathroom,
+partitions taken down, a load-bearing wall opened up, wood floors sanded or replaced, painting, new electrics,
+windows and radiators, plus your own lines. Quantities come from the plan (rooms, m², windows, and walls you mark:
+select a wall and choose *Take it down* or *Open it up*; marked walls are drawn dashed red). Prices are rough
+Copenhagen figures for tradespeople, moms included, as a low–high range per unit, with a buffer for surprises
+(15 % by default). Code: `src/reno.ts`.
+
+The Apartment analyzer shows both on the flat's case page (sent with the design's summary, `src/embed.ts`) and
+counts the middle of the renovation budget as cash at purchase.
+
 ## Photorealistic materials and light
 
 The 3D views use photo-scanned PBR materials (colour, normal and roughness maps) from
