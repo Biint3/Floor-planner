@@ -678,7 +678,8 @@ export class ThreeView {
     this.invalidate();
     const b = this.bounds;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
-    const R = Math.max(6, Math.hypot(b.maxX - b.minX, b.maxY - b.minY));
+    // step back on tall, narrow screens (a phone) so the whole house fits across
+    const R = Math.max(6, Math.hypot(b.maxX - b.minX, b.maxY - b.minY)) * Math.max(1, 0.95 / Math.max(0.3, this.camera.aspect));
     const mode = store.ui.view;
     const elev = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)];
     this.controls.enabled = mode !== 'walk';

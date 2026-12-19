@@ -105,7 +105,7 @@ export class PlanView {
       bb = { minX: u.x, minY: u.y, maxX: u.x + u.pw * u.mpp, maxY: u.y + u.ph * u.mpp };
     }
     if (!bb) bb = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
-    const pad = 96;
+    const pad = Math.min(96, Math.max(28, Math.min(r.width, r.height) * 0.1));
     const w = Math.max(1, bb.maxX - bb.minX), h = Math.max(1, bb.maxY - bb.minY);
     this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (r.height - pad * 2) / h)));
     this.tx = r.width / 2 - ((bb.minX + bb.maxX) / 2) * this.s;
