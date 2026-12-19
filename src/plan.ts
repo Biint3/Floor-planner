@@ -276,7 +276,7 @@ export class PlanView {
       const a0 = s0 <= 1e-3 ? -extA : s0;
       const a1 = s1 >= L - 1e-3 ? L + extB : s1;
       const p = (u: number, k: number) => `${w.a.x + d.x * u + n.x * k},${w.a.y + d.y * u + n.y * k}`;
-      s += `<polygon class="wall${w.exterior ? ' ext' : ''}${selected ? ' sel' : ''}" points="${p(a0, -t)} ${p(a1, -t)} ${p(a1, t)} ${p(a0, t)}"/>`;
+      s += `<polygon class="wall${w.exterior ? ' ext' : ''}${w.remove ? ` remove ${w.remove}` : ''}${selected ? ' sel' : ''}" points="${p(a0, -t)} ${p(a1, -t)} ${p(a1, t)} ${p(a0, t)}"/>`;
     }
     return s;
   }

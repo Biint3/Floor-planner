@@ -19,6 +19,8 @@ export interface Wall {
   exterior?: boolean;
   /** Sloped ceiling (skråvæg) on one side: a knee wall of `knee` metres, then the ceiling rises at `pitch` degrees. */
   slope?: { side: 1 | -1; knee: number; pitch: number };
+  /** Renovation: take this wall down ('light' a partition, 'bearing' a load-bearing wall that needs a beam). */
+  remove?: 'light' | 'bearing';
 }
 
 export type OpeningKind = 'door' | 'double' | 'slider' | 'window' | 'gap';
@@ -128,6 +130,14 @@ export interface Project {
   roofPitch: number;
   /** Interior style last used to furnish the home (see styles.ts). */
   style?: string;
+  /** Where north is on the plan: degrees clockwise from straight up (unset: not known, so no sunlight figures). */
+  north?: number;
+  /** Latitude for the sun's path (default Copenhagen, 55.68°). */
+  lat?: number;
+  /** Buildings across the street block the sun below this many degrees above the horizon (default 5: an open view; a street of five-storey blocks is about 15–20). */
+  horizon?: number;
+  /** Renovation budget: the chosen jobs (see reno.ts). */
+  reno?: import('./reno').RenoState;
   updated: number;
 }
 

@@ -23,6 +23,8 @@ export interface AiPlan {
   rooms: AiRoom[];
   stairs: AiStair[];
   fixtures: AiFixture[];
+  /** Where the plan's north arrow points, degrees clockwise from straight up; -1 when there is none. */
+  north_deg: number;
   notes: string;
 }
 
@@ -36,6 +38,7 @@ const SCHEMA = obj({
   scale_m_per_px: { ...num, description: 'Metres per image pixel, derived from printed dimensions or room areas.' },
   scale_basis: { type: 'string', description: 'Which printed measurements the scale was derived from.' },
   total_area_m2: { ...num, description: 'Printed gross area for this floor (boligareal/etageareal), or 0 if not printed.' },
+  north_deg: { ...num, description: 'Direction the printed north arrow points, in degrees clockwise from straight up the image (0 = up, 90 = right); -1 if the plan has no north arrow.' },
   walls: {
     type: 'array',
     items: obj({ x1: num, y1: num, x2: num, y2: num, thickness_px: num, exterior: { type: 'boolean' } }),
@@ -100,7 +103,9 @@ Rules:
 - List built-in fittings drawn on the plan as fixtures: each kitchen counter run (one box per straight run; an L is two),
   tall cabinets and fridge columns, islands, toilets, basins (vanity), showers, bathtubs (a corner bath is a near-square
   bathtub), washing machines (often marked VM) and dryers (TT), utility-room counters (Bryggers), built-in wardrobes.
-- Ignore loose furniture, text, hatching, dimension lines, north arrows, logos and anything outside the selected floor.`;
+- If the plan has a north arrow (often a small compass with "N"), give north_deg: where it points, in degrees clockwise
+  from straight up the image; -1 if there is none.
+- Ignore loose furniture, text, hatching, dimension lines, logos and anything outside the selected floor.`;
 
 /** Size the API will process an image at (high-resolution tier), so coordinates map 1:1. */
 export function resizedSize(width: number, height: number, maxEdge = 2576, maxTokens = 4784): [number, number] {
@@ -231,6 +236,7 @@ export function parseChatPlan(text: string): AiPlan {
     scale_m_per_px: n(raw.scale_m_per_px),
     scale_basis: String(raw.scale_basis ?? ''),
     total_area_m2: n(raw.total_area_m2),
+    north_deg: raw.north_deg == null ? -1 : n(raw.north_deg),
     walls: arr(raw.walls, (o) => ({ x1: n(o.x1), y1: n(o.y1), x2: n(o.x2), y2: n(o.y2), thickness_px: n(o.thickness_px), exterior: !!o.exterior })),
     openings: arr(raw.openings, (o) => ({
       kind: (['door', 'double', 'slider', 'window', 'gap'].includes(String(o.kind)) ? o.kind : 'door') as AiOpening['kind'],

@@ -211,7 +211,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
 
   let source: { src: string; w: number; h: number } | null = null;
   let cropped: { dataUrl: string; width: number; height: number } | null = null;
-  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number; height?: number } | null = null;
+  let pending: { geo: Geometry; mpp: number; label?: string; note?: string; listedArea?: number; height?: number; north?: number } | null = null;
   let abort: AbortController | null = null;
   let prepared: Prepared | null = null;
   let traced: TraceResult | null = null;
@@ -342,7 +342,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
         if (Math.abs(corr - 1) > 0.04) { mpp *= corr; geo = geometryFromAi(plan, k, mpp); }
       }
     }
-    pending = { geo, mpp, label: plan.floor_label, note: `Scale: ${plan.scale_basis || 'estimated'}${plan.notes ? ` · ${plan.notes}` : ''}`, listedArea: plan.total_area_m2 };
+    pending = { geo, mpp, label: plan.floor_label, note: `Scale: ${plan.scale_basis || 'estimated'}${plan.notes ? ` · ${plan.notes}` : ''}`, listedArea: plan.total_area_m2, north: plan.north_deg >= 0 ? plan.north_deg % 360 : undefined };
   };
 
   // Chat flow: the user runs the extraction in their own Claude chat
@@ -670,6 +670,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
       if (furnish) f.furniture.push(...furnishFloor(f, geo.rooms));
       f.underlay = underlay;
       if (pending!.height) f.height = pending!.height;
+      if (pending!.north != null && p.north == null) p.north = Math.round(pending!.north);
       if (p.floors.length === 1 && pending!.label && /^(floor|ground)/i.test(f.name)) f.name = floorNameFromLabel(pending!.label);
       store.ui.floorIndex = idx;
       store.ui.view = 'plan';

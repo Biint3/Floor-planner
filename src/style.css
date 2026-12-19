@@ -113,6 +113,8 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .room { stroke: none; }
 .plan-svg .room-sel { fill: rgba(47, 111, 237, .10); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .plan-svg .wall { fill: #1c1d1f; stroke: #1c1d1f; stroke-width: 0.6; }
+.plan-svg .wall.remove { fill: #c0392b38; stroke: #c0392b; stroke-dasharray: 5 3; stroke-width: 1.2; }
+.plan-svg .wall.remove.bearing { fill: #e67e2244; stroke: #d35400; }
 .plan-svg .wall.sel { fill: var(--accent); stroke: var(--accent); }
 .plan-svg .opening { stroke: #1c1d1f; stroke-width: 1; fill: none; }
 .plan-svg .opening .jamb { stroke-width: 1.2; }
@@ -684,3 +686,33 @@ body[data-view='interior'] .layers { top: 56px; }
   body:not(.embed) .side-tabs { padding-top: 4px; }
   #toast { bottom: 90px; }
 }
+
+/* sunlight and renovation panels */
+.north.unset { opacity: .35; }
+.north svg { transition: transform .2s; }
+.north-set { display: flex; gap: 12px; align-items: center; margin: 6px 0; }
+.north-set .dial { width: 64px; height: 64px; flex: none; }
+.north-set .dial svg { width: 100%; height: 100%; transition: transform .2s; }
+.north-ctl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.north-ctl .btn-row { margin: 0; flex-wrap: wrap; }
+.north-ctl .btn.small { padding: 3px 7px; }
+.field.inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.field.inline input, .field.inline select { width: 76px; }
+.sun-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.sun-table th { text-align: left; font-weight: 600; color: var(--muted, #666); padding: 3px 4px; border-bottom: 1px solid #0002; }
+.sun-table td { padding: 4px; border-bottom: 1px solid #0001; vertical-align: top; }
+.sun-table td b { display: block; color: #b9770e; }
+.sun-table td small { color: var(--muted, #777); font-size: 10px; }
+.sun-table td.none { color: #aaa; }
+.reno-jobs { list-style: none; margin: 6px 0; padding: 0; }
+.reno-jobs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid #0001; font-size: 13px; }
+.reno-jobs li .check { grid-column: 1 / -1; margin: 0; }
+.reno-jobs li:not(.on) { color: var(--muted, #777); }
+.rj-q { font-size: 12px; } .rj-q input { width: 64px; padding: 2px 4px; }
+.rj-p { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+.reno-jobs li.on .rj-p { font-weight: 600; color: var(--ink, #222); }
+.reno-extra .rx { display: grid; grid-template-columns: 1fr 70px 70px auto; gap: 4px; margin: 4px 0; }
+.reno-extra .rx input { min-width: 0; padding: 3px 5px; font-size: 12px; }
+.reno-total { font-size: 15px; margin: 8px 0 0; }
+.sun-panel .field.inline span { font-size: 12px; }
+.north-ctl .btn-row { gap: 4px; }

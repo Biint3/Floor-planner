@@ -23,6 +23,8 @@ import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { EMBED, tellParent } from './embed';
+import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
+import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
 
 const ICON: Record<string, string> = {
   select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
@@ -512,6 +514,8 @@ function renderRoomsPanel(): string {
     </div>
   </div>
   ${renderBikeCheck()}
+  ${renderSunPanel()}
+  ${renderRenoPanel()}
   <details class="panel" ${f.walls.length ? '' : 'open'}>
     <summary><b>Floor settings</b></summary>
     <div class="grid2">
@@ -541,6 +545,8 @@ function renderRoomsPanel(): string {
 
 function bindDefaultPanel(side: HTMLElement) {
   const f = store.floor;
+  bindSunPanel(side);
+  bindRenoPanel(side);
   side.querySelectorAll<HTMLLIElement>('.bike-list li').forEach((li) => {
     li.onclick = () => store.setUI({ selection: { type: 'furniture', id: li.dataset.fu! } }, 'select');
   });
@@ -649,6 +655,7 @@ function renderProps(): string {
         <label class="field"><span>Thickness (m)</span><input class="p-th" type="number" step="0.01" min="0.05" max="0.8" value="${w.thickness}"></label>
       </div>
       <label class="check"><input type="checkbox" class="p-ext" ${w.exterior ? 'checked' : ''}> Exterior wall (facade material)</label>
+      <label class="field"><span>Renovation</span><select class="p-remove"><option value="">Keep this wall</option><option value="light" ${w.remove === 'light' ? 'selected' : ''}>Take it down (partition)</option><option value="bearing" ${w.remove === 'bearing' ? 'selected' : ''}>Open it up (load-bearing, needs a beam)</option></select></label>
       ${slopeBox(f, w)}
       <div class="btn-row"><button class="btn small add-door">+ Door</button><button class="btn small add-window">+ Window</button></div>
       <div class="btn-row"><button class="btn small ghost danger p-del">Delete wall</button></div>
@@ -791,6 +798,12 @@ function bindProps(side: HTMLElement) {
     };
     q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
     q<HTMLInputElement>('.p-ext')!.onchange = (e) => store.mutate(() => { w.exterior = (e.target as HTMLInputElement).checked; });
+    q<HTMLSelectElement>('.p-remove')!.onchange = (e) => store.mutate((p) => {
+      const v = (e.target as HTMLSelectElement).value as 'light' | 'bearing' | '';
+      if (v) w.remove = v; else delete w.remove;
+      // marking a wall switches its job on in the renovation budget
+      if (v) { p.reno ??= { jobs: {} }; const id = v === 'light' ? 'walls' : 'bearing'; p.reno.jobs[id] = { ...(p.reno.jobs[id] ?? {}), on: true }; }
+    });
     q<HTMLInputElement>('.p-slope')!.onchange = (e) => store.mutate(() => {
       if ((e.target as HTMLInputElement).checked) w.slope = { side: defaultSlopeSide(f, w), ...DEFAULT_SLOPE };
       else delete w.slope;
@@ -919,6 +932,90 @@ function bindProps(side: HTMLElement) {
   }
 }
 
+// ------------------------------------------------------------------ sunlight (sun.ts)
+
+const kr = (n: number) => `${Math.round(n).toLocaleString('da-DK')} kr`;
+const krk = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, '')}m` : `${Math.round(n / 1000)}k`);
+let sunOpen = false, renoOpen = false;
+
+function renderSunPanel(): string {
+  const p = store.project;
+  const sun = sunlight(p, store.ui.floorIndex);
+  const cell = (d?: { hours: number; from: number | null; to: number | null }) => (!d || !d.hours ? '<td class="none">–</td>' : `<td title="${d.from != null ? `${hhmm(d.from)}–${hhmm(d.to!)}` : ''}"><b>${d.hours.toFixed(d.hours < 10 ? 1 : 0)} h</b><small>${d.from != null ? `${hhmm(d.from)}–${hhmm(d.to!)}` : ''}</small></td>`);
+  return `<details class="panel sun-panel" ${sunOpen ? 'open' : ''}>
+    <summary><b>☀ Sunlight</b>${p.north == null ? ' <span class="muted small">set north first</span>' : ''}</summary>
+    <p class="muted small">Turn the arrow to where north is on the plan (most brochure plans print a compass; or compare with the map). The table then gives each room's hours of direct sun through its windows on the shortest day, the equinox and midsummer, with the times. Buildings across the street are counted as a horizon.</p>
+    <div class="north-set">
+      <div class="dial" title="North on the plan"><svg viewBox="-20 -20 40 40" style="transform:rotate(${p.north ?? 0}deg)"><circle r="18" fill="none" stroke="currentColor" stroke-opacity=".25"/><path d="M0 -16 L6 6 L0 2 L-6 6 Z" fill="${p.north == null ? '#aaa' : '#c0392b'}"/><text y="-8" font-size="7" text-anchor="middle" fill="#fff">N</text></svg></div>
+      <div class="north-ctl">
+        <div class="btn-row"><button class="btn small n-rot" data-d="-90">↺ 90°</button><button class="btn small n-rot" data-d="-15">↺ 15°</button><button class="btn small n-rot" data-d="15">↻ 15°</button><button class="btn small n-rot" data-d="90">↻ 90°</button></div>
+        <label class="field inline"><span>North (° clockwise from up)</span><input class="n-deg" type="number" min="0" max="359" step="1" value="${p.north ?? ''}" placeholder="not set"></label>
+        <label class="field inline"><span title="5° is an open view; across a street of five-storey blocks 15–20°. In December the sun never climbs above 11° in Copenhagen.">Horizon (buildings opposite, °)</span><input class="n-hor" type="number" min="0" max="45" step="1" value="${p.horizon ?? DEFAULT_HORIZON}"></label>
+      </div>
+    </div>
+    ${sun ? (sun.length ? `<table class="sun-table"><thead><tr><th>Room</th><th>Faces</th>${SUN_DAYS.map((d) => `<th>${d.label}</th>`).join('')}</tr></thead><tbody>${sun.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.facing)}</td>${SUN_DAYS.map((d) => cell(r.days[d.key])).join('')}</tr>`).join('')}</tbody></table>
+      <p class="muted small">Direct sun on the window, from at least ${p.horizon ?? DEFAULT_HORIZON}° above the horizon. Trees, balconies above and the building's own corners are not counted.</p>` : '<p class="muted small">No room has a window to the outside on this floor yet: add windows on the outer walls.</p>') : ''}
+  </details>`;
+}
+function bindSunPanel(side: HTMLElement) {
+  const box = side.querySelector<HTMLDetailsElement>('.sun-panel');
+  if (!box) return;
+  box.ontoggle = () => { sunOpen = box.open; };
+  const set = (v: number | null) => store.mutate((p) => { if (v == null || !isFinite(v)) delete p.north; else p.north = ((Math.round(v) % 360) + 360) % 360; });
+  box.querySelectorAll<HTMLButtonElement>('.n-rot').forEach((b) => { b.onclick = () => set((store.project.north ?? 0) + +b.dataset.d!); });
+  box.querySelector<HTMLInputElement>('.n-deg')!.onchange = (e) => { const t = (e.target as HTMLInputElement).value.trim(); set(t === '' ? null : +t); };
+  box.querySelector<HTMLInputElement>('.n-hor')!.onchange = (e) => store.mutate((p) => { p.horizon = Math.max(0, Math.min(45, +(e.target as HTMLInputElement).value || 0)); });
+}
+
+// ------------------------------------------------------------------ renovation budget (reno.ts)
+
+function renderRenoPanel(): string {
+  const p = store.project;
+  const st = p.reno ?? { jobs: {} };
+  const b = renoBudget(p);
+  const job = (j: (typeof RENO_JOBS)[number]) => {
+    const s = st.jobs[j.id] ?? { on: false };
+    const qty = s.qty ?? j.qty(p);
+    return `<li class="${s.on ? 'on' : ''}" data-job="${j.id}" title="${esc(j.note)}">
+      <label class="check"><input type="checkbox" class="rj-on" ${s.on ? 'checked' : ''}> ${esc(j.label)}</label>
+      <span class="rj-q"><input class="rj-qty" type="number" min="0" step="${j.unit.startsWith('m²') ? 1 : 1}" value="${qty}" ${s.on ? '' : 'disabled'}> ${esc(j.unit)}</span>
+      <span class="rj-p">${s.on ? `${krk(qty * (s.low ?? j.low))}–${krk(qty * (s.high ?? j.high))}` : `${j.low < 10000 ? `${j.low.toLocaleString('da-DK')}–${j.high.toLocaleString('da-DK')} kr` : `${krk(j.low)}–${krk(j.high)}`} / ${esc(j.unit.replace(' of floor', ''))}`}</span></li>`;
+  };
+  return `<details class="panel reno-panel" ${renoOpen ? 'open' : ''}>
+    <summary><b>🔨 Renovation budget</b>${b.lines.length ? ` <span class="pill">${krk(b.low)}–${krk(b.high)} kr</span>` : ''}</summary>
+    <p class="muted small">Tick what you would do after buying. Quantities come from the plan (rooms, windows, walls you mark to take down: select a wall). Prices are rough Copenhagen figures for tradespeople, moms included; hover a job for what it covers. The total shows on the flat's page in the Apartment analyzer.</p>
+    <ul class="reno-jobs">${RENO_JOBS.map(job).join('')}</ul>
+    <div class="reno-extra">${(st.extra ?? []).map((x, i) => `<div class="rx" data-i="${i}"><input class="rx-name" value="${esc(x.name)}" placeholder="Other job"><input class="rx-low" type="number" step="1000" min="0" value="${x.low || ''}" placeholder="from kr"><input class="rx-high" type="number" step="1000" min="0" value="${x.high || ''}" placeholder="to kr"><button class="icon-btn rx-del" title="Remove">✕</button></div>`).join('')}
+      <button class="btn small ghost rx-add">＋ Other job</button></div>
+    <label class="field inline"><span>Buffer for surprises</span><select class="reno-buf">${[0, 0.1, 0.15, 0.2, 0.3].map((v) => `<option value="${v}" ${(st.buffer ?? DEFAULT_BUFFER) === v ? 'selected' : ''}>${v * 100} %</option>`).join('')}</select></label>
+    ${b.lines.length ? `<p class="reno-total">Total <b>${kr(b.low)} – ${kr(b.high)}</b><span class="muted small"> with ${Math.round(b.buffer * 100)} % buffer</span></p>` : ''}
+  </details>`;
+}
+function bindRenoPanel(side: HTMLElement) {
+  const box = side.querySelector<HTMLDetailsElement>('.reno-panel');
+  if (!box) return;
+  box.ontoggle = () => { renoOpen = box.open; };
+  const st = (p: Project) => (p.reno ??= { jobs: {} });
+  box.querySelectorAll<HTMLLIElement>('.reno-jobs li').forEach((li) => {
+    const id = li.dataset.job!;
+    li.querySelector<HTMLInputElement>('.rj-on')!.onchange = (e) => store.mutate((p) => { const s = st(p); s.jobs[id] = { ...(s.jobs[id] ?? {}), on: (e.target as HTMLInputElement).checked }; });
+    li.querySelector<HTMLInputElement>('.rj-qty')!.onchange = (e) => store.mutate((p) => { const s = st(p); const v = +(e.target as HTMLInputElement).value; s.jobs[id] = { ...(s.jobs[id] ?? { on: true }), qty: v >= 0 ? v : undefined }; });
+  });
+  box.querySelector<HTMLSelectElement>('.reno-buf')!.onchange = (e) => store.mutate((p) => { st(p).buffer = +(e.target as HTMLSelectElement).value; });
+  box.querySelector<HTMLButtonElement>('.rx-add')!.onclick = () => store.mutate((p) => { (st(p).extra ??= []).push({ name: '', low: 0, high: 0 }); });
+  box.querySelectorAll<HTMLDivElement>('.rx').forEach((row) => {
+    const i = +row.dataset.i!;
+    const upd = () => store.mutate((p) => {
+      const x = st(p).extra![i];
+      x.name = row.querySelector<HTMLInputElement>('.rx-name')!.value.trim();
+      x.low = Math.max(0, +row.querySelector<HTMLInputElement>('.rx-low')!.value || 0);
+      x.high = Math.max(0, +row.querySelector<HTMLInputElement>('.rx-high')!.value || 0);
+    });
+    row.querySelectorAll('input').forEach((inp) => { inp.onchange = upd; });
+    row.querySelector<HTMLButtonElement>('.rx-del')!.onclick = () => store.mutate((p) => { st(p).extra!.splice(i, 1); });
+  });
+}
+
 function renderBikeCheck(): string {
   const f = store.floor;
   const bikes = f.furniture.filter((x) => isBike(x.kind));
@@ -1018,6 +1115,7 @@ function openMyBikes() {
   document.body.append(root);
 }
 
+const TODAY = Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5);
 function renderViewPanel(): string {
   const p = store.project;
   const view = store.ui.view;
@@ -1041,6 +1139,7 @@ function renderViewPanel(): string {
     <h4>${icon('sun')} Daylight <span class="hour-label">${hourText(h)}</span></h4>
     <input type="range" min="5" max="23.5" step="0.25" class="hour" value="${h}" aria-label="Time of day">
     <div class="seg times">${times.map(([n, t]) => `<button data-h="${t}" class="${Math.abs(h - t) < 0.01 ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${p.north != null ? `<div class="seg days">${[['21 Dec', 355], ['20 Mar', 79], ['21 Jun', 172], ['Today', TODAY]].map(([n, d]) => `<button data-day="${d}" class="${store.ui.sunDay === d ? 'on' : ''}">${n}</button>`).join('')}</div><p class="muted small">The real sun for this day, with north as set under Sunlight.</p>` : '<p class="muted small">Set north under Sunlight (Rooms tab, plan view) to see the real sun for a day of the year.</p>'}
   </div>`;
   const camera = `<div class="panel">
     <h4>${icon('camera')} Camera</h4>
@@ -1065,6 +1164,13 @@ function bindViewPanel(side: HTMLElement) {
   };
   hour.oninput = () => setHour(+hour.value);
   side.querySelectorAll<HTMLButtonElement>('.times button').forEach((b) => { b.onclick = () => setHour(+b.dataset.h!); });
+  side.querySelectorAll<HTMLButtonElement>('.days button').forEach((b) => {
+    b.onclick = () => {
+      store.ui.sunDay = +b.dataset.day!;
+      side.querySelectorAll<HTMLButtonElement>('.days button').forEach((x) => x.classList.toggle('on', x === b));
+      three?.applyHour(store.ui.hour);
+    };
+  });
   side.querySelectorAll<HTMLButtonElement>('.cam').forEach((b) => { b.onclick = () => getThree().cameraPreset(b.dataset.cam as 'angle' | 'top'); });
   side.querySelector<HTMLButtonElement>('.snap')!.onclick = () => {
     const url = getThree().screenshot();
@@ -1299,6 +1405,7 @@ function syncAll(reason: string) {
   $<HTMLButtonElement>('[data-act=redo]').disabled = !store.canRedo;
   $<HTMLButtonElement>('.furnish-top').disabled = !store.floor.rooms.length;
   $('.underlay-toggle').hidden = !store.floor.underlay;
+  { const n = $('.north'); n.querySelector('svg')!.style.transform = `rotate(${p.north ?? 0}deg)`; n.classList.toggle('unset', p.north == null); n.title = p.north == null ? 'North is not set: set it under Sunlight in the Rooms tab' : `North, ${p.north}° clockwise from up`; }
   const f = store.floor;
   const bb = wallsBBox(f);
   $('.empty-hint').hidden = EMBED || !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
