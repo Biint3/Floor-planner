@@ -5,6 +5,8 @@
 // by its address. The hash is never sent to a server.
 
 import { polyArea, type Project } from './model';
+import { renoBudget } from './reno';
+import { sunlight } from './sun';
 
 export const EMBED = /^#embed\b/.test(location.hash);
 
@@ -29,12 +31,24 @@ export interface DesignSummary {
   /** Floor area of the rooms, without decks and garages (m²). */
   area: number;
   rooms: { name: string; type: string; area: number }[];
+  /** The renovation budget, when any job is ticked: the range in kr and the jobs. */
+  reno?: { low: number; high: number; jobs: { label: string; low: number; high: number }[] };
+  /** Sunlight per room (first floor with windows), when north is set: hours of direct sun on 21 Dec, 20 Mar, 21 Jun. */
+  sun?: { north: number; rooms: { name: string; type: string; facing: string; dec: number; mar: number; jun: number; decFrom?: string; decTo?: string }[] };
 }
 
 export function designSummary(p: Project): DesignSummary {
   const rooms = p.floors.flatMap((f) => f.rooms.map((r) => ({ name: r.name, type: r.type, area: Math.round(polyArea(r.poly) * 10) / 10 })));
   const area = rooms.filter((r) => r.type !== 'deck' && r.type !== 'garage').reduce((s, r) => s + r.area, 0);
-  return { id: p.id, name: p.name, updated: p.updated, floors: p.floors.length, area: Math.round(area * 10) / 10, rooms };
+  const out: DesignSummary = { id: p.id, name: p.name, updated: p.updated, floors: p.floors.length, area: Math.round(area * 10) / 10, rooms };
+  const b = renoBudget(p);
+  if (b.lines.length) out.reno = { low: b.low, high: b.high, jobs: b.lines.map((l) => ({ label: l.label, low: Math.round(l.low), high: Math.round(l.high) })) };
+  if (p.north != null) {
+    const sun = p.floors.map((_, i) => sunlight(p, i) ?? []).find((x) => x.length) ?? [];
+    const t = (h: number | null) => (h == null ? undefined : `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`);
+    out.sun = { north: p.north, rooms: sun.map((r) => ({ name: r.name, type: r.type, facing: r.facing, dec: r.days.dec.hours, mar: r.days.mar.hours, jun: r.days.jun.hours, decFrom: t(r.days.dec.from), decTo: t(r.days.dec.to) })) };
+  }
+  return out;
 }
 
 /** Tell the embedding page what designs there are and which one is shown. */

@@ -22,6 +22,8 @@ export interface UIState {
   showUnderlay: boolean;
   bothFloors: boolean;
   hour: number;
+  /** Day of the year the sun is drawn for (when the project knows where north is). */
+  sunDay: number;
   furnitureKind: string;
   /** When placing one of the user's own bikes. */
   furnitureBikeId: string | null;
@@ -38,7 +40,7 @@ class Store {
   ui: UIState = {
     view: 'plan', floorIndex: 0, tool: 'select', selection: null,
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
-    hour: 19, furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
+    hour: 19, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
   };
   private undoStack: string[] = [];
   private redoStack: string[] = [];

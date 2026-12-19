@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DEFAULT_LAT, isSummerTime, planDir, solarHourOf, sunAt } from './sun';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -626,9 +627,18 @@ export class ThreeView {
   applyHour(h: number) {
     this.invalidate(true);
     const mode = store.ui.view;
-    const el = Math.max(-0.2, Math.sin((Math.PI * (h - 5)) / 16)) * (58 * Math.PI) / 180;
+    let el = Math.max(-0.2, Math.sin((Math.PI * (h - 5)) / 16)) * (58 * Math.PI) / 180;
     const az = (Math.PI * (h - 5)) / 16;
-    const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).normalize();
+    let dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).normalize();
+    const p = store.project;
+    if (p.north != null) {
+      // the real sun for this place and day, turned to the plan's north (sun.ts)
+      const day = store.ui.sunDay;
+      const s = sunAt(day, solarHourOf(h, isSummerTime(day)), p.lat ?? DEFAULT_LAT);
+      const v = planDir(s.az, p.north);
+      el = Math.max(-0.2, (s.el * Math.PI) / 180);
+      dir = new THREE.Vector3(v.x * Math.cos(el), Math.sin(el), v.y * Math.cos(el)).normalize();
+    }
     const cx = (this.bounds.minX + this.bounds.maxX) / 2, cz = (this.bounds.minY + this.bounds.maxY) / 2;
     const R = Math.max(8, Math.hypot(this.bounds.maxX - this.bounds.minX, this.bounds.maxY - this.bounds.minY));
     this.sun.target.position.set(cx, 0, cz);
