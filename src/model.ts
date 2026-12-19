@@ -138,6 +138,10 @@ export interface Project {
   horizon?: number;
   /** Renovation budget: the chosen jobs (see reno.ts). */
   reno?: import('./reno').RenoState;
+  /** Variant label when the flat has several designs (see flat.ts); the name stays the flat's address. */
+  variant?: string;
+  /** When the design was made (ms), to keep a flat's variants in order. */
+  created?: number;
   updated: number;
 }
 
@@ -156,7 +160,7 @@ export function emptyFloor(name: string): Floor {
 export function emptyProject(name = 'Untitled house'): Project {
   return {
     id: uid('proj'), name, floors: [emptyFloor('Ground')],
-    facade: 'white', roof: 'gable', roofPitch: 30, updated: Date.now(),
+    facade: 'white', roof: 'gable', roofPitch: 30, created: Date.now(), updated: Date.now(),
   };
 }
 
