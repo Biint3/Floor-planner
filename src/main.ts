@@ -43,6 +43,11 @@ const ICON: Record<string, string> = {
   trash: '<path d="M4 6h12M8 6V4h4v2M6 6l.8 10.5h6.4L14 6"/>',
   sun: '<circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
   camera: '<path d="M3 7h3l1.5-2h5L14 7h3v9H3z"/><circle cx="10" cy="11.5" r="2.8"/>',
+  chevron: '<path d="M6 8l4 4 4-4"/>',
+  sparkle: '<path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  rotl: '<path d="M4 4v4h4"/><path d="M4.6 8A6 6 0 1 1 5 13"/>',
+  rotr: '<path d="M16 4v4h-4"/><path d="M15.4 8A6 6 0 1 0 15 13"/>',
+  copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>',
   menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
 };
 const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
@@ -69,19 +74,22 @@ const VIEWS: { id: ViewMode; label: string }[] = [
 document.querySelector('#app')!.innerHTML = `
 <header class="topbar">
   <div class="brand">
-    <input class="title" spellcheck="false" aria-label="Project name">
-    <div class="subtitle"></div>
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 3h14v14H3zM3 10h7V3M10 10v4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+    <div class="brand-text">
+      <div class="title-row"><input class="title" spellcheck="false" aria-label="Project name"><button class="icon-btn projects-btn" title="My projects" aria-label="My projects">${icon('chevron')}</button></div>
+      <div class="subtitle"></div>
+    </div>
   </div>
-  <div class="seg floors"></div>
+  <div class="seg views">${VIEWS.map((v) => `<button data-view="${v.id}">${v.id === '3d' ? icon('cube') : ''}${v.label}</button>`).join('')}</div>
   <div class="top-right">
     <div class="undo-redo">
       <button class="icon-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${icon('undo')}</button>
       <button class="icon-btn" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">${icon('redo')}</button>
     </div>
-    <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
-    <div class="seg views">${VIEWS.map((v) => `<button data-view="${v.id}">${v.id === '3d' ? icon('cube') : ''}${v.label}</button>`).join('')}</div>
     <span class="sync-host"></span>
-    <button class="icon-btn menu-btn" title="Menu">${icon('menu')}</button>
+    <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
+    <button class="btn primary furnish-top" title="Furnish rooms in a style you choose (Nordic, Cozy, Modern…)">${icon('sparkle')}<span>Furnish &amp; style</span></button>
+    <button class="icon-btn menu-btn" title="Menu" aria-label="Menu">${icon('menu')}</button>
   </div>
 </header>
 <main class="main">
@@ -95,6 +103,7 @@ document.querySelector('#app')!.innerHTML = `
     <div class="overlay north" title="North">
       <svg viewBox="0 0 40 52"><path d="M20 6 L30 40 L20 33 L10 40 Z" fill="none" stroke="#222" stroke-width="1.6"/><path d="M20 6 L20 33 L10 40 Z" fill="#222"/><text x="20" y="5" font-size="7" text-anchor="middle">N</text></svg>
     </div>
+    <div class="overlay seg floors"></div>
     <div class="overlay room-chips" hidden></div>
     <div class="overlay layers">
       <label class="toggle"><input type="checkbox" data-ui="showFurniture"><span>Furniture</span></label>
@@ -105,7 +114,7 @@ document.querySelector('#app')!.innerHTML = `
     </div>
     <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
     <div class="overlay item-bar" hidden>
-      <button data-a="left" title="Turn left (Shift+E)">⟲</button><button data-a="right" title="Turn right (E)">⟳</button><button data-a="dup" title="Duplicate (Ctrl+D)">⧉</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
+      <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
     </div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
@@ -154,6 +163,21 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
 // The import wizard pulls in pdf.js, the Anthropic SDK and OCR: load it only when needed
 const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
+$('.projects-btn').onclick = () => openProjects();
+$('.furnish-top').onclick = () => {
+  if (!store.floor.rooms.length) { toast('Import a plan or draw rooms first.'); return; }
+  if (store.ui.view !== 'plan') store.setUI({ view: 'plan', selection: null }, 'view');
+  openDesigner();
+};
+/** The project name field grows with the name, up to the space it has (measured with a hidden copy). */
+const titleMeasure = document.createElement('span');
+titleMeasure.className = 'title title-measure';
+titleInput.after(titleMeasure);
+function sizeTitle() {
+  titleMeasure.textContent = titleInput.value || ' ';
+  titleInput.style.width = `${Math.ceil(titleMeasure.getBoundingClientRect().width) + 4}px`;
+}
+titleInput.addEventListener('input', sizeTitle);
 $('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
 
 function renderFloors() {
@@ -161,7 +185,7 @@ function renderFloors() {
   const p = store.project;
   el.hidden = EMBED && p.floors.length < 2;
   el.innerHTML = p.floors.map((f, i) => `<button data-floor="${i}" class="${i === store.ui.floorIndex ? 'on' : ''}">${esc(f.name)}</button>`).join('') +
-    '<button class="add-floor" title="Add floor">+</button>';
+    '<button class="add-floor" title="Add a floor">+ Floor</button>';
   el.querySelectorAll<HTMLButtonElement>('[data-floor]').forEach((b) => {
     b.onclick = () => { store.setUI({ floorIndex: +b.dataset.floor!, selection: null }, 'floor'); plan.requestFit(); };
     b.ondblclick = () => {
@@ -687,7 +711,7 @@ function renderProps(): string {
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
     <div class="item-acts">
-      ${act('p-rotl', '⟲', 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', '⟳', 'Turn', '', 'Turn 90° right (E)')}${act('p-dup', '⧉', 'Copy', '', 'Duplicate (Ctrl+D)')}
+      ${act('p-rotl', icon('rotl'), 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', icon('rotr'), 'Turn', '', 'Turn 90° right (E)')}${act('p-dup', icon('copy'), 'Copy', '', 'Duplicate (Ctrl+D)')}
       ${canFix ? act('p-fix', icon('lock'), fu.fixed ? 'Fixed' : 'Fix', fu.fixed ? ' on' : '', 'Fixed: part of the home as drawn on the plan. The designer keeps it and furnishes around it.') : ''}
       ${act('p-del', icon('trash'), 'Delete', ' danger', 'Delete (Del)')}
     </div>
@@ -1250,7 +1274,7 @@ let threeTimer = 0;
 function syncAll(reason: string) {
   const ui = store.ui;
   const p = store.project;
-  if (document.activeElement !== titleInput) titleInput.value = p.name;
+  if (document.activeElement !== titleInput) { titleInput.value = p.name; sizeTitle(); }
   const s = projectStats(p);
   $('.subtitle').textContent = `${s.floors} floor${s.floors === 1 ? '' : 's'} · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'} · ${s.baths} bath${s.baths === 1 ? '' : 's'}`;
   if (ui.floorIndex >= p.floors.length) ui.floorIndex = p.floors.length - 1;
@@ -1265,6 +1289,7 @@ function syncAll(reason: string) {
   $('.toolbar').hidden = !isPlan;
   $<HTMLButtonElement>('[data-act=undo]').disabled = !store.canUndo;
   $<HTMLButtonElement>('[data-act=redo]').disabled = !store.canRedo;
+  $<HTMLButtonElement>('.furnish-top').disabled = !store.floor.rooms.length;
   $('.underlay-toggle').hidden = !store.floor.underlay;
   const f = store.floor;
   const bb = wallsBBox(f);
