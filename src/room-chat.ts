@@ -60,6 +60,7 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
   const fits = (cat: string) => cat === 'Bath' ? t === 'bath' || t === 'toilet'
     : cat === 'Kitchen' ? t === 'kitchen' || t === 'living' || t === 'dining'
     : cat === 'Bike storage & gear' ? ['garage', 'storage', 'utility', 'hall', 'entry', 'other'].includes(t)
+    : cat === 'Outdoor' ? t === 'deck' || t === 'other'
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
   const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && fits(d.cat))

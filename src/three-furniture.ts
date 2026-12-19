@@ -497,6 +497,45 @@ function buildBuiltIn(f: Furniture, floorHeight: number): THREE.Group {
       }
       break;
     }
+    case 'balcony-bbq': {
+      // compact gas grill on a cart (front at +z): legs and lower shelf with a gas bottle,
+      // firebox with a domed lid, fold-out side shelves and three knobs
+      const fw = Math.min(w, Math.max(0.35, w * 0.55)), sw = (w - fw) / 2, top = 0.78;
+      const lid = f.color ?? defaultColor(f.kind);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.025, top - 0.2, 0.025, C.dark, sx * (fw / 2 - 0.04), 0.02, sz * (d / 2 - 0.06), 0.5, 0.4);
+      for (const sx of [-1, 1]) {
+        const wh = cyl(g, 0.05, 0.05, 0.03, C.black, sx * (fw / 2 - 0.04), 0, -d / 2 + 0.06, 16);
+        wh.rotation.x = Math.PI / 2; wh.position.y = 0.05;
+      }
+      box(g, fw - 0.06, 0.02, d - 0.1, C.dark, 0, 0.14, 0, 0.6, 0.3);
+      cyl(g, 0.11, 0.11, 0.32, '#5f6f7d', -fw * 0.12, 0.16, 0, 20, 0.4);
+      cyl(g, 0.03, 0.03, 0.05, C.steel, -fw * 0.12, 0.48, 0, 10, 0.3);
+      // firebox and front control panel
+      box(g, fw, 0.2, d - 0.04, C.dark, 0, top - 0.2, 0, 0.5, 0.3);
+      box(g, fw - 0.04, 0.08, 0.02, '#3a3c40', 0, top - 0.17, d / 2 - 0.02, 0.5, 0.3);
+      for (const kx of [-fw * 0.25, 0, fw * 0.25]) {
+        const k = cyl(g, 0.018, 0.018, 0.025, C.steel, kx, 0, d / 2 + 0.002, 12, 0.3);
+        k.rotation.x = Math.PI / 2; k.position.y = top - 0.13;
+      }
+      // domed lid (half cylinder along x) with a steel handle and a thermometer
+      const lh = Math.max(0.08, Math.min((d - 0.04) / 2, H - top - 0.02));
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, fw, 24, 1, false, 0, Math.PI), mat(lid, 0.35, 0.3));
+      dome.rotation.z = Math.PI / 2;
+      dome.scale.set(lh, 1, (d - 0.04) / 2);
+      dome.position.set(0, top, 0);
+      dome.castShadow = true; dome.receiveShadow = true;
+      g.add(dome);
+      for (const sx of [-1, 1]) box(g, 0.015, 0.04, 0.04, C.steel, sx * fw * 0.3, top + lh * 0.25, (d - 0.04) / 2 * 0.9, 0.3, 0.8);
+      box(g, fw * 0.62, 0.02, 0.02, C.steel, 0, top + lh * 0.25 + 0.03, (d - 0.04) / 2 * 0.9 + 0.03, 0.3, 0.8);
+      cyl(g, 0.025, 0.025, 0.005, '#f2f0eb', 0, top + lh - 0.004, 0, 16, 0.3);
+      // fold-out side shelves
+      if (sw > 0.03) for (const sx of [-1, 1]) {
+        box(g, sw, 0.018, d - 0.12, C.steel, sx * (fw / 2 + sw / 2), top - 0.03, 0, 0.4, 0.6);
+        const brace = box(g, 0.012, 0.18, 0.012, C.dark, sx * (fw / 2 + sw * 0.45), top - 0.2, 0, 0.5, 0.4);
+        brace.rotation.z = sx * 0.7;
+      }
+      break;
+    }
     case 'stairs': {
       const steps = Math.max(3, Math.round(floorHeight / 0.18));
       const run = d / steps;
