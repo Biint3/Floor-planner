@@ -52,6 +52,8 @@ button, input, select { font: inherit; color: inherit; }
 .icon-btn { border: 0; background: transparent; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; display: inline-grid; place-items: center; color: #55585e; }
 .icon-btn:hover { background: var(--chip); color: var(--text); }
 .icon-btn .ic { width: 18px; height: 18px; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.undo-redo { display: inline-flex; gap: 2px; }
 .import-btn { font-weight: 550; }
 
 .menu-pop { position: fixed; top: 52px; right: 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; z-index: 50; min-width: 260px; display: flex; flex-direction: column; }
@@ -554,7 +556,7 @@ body.embed .top-right { margin-left: auto; }
 body.embed .brand, body.embed .import-btn, body.embed .sync-host, body.embed .menu-btn, body.embed .add-floor,
 body.embed .views [data-view='walk'] { display: none !important; }
 body.embed .main, body.embed[data-view] .main { grid-template-columns: 1fr !important; border: 0; }
-body.embed .toolbar, body.embed .side { display: none !important; }
+body.embed .toolbar, body.embed .side, body.embed .undo-redo { display: none !important; }
 body.embed .bottombar { position: absolute; z-index: 6; right: 10px; bottom: 10px; display: block; padding: 0; background: none; border: 0; }
 body.embed .bb-left, body.embed .bb-center, body.embed .bottombar .hint { display: none !important; }
 body.embed .zoom { background: rgba(255, 255, 255, 0.92); border: 1px solid var(--line); border-radius: 9px; padding: 2px; box-shadow: var(--shadow); }

@@ -68,6 +68,10 @@ document.querySelector('#app')!.innerHTML = `
   </div>
   <div class="seg floors"></div>
   <div class="top-right">
+    <div class="undo-redo">
+      <button class="icon-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${icon('undo')}</button>
+      <button class="icon-btn" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">${icon('redo')}</button>
+    </div>
     <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
     <div class="seg views">${VIEWS.map((v) => `<button data-view="${v.id}">${v.id === '3d' ? icon('cube') : ''}${v.label}</button>`).join('')}</div>
     <span class="sync-host"></span>
@@ -77,9 +81,6 @@ document.querySelector('#app')!.innerHTML = `
 <main class="main">
   <nav class="toolbar">
     ${TOOLS.map((t) => `<button data-tool="${t.id}" title="${t.label}">${icon(t.id)}</button>`).join('')}
-    <div class="sep"></div>
-    <button data-act="undo" title="Undo (Ctrl+Z)">${icon('undo')}</button>
-    <button data-act="redo" title="Redo (Ctrl+Shift+Z)">${icon('redo')}</button>
   </nav>
   <div class="canvas-wrap">
     <div id="plan" class="view-host"></div>
@@ -1166,6 +1167,8 @@ function syncAll(reason: string) {
   $('#plan').hidden = !isPlan;
   $('#three').hidden = isPlan;
   $('.toolbar').hidden = !isPlan;
+  $<HTMLButtonElement>('[data-act=undo]').disabled = !store.canUndo;
+  $<HTMLButtonElement>('[data-act=redo]').disabled = !store.canRedo;
   $('.underlay-toggle').hidden = !store.floor.underlay;
   hour.value = String(ui.hour);
   updateHourLabel();

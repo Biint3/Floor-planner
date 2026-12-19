@@ -109,6 +109,9 @@ class Store {
   /** Drop the most recent checkpoint (used when a drag ended without changes). */
   undoDiscard() { this.undoStack.pop(); }
 
+  get canUndo() { return this.undoStack.length > 0; }
+  get canRedo() { return this.redoStack.length > 0; }
+
   undo() {
     const s = this.undoStack.pop();
     if (!s) return;
