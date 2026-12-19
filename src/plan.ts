@@ -34,6 +34,17 @@ type Drag =
   | { kind: 'opening'; id: string; moved: boolean }
   | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean };
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+let measureFont = '';
+/** Width in screen pixels of a label in the app's font. */
+function textWidth(text: string, weight: number, size: number): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * size * 0.6;
+  measureFont ||= getComputedStyle(document.documentElement).fontFamily || 'sans-serif';
+  measureCtx.font = `${weight} ${size}px ${measureFont}`;
+  return measureCtx.measureText(text).width;
+}
+
 export class PlanView {
   readonly el: HTMLElement;
   readonly svg: SVGSVGElement;
@@ -52,6 +63,9 @@ export class PlanView {
   private spaceDown = false;
   private needsFit = true;
   onZoom: (() => void) | null = null;
+  /** Called after every render, e.g. to place the floating item bar. */
+  onRender: (() => void) | null = null;
+  get dragging() { return !!this.drag; }
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -91,11 +105,12 @@ export class PlanView {
       bb = { minX: u.x, minY: u.y, maxX: u.x + u.pw * u.mpp, maxY: u.y + u.ph * u.mpp };
     }
     if (!bb) bb = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
-    const pad = 90;
+    const pad = 96;
     const w = Math.max(1, bb.maxX - bb.minX), h = Math.max(1, bb.maxY - bb.minY);
     this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (r.height - pad * 2) / h)));
     this.tx = r.width / 2 - ((bb.minX + bb.maxX) / 2) * this.s;
-    this.ty = r.height / 2 - ((bb.minY + bb.maxY) / 2) * this.s;
+    // a little lower than centre: the layer switches float over the top of the canvas
+    this.ty = r.height / 2 + 14 - ((bb.minY + bb.maxY) / 2) * this.s;
     this.needsFit = false;
     this.render();
     this.onZoom?.();
@@ -164,8 +179,8 @@ export class PlanView {
         out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
-        if (fu.fixed && !isBike(fu.kind)) {
-          // a small pin in the piece's corner: part of the home, kept by the designer
+        if (fu.fixed && isSel && !isBike(fu.kind)) {
+          // a small lock in the corner of the selected piece: part of the home, kept by the designer
           const r = px(7), a = (fu.rot * Math.PI) / 180;
           const lx = Math.max(0, fu.w / 2 - r * 1.4), ly = -Math.max(0, fu.d / 2 - r * 1.4);
           const bx = fu.x + lx * Math.cos(a) - ly * Math.sin(a), by = fu.y + lx * Math.sin(a) + ly * Math.cos(a);
@@ -193,9 +208,14 @@ export class PlanView {
       if (r.poly.length < 3) continue;
       const c = polyCentroid(r.poly);
       const area = polyArea(r.poly);
-      const fs1 = px(11.5), fs2 = px(9.5);
+      const fs1 = px(12), fs2 = px(10);
+      const areaText = store.ui.showDimensions ? `${fmtArea(area)}${r.listedArea ? ` (${r.listedArea} m²)` : ''}` : '';
+      // a white label behind the name and area, so they read on any floor
+      const wPx = Math.max(textWidth(r.name, 650, 12), areaText ? textWidth(areaText, 400, 10) : 0) + 16;
+      const hPx = areaText ? 36 : 22;
+      out.push(`<rect class="room-tag" x="${c.x - px(wPx / 2)}" y="${c.y - px(15)}" width="${px(wPx)}" height="${px(hPx)}" rx="${px(6)}"/>`);
       out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${fs1}" text-anchor="middle">${esc(r.name)}</text>`);
-      if (store.ui.showDimensions) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
+      if (areaText) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
     }
 
     // Dimensions
@@ -221,6 +241,7 @@ export class PlanView {
 
     this.gMain.innerHTML = out.join('');
     this.renderOverlay();
+    this.onRender?.();
   }
 
   private renderUnderlay(f: Floor) {

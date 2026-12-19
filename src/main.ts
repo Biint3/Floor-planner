@@ -39,21 +39,27 @@ const ICON: Record<string, string> = {
   import: '<path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15v2h12v-2"/>',
   cube: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
   search: '<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/>',
+  lock: '<rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
+  trash: '<path d="M4 6h12M8 6V4h4v2M6 6l.8 10.5h6.4L14 6"/>',
+  sun: '<circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
+  camera: '<path d="M3 7h3l1.5-2h5L14 7h3v9H3z"/><circle cx="10" cy="11.5" r="2.8"/>',
   menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
 };
 const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
 
-const TOOLS: { id: Tool; label: string; key: string }[] = [
-  { id: 'select', label: 'Select / move (V)', key: 'v' },
-  { id: 'wall', label: 'Draw walls (W) – click points, double-click to finish. Shift = free angle', key: 'w' },
-  { id: 'room', label: 'Draw room outline (R)', key: 'r' },
-  { id: 'roomfill', label: 'Room from enclosed area (F) – click inside walls', key: 'f' },
-  { id: 'door', label: 'Add door (D) – click a wall', key: 'd' },
-  { id: 'window', label: 'Add window (N) – click a wall', key: 'n' },
-  { id: 'furniture', label: 'Furniture (U)', key: 'u' },
-  { id: 'measure', label: 'Measure distance (M)', key: 'm' },
-  { id: 'calibrate', label: 'Calibrate scale (K) – click two points of a known length', key: 'k' },
+const TOOLS: { id: Tool; label: string; how: string; key: string; group: string }[] = [
+  { id: 'select', label: 'Select', how: 'Click to select, drag to move', key: 'V', group: '' },
+  { id: 'wall', label: 'Wall', how: 'Click points, double-click to finish · Shift for any angle', key: 'W', group: 'Build' },
+  { id: 'room', label: 'Room outline', how: 'Click the corners of a room', key: 'R', group: 'Build' },
+  { id: 'roomfill', label: 'Room from walls', how: 'Click inside an area closed by walls', key: 'F', group: 'Build' },
+  { id: 'door', label: 'Door', how: 'Click a wall to place it', key: 'D', group: 'Build' },
+  { id: 'window', label: 'Window', how: 'Click a wall to place it', key: 'N', group: 'Build' },
+  { id: 'furniture', label: 'Furniture', how: 'Pick an item, then click where it goes', key: 'U', group: 'Fill' },
+  { id: 'measure', label: 'Measure', how: 'Click two points', key: 'M', group: 'Check' },
+  { id: 'calibrate', label: 'Calibrate scale', how: 'Click two points of a known length', key: 'K', group: 'Check' },
 ];
+/** The toolbar: tools in groups, each group under a small caption. */
+const toolbarHtml = () => TOOLS.map((t, i) => `${t.group && t.group !== TOOLS[i - 1]?.group ? `<span class="tool-group">${t.group}</span>` : ''}<button data-tool="${t.id}" aria-label="${t.label} (${t.key})">${icon(t.id)}</button>`).join('');
 
 const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }, { id: 'interior', label: 'Interior' },
@@ -80,7 +86,7 @@ document.querySelector('#app')!.innerHTML = `
 </header>
 <main class="main">
   <nav class="toolbar">
-    ${TOOLS.map((t) => `<button data-tool="${t.id}" title="${t.label}">${icon(t.id)}</button>`).join('')}
+    ${toolbarHtml()}
   </nav>
   <div class="canvas-wrap">
     <div id="plan" class="view-host"></div>
@@ -90,6 +96,17 @@ document.querySelector('#app')!.innerHTML = `
       <svg viewBox="0 0 40 52"><path d="M20 6 L30 40 L20 33 L10 40 Z" fill="none" stroke="#222" stroke-width="1.6"/><path d="M20 6 L20 33 L10 40 Z" fill="#222"/><text x="20" y="5" font-size="7" text-anchor="middle">N</text></svg>
     </div>
     <div class="overlay room-chips" hidden></div>
+    <div class="overlay layers">
+      <label class="toggle"><input type="checkbox" data-ui="showFurniture"><span>Furniture</span></label>
+      <label class="toggle plan-only"><input type="checkbox" data-ui="showDimensions"><span>Dimensions</span></label>
+      <label class="toggle plan-only underlay-toggle"><input type="checkbox" data-ui="showUnderlay"><span>Original plan</span></label>
+      <label class="toggle three-only"><input type="checkbox" data-ui="bothFloors"><span>All floors</span></label>
+      <button class="plan-only plan-style" title="Switch between a calm drawing and full-colour floors"></button>
+    </div>
+    <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
+    <div class="overlay item-bar" hidden>
+      <button data-a="left" title="Turn left (Shift+E)">⟲</button><button data-a="right" title="Turn right (E)">⟳</button><button data-a="dup" title="Duplicate (Ctrl+D)">⧉</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
+    </div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
     <div class="overlay empty-hint" hidden>
@@ -100,23 +117,8 @@ document.querySelector('#app')!.innerHTML = `
   </div>
   <aside class="side"></aside>
 </main>
-<footer class="bottombar">
-  <div class="bb-left">
-    <label class="toggle"><input type="checkbox" data-ui="showFurniture"><span>Furniture</span></label>
-    <label class="toggle plan-only"><input type="checkbox" data-ui="showDimensions"><span>Dimensions</span></label>
-    <label class="toggle plan-only underlay-toggle"><input type="checkbox" data-ui="showUnderlay"><span>Original plan</span></label>
-    <label class="toggle three-only"><input type="checkbox" data-ui="bothFloors"><span>All floors</span></label>
-  </div>
-  <div class="bb-center">
-    <div class="time three-only"><input type="range" min="5" max="23.5" step="0.25" class="hour"><span class="hour-label"></span></div>
-    <span class="status"></span>
-  </div>
-  <div class="bb-right">
-    <span class="hint three-only">Drag to orbit · Scroll to zoom · Click furniture to select, drag it to move, Del to delete</span>
-    <div class="zoom plan-only"><button data-zoom="-">−</button><span class="zoom-label">100%</span><button data-zoom="+">+</button><button data-zoom="fit" title="Fit">⤢</button></div>
-  </div>
-</footer>
 <div class="menu-pop" hidden></div>
+<div class="tool-tip" hidden></div>
 `;
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -183,8 +185,19 @@ function renderFloors() {
 
 // ------------------------------------------------------------------ toolbar
 
+const toolTip = $('.tool-tip');
 document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => {
   b.onclick = () => store.setUI({ tool: b.dataset.tool as Tool }, 'tool');
+  // a named tooltip beside the button: what the tool is, how to use it and its key
+  const t = TOOLS.find((x) => x.id === b.dataset.tool)!;
+  b.onmouseenter = () => {
+    const r = b.getBoundingClientRect();
+    toolTip.innerHTML = `<b>${t.label}</b><span>${t.how}</span><kbd>${t.key}</kbd>`;
+    toolTip.style.left = `${r.right + 8}px`;
+    toolTip.style.top = `${r.top + r.height / 2}px`;
+    toolTip.hidden = false;
+  };
+  b.onmouseleave = () => { toolTip.hidden = true; };
 });
 // while the designer is open its preview is not a step of its own: Cancel undoes it
 const undo = (redo = false) => {
@@ -199,20 +212,65 @@ $('[data-act=redo]').onclick = () => undo(true);
 document.querySelectorAll<HTMLInputElement>('[data-ui]').forEach((inp) => {
   inp.onchange = () => store.setUI({ [inp.dataset.ui!]: inp.checked } as never, 'toggle');
 });
-const hour = $<HTMLInputElement>('.hour');
-hour.oninput = () => { store.ui.hour = +hour.value; updateHourLabel(); three?.applyHour(store.ui.hour); };
-function updateHourLabel() {
-  const h = store.ui.hour;
+/** 19.5 → "7:30 PM" */
+function hourText(h: number) {
   const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
-  const ampm = hh >= 12 ? 'PM' : 'AM';
-  $('.hour-label').textContent = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${ampm}`;
+  return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`;
 }
+const PLAN_STYLE_KEY = 'fp.planStyle.v1';
+/** "drawing" tones the floor finishes down so walls, furniture and labels read first; "colour" shows them in full. */
+let planStyle: 'drawing' | 'colour' = localStorage.getItem(PLAN_STYLE_KEY) === 'colour' ? 'colour' : 'drawing';
+function applyPlanStyle() {
+  document.body.classList.toggle('plan-drawing', planStyle === 'drawing');
+  $('.plan-style').textContent = planStyle === 'drawing' ? 'Drawing' : 'Colour';
+}
+$('.plan-style').onclick = () => {
+  planStyle = planStyle === 'drawing' ? 'colour' : 'drawing';
+  localStorage.setItem(PLAN_STYLE_KEY, planStyle);
+  applyPlanStyle();
+};
+applyPlanStyle();
 document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) => {
   b.onclick = () => {
     const z = b.dataset.zoom;
     if (z === 'fit') plan.requestFit(); else plan.zoomBy(z === '+' ? 1.25 : 0.8);
   };
 });
+// ------------------------------------------------------------------ quick actions above a selected item (plan)
+
+const itemBar = $('.item-bar');
+function placeItemBar() {
+  const sel = store.ui.selection;
+  const fu = sel?.type === 'furniture' && store.ui.view === 'plan' && store.ui.showFurniture && !store.readOnly ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
+  if (!fu || plan.dragging) { itemBar.hidden = true; return; }
+  // the item's bounding box on screen, turned with the item
+  const a = (fu.rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+  const hd = (fu.w * sn + fu.d * c) / 2;
+  const x = plan.tx + fu.x * plan.s, top = plan.ty + (fu.y - hd) * plan.s, bottom = plan.ty + (fu.y + hd) * plan.s;
+  itemBar.hidden = false;
+  itemBar.querySelector('[data-a=fix]')!.classList.toggle('on', !!fu.fixed);
+  itemBar.querySelector<HTMLElement>('[data-a=fix]')!.hidden = isBike(fu.kind) || KEEP_KINDS.has(fu.kind);
+  const h = itemBar.offsetHeight, wrap = $('.canvas-wrap').getBoundingClientRect();
+  // above the item, clear of the turning knob; below it when there is no room above
+  let y = top - 46 - h;
+  if (y < 56) y = bottom + 40;
+  itemBar.style.left = `${Math.max(8 + itemBar.offsetWidth / 2, Math.min(wrap.width - 8 - itemBar.offsetWidth / 2, x))}px`;
+  itemBar.style.top = `${Math.max(8, Math.min(wrap.height - h - 8, y))}px`;
+}
+plan.onRender = placeItemBar;
+itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+  b.onclick = () => {
+    const sel = store.ui.selection;
+    const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
+    if (!fu) return;
+    const a = b.dataset.a;
+    if (a === 'del') deleteSelection();
+    else if (a === 'dup') duplicateSelection();
+    else if (a === 'fix') store.mutate(() => { if (fu.fixed) delete fu.fixed; else fu.fixed = true; });
+    else store.mutate(() => { fu.rot = (((fu.rot + (a === 'right' ? 90 : -90)) % 360) + 360) % 360; });
+  };
+});
+
 plan.onZoom = () => {
   $('.zoom-label').textContent = `${Math.round((plan.s / 60) * 100)}%`;
   updateScaleBar();
@@ -238,7 +296,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : '<p class="muted small hint-3d">Click furniture to select it, drag it to move it, and drag the round handles to resize it. Walls stop it (hold Alt to pass through).</p>') + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Click furniture to select it, drag it to move it, drag the round handles to resize it. Walls stop it (Alt passes through).</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
@@ -618,29 +676,46 @@ function renderProps(): string {
   const wallish = def?.wall || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
   const colorRow = bike ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
-  return `<div class="panel">${head(def ? `${def.label} <span class="muted">· ${def.da}</span>` : fu.kind)}
-    <div class="prop-hero" style="--tint:${color}">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}<div><b>${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</b><span>${def?.h ? `${def.h.toFixed(2)} m high · ` : ''}rotated ${fu.rot}°</span></div></div>
+  const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: fu.x, y: fu.y }, r.poly));
+  const canFix = !bike && !KEEP_KINDS.has(fu.kind);
+  const act = (cls: string, ic: string, label: string, extraCls = '', title = '') => `<button class="${cls}${extraCls}"${title ? ` title="${title}"` : ''}><b>${ic}</b>${label}</button>`;
+  const rot = ((fu.rot % 360) + 360) % 360;
+  return `<div class="panel item-panel">
+    <div class="item-head" style="--tint:${color}">
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}</div>
+      <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
+      <button class="icon-btn deselect" title="Close (Esc)">✕</button>
+    </div>
+    <div class="item-acts">
+      ${act('p-rotl', '⟲', 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', '⟳', 'Turn', '', 'Turn 90° right (E)')}${act('p-dup', '⧉', 'Copy', '', 'Duplicate (Ctrl+D)')}
+      ${canFix ? act('p-fix', icon('lock'), fu.fixed ? 'Fixed' : 'Fix', fu.fixed ? ' on' : '', 'Fixed: part of the home as drawn on the plan. The designer keeps it and furnishes around it.') : ''}
+      ${act('p-del', icon('trash'), 'Delete', ' danger', 'Delete (Del)')}
+    </div>
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
+  </div>
+  <div class="panel">
     ${extra}
-    ${bike || KEEP_KINDS.has(fu.kind) ? '' : `<label class="check fixed-opt"><input type="checkbox" class="p-fixed" ${fu.fixed ? 'checked' : ''}> <span><b>Fixed</b> – part of the home (as drawn on the plan): the designer keeps it and furnishes around it</span></label>`}
     ${colorRow}
-    <div class="grid2">
-      <label class="field"><span>Width (m)</span><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"></label>
-      <label class="field"><span>Depth (m)</span><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"></label>
-      <label class="field"><span>Rotation (°)</span><input class="p-rot" type="number" step="15" value="${fu.rot}"></label>
-    </div>
-    <label class="field"><span>Turn</span><input class="p-rot-range" type="range" min="0" max="345" step="15" value="${((fu.rot % 360) + 360) % 360}"></label>
+    <div class="field"><span>Size</span><div class="grid3">
+      <label class="unit-input"><small>Width</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
+      <label class="unit-input"><small>Depth</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
+      <label class="unit-input ro"><small>Height</small><input disabled value="${def?.h ? def.h.toFixed(2) : '–'}"><i>m</i></label>
+    </div></div>
+    <div class="field"><span>Rotation</span><div class="rot-row">
+      <label class="unit-input"><input class="p-rot" type="number" step="15" value="${fu.rot}"><i>°</i></label>
+      <input class="p-rot-range" type="range" min="0" max="345" step="15" value="${rot}">
+    </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
-    <div class="btn-row"><button class="btn small p-rotl">⟲ 90°</button><button class="btn small p-rotr">⟳ 90°</button><button class="btn small p-dup">Duplicate</button>${wallish ? '<button class="btn small p-snap">Snap to wall</button>' : ''}</div>
-    <p class="muted small">Drag the item to move it and the handles to resize it, in the plan or in 3D; in the plan the round knob turns it (Shift = fine). Walls stop it; hold Alt to pass through.</p>
-    <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>
-    <div class="panel"><h4>3D model</h4>
-      <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Built-in model. Upload a .glb to use a real model for every item of this type.'}</p>
-      <div class="btn-row"><label class="btn small file-btn">${model ? 'Replace' : 'Upload'} .glb<input type="file" class="p-glb" accept=".glb,.gltf" hidden></label>
-      ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
-      ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
-    </div>`;
+    ${wallish ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine) · walls stop it, Alt passes through.</p>
+  </div>
+  <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
+    <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Upload a .glb to use a real model for every item of this type.'}</p>
+    <div class="btn-row"><label class="btn small file-btn">${model ? 'Replace' : 'Upload'} .glb<input type="file" class="p-glb" accept=".glb,.gltf" hidden></label>
+    ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
+    ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
+  </details>`;
 }
 
 /** How far the chairs of a table or desk stand out, as words. */
@@ -664,10 +739,10 @@ function bindProps(side: HTMLElement) {
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
   q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
-  q<HTMLInputElement>('.p-fixed')?.addEventListener('change', (e) => store.mutate(() => {
+  q('.p-fix')?.addEventListener('click', () => store.mutate(() => {
     const fu = f.furniture.find((x) => x.id === sel.id);
     if (!fu) return;
-    if ((e.target as HTMLInputElement).checked) fu.fixed = true; else delete fu.fixed;
+    if (fu.fixed) delete fu.fixed; else fu.fixed = true;
   }));
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id)!;
@@ -913,31 +988,52 @@ function openMyBikes() {
 
 function renderViewPanel(): string {
   const p = store.project;
+  const view = store.ui.view;
   const s = projectStats(p);
   const facades: [Facade, string][] = [['white', 'White render'], ['redbrick', 'Red brick'], ['yellowbrick', 'Yellow brick'], ['blackwood', 'Black wood'], ['grey', 'Grey render']];
-  return `
-  <div class="panel">
+  const h = store.ui.hour;
+  const times: [string, number][] = [['Morning', 8], ['Midday', 13], ['Evening', 19]];
+  const house = `<div class="panel">
     <h4>House</h4>
     <div class="stat-grid"><div><b>${s.floors}</b><span>floors</span></div><div><b>${s.bedrooms}</b><span>bedrooms</span></div><div><b>${s.baths}</b><span>baths</span></div><div><b>${s.area.toFixed(0)}</b><span>m² net</span></div></div>
-  </div>
-  <div class="panel">
+  </div>`;
+  const exterior = `<div class="panel">
     <h4>Exterior</h4>
     <label class="field"><span>Facade</span><select class="facade">${facades.map(([k, l]) => `<option value="${k}" ${p.facade === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="grid2">
       <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${p.roofPitch}"></label>
     </div>
-  </div>
-  <div class="panel">
-    <h4>Snapshot</h4>
-    <button class="btn small snap">Save image (PNG)</button>
   </div>`;
+  const light = `<div class="panel light-panel">
+    <h4>${icon('sun')} Daylight <span class="hour-label">${hourText(h)}</span></h4>
+    <input type="range" min="5" max="23.5" step="0.25" class="hour" value="${h}" aria-label="Time of day">
+    <div class="seg times">${times.map(([n, t]) => `<button data-h="${t}" class="${Math.abs(h - t) < 0.01 ? 'on' : ''}">${n}</button>`).join('')}</div>
+  </div>`;
+  const camera = `<div class="panel">
+    <h4>${icon('camera')} Camera</h4>
+    <div class="btn-row">${view === '3d' || view === 'exterior' ? '<button class="btn small cam" data-cam="angle">Angle</button><button class="btn small cam" data-cam="top">Top down</button>' : ''}<button class="btn small snap">Save image (PNG)</button></div>
+  </div>`;
+  if (view === 'exterior') return exterior + light + camera;
+  if (view === '3d') return house + light + camera;
+  return light + camera;
 }
 
 function bindViewPanel(side: HTMLElement) {
-  side.querySelector<HTMLSelectElement>('.facade')!.onchange = (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; });
-  side.querySelector<HTMLSelectElement>('.roof')!.onchange = (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; });
-  side.querySelector<HTMLInputElement>('.pitch')!.onchange = (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); });
+  side.querySelector<HTMLSelectElement>('.facade')?.addEventListener('change', (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; }));
+  side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
+  side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); }));
+  const hour = side.querySelector<HTMLInputElement>('.hour')!;
+  const setHour = (h: number) => {
+    store.ui.hour = h;
+    hour.value = String(h);
+    side.querySelector('.hour-label')!.textContent = hourText(h);
+    side.querySelectorAll<HTMLButtonElement>('.times button').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.h! - h) < 0.01));
+    three?.applyHour(h);
+  };
+  hour.oninput = () => setHour(+hour.value);
+  side.querySelectorAll<HTMLButtonElement>('.times button').forEach((b) => { b.onclick = () => setHour(+b.dataset.h!); });
+  side.querySelectorAll<HTMLButtonElement>('.cam').forEach((b) => { b.onclick = () => getThree().cameraPreset(b.dataset.cam as 'angle' | 'top'); });
   side.querySelector<HTMLButtonElement>('.snap')!.onclick = () => {
     const url = getThree().screenshot();
     download(url, `${store.project.name.replace(/\W+/g, '-')}-${store.ui.view}.png`);
@@ -1142,7 +1238,7 @@ window.addEventListener('keydown', (e) => {
     if (v) store.setUI({ view: v as ViewMode }, 'view');
     return;
   }
-  const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+  const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
   if (t) store.setUI({ tool: t.id }, 'tool');
   const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
   if (v) store.setUI({ view: v as ViewMode }, 'view');
@@ -1170,13 +1266,8 @@ function syncAll(reason: string) {
   $<HTMLButtonElement>('[data-act=undo]').disabled = !store.canUndo;
   $<HTMLButtonElement>('[data-act=redo]').disabled = !store.canRedo;
   $('.underlay-toggle').hidden = !store.floor.underlay;
-  hour.value = String(ui.hour);
-  updateHourLabel();
   const f = store.floor;
   const bb = wallsBBox(f);
-  $('.status').textContent = isPlan
-    ? `${f.name} · ${bb ? `${(bb.maxX - bb.minX).toFixed(1)} × ${(bb.maxY - bb.minY).toFixed(1)} m footprint` : 'empty'}${f.rooms.length ? ` · ${f.rooms.length} rooms` : ''}`
-    : '';
   $('.empty-hint').hidden = EMBED || !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
 
   if (reason === 'tool') plan.setTool(ui.tool);
@@ -1205,6 +1296,7 @@ function syncAll(reason: string) {
   $('.walk-help').hidden = ui.view !== 'walk';
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();
+  placeItemBar();
 }
 
 store.on(syncAll);
