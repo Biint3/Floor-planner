@@ -3,7 +3,7 @@ import { designerOpen, openDesigner } from './designer-ui';
 import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
-import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, saveMyBikes, specFor, type MyBike } from './bikes';
+import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, specFor, type MyBike } from './bikes';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, FURNITURE_COLORS, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
@@ -1317,7 +1317,7 @@ function newVariant(p: Project) {
   if (!p.variant) {
     // the first design gets a label too, so the two can be told apart
     if (p.id === store.project.id) store.mutate((q) => { q.variant = variantLabel(q, vs); }, 'meta');
-    else store.putProject({ ...p, variant: variantLabel(p, vs) });
+    else store.relabel(p.id, variantLabel(p, vs));
   }
   const src = p.id === store.project.id ? store.project : p;
   const c = cloneProject(src);
@@ -1326,7 +1326,8 @@ function newVariant(p: Project) {
   const used = new Set(vs.map((x) => variantLabel(x, vs).toLowerCase()));
   while (used.has(`variant ${n}`)) n++;
   c.variant = `Variant ${n}`;
-  store.open(c); store.save(); plan.requestFit();
+  if (!store.open(c)) return;
+  store.save(); plan.requestFit();
   toast(`${c.variant} of this flat: change it freely, the others stay as they are. All of them show on the flat's case.`, 5000);
 }
 
@@ -1350,7 +1351,7 @@ function openVariants() {
       li.querySelector<HTMLInputElement>('.variant-name')!.onchange = (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
         if (p.id === store.project.id) store.mutate((q) => { q.variant = v || undefined; }, 'meta');
-        else store.putProject({ ...p, variant: v || undefined, updated: Date.now() });
+        else store.relabel(p.id, v || undefined);
       };
       li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
         if (p.id === store.project.id) { toast('Open another variant before deleting this one.'); return; }
@@ -1529,7 +1530,35 @@ void initModels(() => store.setUI({}, 'models'));
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
 const sync = EMBED
   ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
-  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); takeHash(); });
+  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); });
+// the open project was deleted in another tab or on another device: say so, once
+let told = '';
+function tellDeleted() {
+  if (!store.deletedElsewhere || told === store.project.id) return;
+  told = store.project.id;
+  toast(`“${store.project.name}” was deleted on another device or in another tab. It is only kept if you change it here.`, 8000);
+}
+if (!EMBED) {
+  // several tabs share this browser's storage: take over what another one saves (or a sync there brings in)
+  addEventListener('storage', (e) => {
+    if (e.key === 'fp.projects.v1') { store.reloadStored(); tellDeleted(); }
+    else if (e.key === 'fp.myItems') { loadMyItems(); store.setUI({}, 'models'); }
+    else if (e.key === 'fp.myBikes') { reloadMyBikes(); store.setUI({}, 'models'); }
+  });
+  // a tab the browser had put to sleep may have missed that
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') store.reloadStored(); });
+  // changes that could not be stored: say so until a save works again
+  let warn: HTMLElement | null = null;
+  store.on((reason) => {
+    if (reason !== 'save-error' || warn) return;
+    warn = document.createElement('div');
+    warn.className = 'save-warning';
+    warn.setAttribute('role', 'alert');
+    warn.textContent = 'Your latest changes are not saved: this browser’s storage is full. Save the project as a file (menu ⋯), then delete projects you no longer need.';
+    document.body.append(warn);
+  });
+  addEventListener('fp:saved', () => { warn?.remove(); warn = null; });
+}
 if (EMBED) {
   document.body.classList.add('embed');
   addEventListener('hashchange', showEmbedded);

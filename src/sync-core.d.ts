@@ -2,9 +2,12 @@ export interface SyncState { configured: boolean; email: string | null; busy: bo
 export interface SyncAdapter {
   list(): Promise<Record<string, string>> | Record<string, string>;
   read(key: string): Promise<string> | string;
-  write(key: string, text: string): Promise<void> | void;
+  write(key: string, text: string): Promise<string | undefined | void> | string | undefined | void;
   remove(key: string): Promise<void> | void;
   merge?(key: string, local: string, remote: string, first: boolean): string;
+  print?(key: string): Promise<string | undefined> | string | undefined;
+  skip?(key: string): boolean;
+  synced?(key: string, text: string): void;
 }
 export interface Sync {
   state: SyncState;

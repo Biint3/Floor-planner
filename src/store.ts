@@ -1,5 +1,6 @@
 import { cloneProject, emptyProject, type Floor, type Project } from './model';
 import { EMBED, embedId } from './embed';
+import { isAddress } from './flat';
 import { sampleProject } from './sample';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
@@ -35,7 +36,7 @@ type Listener = (reason: string) => void;
 const LS_PROJECTS = 'fp.projects.v1';
 const LS_CURRENT = 'fp.current.v1';
 
-class Store {
+export class Store {
   project: Project;
   ui: UIState = {
     view: 'plan', floorIndex: 0, tool: 'select', selection: null,
@@ -46,12 +47,20 @@ class Store {
   private redoStack: string[] = [];
   private listeners = new Set<Listener>();
   private saveTimer = 0;
+  /** The open project has changes that are not in storage yet. */
+  private dirty = false;
+  /** Whether the open project has been in storage, and the `updated` it had there when this tab last read or
+   *  wrote it: another tab (or a sync) may have saved a newer one since. */
+  private known = false;
+  private savedAt = 0;
 
   /** Shown inside another page (embed.ts): nothing is saved and the open project is never changed. */
   readonly readOnly = EMBED;
 
   constructor() {
-    this.project = EMBED ? this.embedded() : this.loadCurrent() ?? sampleProject();
+    const saved = EMBED ? null : this.loadCurrent();
+    this.project = EMBED ? this.embedded() : saved ?? sampleProject();
+    if (saved) this.inStorage(saved);
   }
 
   /** The project asked for by #embed=<id>, or an empty one while there is none. */
@@ -104,6 +113,7 @@ class Store {
   /** Signal a change that was already applied (e.g. live drag after a checkpoint). */
   changed(reason = 'project') {
     this.project.updated = Date.now();
+    this.dirty = true;
     this.scheduleSave();
     this.emit(reason);
   }
@@ -139,14 +149,24 @@ class Store {
     this.saveTimer = window.setTimeout(() => this.save(), 400);
   }
 
+  /** The open project is as stored: nothing to save. */
+  private inStorage(p: Project) { this.dirty = false; this.known = true; this.savedAt = p.updated; }
+
+  /** Store the open project, if it has changes. A tab without changes never writes: its copy may be older than
+   *  the one another tab or a sync has stored, or the project may have been deleted there. */
   save() {
-    if (this.readOnly) return;
+    if (this.readOnly || (!this.dirty && this.known)) return;
+    clearTimeout(this.saveTimer);
     try {
       const all = this.listProjects();
       const idx = all.findIndex((p) => p.id === this.project.id);
       const copy = cloneProject(this.project);
-      if (idx >= 0) all[idx] = copy; else all.unshift(copy);
+      // changed in another tab too since this one read it: keep that version beside this one
+      if (idx >= 0 && this.known && all[idx].updated !== this.savedAt) this.addCopy(all, all[idx], copy);
+      const at = all.findIndex((p) => p.id === copy.id);
+      if (at >= 0) all[at] = copy; else all.unshift(copy);
       localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
+      this.inStorage(copy);
       localStorage.setItem(LS_CURRENT, this.project.id);
       dispatchEvent(new Event('fp:saved'));
     } catch (e) {
@@ -154,6 +174,12 @@ class Store {
       this.emit('save-error');
     }
   }
+
+  /** Store changes of the last moment now. */
+  flush() { if (this.dirty) this.save(); }
+
+  /** The open project was deleted in another tab or on another device; an edit would store it again. */
+  get deletedElsewhere() { return this.known && !this.dirty && !this.listProjects().some((p) => p.id === this.project.id); }
 
   listProjects(): Project[] {
     try { return JSON.parse(localStorage.getItem(LS_PROJECTS) || '[]'); } catch { return []; }
@@ -165,43 +191,95 @@ class Store {
     return all.find((p) => p.id === id) ?? all[0] ?? null;
   }
 
-  open(p: Project) {
-    if (this.readOnly) return;
+  /** Open a project. A stored one is opened as it is stored: opening is not an edit, so it keeps its
+   *  `updated` (else an old copy would win over newer work on another device). A new one is saved.
+   *  False when it was not opened, to keep changes that could not be stored. */
+  open(p: Project): boolean {
+    if (this.readOnly) return false;
     this.save();
-    this.project = cloneProject(p);
+    if (this.dirty && !confirm(`Your latest changes to “${this.project.name}” could not be saved: this browser’s storage is full. Open the other project anyway and lose them?`)) return false;
+    const stored = this.listProjects().find((x) => x.id === p.id);
+    this.project = stored ?? cloneProject(p);
     this.undoStack = []; this.redoStack = [];
     this.ui.floorIndex = 0; this.ui.selection = null;
-    this.changed('open');
+    if (!stored) { this.known = false; this.changed('open'); return true; }
+    this.inStorage(stored);
+    try { localStorage.setItem(LS_CURRENT, stored.id); } catch { /* full: only the choice of project is lost */ }
+    this.emit('open');
+    return true;
+  }
+
+  /** Another tab changed the stored projects: show its version of the open one, unless this tab has changes. */
+  reloadStored() {
+    if (this.readOnly) return;
+    const p = this.listProjects().find((x) => x.id === this.project.id);
+    if (!p || this.dirty || p.updated === this.savedAt) { this.emit('projects'); return; }
+    this.replaceOpen(p);
+    this.emit('sync');
+  }
+
+  private replaceOpen(p: Project) {
+    clearTimeout(this.saveTimer);
+    this.project = p;
+    this.undoStack = []; this.redoStack = [];
+    this.ui.selection = null;
+    if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
+    this.inStorage(p);
+  }
+
+  /** Add `other` to the list as a project of its own, unless it says the same as `kept`. */
+  private addCopy(all: Project[], other: Project, kept: Project) {
+    const plain = (p: Project) => JSON.stringify({ ...p, updated: 0 });
+    const id = `${other.id}-c${other.updated.toString(36)}`; // the same version is never copied twice
+    if (plain(other) === plain(kept) || all.some((p) => p.id === id)) return;
+    const copy: Project = { ...cloneProject(other), id };
+    // a flat's designs share its address as their name and differ by their variant label
+    if (isAddress(copy.name)) copy.variant = `${copy.variant?.trim() || 'Design'} (other version)`;
+    else copy.name += ' (other version)';
+    all.push(copy);
+  }
+
+  /** Two devices changed the same project: the newer one stays, the other is kept beside it as a copy. */
+  keepBoth(a: Project, b: Project): Project {
+    const [win, lose] = b.updated > a.updated ? [b, a] : [a, b];
+    const all = this.listProjects(), n = all.length;
+    this.addCopy(all, lose, win);
+    if (all.length > n) { localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); this.emit('projects'); dispatchEvent(new Event('fp:saved')); }
+    return win;
   }
 
   deleteProject(id: string) {
     const all = this.listProjects().filter((p) => p.id !== id);
     localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
     dispatchEvent(new Event('fp:saved'));
+    this.flush(); // there may be room now for changes that did not fit before
     this.emit('projects');
+  }
+
+  /** Give a project that is not open its variant label. */
+  relabel(id: string, variant: string | undefined) {
+    const p = this.listProjects().find((x) => x.id === id);
+    if (!p) return;
+    this.putProject({ ...p, variant, updated: Date.now() });
+    dispatchEvent(new Event('fp:saved'));
   }
 
   // ------------------------------------------------------------ sync (sync.ts)
 
   /** Store a project that came from another device; the open one is replaced in place (its undo history is dropped). */
   putProject(p: Project) {
-    if (p.id === this.project.id) {
-      clearTimeout(this.saveTimer);
-      this.project = p;
-      this.undoStack = []; this.redoStack = [];
-      this.ui.selection = null;
-      if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
-    }
+    if (p.id === this.project.id && this.dirty) throw new Error('Your latest changes could not be saved: this browser’s storage is full.');
     const all = this.listProjects();
     const idx = all.findIndex((x) => x.id === p.id);
     if (idx >= 0) all[idx] = p; else all.push(p);
-    localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
+    localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); // before the open one is replaced: this may fail
+    if (p.id === this.project.id) this.replaceOpen(p);
     this.emit(p.id === this.project.id ? 'sync' : 'projects');
   }
 
-  /** Delete a project that was deleted on another device (the open one stays until another is opened). */
+  /** Delete a project that was deleted on another device. The open one stays on the screen, and is only stored
+   *  again if you edit it. */
   dropProject(id: string) {
-    if (id === this.project.id) return;
     localStorage.setItem(LS_PROJECTS, JSON.stringify(this.listProjects().filter((p) => p.id !== id)));
     this.emit('projects');
   }

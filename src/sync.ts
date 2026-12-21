@@ -17,10 +17,17 @@ const settingsText = () => JSON.stringify(Object.fromEntries(SETTINGS.map((k) =>
 
 export function startSync(host: HTMLElement, changed: (what: string) => void) {
   let update: (s: SyncState) => void = () => {};
+  const fingerprint = (k: string): string | undefined => {
+    if (k.startsWith('project:')) { store.flush(); const p = store.listProjects().find((x) => x.id === k.slice(8)); return p && `${p.updated}`; }
+    const text = k === 'settings' ? settingsText() : localStorage.getItem(k === 'myitems' ? LS_ITEMS : LS_BIKES);
+    return text && text !== '[]' && text !== '{}' ? syncHash(text) : undefined;
+  };
   const sync = createSync({
     prefix: 'fp',
     adapter: {
+      print: fingerprint,
       list() {
+        store.flush(); // changes of the last moment count too
         const out: Record<string, string> = {};
         for (const p of store.listProjects()) out[`project:${p.id}`] = `${p.updated}`;
         const items = localStorage.getItem(LS_ITEMS);
@@ -44,13 +51,14 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
       write(k, text) {
         if (k.startsWith('project:')) {
           const p = JSON.parse(text) as Project | null;
-          if (p && Array.isArray(p.floors)) store.putProject(p);
+          if (p && Array.isArray(p.floors)) { store.putProject(p); return `${p.updated}`; }
         } else if (k === 'myitems') { localStorage.setItem(LS_ITEMS, text); loadMyItems(); }
         else if (k === 'mybikes') { localStorage.setItem(LS_BIKES, text); reloadMyBikes(); }
         else if (k === 'settings') {
           const s = JSON.parse(text) as Record<string, string>;
           for (const key of SETTINGS) if (s[key] != null) localStorage.setItem(key, s[key]); else localStorage.removeItem(key);
         }
+        return undefined;
       },
       remove(k) {
         if (k.startsWith('project:')) store.dropProject(k.slice(8));
@@ -58,8 +66,14 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
         else if (k === 'mybikes') { localStorage.removeItem(LS_BIKES); reloadMyBikes(); }
         else if (k === 'settings') for (const key of SETTINGS) localStorage.removeItem(key);
       },
-      // My items and My bikes are lists: on a conflict keep every entry, this device's copy where both have it
+      // Both sides changed. A project: the newer version, with the other kept as a copy. My items and My bikes
+      // are lists: every entry, this device's copy where both have it
       merge(k, local, remote, first) {
+        if (k.startsWith('project:')) {
+          const a = JSON.parse(local) as Project | null, b = JSON.parse(remote) as Project | null;
+          if (!a || !b || !Array.isArray(b.floors)) return a ? local : remote;
+          return store.keepBoth(a, b) === b ? remote : local;
+        }
         const id = k === 'myitems' ? 'kind' : k === 'mybikes' ? 'id' : '';
         if (!id) return first ? remote : local;
         try {

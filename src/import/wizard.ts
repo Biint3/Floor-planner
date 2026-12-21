@@ -650,7 +650,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
     if (!address && addressJob) await Promise.race([addressJob, new Promise((r) => setTimeout(r, 8000))]);
     if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || address || `Imported plan ${new Date().toLocaleDateString()}`;
-      store.open(emptyProject(name));
+      if (!store.open(emptyProject(name))) return;
     }
     store.mutate((p) => {
       // a project still without a name takes the listing's address

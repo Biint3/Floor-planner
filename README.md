@@ -30,7 +30,7 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **On a phone** the views are in a tab bar at the bottom and the side panel is a sheet under the plan: tap its grab bar to open or close it. It opens for the plan and when you select something, and closes for the 3D views so they get the whole screen. Below 1000 px wide the side panel stays, a little narrower.
 - **Projects** are saved in the browser (localStorage). You can export/import JSON and export a PNG.
 - **Variants of a flat and its financial case:** a design named after a flat's address (as the brochure import names it) belongs to that flat. *New variant of this flat* (menu, or *New variant* in My projects) copies the design with the same name and its own label, so you can try several layouts; the chip next to the name switches between them, renames or deletes them. The chart button next to the name opens the flat's case in the Apartment analyzer (`apartments.kontoro.app/#flat=<address>`), where all the variants show and can be switched.
-- **Sync with your email:** *Sign in to sync* (top right) emails you a 6-digit code, no password. Once signed in, projects, *My items*, *My bikes* and the wall/model settings are saved to your account and kept the same on every device where you sign in with that email. Changes go up a few seconds after you make them and come down when you open or return to the app. The Anthropic API key and imported 3D model files stay in each browser.
+- **Sync with your email:** *Sign in to sync* (top right) emails you a 6-digit code, no password. Once signed in, projects, *My items*, *My bikes* and the wall/model settings are saved to your account and kept the same on every device where you sign in with that email. Changes go up a few seconds after you make them and come down when you open or return to the app. If the same project was changed in two places before they synced, the newer version stays and the other is kept beside it as a project marked *(other version)*. The same goes for two tabs in one browser. If this browser's storage is full, a red notice says that your latest changes are not saved. The Anthropic API key and imported 3D model files stay in each browser.
 
 ## Interior designer (auto-furnish in a style)
 
@@ -172,6 +172,7 @@ The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, the sam
 npm install
 npm run dev        # http://localhost:5173 (copies the OCR engine into public/ocr first)
 npm run build      # typecheck + production build into dist/
+npm test           # saving and syncing: two tabs, two devices
 npm run preview
 ```
 
