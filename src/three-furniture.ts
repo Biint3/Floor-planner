@@ -7,6 +7,7 @@ import type { Furniture } from './model';
 import { fittedModel } from './models';
 import { buildBike, buildBikeGear } from './three-bikes';
 import { applyPbr, metreUV } from './pbr';
+import { buildShopItem } from './three-shops';
 
 // Low-poly furniture built from primitives. Local frame: origin at floor centre,
 // x = width, z = depth (back at -d/2), y up.
@@ -611,7 +612,7 @@ export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
       custom.position.y = f.kind === 'bike-hoist' ? floorHeight - h : def?.wall || def?.ceiling || def?.onTop ? elevation(f) : 0;
       g = new THREE.Group();
       g.add(custom);
-    } else g = buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h, floorHeight) ?? buildBuiltIn(f, floorHeight);
+    } else g = buildShopItem(f.kind, { w: f.w, d: f.d, h }) ?? buildBikeGear(f, floorHeight) ?? buildDetailed(f, floorHeight) ?? myItem3D(f, h, floorHeight) ?? buildBuiltIn(f, floorHeight);
   }
   g.position.set(f.x, 0, f.y);
   g.rotation.y = (-f.rot * Math.PI) / 180;

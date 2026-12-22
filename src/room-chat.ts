@@ -6,6 +6,7 @@
 import { checkLayout, roomFrame, type RoomFrame } from './autofurnish';
 import { myBikes } from './bikes';
 import { CATALOG, DEF } from './furniture';
+import { baseKind, shopItem } from './shops';
 import { pointInPoly, polyArea, uid, type Floor, type Furniture, type Room } from './model';
 import { dress, type InteriorStyle } from './styles';
 
@@ -63,8 +64,8 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     : cat === 'Outdoor' ? t === 'deck' || t === 'other'
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
-  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && fits(d.cat))
-    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
+  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && fits(DEF[baseKind(d.kind)]?.cat ?? d.cat))
+    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : shopItem(d.kind) ? `, a real product from ${shopItem(d.kind)!.shop}: keep its exact size` : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
   return [
     'You are an interior designer. Furnish the room below in a floor-planning app. Reply with only one JSON object (no prose, no code fences) so the app can place the pieces.',
     '',

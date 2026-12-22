@@ -71,7 +71,7 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
             <label class="field"><span>Category</span><select data-k="cat">${CATS.map((c) => `<option ${c === it.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
             <label class="field check"><input type="checkbox" class="wall" ${it.wall ? 'checked' : ''}><span>Hangs on the wall</span></label>
           </div>
-          <label class="field"><span>Shown as</span><select class="like"><option value="">Block with the product photo</option>${CATALOG.filter((c) => !isMyItem(c.kind) && !isBike(c.kind) && !c.cat.startsWith('Bike')).map((c) => `<option value="${c.kind}" ${c.kind === it.like ? 'selected' : ''}>${esc(c.label)} · ${esc(c.da)} (in this size and colour)</option>`).join('')}</select></label>
+          <label class="field"><span>Shown as</span><select class="like"><option value="">Block with the product photo</option>${CATALOG.filter((c) => !isMyItem(c.kind) && c.cat !== 'From shops' && !isBike(c.kind) && !c.cat.startsWith('Bike')).map((c) => `<option value="${c.kind}" ${c.kind === it.like ? 'selected' : ''}>${esc(c.label)} · ${esc(c.da)} (in this size and colour)</option>`).join('')}</select></label>
           <div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${c === it.color ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="mi-color" value="${it.color}" title="Custom colour (taken from the photo when read from a shop)"></div>
           <details class="mi-paste"><summary>Paste the size text instead</summary>
             <textarea class="dims" rows="3" placeholder="Bredde: 228 cm  Dybde: 95 cm  Højde: 83 cm"></textarea></details>

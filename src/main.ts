@@ -11,6 +11,7 @@ import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
+import { shopItem } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
@@ -365,7 +366,7 @@ let catQuery = '';
 let openFloorRoom: string | null = null;
 
 const CAT_ICON: Record<string, string> = {
-  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Other: '🚗', 'My items': '★',
+  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Other: '🚗', 'My items': '★', 'From shops': '🛒',
 };
 
 function selectionLabel(): string {
@@ -391,7 +392,7 @@ function thumb(kind: string, w: number, d: number, bikeId?: string, color?: stri
 
 function renderCatalog(): string {
   const ui = store.ui;
-  const cats = ['All', 'My items', ...new Set(CATALOG.map((c) => c.cat).filter((c) => c !== 'My items'))];
+  const cats = ['All', 'My items', 'From shops', ...new Set(CATALOG.map((c) => c.cat).filter((c) => c !== 'My items' && c !== 'From shops'))];
   const n = modelCount();
   const mine = myBikes();
   const item = (c: { kind: string; label: string; da: string; w: number; d: number; cat: string }, bikeId?: string, name?: string, sub?: string, color?: string) => `
@@ -408,7 +409,7 @@ function renderCatalog(): string {
     return `<section class="cat-sec" data-cat="${cat}"><div class="cat"><span>${CAT_ICON[cat] ?? ''} ${cat}</span><em>${items.length + (cat === 'Bikes' ? mine.length : 0)}</em></div>
       ${cat === 'My items' ? `<div class="my-bikes-row"><span class="muted small">${items.length ? 'Your own furniture, at its real size.' : 'Add furniture from IKEA or any shop link, a 3D file or a photo.'}</span><button class="btn small primary add-my-item">＋ Add</button></div>` : ''}
       ${cat === 'Bikes' ? `<div class="my-bikes-row"><span class="muted small">${mine.length ? 'My bikes come first, at their real size.' : 'Add your own bikes with their real sizes.'}</span><button class="btn small my-bikes">${mine.length ? 'Edit my bikes' : 'Add my bikes'}</button></div>` : ''}
-      <div class="fu-grid">${mineHtml}${items.map((c) => item(c)).join('')}</div></section>`;
+      <div class="fu-grid">${mineHtml}${items.map((c) => { const s = shopItem(c.kind); return s ? item(c, undefined, undefined, `${s.shop} · ${s.finish}`) : item(c); }).join('')}</div></section>`;
   }).join('');
   return `<div class="panel cat-panel">
     <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
@@ -718,7 +719,9 @@ function renderProps(): string {
   }
   const wallish = def?.wall || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
-  const colorRow = bike ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
+  const shop = shopItem(fu.kind);
+  const resized = shop && (Math.abs(fu.w - shop.w) > 0.001 || Math.abs(fu.d - shop.d) > 0.001);
+  const colorRow = bike || shop ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
   const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: fu.x, y: fu.y }, r.poly));
   const canFix = !bike && !KEEP_KINDS.has(fu.kind);
   const act = (cls: string, ic: string, label: string, extraCls = '', title = '') => `<button class="${cls}${extraCls}"${title ? ` title="${title}"` : ''}><b>${ic}</b>${label}</button>`;
@@ -734,6 +737,9 @@ function renderProps(): string {
       ${canFix ? act('p-fix', icon('lock'), fu.fixed ? 'Fixed' : 'Fix', fu.fixed ? ' on' : '', 'Fixed: part of the home as drawn on the plan. The designer keeps it and furnishes around it.') : ''}
       ${act('p-del', icon('trash'), 'Delete', ' danger', 'Delete (Del)')}
     </div>
+    ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
+    ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
+    <div class="btn-row shop-row"><a class="btn small" href="${esc(shop.url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
   </div>
@@ -872,6 +878,7 @@ function bindProps(side: HTMLElement) {
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
     q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
+    q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; fu.w = s.w; fu.d = s.d; }));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
