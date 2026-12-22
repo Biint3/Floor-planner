@@ -10,6 +10,7 @@ import { buildMyItem, myItem } from './myitems';
 import type { Furniture } from './model';
 import { fittedModel, modelInfo } from './models';
 import { buildBike, buildBikeGear } from './three-bikes';
+import { buildShopItem } from './three-shops';
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 export function mat(color: string, rough = 0.8, metal = 0): THREE.MeshStandardMaterial {
@@ -92,7 +93,7 @@ export function buildModel(f: Furniture, floorHeight: number, plan = false): THR
     let g = made.get(key);
     if (g) made.delete(key);
     else {
-      g = bake(bike ? buildBike(f, floorHeight) : buildBikeGear(f, floorHeight) ?? (it ? myItem3D(f, h, floorHeight) : null) ?? buildPiece(f, floorHeight));
+      g = bake(bike ? buildBike(f, floorHeight) : buildShopItem(f.kind, { w: f.w, d: f.d, h }) ?? buildBikeGear(f, floorHeight) ?? (it ? myItem3D(f, h, floorHeight) : null) ?? buildPiece(f, floorHeight));
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.userData.shared = true; });
       if (made.size >= KEEP) { const [k, old] = made.entries().next().value!; made.delete(k); old.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     }

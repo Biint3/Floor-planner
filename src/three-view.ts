@@ -364,7 +364,10 @@ export class ThreeView {
       const depth = e > 0 ? SLAB : 0.12;
       const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth, bevelEnabled: false });
       geo.rotateX(Math.PI / 2);
-      const m = new THREE.Mesh(geo, mat('#d9d4cc', 0.95));
+      // outside, the edge between two storeys is part of the facade; it lies flush with the flat roof below, so it is drawn in front
+      let edge: THREE.Material = mat('#d9d4cc', 0.95);
+      if (mode === 'exterior' && e > 0) { edge = this.facadeMaterial().clone(); edge.polygonOffset = true; edge.polygonOffsetFactor = edge.polygonOffsetUnits = -2; }
+      const m = new THREE.Mesh(geo, edge);
       m.receiveShadow = true; m.castShadow = true;
       g.add(m);
     }
@@ -435,7 +438,7 @@ export class ThreeView {
     const cap = mat(mode === 'exterior' ? '#26272a' : '#d9d5cd', 0.9);
     void isTop;
     for (const w of f.walls) {
-      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat() }, mode === 'walk' ? 88 : 72);
+      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat() }, mode === 'walk' ? 88 : mode === 'exterior' && w.exterior ? 0 : 72);
       if (wg) g.add(wg);
     }
     if (mode !== 'exterior') this.buildSlopes(g, f, mode);
@@ -518,10 +521,10 @@ export class ThreeView {
         this.root.add(pitchedRoof(bb, top, pitch, p.roof, roofMat, facade));
       } else {
         // flat roof slab with a small parapet edge
-        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: 0.3, bevelEnabled: false });
+        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: isTop ? 0.3 : SLAB - 0.002, bevelEnabled: false });
         geo.rotateX(Math.PI / 2);
         const m = new THREE.Mesh(geo, mat('#4a4c4f', 0.9));
-        m.position.y = top + 0.3;
+        m.position.y = top + (isTop ? 0.3 : SLAB - 0.002);
         m.castShadow = true; m.receiveShadow = true;
         this.root.add(m);
       }
