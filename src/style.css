@@ -747,3 +747,13 @@ body.embed .variant-btn, body.embed .case-link { display: none; }
 .plan-svg .fu-shadows { pointer-events: none; opacity: .62; }
 .plan-svg .wall-shade { fill: none; stroke: #2a1f14; stroke-opacity: .02; stroke-linecap: round; pointer-events: none; }
 .plan-svg .wall-shade path { vector-effect: none; }
+
+/* finishes of a piece: samples with their names */
+.looks { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px 6px; margin-top: 4px; }
+.look, .frame-look { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.2; color: var(--muted, #6f7278); text-align: center; }
+.look i, .frame-look i { width: 100%; height: 40px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.look.on, .frame-look.on { color: var(--text); font-weight: 600; }
+.look.on i, .frame-look.on i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.look.own { cursor: default; }
+/* the drawn plan shows the picked finish on wood, cabinets, appliances and porcelain */
+.plan-svg .fu.finished :is(.m-wood, .m-wood-l, .m-wood-d, .m-cab, .m-appl, .m-ceramic) { fill: var(--c); }

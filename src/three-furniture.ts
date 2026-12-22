@@ -46,7 +46,7 @@ function myItem3D(f: Furniture, h: number, floorHeight: number): THREE.Group | n
   const it = myItem(f.kind);
   if (it?.like && DEF[it.like]) {
     // drawn as the built-in piece it is, in its own size and colour
-    const like: Furniture = { ...f, kind: it.like, color: f.color ?? it.color };
+    const like: Furniture = { ...f, kind: it.like, color: f.color ?? it.color, mat: f.color ? f.mat : undefined };
     const inner = buildPiece(like, floorHeight);
     inner.position.set(0, 0, 0); inner.rotation.set(0, 0, 0);
     const box = new THREE.Box3().setFromObject(inner);
@@ -72,7 +72,7 @@ const KEEP = 160;
 /** What a piece looks like depends on this, and on nothing else about the item. */
 export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): string {
   const it = myItem(f.kind), m = modelInfo(f.kind);
-  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
+  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
 }
 
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */

@@ -33,7 +33,8 @@ export { elevation };
 /** The built-in model of an item, standing at the origin. */
 export function buildPiece(f: Furniture, floorHeight: number): THREE.Group {
   const g = new THREE.Group(), def = DEF[f.kind], h = def?.h ?? 0.8;
-  setStyle(f.finish, f.accent, pickFor(f));
+  const look = f.mat && f.color ? { mat: f.mat, color: f.color } : undefined;
+  setStyle(f.finish, f.accent, pickFor(f), look, !OWN_COLOR.has(f.kind) || f.kind === 'bunk-bed');
   try {
     const make = BUILD[f.kind];
     if (make) make({ g, f, w: f.w, d: f.d, h, col: f.color ?? defaultColor(f.kind), floorHeight });

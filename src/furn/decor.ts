@@ -1,7 +1,7 @@
 // Small things that make a room look lived in: books, vases, plants, lamps, throws, clothes.
 
 import * as THREE from 'three';
-import {
+import { skin,
   own,  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drapeGeo, fabric, glow, leafGeo, leafMat, loft, metal, paint,
   picture, pillowGeo, plastic, rng, rod, shade, sub, surfaceGeo, tint, turned, type Mat, type Parent,
 } from './kit';
@@ -114,7 +114,7 @@ export function pot(g: Parent, r: number, h: number, m: Mat) {
 /** Fiddle-leaf fig: a few trunks with big, gently folded leaves all the way up. */
 export function fig(g: Parent, w: number, h: number, seed = 7) {
   const R = Math.min(w, 0.62) / 2, r = rng(seed);
-  const ph = Math.min(0.34, h * 0.28), pr = Math.min(0.19, R * 0.72), y0 = pot(g, pr, ph, clay(own('#c9b9a2')));
+  const ph = Math.min(0.34, h * 0.28), pr = Math.min(0.19, R * 0.72), y0 = pot(g, pr, ph, skin(() => clay(own('#c9b9a2'))));
   const n = 3, top = h - y0;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2 + 0.5, hh = top * (k ? 0.66 + r() * 0.16 : 0.9), s = R * (k ? 0.42 : 0.1);

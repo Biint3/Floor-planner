@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { elevation, PLAN, type Piece } from './piece';
 import {
-  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, drum, dyed, fabric, glass, glassDark, legs, loft, marble, metal, own, paint, picture,
+  accentOr, add, skin, topOf, surface, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, drum, dyed, fabric, glass, glassDark, legs, loft, marble, metal, own, paint, picture,
   plastic, rng, rod, roundRect, slab, soft, sub, surfaceGeo, tint, turned, upholstery, wf, wicker, type Mat, type Parent,
 } from './kit';
 import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase } from './decor';
@@ -13,8 +13,8 @@ function piping(g: Parent, w: number, d: number, r: number, y: number, m: Mat, x
 }
 
 export function sofa({ g, w, d, col }: Piece, seats?: number, bed = false) {
-  const leatherLike = col.toLowerCase() === '#7b4a3a';
-  const m = upholstery(col), n = seats ?? (w > 2.3 ? 3 : 2), aw = Math.min(0.17, w * 0.09), lh = 0.13;
+  const m = skin(() => upholstery(col)), leatherLike = m.name === 'leather';
+  const n = seats ?? (w > 2.3 ? 3 : 2), aw = Math.min(0.17, w * 0.09), lh = 0.13;
   legs(g, w, d, lh, wf('walnut'), { r: 0.021, r1: 0.013, inset: 0.09, splay: 0.12 });
   soft(g, w - 0.03, 0.17, d - 0.05, m, 0, lh, -0.005, { r: 0.03, puff: [0, 0, 0.004] });
   for (const s of [-1, 1]) {
@@ -45,7 +45,7 @@ export function sofa({ g, w, d, col }: Piece, seats?: number, bed = false) {
 
 export function armchair({ g, w, d, col }: Piece) {
   // a round shell of bouclé wrapping a deep seat, on a turned oak ring of legs
-  const m = fabric(col, 'boucle'), rx = w / 2 - 0.07, rz = d / 2 - 0.07;
+  const m = skin(() => fabric(col, 'boucle')), rx = w / 2 - 0.07, rz = d / 2 - 0.07;
   legs(g, w * 0.78, d * 0.78, 0.17, wf('oak'), { r: 0.021, r1: 0.014, inset: 0.05, splay: 0.14 });
   loft(g, [{ y: 0.15, w: w - 0.16, d: d - 0.16 }, { y: 0.17, w: w - 0.1, d: d - 0.1 }, { y: 0.27, w: w - 0.08, d: d - 0.08 }, { y: 0.31, w: w - 0.16, d: d - 0.16 }], m, 0, 0, 0, { n: 2.6 });
   // back and arms in one sweep: fat at the back, lower and rounded off at the front
@@ -69,7 +69,7 @@ function tray(g: Parent, x: number, y: number, z: number, r: number) {
 }
 
 export function coffeeTable({ g, w, d }: Piece) {
-  slab(g, roundRect(w, d, Math.min(0.09, d * 0.16)), 0.026, wf('oak'), 0.394, 0.007);
+  slab(g, roundRect(w, d, Math.min(0.09, d * 0.16)), 0.026, topOf(), 0.394, 0.007);
   slab(g, roundRect(w - 0.12, d - 0.12, 0.06), 0.016, wf('oak'), 0.15, 0.004);
   legs(g, w, d, 0.395, wf('oak'), { r: 0.02, r1: 0.013, inset: 0.075, splay: 0.07 });
   stack(g, -w * 0.24, 0.42, -d * 0.05, 3, 4, 0.27, 0.2);
@@ -78,7 +78,7 @@ export function coffeeTable({ g, w, d }: Piece) {
 }
 export function coffeeRound({ g, w, d }: Piece) {
   const R = Math.min(w, d) / 2;
-  slab(g, roundRect(R * 2, R * 2, R), 0.026, wf('oak'), 0.394, 0.009, { curve: 24 });
+  slab(g, roundRect(R * 2, R * 2, R), 0.026, topOf(), 0.394, 0.009, { curve: 24 });
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.5;
     rod(g, [Math.cos(a) * R * 0.8, 0, Math.sin(a) * R * 0.8], [Math.cos(a) * R * 0.5, 0.395, Math.sin(a) * R * 0.5], 0.013, wf('oak'), 0.021);
@@ -90,20 +90,21 @@ export function coffeeRound({ g, w, d }: Piece) {
   twigs(g, R * 0.05, 0.56, -R * 0.52, 0.2, 3);
 }
 
-export function rug({ g, w, d, col }: Piece) {
+export function rug({ g, f: item, w, d, col }: Piece) {
+  const jute = item.mat === 'jute', cloth = (c: string) => (jute ? surface('jute', c) : fabric(c, 'wool'));
   // flat-woven field with a border and fringes at the short ends
   const long = w >= d, L = long ? w : d, S = long ? d : w, r = sub(g, 0, 0, 0, long ? 0 : Math.PI / 2);
-  const f = Math.min(0.055, L * 0.04), body = L - 2 * f, bc = tint(col, -0.28), field = fabric(col, 'wool');
+  const f = Math.min(0.055, L * 0.04), body = L - 2 * f, bc = tint(col, -0.28), field = cloth(col);
   add(r, boxGeo(body, 0.011, S, { r: 0.004, warp: (p) => { p.y += p.y > 0 ? 0.0012 * Math.sin(p.x * 21) * Math.sin(p.z * 17) : 0; p.z += Math.sin(p.x * 9) * 0.0015; }, step: 0.09 }), field, 0, 0.0055, 0);
   const band = (bw: number, bd: number, x: number, z: number, m: Mat) => board(r, bw, 0.0016, bd, m, x, 0.0112, z, 'x', 0.0004);
-  const b1 = fabric(bc, 'wool'), b2 = fabric(tint(col, 0.32), 'wool');
+  const b1 = cloth(bc), b2 = cloth(tint(col, 0.32));
   for (const s of [-1, 1]) {
     band(body - 0.16, 0.022, 0, s * (S / 2 - 0.1), b1); band(body - 0.26, 0.008, 0, s * (S / 2 - 0.14), b2);
     band(0.022, S - 0.178, s * (body / 2 - 0.09), 0, b1); band(0.008, S - 0.272, s * (body / 2 - 0.13), 0, b2);
   }
   // a quiet lattice of diamonds in the field
   const iw = body - 0.4, id = S - 0.4, nx = Math.max(2, Math.round(iw / 0.36)), nz = Math.max(2, Math.round(id / 0.36)), cx = iw / nx, cz = id / nz;
-  if (iw > 0.4 && id > 0.4) {
+  if (iw > 0.4 && id > 0.4 && !jute) {
     const len = Math.hypot(cx, cz) / 2, geos: [number, number, number][] = [];
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) geos.push([-iw / 2 + cx * (i + 0.5) + sx * cx / 4, -id / 2 + cz * (j + 0.5) + sz * cz / 4, sx * sz]);
     for (const [x, z, s] of geos) add(r, boxGeo(len + 0.006, 0.0014, 0.009, { r: 0.0004 }), b2, x, 0.0118, z, 0, s * Math.atan2(cz, cx), 0);
@@ -114,10 +115,11 @@ export function rug({ g, w, d, col }: Piece) {
     bar(r, [[x - s * 0.004, 0.006, z], [x + s * f * 0.5, 0.005, z + k * 0.5], [x + s * f * (0.85 + q() * 0.15), 0.003, z + k]], (t) => 0.0042 - t * 0.0014, tuft, { seg: 3, round: 4 });
   }
 }
-export function rugRound({ g, w, d, col }: Piece) {
+export function rugRound({ g, f, w, d, col }: Piece) {
+  const cloth = (c: string) => (f.mat === 'jute' ? surface('jute', c) : fabric(c, 'wool'));
   const sx = 1, sz = d / w, r = sub(g); r.scale.set(sx, 1, sz);
   // braided rings, each a cord of its own
-  const n = Math.max(6, Math.round(w / 2 / 0.05)), k = w / 2 / n, a = fabric(col, 'wool'), b = fabric(tint(col, 0.28), 'wool'), c = fabric(tint(col, -0.25), 'wool');
+  const n = Math.max(6, Math.round(w / 2 / 0.05)), k = w / 2 / n, a = cloth(col), b = cloth(tint(col, 0.28)), c = cloth(tint(col, -0.25));
   for (let i = 0; i < n; i++) {
     const R = k * (i + 0.5), m = i === n - 2 || i === n - 5 ? c : i % 4 === 2 ? b : a;
     const t = new THREE.TorusGeometry(R, k * 0.56, 6, Math.max(16, Math.round(R * 90)));
@@ -162,7 +164,7 @@ export function tvUnit({ g, w, d }: Piece) {
   }
 }
 export function sideboard({ g, w, d, f }: Piece) {
-  const m = f.color ? dyed(f.color) : wf('walnut');
+  const m = skin(() => (f.color ? dyed(f.color) : wf('walnut')));
   legs(g, w, d, 0.18, wf('walnut'), { r: 0.018, r1: 0.011, inset: 0.09, splay: 0.12 });
   lowboard(g, w, d, 0.18, 0.57, m, Math.max(2, Math.round(w / 0.53)), false);
   tableLamp(g, -w * 0.33, 0.75, -d * 0.06, 0.42);
@@ -215,7 +217,7 @@ const fire = () => picture('fire', 256, 256, (c) => {
 }, { emissive: '#ffffff', emissiveIntensity: 1.1, roughness: 0.2 });
 
 export function woodStove({ g, w, d, floorHeight: H }: Piece) {
-  const iron = paint(own('#26272a'), 0.62), R = Math.min(w, d) * 0.96;
+  const iron = skin(() => paint(own('#26272a'), 0.62)), R = Math.min(w, d) * 0.96;
   // glass plate on the floor, reaching out in front of the door
   slab(g, roundRect(w + 0.28, d + 0.32, 0.1, 0, 0.13), 0.006, glass('#bfd0d4', 0.35), 0, 0.001);
   loft(g, [{ y: 0.006, w: R * 0.72, d: R * 0.72 }, { y: 0.03, w: R * 0.72, d: R * 0.72 }, { y: 0.34, w: R * 0.72, d: R * 0.72 }], iron, 0, 0, 0, { n: 2.2 });
@@ -233,7 +235,7 @@ export function woodStove({ g, w, d, floorHeight: H }: Piece) {
 }
 
 export function radiator({ g, w, d, f }: Piece) {
-  const z0 = elevation(f), h = 0.6, m = paint(own('#f6f5f2'), 0.32), zc = 0.008, dd = Math.max(0.05, d * 0.72);
+  const z0 = elevation(f), h = 0.6, m = skin(() => paint(own('#f6f5f2'), 0.32)), zc = 0.008, dd = Math.max(0.05, d * 0.72);
   // panel radiator: ribbed face, grille on top, valve and pipes
   for (const z of [zc + dd / 2 - 0.008, zc - dd / 2 + 0.008]) {
     const n = Math.max(3, Math.round(w / 0.038));

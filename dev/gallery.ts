@@ -1,7 +1,8 @@
-// Development page: every catalogue item in 3D (?v=3d) or as the plan sees it (?v=top). Not part of the build.
+// Development page: every catalogue item in 3D (?v=3d) or as the plan sees it (?v=top); &looks shows each finish. Not part of the build.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CATALOG } from '../src/furniture';
+import { looksFor } from '../src/looks';
 import { pbrReady } from '../src/pbr';
 import { buildModel } from '../src/three-furniture';
 import type { Furniture } from '../src/model';
@@ -14,11 +15,11 @@ sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.
 const sun = new THREE.DirectionalLight('#fff3e0', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01; sc.add(sun, sun.target);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#cfc9be', roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
 const g = document.getElementById('g')!; g.style.gridTemplateColumns = `repeat(${cols},${S}px)`;
-const items = CATALOG.filter((c) => !want || want.includes(c.kind)), models: [string, THREE.Group][] = [];
+const items = CATALOG.filter((c) => !want || want.includes(c.kind)).flatMap((c) => (q.has('looks') ? looksFor(c.kind).map((look) => ({ ...c, look })) : [{ ...c, look: undefined }])), models: [string, THREE.Group][] = [];
 let ms = 0;
 for (const c of items) {
-  const f = { id: 'x', kind: c.kind, x: 0, y: 0, rot: 0, w: c.w, d: c.d, finish: q.get('finish') ?? undefined, color: q.get('color') ?? undefined } as unknown as Furniture;
-  const t = performance.now(); try { models.push([c.kind, buildModel(f, 2.5, top)]); } catch (e) { console.error(c.kind, (e as Error).stack); } const dt = performance.now() - t; ms += dt; if (dt > 150) console.log('slow', c.kind, dt | 0);
+  const f = { id: 'x', kind: c.kind, x: 0, y: 0, rot: 0, w: c.w, d: c.d, finish: q.get('finish') ?? undefined, color: c.look?.color ?? q.get('color') ?? undefined, mat: c.look?.mat } as unknown as Furniture;
+  const t = performance.now(); try { models.push([c.look ? `${c.kind}: ${c.look.name}` : c.kind, buildModel(f, 2.5, top)]); } catch (e) { console.error(c.kind, (e as Error).stack); } const dt = performance.now() - t; ms += dt; if (dt > 150) console.log('slow', c.kind, dt | 0);
 }
 console.log('build ms', ms | 0);
 await pbrReady();

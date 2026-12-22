@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bedWallParts, chairGapOf } from '../furniture';
 import { PLAN, type Piece } from './piece';
 import {
-  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, dyed, drapeGeo, drum, fabric, glow, legs, metal, paint, plastic, rod, roundRect, shellGeo, slab, slabGeo, soft, sub, tint,
+  accentOr, add, skin, topOf, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, dyed, drapeGeo, drum, fabric, glow, legs, metal, paint, plastic, rod, roundRect, shellGeo, slab, slabGeo, soft, sub, tint,
   turned, wf, wood, type Parent,
 } from './kit';
 import { books, candle, clothesRail, folded, handle, knob, mug, pillow, print, screen, shelfPlant, stack, tableLamp, throwOver, vase } from './decor';
@@ -47,10 +47,10 @@ export function bed({ g, w, d, col }: Piece, double: boolean) {
   bedding(g, w, d, 0.235, col, double, -d / 2 + hb);
 }
 
-export function bunkBed({ g, w, d, h, col }: Piece) {
+export function bunkBed({ g, f, w, d, h, col }: Piece) {
   const m = wf('light'), P = 0.055;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) board(g, P, h, P, m, sx * (w / 2 - P / 2), 0, sz * (d / 2 - P / 2), 'y', 0.007);
-  const accents = [col === '#c8a36e' ? '#5f7f99' : col, '#c07a4f'];
+  const accents = [f.mat || col === '#c8a36e' ? '#5f7f99' : col, '#c07a4f'];
   [0.2, h - 0.48].forEach((y, i) => {
     for (const s of [-1, 1]) board(g, 0.028, 0.13, d - 2 * P, m, s * (w / 2 - 0.02), y, 0, 'z', 0.004);
     for (const s of [-1, 1]) board(g, w - 2 * P, 0.13, 0.028, m, 0, y, s * (d / 2 - 0.028), 'x', 0.004);
@@ -89,7 +89,7 @@ export function nightstand({ g, w, d, h }: Piece) {
 
 export function wardrobe({ g, w, d, h, f, floorHeight }: Piece) {
   const H = PLAN.on ? 1.72 : Math.min(h, floorHeight - 0.1), n = Math.max(1, Math.round(w / 0.5)), dw = w / n;
-  const body = f.color ? dyed(f.color) : paint('#e6e2d9', 0.5), front = f.color ? dyed(f.color) : paint('#f0ede6', 0.42), t = 0.02;
+  const body = skin(() => (f.color ? dyed(f.color) : paint('#e6e2d9', 0.5))), front = skin(() => (f.color ? dyed(f.color) : paint('#f0ede6', 0.42))), t = 0.02;
   board(g, w - 0.02, 0.07, d - 0.08, paint('#cfc9bd', 0.6), 0, 0, -0.03);
   for (const s of [-1, 1]) board(g, t, H - 0.07, d - 0.024, body, s * (w / 2 - t / 2), 0.07, -0.012, 'y', 0.002);
   board(g, w, H - 0.07, 0.01, body, 0, 0.07, -d / 2 + 0.005); board(g, w, t, d - 0.024, body, 0, 0.07, -0.012);
@@ -117,7 +117,7 @@ export function wardrobe({ g, w, d, h, f, floorHeight }: Piece) {
 }
 
 export function dresser({ g, w, d, h, f }: Piece) {
-  const m = f.color ? dyed(f.color) : wf('oak'), y0 = 0.14, bh = h - y0, rows = Math.max(2, Math.round(bh / 0.24)), cols = w > 0.95 ? 2 : 1;
+  const m = skin(() => (f.color ? dyed(f.color) : wf('oak'))), y0 = 0.14, bh = h - y0, rows = Math.max(2, Math.round(bh / 0.24)), cols = w > 0.95 ? 2 : 1;
   legs(g, w, d, y0, wf(f.color ? 'oak' : 'oak'), { r: 0.02, r1: 0.013, inset: 0.07, splay: 0.1 });
   slab(g, roundRect(w, d, 0.012), 0.022, m, h - 0.022, 0.005);
   board(g, w - 0.012, bh - 0.022, d - 0.03, m, 0, y0, -0.012, 'x', 0.003);
@@ -139,7 +139,7 @@ export function dresser({ g, w, d, h, f }: Piece) {
 }
 
 /** Swivel task chair: mesh back, padded seat, arm rests, five castors. Back at -z. */
-export function taskChair(g: Parent, w: number, col: string) {
+export function taskChair(g: Parent, w: number, col: string, cloth: THREE.Material = fabric(col)) {
   const k = w / 0.6, m = plastic('#1f2023'), al = metal('#c9ccd0', 0.22);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2, c = Math.sin(a), s = Math.cos(a), R = 0.285 * k;
@@ -148,23 +148,23 @@ export function taskChair(g: Parent, w: number, col: string) {
   }
   disc(g, 0.03, 0.07, m, 0, 0.09, 0, 24); disc(g, 0.024, 0.16, m, 0, 0.15, 0, 24); disc(g, 0.014, 0.14, chrome(), 0, 0.28, 0, 20);
   board(g, 0.2, 0.035, 0.24, m, 0, 0.405, -0.02, 'x', 0.012);
-  soft(g, 0.49 * k, 0.075, 0.47 * k, fabric(col), 0, 0.44, 0.02, { r: 0.034, puff: [0.012, 0.012, 0.016], step: 0.04, warp: (p) => { const z = p.z / 0.24; if (z > 0.5) p.y -= (z - 0.5) ** 2 * 0.1; p.x *= 1 - 0.09 * Math.max(0, -z); p.y += (p.x / 0.25) ** 2 * 0.012; } });
+  soft(g, 0.49 * k, 0.075, 0.47 * k, cloth, 0, 0.44, 0.02, { r: 0.034, puff: [0.012, 0.012, 0.016], step: 0.04, warp: (p) => { const z = p.z / 0.24; if (z > 0.5) p.y -= (z - 0.5) ** 2 * 0.1; p.x *= 1 - 0.09 * Math.max(0, -z); p.y += (p.x / 0.25) ** 2 * 0.012; } });
   bar(g, [[0, 0.41, -0.1], [0, 0.43, -0.27 * k], [0, 0.56, -0.315 * k], [0, 0.76, -0.3 * k]], 0.017, m, { seg: 20 });
   // curved back
   add(g, shellGeo(14, 12, 0.026, (u, v) => {
     const a = u * 2 - 1, y = 0.56 + v * 0.44, ww = 0.225 * k * (1 - 0.16 * (v * 2 - 1) ** 2 - (v > 0.85 ? (v - 0.85) ** 2 * 5 : 0));
     return [a * ww, y, -0.275 * k + a * a * 0.055 - Math.sin(v * Math.PI) * -0.022 - v * 0.035];
-  }, [0.45, 0.44]), fabric(col));
+  }, [0.45, 0.44]), cloth);
   for (const s of [-1, 1]) {
     bar(g, [[s * 0.12, 0.42, 0], [s * 0.27 * k, 0.45, 0], [s * 0.285 * k, 0.55, -0.01], [s * 0.28 * k, 0.635, 0]], 0.0115, m, { seg: 16 });
     soft(g, 0.07, 0.026, 0.23, m, s * 0.28 * k, 0.635, 0.02, { r: 0.012, puff: [0, 0.003, 0.004] });
   }
 }
-export function officeChair({ g, w, col }: Piece) { taskChair(g, w, col); }
+export function officeChair({ g, w, col }: Piece) { taskChair(g, w, col, skin(() => fabric(col))); }
 
 export function desk({ g, w, d, f }: Piece) {
   const m = wf('light'), y = 0.722, ml = blackMetal();
-  slab(g, roundRect(w, d, 0.02), 0.026, m, y, 0.006);
+  slab(g, roundRect(w, d, 0.02), 0.026, topOf('light'), y, 0.006);
   for (const s of [-1, 1]) {
     // a bent steel frame at each end
     const x = s * (w / 2 - 0.07);

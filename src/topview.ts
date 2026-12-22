@@ -11,7 +11,7 @@ import { pbrReady } from './pbr';
 import { buildModel, pieceKey } from './three-furniture';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
-const REV = import.meta.env.DEV ? `dev${Date.now()}` : '1';
+const REV = import.meta.env.DEV ? `dev${Date.now()}` : '2';
 const SAMPLES = 16;
 const H = 2.5;
 
