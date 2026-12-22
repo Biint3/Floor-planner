@@ -41,7 +41,7 @@ export class Store {
   ui: UIState = {
     view: 'plan', floorIndex: 0, tool: 'select', selection: null,
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
-    hour: 19, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
+    hour: 14, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
   };
   private undoStack: string[] = [];
   private redoStack: string[] = [];
