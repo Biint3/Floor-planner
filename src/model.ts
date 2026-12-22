@@ -69,6 +69,8 @@ export interface Furniture {
   z?: number;
   /** Main colour (bike frame, etc.). */
   color?: string;
+  /** What the main surface is made of, together with `color` (see looks.ts). Unset: a plain colour, as older designs have. */
+  mat?: Surface;
   /** Wood finish of tables, legs and frames (set by the interior styles). */
   finish?: WoodFinish;
   /** Accent colour for cushions and throws (set by the interior styles). */
@@ -119,6 +121,9 @@ export interface Floor {
 export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey';
 
 /** Wood finishes the detailed 3D furniture can take. */
+/** Materials a piece can be finished in. */
+export type Surface = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black-oak' | 'paint' | 'gloss' | 'ceramic' | 'leather' | 'linen' | 'wool' | 'boucle' | 'velvet' | 'knit' | 'jute' | 'shade' | 'opal'
+  | 'marble' | 'linoleum' | 'stone' | 'concrete' | 'clay' | 'wicker' | 'iron' | 'steel' | 'chrome' | 'brass' | 'metal' | 'black-metal' | 'galvanised';
 export type WoodFinish = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black' | 'white';
 
 export interface Project {

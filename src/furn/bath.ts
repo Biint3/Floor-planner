@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PLAN, type Piece } from './piece';
-import {
+import { skin, wood,
   own,  add, bar, board, boxGeo, brass, ceramic, chrome, disc, drum, enamel, fabric, glass, glassDark, loft, loftGeo, metal, mirror, paint, picture, plastic, rod, roundRect, slab, sub, turned, wf,
   type Mat, type Parent, type Ring,
 } from './kit';
@@ -8,11 +8,11 @@ import { basket } from './living';
 import { folded, handle, shelfPlant, throwOver } from './decor';
 
 /** A hollow ceramic basin: outside, rim and inside in one skin. */
-const vessel = (g: Parent, rings: Ring[], x = 0, y = 0, z = 0, n = 2.5, seg = 56, m: Mat = ceramic(own('#f8f8f6'))) => add(g, loftGeo(rings, { n, seg }), m, x, y, z);
+const vessel = (g: Parent, rings: Ring[], x = 0, y = 0, z = 0, n = 2.5, seg = 56, m: Mat = skin(() => ceramic(own('#f8f8f6')))) => add(g, loftGeo(rings, { n, seg }), m, x, y, z);
 
 export function toilet({ g, w, d }: Piece) {
   // back-to-wall pan with a soft-close seat, cistern and flush plate
-  const bw = Math.min(0.37, w - 0.02), bl = d - 0.17, zc = d / 2 - bl / 2, m = ceramic(own('#f8f8f6'));
+  const bw = Math.min(0.37, w - 0.02), bl = d - 0.17, zc = d / 2 - bl / 2, m = skin(() => ceramic(own('#f8f8f6')));
   vessel(g, [
     { y: 0, w: bw * 0.62, d: bl * 0.72, z: -bl * 0.1 }, { y: 0.02, w: bw * 0.64, d: bl * 0.74, z: -bl * 0.1 }, { y: 0.16, w: bw * 0.66, d: bl * 0.76, z: -bl * 0.09 }, { y: 0.3, w: bw * 0.88, d: bl * 0.9, z: -bl * 0.04 },
     { y: 0.375, w: bw * 0.98, d: bl * 0.985 }, { y: 0.395, w: bw * 0.98, d: bl * 0.985 }, { y: 0.4, w: bw * 0.94, d: bl * 0.95 }, { y: 0.4, w: bw * 0.7, d: bl * 0.72, z: 0.02 }, { y: 0.36, w: bw * 0.66, d: bl * 0.66, z: 0.02 }, { y: 0.25, w: bw * 0.4, d: bl * 0.4 },
@@ -71,7 +71,7 @@ export function shower({ g, w, d }: Piece) {
   board(g, Math.min(0.7, w - 0.14), 0.004, 0.07, metal('#c9ccd0', 0.25), 0, 0.03, -d / 2 + 0.09, 'x', 0.001);
   for (let i = 0; i < 24; i++) board(g, 0.004, 0.002, 0.045, paint('#3a3c3f'), -Math.min(0.33, w / 2 - 0.09) + (i * 2 * Math.min(0.33, w / 2 - 0.09)) / 23, 0.0335, -d / 2 + 0.09, 'x', 0.0005);
   // glass on the open sides, held in a slim frame
-  const H = 2.0, gl = glass('#d6ebee', 0.16), fr = own('') ? paint(own(''), 0.4) : metal('#2a2b2e', 0.4);
+  const H = 2.0, gl = glass('#d6ebee', 0.16), fr = skin(() => (own('') ? paint(own(''), 0.4) : metal('#2a2b2e', 0.4)));
   board(g, 0.008, H - 0.03, d - 0.01, gl, -w / 2 + 0.006, 0.03, 0); board(g, w * 0.52, H - 0.03, 0.008, gl, -w * 0.24, 0.03, d / 2 - 0.006);
   for (const [x, z] of [[-w / 2 + 0.008, d / 2 - 0.008], [-w / 2 + 0.008, -d / 2 + 0.008], [w * 0.02, d / 2 - 0.008]]) board(g, 0.016, H - 0.02, 0.016, fr, x, 0.03, z, 'y');
   board(g, 0.018, 0.014, d, fr, -w / 2 + 0.009, H, 0); board(g, w * 0.53, 0.014, 0.018, fr, -w * 0.235, H, d / 2 - 0.009);
@@ -88,7 +88,7 @@ export function shower({ g, w, d }: Piece) {
 }
 
 export function bathtub({ g, w, d }: Piece) {
-  const H = 0.56, m = ceramic(own('#f8f8f6')), r = 0.055;
+  const H = 0.56, m = skin(() => ceramic(own('#f8f8f6'))), r = 0.055;
   vessel(g, [
     { y: 0, w: w - 0.03, d: d - 0.03 }, { y: H - 0.05, w: w - 0.012, d: d - 0.012 }, { y: H - 0.02, w, d }, { y: H - 0.004, w: w - 0.004, d: d - 0.004 }, { y: H, w: w - 0.018, d: d - 0.018 },
     { y: H, w: w - 2 * r, d: d - 2 * r, n: 5 }, { y: H - 0.012, w: w - 2 * r - 0.02, d: d - 2 * r - 0.02, n: 4.5 }, { y: H - 0.15, w: w - 2 * r - 0.09, d: d - 2 * r - 0.05, n: 4, x: 0.012 }, { y: 0.17, w: w - 2 * r - 0.3, d: d - 2 * r - 0.13, n: 3.6, x: 0.03 }, { y: 0.13, w: w - 2 * r - 0.42, d: d - 2 * r - 0.22, n: 3.2, x: 0.035 }, { y: 0.125, w: 0.3, d: 0.15, x: 0.035 },
@@ -99,7 +99,7 @@ export function bathtub({ g, w, d }: Piece) {
   for (const s of [-1, 1]) { disc(g, 0.022, 0.006, c, x + 0.018, H, s * 0.09, 24); disc(g, 0.016, 0.05, c, x + 0.018, H + 0.005, s * 0.09, 24); for (let i = 0; i < 2; i++) { const q = i * Math.PI / 2; rod(g, [x + 0.018 - Math.cos(q) * 0.026, H + 0.058, s * 0.09 - Math.sin(q) * 0.026], [x + 0.018 + Math.cos(q) * 0.026, H + 0.058, s * 0.09 + Math.sin(q) * 0.026], 0.005, c); } }
   bar(g, [[x + 0.018, H, 0], [x + 0.018, H + 0.13, 0], [x - 0.02, H + 0.18, 0], [x - 0.09, H + 0.17, 0], [x - 0.12, H + 0.12, 0]], 0.012, c, { seg: 26, round: 12 });
   // oak tray across the tub with a towel and soap; a towel over the end
-  const tx = -w * 0.08; board(g, 0.2, 0.018, d + 0.01, wf('oak'), tx, H + 0.002, 0, 'z', 0.005);
+  const tx = -w * 0.08; board(g, 0.2, 0.018, d + 0.01, wood('oak'), tx, H + 0.002, 0, 'z', 0.005);
   folded(g, 0.15, 0.24, 0.06, fabric('#c8b79c', 'boucle'), tx, H + 0.02, -d * 0.2, 3);
   board(g, 0.055, 0.022, 0.08, paint('#e9e1cf', 0.4), tx, H + 0.02, d * 0.12, 'x', 0.009);
   shelfPlant(g, tx + 0.02, H + 0.02, d * 0.29, 0.032, 7);
@@ -108,7 +108,7 @@ export function bathtub({ g, w, d }: Piece) {
 
 /** Front-loading washer or dryer. */
 export function frontLoader({ g, w, d, f }: Piece) {
-  const dry = f.kind === 'dryer', H = 0.85, m = enamel(own('#f5f5f3'), 0.3), zf = d / 2 - 0.02;
+  const dry = f.kind === 'dryer', H = 0.85, m = skin(() => enamel(own('#f5f5f3'), 0.3)), zf = d / 2 - 0.02;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) disc(g, 0.02, 0.018, plastic('#2a2b2d'), sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.07), 16);
   add(g, boxGeo(w, H - 0.018, d - 0.04, { r: 0.012 }), m, 0, 0.018 + (H - 0.018) / 2, -0.02 + 0.0);
   board(g, w - 0.006, 0.02, d - 0.03, plastic(own('#eeeeec')), 0, H - 0.012, -0.012, 'x', 0.006);

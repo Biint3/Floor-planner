@@ -4,9 +4,10 @@ import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
-import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, FURNITURE_COLORS, hasChairs, symbol2D } from './furniture';
+import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
+import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
@@ -18,8 +19,7 @@ import { shopItem } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
-  uid, wallLen, wallsBBox, type Facade, type Project,
-} from './model';
+  uid, wallLen, wallsBBox, type Facade, type Project, type Surface, type WoodFinish } from './model';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
@@ -387,10 +387,25 @@ function sideTabs(active: SideTab): string {
   return `<div class="side-tabs">${tabBtn('rooms', 'Rooms', 'room')}${tabBtn('furniture', 'Furniture', 'furniture')}${store.ui.selection ? tabBtn('item', selectionLabel(), 'select') : ''}</div>`;
 }
 
+/** The finishes an item comes in, as samples with their names; my items without a built-in look keep the colour picker. */
+function finishRow(fu: Furniture): string {
+  const looks = looksFor(fu.kind);
+  const tile = (cls: string, data: string, name: string, css: string, on: boolean) => `<button class="${cls}${on ? ' on' : ''}" ${data} aria-pressed="${on}"><i style="${esc(css)}"></i><span>${esc(name)}</span></button>`;
+  if (!looks.length) {
+    if (!fu.kind.startsWith('c-')) return '';
+    return `<div class="field"><span>Colour</span><div class="swatches"><input type="color" class="p-color" value="${fu.color ?? defaultColor(fu.kind)}" title="Colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
+  }
+  // rows that come out even
+  const across = (n: number) => (n === 6 ? 3 : n > 6 ? 4 : Math.max(3, n));
+  const now = currentLook(fu), own = !now && fu.color ? `<div class="look own on"><i style="${esc(sampleCss({ mat: fu.mat, color: fu.color }))}"></i><span>Current</span></div>` : '';
+  const frames = hasFrame(fu.kind) ? `<div class="field"><span>Frame</span><div class="looks" style="--n:${across(FRAMES.length)}">${FRAMES.map(([id, n, c]) => tile('frame-look', `data-finish="${id}"`, n, sampleCss({ mat: id === 'black' ? 'black-oak' : id === 'white' ? 'paint' : id as Surface, color: c }), (fu.finish ?? (fu.kind === 'bed-wall' ? 'white-oak' : 'oak')) === id)).join('')}</div></div>` : '';
+  return `<div class="field"><span>${frames ? 'Bedding' : 'Finish'}</span><div class="looks" style="--n:${across(looks.length + (own ? 1 : 0))}">${own}${looks.map((l, i) => tile('look', `data-look="${i}"`, l.name, sampleCss(l), l === now || (!!now && l.name === now.name))).join('')}</div></div>${frames}`;
+}
+
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent'> = {}): string {
   const pad = Math.max(w, d) * 0.08 + 0.06;
-  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color }))}"` : '';
+  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
 }
 
@@ -402,7 +417,7 @@ const thumbSeen = new IntersectionObserver((es) => {
 function fillThumbs() {
   document.querySelectorAll<SVGSVGElement>('.fu-thumb[data-photo]').forEach((t) => {
     if (!t.hasAttribute('data-seen')) { thumbSeen.observe(t); return; }
-    const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string };
+    const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string; mat?: Surface };
     const s = sprite({ id: '', x: 0, y: 0, rot: 0, ...o }, { small: true });
     if (!s) return;
     thumbSeen.unobserve(t);
@@ -746,14 +761,14 @@ function renderProps(): string {
   const color = fu.color ?? defaultColor(fu.kind);
   const shop = shopItem(fu.kind);
   const resized = shop && (Math.abs(fu.w - shop.w) > 0.001 || Math.abs(fu.d - shop.d) > 0.001);
-  const colorRow = bike || shop ? '' : `<div class="field"><span>Colour</span><div class="swatches">${FURNITURE_COLORS.map(([c, n]) => `<button class="sw ${color.toLowerCase() === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${color}" title="Custom colour">${fu.color ? '<button class="linklike p-color-reset">Reset</button>' : ''}</div></div>`;
+  const colorRow = bike || shop ? '' : finishRow(fu);
   const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: fu.x, y: fu.y }, r.poly));
   const canFix = !bike && !KEEP_KINDS.has(fu.kind);
   const act = (cls: string, ic: string, label: string, extraCls = '', title = '') => `<button class="${cls}${extraCls}"${title ? ` title="${title}"` : ''}><b>${ic}</b>${label}</button>`;
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, color)}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -908,10 +923,15 @@ function bindProps(side: HTMLElement) {
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
     q<HTMLInputElement>('.p-z')?.addEventListener('change', (e) => store.mutate(() => { fu.z = Math.max(0, +(e.target as HTMLInputElement).value); }));
-    const setColor = (c: string) => store.mutate(() => { fu.color = c; });
+    const setColor = (c: string) => store.mutate(() => { fu.color = c; fu.mat = undefined; });
+    side.querySelectorAll<HTMLButtonElement>('.look').forEach((b) => b.addEventListener('click', () => {
+      const l = looksFor(fu.kind)[Number(b.dataset.look)];
+      if (l) store.mutate(() => { fu.color = l.color; fu.mat = l.mat; });
+    }));
+    side.querySelectorAll<HTMLButtonElement>('.frame-look').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.finish = b.dataset.finish as WoodFinish; })));
     side.querySelectorAll<HTMLButtonElement>('.sw').forEach((b) => b.addEventListener('click', () => setColor(b.dataset.c!)));
     q<HTMLInputElement>('.p-color')?.addEventListener('change', (e) => setColor((e.target as HTMLInputElement).value));
-    q('.p-color-reset')?.addEventListener('click', () => store.mutate(() => { fu.color = undefined; }));
+    q('.p-color-reset')?.addEventListener('click', () => store.mutate(() => { fu.color = undefined; fu.mat = undefined; }));
     const cg = q<HTMLInputElement>('.p-chair');
     if (cg) {
       const show = () => {

@@ -3,7 +3,7 @@ import { defaultBikeZ, specFor, type BikeSpec } from './bikes';
 import { DEF } from './furniture';
 import { PLAN } from './furn/piece';
 import type { Furniture } from './model';
-import {
+import { fittings,
   add, ball, bar, blackMetal, board, boxGeo, brass, chrome, disc, drum, enamel, fabric, glass, glow, leather, loft, metal, paint, plastic, rod, rubber, steel, sub, surfaceGeo, tint,
   tubeGeo, turned, wf, wood, own, setStyle, type Mat,
 } from './furn/kit';
@@ -20,7 +20,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 
 const P = {
   rim: () => metal('#cfd3d7', 0.22), steel: () => chrome(), dark: () => blackMetal(), grip: () => leather('#6b4028'), saddleBrown: () => leather('#80492b'), black: () => plastic('#1b1c1e'),
-  wood: () => wf('oak'), galv: () => (own('') ? paint(own(''), 0.4) : metal('#b4b9bd', 0.42)), rubber: () => rubber(), red: () => enamel('#b3281f', 0.3), battery: () => plastic('#2b2d31'), rope: () => fabric('#e8e2d0', 'cotton'),
+  wood: () => wf('oak'), galv: () => fittings(() => metal('#b4b9bd', 0.42)), rubber: () => rubber(), red: () => enamel('#b3281f', 0.3), battery: () => plastic('#2b2d31'), rope: () => fabric('#e8e2d0', 'cotton'),
 };
 const p3 = (a: V): [number, number, number] => [a.x, a.y, a.z];
 
@@ -450,7 +450,7 @@ function helmet(g: THREE.Object3D, x: number, y: number, z: number, c: string) {
 // ------------------------------------------------------------- storage & gear
 
 export function buildBikeGear(f: Furniture, H: number): THREE.Group | null {
-  setStyle(f.finish, f.accent, f.color);
+  setStyle(f.finish, f.accent, f.color, f.mat && f.color ? { mat: f.mat, color: f.color } : undefined, true);
   try { return gear(f, H); } finally { setStyle(); }
 }
 function gear(f: Furniture, H: number): THREE.Group | null {
@@ -590,7 +590,7 @@ function gear(f: Furniture, H: number): THREE.Group | null {
       return g;
     }
     case 'bike-shelter': {
-      const h = def?.h ?? 2.1, fr = own('') ? paint(own(''), 0.5) : metal('#3d4044', 0.5), a = Math.atan2(0.25, d);
+      const h = def?.h ?? 2.1, fr = fittings(() => metal('#3d4044', 0.5)), a = Math.atan2(0.25, d);
       for (const sx of [-w / 2 + 0.05, w / 2 - 0.05]) for (const sz of [-d / 2 + 0.05, d / 2 - 0.05]) { board(g, 0.07, (sz < 0 ? h : h - 0.25) - 0.1, 0.07, fr, sx, 0, sz, 'y', 0.006); board(g, 0.14, 0.008, 0.14, P.galv(), sx, 0, sz); }
       const r = sub(g, 0, h - 0.16, 0); r.rotation.x = a;
       for (const sx of [-w / 2 + 0.05, 0, w / 2 - 0.05]) board(r, 0.05, 0.06, d + 0.16, fr, sx, 0, 0, 'z', 0.005); for (const sz of [-1, 1]) board(r, w + 0.12, 0.06, 0.05, fr, 0, 0, sz * (d / 2 + 0.06), 'x', 0.005);

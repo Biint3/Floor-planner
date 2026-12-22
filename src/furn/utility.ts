@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { elevation, PLAN, type Piece } from './piece';
-import {
+import { skin,
   own,  add, ball, bar, blackMetal, board, boxGeo, brass, chrome, disc, drum, enamel, fabric, glass, glow, leather, loft, metal, noise, paint, picture, plastic, rng, rod, roundRect,
   rubber, slab, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent, type Ring,
 } from './kit';
 import { folded, garment, shoe } from './decor';
 
 export function dryingRack({ g, w, d }: Piece) {
-  const m = own('') ? paint(own(''), 0.35) : metal('#e6e8ea', 0.32), y = 0.92, hw = w / 2 - 0.03, hd = d / 2 - 0.02;
+  const m = skin(() => (own('') ? paint(own(''), 0.35) : metal('#e6e8ea', 0.32))), y = 0.92, hw = w / 2 - 0.03, hd = d / 2 - 0.02;
   for (const s of [-1, 1]) {
     // crossed legs at both ends
     for (const k of [-1, 1]) { rod(g, [s * (hw - 0.12), 0.01, k * (hd - 0.02)], [s * (hw - 0.12), y, -k * hd * 0.55], 0.0085, m); disc(g, 0.012, 0.02, plastic('#3a3c3f'), s * (hw - 0.12), 0, k * (hd - 0.02), 14); }
@@ -94,7 +94,7 @@ export function pram({ g, w, d, col }: Piece) {
 // ---------------------------------------------------------------- outdoor and large
 
 export function bbq({ g, w, d, h, col }: Piece) {
-  const fw = Math.min(w, Math.max(0.35, w * 0.55)), sw = (w - fw) / 2, top = 0.78, st = steel(), dk = blackMetal(), lidM = enamel(col, 0.42), bd = d - 0.05;
+  const fw = Math.min(w, Math.max(0.35, w * 0.55)), sw = (w - fw) / 2, top = 0.78, st = steel(), dk = blackMetal(), lidM = skin(() => enamel(col, 0.42)), bd = d - 0.05;
   // cart: legs, shelf with a gas bottle, two wheels
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) board(g, 0.026, top - 0.22, 0.026, dk, sx * (fw / 2 - 0.03), sz < 0 ? 0.05 : 0.0, sz * (d / 2 - 0.06), 'y', 0.004);
   for (const sx of [-1, 1]) { drum(g, 0.062, 0.03, rubber(), sx * (fw / 2 - 0.005), 0.062, -d / 2 + 0.06, 'x', 32); drum(g, 0.03, 0.034, metal(), sx * (fw / 2 - 0.005), 0.062, -d / 2 + 0.06, 'x', 24); }

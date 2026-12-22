@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { chairGapOf } from '../furniture';
 import { elevation, PLAN, type Piece } from './piece';
-import {
+import { skin, topOf, concrete, surface,
   own,  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, metal, paint, picture,
   plastic, rod, roundRect, slab, slabGeo, soft, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent,
 } from './kit';
@@ -53,7 +53,7 @@ function centre(g: Parent, y: number, long: boolean) {
 export function diningTable({ g, w, d, f }: Piece) {
   const m = wf('oak'), y = 0.722;
   // solid top: soft corners and an undercut edge
-  slab(g, roundRect(w, d, Math.min(0.12, d * 0.14)), 0.028, m, y, 0.009, { curve: 16 });
+  slab(g, roundRect(w, d, Math.min(0.12, d * 0.14)), 0.028, topOf(), y, 0.009, { curve: 16 });
   for (const s of [-1, 1]) { board(g, w - 0.3, 0.07, 0.022, m, 0, y - 0.072, s * (d / 2 - 0.12)); board(g, 0.022, 0.07, d - 0.26, m, s * (w / 2 - 0.14), y - 0.072, 0, 'z'); }
   legs(g, w, d, y, m, { r: 0.031, r1: 0.017, inset: 0.115, splay: 0.09 });
   const gap = chairGapOf(f), n = Math.max(1, Math.round((w - 0.2) / 0.6));
@@ -63,7 +63,7 @@ export function diningTable({ g, w, d, f }: Piece) {
 }
 export function diningRound({ g, w, f }: Piece) {
   const m = wf('oak'), R = w / 2;
-  slab(g, roundRect(w, w, R), 0.028, m, 0.722, 0.01, { curve: 28 });
+  slab(g, roundRect(w, w, R), 0.028, topOf(), 0.722, 0.01, { curve: 28 });
   // three curved ribs meeting in a column
   disc(g, R * 0.42, 0.03, m, 0, 0.692, 0, 40);
   turned(g, [[0.055, 0.16], [0.046, 0.3], [0.046, 0.56], [0.07, 0.69]], m, 0, 0, 0, 32);
@@ -89,7 +89,7 @@ export function bench({ g, w, d }: Piece) {
 }
 export function stool({ g, w, d, col }: Piece) {
   const R = Math.min(w, d) / 2, h = 0.66, m = blackMetal();
-  loft(g, [{ y: 0, w: R * 1.7, d: R * 1.7 }, { y: 0.012, w: R * 1.88, d: R * 1.88 }, { y: 0.032, w: R * 1.92, d: R * 1.92 }, { y: 0.048, w: R * 1.82, d: R * 1.82 }, { y: 0.058, w: R * 1.5, d: R * 1.5 }, { y: 0.064, w: R * 0.8, d: R * 0.8 }], leather(tint(col, 0.04)), 0, h, 0, { n: 2, seg: 64 });
+  loft(g, [{ y: 0, w: R * 1.7, d: R * 1.7 }, { y: 0.012, w: R * 1.88, d: R * 1.88 }, { y: 0.032, w: R * 1.92, d: R * 1.92 }, { y: 0.048, w: R * 1.82, d: R * 1.82 }, { y: 0.058, w: R * 1.5, d: R * 1.5 }, { y: 0.064, w: R * 0.8, d: R * 0.8 }], skin(() => leather(tint(col, 0.04))), 0, h, 0, { n: 2, seg: 64 });
   disc(g, R * 0.82, 0.014, wf('oak'), 0, h - 0.012, 0, 40);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
@@ -100,7 +100,7 @@ export function stool({ g, w, d, col }: Piece) {
 
 export function pendant({ g, w, d, f, floorHeight: H }: Piece) {
   const z0 = elevation(f), R = Math.min(w, d) / 2;
-  const outer = opal(own('#f4f1ea'));
+  const outer = skin(() => opal(own('#f4f1ea')));
   // three stacked shades around a glowing core
   const cap = (r0: number, r1: number, y0: number, y1: number) => add(g, new THREE.LatheGeometry([...Array(10).keys()].map((i) => { const t = i / 9; return new THREE.Vector2(r0 + (r1 - r0) * t, y1 + (y0 - y1) * (0.35 * t + 0.65 * t ** 2.6)); }), 56), outer, 0, z0, 0);
   cap(R * 0.1, R, 0.13, 0.29); cap(R * 0.2, R * 0.62, 0.07, 0.16); cap(R * 0.16, R * 0.36, 0.0, 0.08);
@@ -117,7 +117,7 @@ const opal = (c: string) => Object.assign(new THREE.MeshPhysicalMaterial({ color
 
 /** Carcass of units in a picked colour, so the sides match the fronts. */
 let COLORED: Mat | undefined;
-const withColor = (f: { color?: string }, make: () => void) => { COLORED = f.color ? paint(f.color, 0.5) : undefined; try { make(); } finally { COLORED = undefined; } };
+const withColor = (f: { color?: string }, make: () => void) => { COLORED = f.color ? skin(() => paint(f.color!, 0.5)) : undefined; try { make(); } finally { COLORED = undefined; } };
 
 /** Base or wall units: carcass, fronts with shadow gaps and slim handles. */
 function units(g: Parent, w: number, d: number, h: number, y: number, front: Mat, z0: number, o: { drawers?: number[]; skip?: number[]; low?: boolean; pull?: 'top' | 'bottom' | 'side'; open?: boolean; drop?: number } = {}) {
@@ -203,9 +203,17 @@ function kettle(g: Parent, x: number, y: number, z: number) {
   bar(g, [[x - 0.065, y + 0.06, z], [x - 0.1, y + 0.1, z], [x - 0.125, y + 0.15, z]], (t) => 0.013 - t * 0.006, steel(), { seg: 10 });
 }
 
+/** The worktop that goes with the fronts (looks.ts names them): it is most of what the plan shows of a kitchen. */
+const worktop = (f: { mat?: string; color?: string }): Mat => {
+  if (f.mat === 'oak') return concrete();
+  if (f.mat === 'paint' && f.color === '#97a38c') return wood('oak');
+  if (f.mat === 'paint' && f.color === '#cdc1af') return surface('stone', '#c9bba6');
+  return marble();
+};
+
 export const kitchenRun = (p: Piece, utility = false) => withColor(p.f, () => kitchen(p, utility));
 function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
-  const front = paint(f.color ?? '#efece5', 0.42), top = utility ? wf('oak') : marble();
+  const front = skin(() => paint(f.color ?? '#efece5', 0.42)), top = utility ? wf('oak') : worktop(f);
   const zc = -0.01, n = Math.max(1, Math.round(w / 0.6)), u = w / n;
   board(g, w, 0.1, 0.018, paint('#26272a', 0.7), 0, 0, d / 2 - 0.07);
   board(g, w - 0.01, 0.1, d - 0.1, paint('#3a3b3e'), 0, 0, -0.04);
@@ -246,7 +254,7 @@ const plates = (g: Parent, x: number, y: number, z: number, r: number, n: number
 
 export const kitchenTall = (p: Piece) => withColor(p.f, () => tall(p));
 function tall({ g, w, d, h, f, floorHeight }: Piece) {
-  const H = PLAN.on ? 1.35 : Math.min(h, floorHeight - 0.1), front = paint(f.color ?? '#efece5', 0.42);
+  const H = PLAN.on ? 1.35 : Math.min(h, floorHeight - 0.1), front = skin(() => paint(f.color ?? '#efece5', 0.42));
   board(g, w - 0.01, 0.1, d - 0.1, paint('#26272a', 0.7), 0, 0, -0.04);
   units(g, w, d, H - 0.1, 0.1, front, 0, { pull: 'side', open: PLAN.on });
   if (!PLAN.on) return;
@@ -262,12 +270,12 @@ function tall({ g, w, d, h, f, floorHeight }: Piece) {
 
 export const island = (p: Piece) => withColor(p.f, () => islandUnit(p));
 function islandUnit({ g, w, d, f }: Piece) {
-  const front = paint(f.color ?? '#efece5', 0.42), bd = d - 0.3;
+  const front = skin(() => paint(f.color ?? '#efece5', 0.42)), bd = d - 0.3;
   board(g, w - 0.12, 0.1, bd - 0.1, paint('#26272a', 0.7), 0, 0, -0.15);
   const back = sub(g, 0, 0, -0.15, Math.PI); // doors on the kitchen side (the back)
   units(back, w - 0.05, bd, 0.77, 0.1, front, 0, { drawers: [1] });
   board(g, w - 0.05, 0.77, 0.02, f.color ? front : wf('oak'), 0, 0.1, -0.15 + bd / 2 - 0.004, 'x');
-  counter(g, w, d, 0.87, marble(), null);
+  counter(g, w, d, 0.87, worktop(f), null);
   bowl(g, 0.16, 0.085, wood('walnut'), -w * 0.26, 0.9, -0.08); fruit(g, -w * 0.26, 0.957, -0.08, 0.12);
   vase(g, w * 0.3, 0.9, -0.12, 0.24, glass('#cfe0dc', 0.4), 1.1); twigs(g, w * 0.3, 0.98, -0.12, 0.5, 12);
   add(g, slabGeo(roundRect(0.36, 0.22, 0.03), 0.018, 0.005), wood('oak'), w * 0.04, 0.9, 0.0, 0, 0.18);
@@ -275,7 +283,7 @@ function islandUnit({ g, w, d, f }: Piece) {
 }
 
 export function fridge({ g, w, d, h, floorHeight }: Piece) {
-  const H = PLAN.on ? 1.32 : Math.min(h, floorHeight - 0.2), s = own('') ? enamel(own(''), 0.35) : steel('#cfd2d5'), dt = 0.055, bd = d - dt - 0.006;
+  const H = PLAN.on ? 1.32 : Math.min(h, floorHeight - 0.2), s = skin(() => (own('') ? enamel(own(''), 0.35) : steel('#cfd2d5'))), dt = 0.055, bd = d - dt - 0.006;
   if (PLAN.on) {
     // open at the top: glass shelf with food, bottles in the door
     const wh = plastic('#f4f5f5'), t = 0.035, y = 1.05;
@@ -299,7 +307,7 @@ export function fridge({ g, w, d, h, floorHeight }: Piece) {
   }
 }
 export function cooker({ g, w, d }: Piece) {
-  const wh = enamel(own('#f3f2ee'), 0.3);
+  const wh = skin(() => enamel(own('#f3f2ee'), 0.3));
   board(g, w - 0.02, 0.05, d - 0.06, plastic('#1d1e20'), 0, 0, -0.02);
   board(g, w, 0.84, d - 0.02, wh, 0, 0.045, -0.01, 'x', 0.006);
   hob(g, 0, 0.886, 0, w - 0.004, d - 0.004);
@@ -315,7 +323,7 @@ export function cooker({ g, w, d }: Piece) {
   for (const s of [-1, 1]) bar(g, [[-w * 0.235 + s * 0.09, 0.965, -d * 0.215 - 0.03], [-w * 0.235 + s * 0.118, 0.968, -d * 0.215], [-w * 0.235 + s * 0.09, 0.965, -d * 0.215 + 0.03]], 0.006, enamel('#b5452f', 0.3), { seg: 10 });
 }
 export function dishwasher({ g, w, d }: Piece) {
-  const m = plastic(own('#f2f2f0')), st = own('') ? enamel(own(''), 0.35) : steel();
+  const m = plastic(own('#f2f2f0')), st = skin(() => (own('') ? enamel(own(''), 0.35) : steel()));
   const open = PLAN.on, H = open ? 0.74 : 0.85;
   board(g, w - 0.03, 0.08, d - 0.08, plastic('#1d1e20'), 0, 0, -0.03);
   if (open) {

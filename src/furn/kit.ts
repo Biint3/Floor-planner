@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/examples/jsm/math/ImprovedNoise.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { WoodFinish } from '../model';
+import type { Surface, WoodFinish } from '../model';
 import { applyPbr } from '../pbr';
 
 // ---------------------------------------------------------------- materials
@@ -30,7 +30,7 @@ export const fabric = (color: string, weave: Weave = 'linen') => cached(`fab${co
   color, roughness: 0.95, side: THREE.DoubleSide,
   sheen: weave === 'cotton' ? 0.15 : 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.4),
 }), weave, { color }));
-export const leather = (color: string) => cached(`leather${color}`, () => applyPbr(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }), 'leather', { color }));
+export const leather = (color: string) => cached(`leather${color}`, () => applyPbr(Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }), { name: 'leather' }), 'leather', { color }));
 /** What a sofa in this colour is covered in: cognac is a leather colour, the rest is cloth. */
 export const upholstery = (color: string): Mat => (color.toLowerCase() === '#7b4a3a' ? leather('#7d4a30') : fabric(color));
 const WOOD: Record<Tone, string> = { oak: '#b98a58', light: '#d9bd95', walnut: '#6b4a34', 'white-oak': '#cdb795' };
@@ -57,8 +57,47 @@ export const glassDark = () => cached('glassDark', () => new THREE.MeshPhysicalM
 export const glass = (color = '#dcebee', opacity = 0.2) => cached(`glass${color}${opacity}`, () => Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 }), { userData: { noShadow: true } }));
 export const mirror = () => metal('#eef1f3', 0.03);
 export const glow = (color = '#ffe3b4', intensity = 0.75) => cached(`glow${color}${intensity}`, () => Object.assign(new THREE.MeshStandardMaterial({ color: '#fbf1de', emissive: color, emissiveIntensity: intensity, roughness: 0.9, side: THREE.DoubleSide }), { userData: { noShadow: true } }));
-export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }));
+export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22 * new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }));
 export const leafMat = (i = 0) => cached('leaf' + i, () => applyPbr(new THREE.MeshPhysicalMaterial({ color: '#3d6e2f', roughness: 0.45, side: THREE.DoubleSide, clearcoat: 0.25, clearcoatRoughness: 0.35 }), 'leaf', { repeat: 1, color: ['#ffffff', '#d6e8b4', '#c2dcd0', '#f3e9b0'][i] }));
+
+/** Pile that lights up at grazing angles. */
+export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr(new THREE.MeshPhysicalMaterial({
+  color, roughness: 0.75, side: THREE.DoubleSide, sheen: 1, sheenRoughness: 0.32, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35),
+}), 'cotton', { color }));
+/** Oak stained black: dark, with the grain still showing. */
+export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
+const opal = (c: string) => cached(`opal${c}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }));
+/** Sheet metal seen from both sides (lamp shades). */
+const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));
+
+/** The material of a finish from looks.ts. */
+export function surface(mat: Surface, color: string): Mat {
+  switch (mat) {
+    case 'oak': case 'light': case 'walnut': case 'white-oak': return wood(mat);
+    case 'black-oak': return blackOak();
+    case 'leather': return leather(color);
+    case 'linen': case 'wool': case 'boucle': case 'knit': return fabric(color, mat);
+    case 'velvet': return velvet(color);
+    case 'jute': return cached(`jute${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide }), 'wicker'));
+    case 'shade': return shade(color);
+    case 'opal': return opal(color);
+    case 'gloss': return twoSided(`gloss${color}`, enamel(color, 0.3));
+    case 'ceramic': return ceramic(color);
+    case 'marble': return marble();
+    case 'linoleum': return paint(color, 0.8);
+    case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
+    case 'clay': return clay(color);
+    case 'wicker': return wicker();
+    case 'iron': return paint(color, 0.62);
+    case 'steel': return steel();
+    case 'chrome': return chrome();
+    case 'brass': return twoSided('brass', brass());
+    case 'metal': return metal(color, 0.32);
+    case 'black-metal': return twoSided('blackMetal', blackMetal());
+    case 'galvanised': return metal(color, 0.42);
+    default: return paint(color, 0.42);
+  }
+}
 
 /** Finish of the piece being built (interior styles set it); null keeps each part's own wood. */
 let FINISH: WoodFinish | undefined;
@@ -66,7 +105,19 @@ let FINISH: WoodFinish | undefined;
 let ACCENT: string | undefined;
 /** Colour the user picked for a piece whose main surface is wood, lacquer, metal or ceramic. */
 let PICK: string | undefined;
-export const setStyle = (finish?: WoodFinish, accent?: string, pick?: string) => { FINISH = finish; ACCENT = accent; PICK = pick; };
+/** Finish picked for the piece being built, and whether it goes on its wood too (a table) or only on what the builder covers (a sofa). */
+let LOOK: { mat: Surface; m: Mat } | undefined;
+let LOOK_WOOD = false;
+export const setStyle = (finish?: WoodFinish, accent?: string, pick?: string, look?: { mat: Surface; color: string }, onWood = false) => {
+  FINISH = finish; ACCENT = accent; PICK = pick; LOOK = look && { mat: look.mat, m: surface(look.mat, look.color) }; LOOK_WOOD = onWood;
+};
+/** The picked finish, or what the piece has otherwise. */
+export const skin = (usual: () => Mat): Mat => LOOK?.m ?? usual();
+const TOP_ONLY = new Set<Surface>(['marble', 'linoleum']);
+/** Table top: the only part that stone and linoleum go on. */
+export const topOf = (tone: Tone = 'oak'): Mat => (LOOK && TOP_ONLY.has(LOOK.mat) ? LOOK.m : wf(tone));
+/** Metal parts of a piece: the finish when that is a metal or a paint, not its wood. */
+export const fittings = (usual: () => Mat): Mat => (LOOK ? (LOOK.mat === 'paint' || LOOK.mat === 'black-metal' || LOOK.mat === 'galvanised' ? LOOK.m : usual()) : PICK ? paint(PICK, 0.4) : usual());
 /** The colour picked for this piece, or its usual one. */
 export const own = (c: string) => PICK ?? c;
 /** A wooden surface in any colour: browns are stained so the grain shows, the rest is painted. */
@@ -79,7 +130,7 @@ export function dyed(color: string): Mat {
 }
 export const accentOr = (c: string) => ACCENT ?? c;
 /** The piece's wood: its style finish, or the part's own tone. */
-export const wf = (tone: Tone = 'oak'): Mat => (PICK ? dyed(PICK) : FINISH === 'black' ? paint('#232427', 0.42) : FINISH === 'white' ? paint('#eeece7', 0.4) : wood(FINISH ?? tone));
+export const wf = (tone: Tone = 'oak'): Mat => (LOOK && LOOK_WOOD ? (TOP_ONLY.has(LOOK.mat) ? blackOak() : LOOK.m) : PICK ? dyed(PICK) : FINISH === 'black' ? paint('#232427', 0.42) : FINISH === 'white' ? paint('#eeece7', 0.4) : wood(FINISH ?? tone));
 
 /** A picture drawn on a canvas, as a material (prints, screens, dials). */
 export const picture = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, opts: THREE.MeshStandardMaterialParameters = {}) => cached('pic' + key, () => {
