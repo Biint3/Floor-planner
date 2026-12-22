@@ -38,6 +38,23 @@ export const SHOP_ITEMS: ShopItem[] = [
         `<rect x="-0.005" y="${-d / 2 + 0.012}" width="0.13" height="${m - 0.024}" rx="0.01" class="m-steel"/>`;
     },
   },
+  {
+    kind: 's-ikea-langfjall-chair-beige-white', shop: 'IKEA', label: 'LÅNGFJÄLL chair', da: 'Konferencestol', finish: 'Gunnared beige, white',
+    url: 'https://www.ikea.com/dk/da/p/langfjaell-konferencestol-gunnared-beige-hvid-s19252366/',
+    w: 0.68, d: 0.68, h: 0.86, cat: 'From shops', like: 'office-chair', color: '#d9d2c8',
+    note: 'The seat adjusts between 43 and 53 cm; it is shown at 47 cm, with the back at 86 cm.',
+    symbol: (w, d) => {
+      // the five-star base first, then the seat and the band of the back over it
+      let s = '';
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2, x = Math.sin(a) * 0.31, y = Math.cos(a) * 0.31;
+        s += `<line x1="0" y1="0" x2="${x.toFixed(3)}" y2="${y.toFixed(3)}" stroke="#f4f4f2" stroke-width="0.035" style="vector-effect:none"/><circle cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="0.028" class="m-steel-d"/>`;
+      }
+      s += '<path d="M-0.17 0.265H0.17Q0.265 0.25 0.265 0.12Q0.26 -0.05 0.225 -0.2H-0.225Q-0.26 -0.05 -0.265 0.12Q-0.265 0.25 -0.17 0.265Z" class="m-c"/>';
+      s += '<path d="M-0.225 -0.17Q0 -0.225 0.225 -0.17L0.195 -0.25Q0 -0.3 -0.195 -0.25Z" class="m-cd"/>';
+      return `<g transform="scale(${w / 0.68} ${d / 0.68})">${s}</g>`;
+    },
+  },
 ];
 
 const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
