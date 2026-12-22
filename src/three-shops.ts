@@ -2,10 +2,9 @@
 // floor centre, x = width, z = depth (back at -d/2), y up.
 
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { applyPbr, metreUV } from './pbr';
+import { board, fabric, paint } from './furn/kit';
+import { applyPbr } from './pbr';
 import { MITTZON_MODULE } from './shops';
-import { fabric, paint } from './three-detail';
 
 type Size = { w: number; d: number; h: number };
 
@@ -13,13 +12,9 @@ type Size = { w: number; d: number; h: number };
 let oakVeneer: THREE.Material | undefined;
 const ikeaOak = () => (oakVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#d2aa72', roughness: 0.6 }), 'veneer-light', { color: '#ffe6b8' }));
 
-/** Block with rounded edges, underside at y. */
-function block(g: THREE.Group, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r = 0.002) {
-  const k = new THREE.Mesh(metreUV(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.1, h / 2.1, d / 2.1))), m);
-  k.position.set(x, y + h / 2, z);
-  k.castShadow = k.receiveShadow = true;
-  g.add(k);
-}
+/** Block with rounded edges, underside at y, grain along its width. */
+const block = (g: THREE.Group, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r = 0.002) =>
+  board(g, w, h, d, m, x, y, z, 'x', Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 
 /** Flat rounded slot lying at y: a recess or gap seen from above. */
 function slot(g: THREE.Group, w: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
@@ -188,5 +183,6 @@ export function buildShopItem(kind: string, size: Size): THREE.Group | null {
   if (!make) return null;
   const g = new THREE.Group();
   make(g, size);
-  return g;
+  // in a group of its own, so a model may scale itself to the size asked for
+  return new THREE.Group().add(g);
 }

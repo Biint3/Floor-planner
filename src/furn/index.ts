@@ -1,0 +1,46 @@
+// Builds the 3D model of every catalogue item except the bikes and their gear (three-bikes.ts).
+
+import * as THREE from 'three';
+import { DEF, defaultColor } from '../furniture';
+import type { Furniture } from '../model';
+import * as bath from './bath';
+import * as bedroom from './bedroom';
+import * as dining from './dining';
+import { boxGeo, paint, setStyle } from './kit';
+import * as living from './living';
+import { elevation, type Piece } from './piece';
+import * as utility from './utility';
+
+const BUILD: Record<string, (p: Piece) => void> = {
+  sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
+  rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
+  projector: living.projector, 'projector-ceiling': living.projector, 'projector-screen': living.projectorScreen, 'floor-lamp': living.floorLamp, plant: living.plantPiece,
+  'dining-table': dining.diningTable, 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
+  'kitchen-run': (p) => dining.kitchenRun(p), 'utility-counter': (p) => dining.kitchenRun(p, true), 'kitchen-tall': dining.kitchenTall, island: dining.island, fridge: dining.fridge, stove: dining.cooker, dishwasher: dining.dishwasher,
+  'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
+  dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
+  toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
+  'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, stairs: utility.stairs, car: utility.car,
+};
+
+/** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
+const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
+  'wardrobe', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car']);
+export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
+
+export { elevation };
+
+/** The built-in model of an item, standing at the origin. */
+export function buildPiece(f: Furniture, floorHeight: number): THREE.Group {
+  const g = new THREE.Group(), def = DEF[f.kind], h = def?.h ?? 0.8;
+  setStyle(f.finish, f.accent, pickFor(f));
+  try {
+    const make = BUILD[f.kind];
+    if (make) make({ g, f, w: f.w, d: f.d, h, col: f.color ?? defaultColor(f.kind), floorHeight });
+    else {
+      const m = new THREE.Mesh(boxGeo(f.w, h, f.d, { r: 0.01 }), paint('#8b8e92', 0.6));
+      m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);
+    }
+  } finally { setStyle(); }
+  return g;
+}
