@@ -10,8 +10,12 @@ import { sunlight } from './sun';
 
 export const EMBED = /^#embed\b/.test(location.hash);
 
+/** #embed-shared: the analyzer's shared list, opened by a visitor. The designs are the owner's and are handed over by
+ *  the page around it; nothing stored in this browser is shown or changed, and nothing is synced. */
+export const SHARED = /^#embed-shared\b/.test(location.hash);
+
 /** The project the embedding page asks for, from #embed=<id>. */
-export const embedId = (): string | null => /^#embed=([\w-]+)/.exec(location.hash)?.[1] ?? null;
+export const embedId = (): string | null => /^#embed(?:-shared)?=([\w-]+)/.exec(location.hash)?.[1] ?? null;
 
 /** Pages that may embed the planner and hear about its designs: the kontoro.app apps, and local development. */
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*kontoro\.app$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -51,6 +55,22 @@ export function designSummary(p: Project): DesignSummary {
     out.sun = { north: p.north, rooms: sun.map((r) => ({ name: r.name, type: r.type, facing: r.facing, dec: r.days.dec.hours, mar: r.days.mar.hours, jun: r.days.jun.hours, decFrom: t(r.days.dec.from), decTo: t(r.days.dec.to) })) };
   }
   return out;
+}
+
+/** What the page around a shared list hands over: the designs, and the owner's own furniture and bikes in them. */
+export interface SharedDesigns { projects: Project[]; items: unknown[]; bikes: unknown[] }
+
+/** #embed-shared: ask the page around for the designs, and take them when they come. */
+export function askShared(take: (d: SharedDesigns) => void) {
+  const o = parentOrigin();
+  if (!o) return;
+  const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+  addEventListener('message', (e: MessageEvent) => {
+    const d = e.data as { source?: string; kind?: string; projects?: unknown; items?: unknown; bikes?: unknown } | null;
+    if (e.origin !== o || e.source !== parent || d?.source !== 'apartment-analyzer' || d.kind !== 'designs') return;
+    take({ projects: list(d.projects).filter((p): p is Project => Array.isArray((p as Project | null)?.floors)), items: list(d.items), bikes: list(d.bikes) });
+  });
+  parent.postMessage({ source: 'floor-planner', kind: 'ready' }, o);
 }
 
 /** Tell the embedding page what designs there are and which one is shown. */

@@ -138,6 +138,7 @@ A model is scaled to the item's width, depth and height and is used for every it
 Each flat's case page in the [Apartment analyzer](https://apartments.kontoro.app) shows its design from this planner: the plan, 3D, Interior and Exterior views, the rooms with their areas, and *Edit in Floor planner ↗*. A design belongs to a flat when its name is the flat's address, which the brochure import gives it; the case page can also link one by hand. The page links into the planner with:
 
 - `#embed=<project id>`: a view-only planner for a frame (`src/embed.ts`). Nothing can be edited or saved, scrolling scrolls the page around it (pinch or Ctrl + scroll zooms), and it tells the page which designs there are (id, name, area, rooms) with `postMessage`, only to `*.kontoro.app` and localhost. It follows changes saved in another tab and synced from other devices.
+- `#embed-shared=<project id>`: the same for a list of flats shared by link (the analyzer's `/s/<token>`). The page around it hands over the owner's designs with `postMessage`; they stay in memory, and this browser's own designs and account are not touched.
 - `#open=<project id>` opens that design in the editor.
 - `#new=<address>` starts the import wizard for a new design named after the address (or opens the design that already has that name).
 

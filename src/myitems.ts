@@ -41,6 +41,9 @@ function register() {
   for (const i of items) { const d = toDef(i); CATALOG.push(d); DEF[i.kind] = d; }
 }
 
+/** Show these items without storing them (a shared list, embed.ts). */
+export function showMyItems(list: MyItem[]) { items = list; register(); }
+
 export function loadMyItems() {
   try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { items = []; }
   register();

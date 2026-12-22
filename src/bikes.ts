@@ -208,6 +208,9 @@ export function saveMyBikes(list: MyBike[]) {
   dispatchEvent(new Event('fp:saved'));
 }
 
+/** Show these bikes without storing them (a shared list, embed.ts). */
+export function showMyBikes(list: MyBike[]) { mine = list; }
+
 /** Forget the cached list so it is read again (after sync brought a new one). */
 export function reloadMyBikes() { mine = null; }
 

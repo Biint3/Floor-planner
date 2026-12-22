@@ -1,5 +1,5 @@
 import { cloneProject, emptyProject, type Floor, type Project } from './model';
-import { EMBED, embedId } from './embed';
+import { EMBED, embedId, SHARED } from './embed';
 import { isAddress } from './flat';
 import { sampleProject } from './sample';
 
@@ -181,7 +181,11 @@ export class Store {
   /** The open project was deleted in another tab or on another device; an edit would store it again. */
   get deletedElsewhere() { return this.known && !this.dirty && !this.listProjects().some((p) => p.id === this.project.id); }
 
+  /** #embed-shared: the designs the page around handed over; this browser's own are not looked at. */
+  shared: Project[] = [];
+
   listProjects(): Project[] {
+    if (SHARED) return this.shared;
     try { return JSON.parse(localStorage.getItem(LS_PROJECTS) || '[]'); } catch { return []; }
   }
 

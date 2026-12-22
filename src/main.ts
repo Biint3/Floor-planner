@@ -3,12 +3,12 @@ import { designerOpen, openDesigner } from './designer-ui';
 import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
-import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, specFor, type MyBike } from './bikes';
+import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, FURNITURE_COLORS, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
-import { loadMyItems } from './myitems';
+import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { DEFAULT_MODEL } from './import/defaults';
@@ -22,7 +22,7 @@ import { sampleProject } from './sample';
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
-import { EMBED, tellParent } from './embed';
+import { askShared, EMBED, SHARED, tellParent } from './embed';
 import { caseUrl, isAddress, variantLabel, variantsOf } from './flat';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
@@ -140,7 +140,7 @@ document.querySelector('#app')!.innerHTML = `
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const plan = new PlanView($('#plan'));
-loadMyItems();
+if (!SHARED) loadMyItems();
 let three: ThreeView | null = null;
 /** The view the 3D scene was last built for (a selection change alone need not rebuild it). */
 let built3d = '';
@@ -1290,7 +1290,7 @@ function openProjects() {
       <ul class="project-list">${list.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
         <div><b>${esc(p.name)}${p.variant ? ` <span class="variant-tag">${esc(p.variant)}</span>` : ''}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
         <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup" title="${isAddress(p.name) ? 'A new variant of this flat, linked to the same case' : 'A copy of this project'}">${isAddress(p.name) ? 'New variant' : 'Copy'}</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
-      <p class="muted small">${sync.state.email ? `Projects are synced to ${esc(sync.state.email)} and kept the same on every device where you sign in.` : `Projects are stored in this browser. ${sync.state.configured ? 'Sign in with your email (top right) to keep them on every device, or use' : 'Use'} “Save project file” to back them up.`}</p></div>`;
+      <p class="muted small">${sync?.state.email ? `Projects are synced to ${esc(sync.state.email)} and kept the same on every device where you sign in.` : `Projects are stored in this browser. ${sync?.state.configured ? 'Sign in with your email (top right) to keep them on every device, or use' : 'Use'} “Save project file” to back them up.`}</p></div>`;
     root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
     root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
       const p = list.find((x) => x.id === li.dataset.id)!;
@@ -1528,7 +1528,7 @@ void initModels(() => store.setUI({}, 'models'));
 // Embed mode (embed.ts): a view-only plan and 3D for the Apartment analyzer. It keeps up with the
 // designs (sync, or another tab of the planner saving) and tells the analyzer what there is.
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
-const sync = EMBED
+const sync = SHARED ? null : EMBED
   ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
   : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); });
 // the open project was deleted in another tab or on another device: say so, once
@@ -1562,13 +1562,22 @@ if (!EMBED) {
 if (EMBED) {
   document.body.classList.add('embed');
   addEventListener('hashchange', showEmbedded);
-  addEventListener('storage', (e) => { if (e.key === 'fp.projects.v1') showEmbedded(); });
+  if (!SHARED) addEventListener('storage', (e) => { if (e.key === 'fp.projects.v1') showEmbedded(); });
   // plain scrolling over the 3D view scrolls the page around it; pinch or Ctrl + scroll zooms
   $('#three').addEventListener('wheel', (e) => { if (!e.ctrlKey) { e.stopPropagation(); embedHint(); } }, { capture: true });
 }
 syncAll('init');
 plan.setTool(store.ui.tool);
-if (EMBED) showEmbedded();
+if (SHARED) {
+  // the first answer comes with the designs: before that there is nothing to tell
+  askShared((d) => {
+    showMyItems(d.items as MyItem[]);
+    showMyBikes(d.bikes as MyBike[]);
+    store.shared = d.projects;
+    store.setUI({}, 'models');
+    showEmbedded();
+  });
+} else if (EMBED) showEmbedded();
 
 // Links from the Apartment analyzer: #open=<project id> opens that design, #new=<address> starts one from
 // a brochure with the flat's address as its name (or opens the design that already has that name).
