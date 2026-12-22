@@ -16,6 +16,8 @@ export interface PbrSet {
   mean?: number;
   /** Colour correction of a photo (linear multipliers), towards the tone the finish is sold in. */
   gain?: [number, number, number];
+  /** The photo's grain runs across the picture: turn it, so it runs along V like the others. */
+  turn?: boolean;
   /** No normal map. */
   flat?: boolean;
 }
@@ -40,7 +42,7 @@ export const PBR: Record<string, PbrSet> = {
   roof: { size: 3 },
   grass: { size: 2 },
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },
-  'veneer-light': { size: 1, normal: 0.5, rough: 0.75, gain: [1.5, 1.65, 1.75] },
+  'veneer-light': { size: 1, turn: true, normal: 0.5, rough: 0.75, gain: [1.5, 1.65, 1.75] },
   'veneer-walnut': { size: 1.8, normal: 0.5, rough: 0.65, gain: [0.75, 0.68, 0.62] },
   'veneer-white-oak': { size: 0.5, normal: 0.5, rough: 0.75, gain: [2.1, 2.5, 2.8] },
   linen: { size: 0.45, normal: 1.6, mean: 0.75 },
@@ -66,12 +68,13 @@ export async function pbrReady(): Promise<void> {
   while (pending) await Promise.all([...maps.values()].map((m) => m.ok));
 }
 
-function load(file: string, srgb: boolean, size: number): { tex: THREE.Texture; ok: Promise<boolean> } {
+function load(file: string, srgb: boolean, size: number, turn = false): { tex: THREE.Texture; ok: Promise<boolean> } {
   let done!: (v: boolean) => void;
   const ok = new Promise<boolean>((r) => (done = r));
   const tex = loader.load(`${BASE}${file}.webp`, () => done(true), undefined, () => done(false));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / size, 1 / size);
+  if (turn) tex.rotation = Math.PI / 2;
   tex.anisotropy = 8;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   return { tex, ok };
@@ -81,7 +84,7 @@ function set(key: string) {
   let m = maps.get(key);
   if (!m) {
     const s = PBR[key];
-    const c = load(`${key}_c`, true, s.size), n = s.flat ? null : load(`${key}_n`, false, s.size), r = load(`${key}_r`, false, s.size);
+    const c = load(`${key}_c`, true, s.size, s.turn), n = s.flat ? null : load(`${key}_n`, false, s.size, s.turn), r = load(`${key}_r`, false, s.size, s.turn);
     pending++;
     m = { c: c.tex, n: n?.tex ?? null, r: r.tex, ok: Promise.all([c.ok, n?.ok ?? true, r.ok]).then((v) => { pending--; return v.every(Boolean); }) };
     maps.set(key, m);
