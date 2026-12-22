@@ -109,7 +109,9 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg[data-tool='door'], .plan-svg[data-tool='window'], .plan-svg[data-tool='furniture'], .plan-svg[data-tool='roomfill'] { cursor: copy; }
 .plan-svg * { vector-effect: non-scaling-stroke; }
 .plan-svg .ghost line { stroke: #d6d8dd; stroke-opacity: 0.45; vector-effect: none; stroke-linecap: square; }
-.plan-svg .rooms { filter: url(#room-shadow); }
+/* Plan shadows use CSS drop-shadow(), not an SVG <filter>: the plan is drawn in metres, and Safari cuts an
+   SVG filter's area down to whole units, which hid every item under 1 m deep. */
+.plan-svg .rooms { filter: drop-shadow(0 0.06px 0.12px rgba(42, 42, 42, .22)); }
 .plan-svg .room { stroke: none; }
 .plan-svg .room-sel { fill: rgba(47, 111, 237, .10); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .plan-svg .wall { fill: #1c1d1f; stroke: #1c1d1f; stroke-width: 0.6; }
@@ -124,7 +126,7 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .opening.sel { stroke: var(--accent); }
 .plan-svg .opening.sel .glass { fill: var(--accent-soft); }
 .plan-svg .fu, .fu-thumb .fu { fill: var(--c, #fff); stroke: rgba(48, 36, 24, .42); stroke-width: 0.8; }
-.plan-svg .fu:not(.rug):not(.lifted):not(.bike) { filter: url(#fu-shadow); }
+.plan-svg .fu:not(.rug):not(.lifted):not(.bike) { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .28)); }
 .plan-svg .fu > * + *, .fu-thumb .fu > * + * { fill: color-mix(in srgb, var(--c, #fff) 82%, #fff); }
 .fu .m-c { fill: var(--c); }
 .fu .m-cd { fill: color-mix(in srgb, var(--c) 78%, #000); }
@@ -583,7 +585,7 @@ body.embed .embed-zoom-hint.show { opacity: 1; }
 /* the paper grid only while drawing; a plain sheet otherwise */
 .plan-svg[data-tool='select'], .plan-svg[data-tool='furniture'], .plan-svg[data-tool='pan'] { background-image: none; background-color: #f4f2ee; }
 .canvas-wrap { background: #f4f2ee; }
-body.plan-drawing .plan-svg .rooms { filter: url(#room-shadow) saturate(.5) brightness(1.06); }
+body.plan-drawing .plan-svg .rooms { filter: drop-shadow(0 0.06px 0.12px rgba(42, 42, 42, .22)) saturate(.5) brightness(1.06); }
 .plan-svg .room-tag { fill: rgba(255, 255, 255, .93); stroke: rgba(0, 0, 0, .08); stroke-width: 1; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .12)); }
 .plan-svg .room-label { stroke: none; fill: #1d1e20; font-weight: 650; }
 .plan-svg .room-area { stroke: none; fill: #6b6e74; }
