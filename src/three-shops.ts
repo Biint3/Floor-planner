@@ -2,7 +2,7 @@
 // floor centre, x = width, z = depth (back at -d/2), y up.
 
 import * as THREE from 'three';
-import { board, paint } from './furn/kit';
+import { board, fabric, paint } from './furn/kit';
 import { applyPbr } from './pbr';
 import { MITTZON_MODULE } from './shops';
 
@@ -61,8 +61,120 @@ function mittzonDesk(g: THREE.Group, { w, d, h }: Size) {
   block(g, w - 0.17, 0.03, 0.03, white, 0, under - 0.032, 0.02, 0.003); // cross rail
 }
 
+/** Mesh of a surface given by u, v in 0..1, with texture coordinates in metres. */
+function surface(g: THREE.Group, nu: number, nv: number, m: THREE.Material, at: (u: number, v: number) => THREE.Vector3, size: [number, number], flip = false) {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const p = at(i / nu, j / nv);
+    pos.push(p.x, p.y, p.z); uv.push((i / nu) * size[0], (j / nv) * size[1]);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, e = c + 1;
+    if (flip) idx.push(a, c, b, b, c, e); else idx.push(a, b, c, b, e, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+
+/** Round bar along a line of points. */
+function tube(g: THREE.Group, pts: THREE.Vector3[], r: number, m: THREE.Material, closed = false, seg = 8) {
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), pts.length * (closed ? 1 : 2), r, seg, closed), m);
+  mesh.castShadow = true;
+  g.add(mesh);
+}
+function disc(g: THREE.Object3D, r: number, h: number, m: THREE.Material, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+/**
+ * IKEA LÅNGFJÄLL conference chair without armrests, after its product photos and size drawing: seat and
+ * back are one upholstered shell with a piped edge, on a white five-star base with castors.
+ */
+function langfjallChair(g: THREE.Group, { w, d, h }: Size) {
+  const cloth = fabric('#d9d2c8'), piping = fabric('#c3bbb0'), white = paint('#f1f1ef', 0.45), grey = paint('#8f9294', 0.7);
+  // middle line of the shell from the seat's front edge to the top of the back: depth, and height with the
+  // chair at its highest (92 cm); `lift` lowers it to the height shown
+  const lift = h - 0.92;
+  const line = new THREE.CatmullRomCurve3([
+    [0.265, 0.45], [0.225, 0.476], [0.12, 0.482], [-0.04, 0.472], [-0.14, 0.476], [-0.2, 0.51], [-0.218, 0.565],
+    [-0.2, 0.64], [-0.198, 0.71], [-0.222, 0.79], [-0.258, 0.87], [-0.276, 0.918],
+  ].map(([z, y]) => new THREE.Vector3(0, y + lift, z)));
+  const length = line.getLength();
+  const halfWidths: [number, number][] = [[0, 0.255], [0.2, 0.265], [0.38, 0.258], [0.52, 0.226], [0.7, 0.214], [0.88, 0.196], [1, 0.186]];
+  const halfWidth = (v: number) => {
+    const i = Math.max(1, halfWidths.findIndex(([at]) => at >= v)), [a, wa] = halfWidths[i - 1], [b, wb] = halfWidths[i];
+    // rounded corners at both ends
+    const end = Math.min(v, 1 - v) * length, r = 0.1, k = Math.max(0, 1 - end / r);
+    return THREE.MathUtils.lerp(wa, wb, THREE.MathUtils.smoothstep(v, a, b)) - r * (1 - Math.sqrt(1 - k * k));
+  };
+  /** Point of the shell: side 0 = on its edge line, 1 = the side you sit against, -1 = the back and underside. */
+  const at = (u: number, v: number, side: number) => {
+    // closer steps near the ends, where the outline curves
+    const e = (1 - Math.cos(Math.PI * v)) / 2, p = line.getPointAt(e), t = line.getTangentAt(e);
+    const s = Math.sin((u - 0.5) * Math.PI), x = s * halfWidth(e);
+    const back = THREE.MathUtils.smoothstep(e, 0.42, 0.65);
+    const rim = Math.sqrt(1 - s ** 4) * Math.sqrt(1 - Math.max(0, 1 - (Math.min(e, 1 - e) * length) / 0.03) ** 2);
+    const keel = side < 0 ? 0.1 * Math.exp(-((x / 0.12) ** 2) - (p.z / 0.13) ** 2) * (1 - back) : 0;
+    // towards the sitter: up from the seat, forward from the back
+    const off = side * rim * (side > 0 ? 0.014 : 0.022 + keel);
+    p.addScaledVector(new THREE.Vector3(0, -t.z, t.y), off);
+    p.x = x;
+    p.z += 0.025 * back * s * s;
+    p.y -= 0.012 * (1 - back) * s ** 4;
+    return p;
+  };
+  surface(g, 28, 72, cloth, (u, v) => at(u, v, 1), [0.5, length]);
+  surface(g, 28, 72, cloth, (u, v) => at(u, v, -1), [0.5, length], true);
+  const edge: THREE.Vector3[] = [];
+  const N = 40, M = 12;
+  for (let i = 0; i < M; i++) edge.push(at(i / M, 0, 0));
+  for (let i = 0; i < N; i++) edge.push(at(1, i / N, 0));
+  for (let i = M; i > 0; i--) edge.push(at(i / M, 1, 0));
+  for (let i = N; i > 0; i--) edge.push(at(0, i / N, 0));
+  tube(g, edge.filter((p, i) => p.distanceTo(edge[(i + 1) % edge.length]) > 0.002), 0.0032, piping, true);
+  tube(g, Array.from({ length: 41 }, (_, i) => at(0.5, 0.06 + (i / 40) * 0.88, 1)), 0.0012, piping, false, 5);
+
+  // gas lift, and the lever for the height
+  disc(g, 0.014, 0.12, white, 0, 0.3 + lift / 2, 0);
+  disc(g, 0.028, 0.21, white, 0, 0.18, 0);
+  tube(g, [[-0.04, 0.375], [-0.13, 0.375], [-0.18, 0.37]].map(([x, y]) => new THREE.Vector3(x, y + lift, 0.06)), 0.004, white);
+  tube(g, [[-0.175, 0.37], [-0.2, 0.37], [-0.235, 0.37]].map(([x, y]) => new THREE.Vector3(x, y + lift, 0.06)), 0.008, white);
+  // five legs, each a tapering arm that turns down onto a double castor
+  const arm = new THREE.Shape();
+  arm.moveTo(0, 0.222); arm.lineTo(0.05, 0.216); arm.lineTo(0.285, 0.122); arm.quadraticCurveTo(0.313, 0.112, 0.313, 0.085); arm.lineTo(0.313, 0.066);
+  arm.lineTo(0.291, 0.066); arm.lineTo(0.289, 0.09); arm.lineTo(0.1, 0.158); arm.quadraticCurveTo(0.06, 0.168, 0.05, 0.14); arm.lineTo(0, 0.14); arm.closePath();
+  const armGeo = new THREE.ExtrudeGeometry(arm, { depth: 0.022, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 8 }).translate(0, 0, -0.011);
+  for (let i = 0; i < 5; i++) {
+    const leg = new THREE.Group();
+    leg.rotation.y = (i / 5) * Math.PI * 2 - Math.PI / 2; // the first one points to the front
+    const m = new THREE.Mesh(armGeo, white);
+    m.castShadow = m.receiveShadow = true;
+    leg.add(m);
+    disc(leg, 0.006, 0.02, grey, 0.302, 0.06, 0);
+    const fork = disc(leg, 0.021, 0.014, white, 0.309, 0.035, 0);
+    fork.rotation.x = Math.PI / 2;
+    for (const z of [-1, 1]) {
+      disc(leg, 0.028, 0.014, grey, 0.311, 0.028, z * 0.016).rotation.x = Math.PI / 2;
+      disc(leg, 0.019, 0.002, white, 0.311, 0.028, z * 0.0237).rotation.x = Math.PI / 2;
+    }
+    g.add(leg);
+  }
+  g.scale.set(w / 0.68, 1, d / 0.68);
+}
+
 const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
+  's-ikea-langfjall-chair-beige-white': langfjallChair,
 };
 
 /** The model of a shop product, or null when `kind` is not one. */
@@ -71,5 +183,6 @@ export function buildShopItem(kind: string, size: Size): THREE.Group | null {
   if (!make) return null;
   const g = new THREE.Group();
   make(g, size);
-  return g;
+  // in a group of its own, so a model may scale itself to the size asked for
+  return new THREE.Group().add(g);
 }

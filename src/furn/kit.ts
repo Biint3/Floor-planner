@@ -439,6 +439,9 @@ export function legs(g: Parent, w: number, d: number, h: number, m: Mat, o: { r?
  *  Groups marked `userData.chair` stay separate (the 3D view slides them), and so does `userData.keep`. */
 export function bake(root: THREE.Group): THREE.Group {
   root.updateMatrixWorld(true);
+  // a shape used by several meshes is copied for each, as every use is moved into place
+  const uses = new Map<THREE.BufferGeometry, number>();
+  root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) uses.set(g, (uses.get(g) ?? 0) + 1); });
   const run = (node: THREE.Object3D): THREE.Group => {
     const out = new THREE.Group();
     const inv = new THREE.Matrix4().copy(node.matrixWorld).invert();
@@ -454,7 +457,7 @@ export function bake(root: THREE.Group): THREE.Group {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {
         const m = mesh.material as Mat, key = `${m.uuid}|${mesh.castShadow}|${mesh.renderOrder}`;
-        const geo = mesh.geometry; // built for this piece alone: free to change
+        const geo = uses.get(mesh.geometry)! > 1 ? mesh.geometry.clone() : mesh.geometry; // built for this piece alone: free to change
         const mtx = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
         geo.applyMatrix4(mtx);
         if (mtx.determinant() < 0 && geo.index) { const a = geo.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } }
