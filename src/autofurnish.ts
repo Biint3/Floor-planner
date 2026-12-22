@@ -7,6 +7,7 @@
 import { bikeFootprint, defaultBikeZ, myBikes } from './bikes';
 import { isOpenPlanKitchen, roomTypeFromName } from './danish';
 import { DEF } from './furniture';
+import { baseKind } from './shops';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { dress, styleById, type Density, type InteriorStyle } from './styles';
 import {
@@ -205,7 +206,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   const s = o.style ?? styleById();
   const lvl = { essential: 0, balanced: 1, layered: 2 }[o.density ?? s.density];
   return {
-    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed, fixed, have: new Set(fixed.map((x) => x.kind)), out: [], poly: room.poly, labels: (room.labels ?? []).filter((l) => pointInPoly(l, room.poly)), f, zones: slopeZones(f), s, lvl,
+    b, doors, windows, walls: covered > perim * 0.3 ? walls : null, placed, fixed, have: new Set(fixed.map((x) => baseKind(x.kind))), out: [], poly: room.poly, labels: (room.labels ?? []).filter((l) => pointInPoly(l, room.poly)), f, zones: slopeZones(f), s, lvl,
     wish: o.wishes ?? {}, v, notes: [], missed: [], got: new Set(), cost: 0,
   };
 }

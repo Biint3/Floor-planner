@@ -4,9 +4,10 @@
 import { BIKES, bikeSymbol, isBike } from './bikes';
 import type { BikeMount } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
+import { SHOP_ITEMS, shopItem } from './shops';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items';
+  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items' | 'From shops';
 
 export interface FurnitureDef {
   kind: string;
@@ -95,6 +96,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'balcony-bbq', label: 'Balcony BBQ', da: 'Altangrill', w: 0.95, d: 0.5, h: 1.0, cat: 'Outdoor' },
   { kind: 'stairs', label: 'Stairs', da: 'Trappe', w: 1.0, d: 2.8, h: 2.8, cat: 'Other' },
   { kind: 'car', label: 'Car', da: 'Bil', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
+  ...SHOP_ITEMS,
 ];
 
 /** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
@@ -106,7 +108,7 @@ const KIND_COLOR: Record<string, string> = {
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
   Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
-  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Other: '#e3ddd3', 'My items': '#d9cbb5',
+  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Other: '#e3ddd3', 'My items': '#d9cbb5', 'From shops': '#e7dccd',
 };
 /** Colour presets offered in the properties panel. */
 export const FURNITURE_COLORS: [string, string][] = [
@@ -122,6 +124,8 @@ export function bedWallParts(w: number) {
 }
 export function defaultColor(kind: string): string {
   if (isMyItem(kind)) return myItem(kind)?.color ?? '#d9cbb5';
+  const shop = shopItem(kind);
+  if (shop) return shop.color;
   const d = DEF[kind];
   return KIND_COLOR[kind] ?? (d ? CAT_COLOR[d.cat] : '#e7e2da');
 }
@@ -175,6 +179,8 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   const gap = chairGapOf({ kind, chairGap });
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
+  const shop = shopItem(kind);
+  if (shop) return shop.symbol(w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;
     return like && DEF[like] && !isMyItem(like) ? symbol2D(like, w, d).replace(/\bm-(?:cab|wood-l|wood-d|wood|appl)\b/g, 'm-c') : myItemSymbol(kind, w, d);
