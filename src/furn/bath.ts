@@ -19,7 +19,7 @@ export function toilet({ g, w, d }: Piece) {
   ], 0, 0, zc, 2.3);
   // seat ring and lid; the plan shows it with the lid up
   const lift = PLAN.on, sz = zc + 0.002;
-  vessel(g, [{ y: 0, w: bw * 0.98, d: bl * 0.97 }, { y: 0.004, w: bw, d: bl * 0.985 }, { y: 0.014, w: bw, d: bl * 0.985 }, { y: 0.018, w: bw * 0.96, d: bl * 0.95 }, { y: 0.017, w: bw * 0.66, d: bl * 0.68, z: 0.02 }, { y: 0, w: bw * 0.64, d: bl * 0.66, z: 0.02 }, { y: -0.004, w: bw * 0.64, d: bl * 0.66, z: 0.02 }], 0, 0.402, sz, 2.3, 56, plastic(own('#fbfbfa'))).scale.y = 1;
+  add(g, loftGeo([{ y: 0, w: bw * 0.98, d: bl * 0.97 }, { y: 0.004, w: bw, d: bl * 0.985 }, { y: 0.014, w: bw, d: bl * 0.985 }, { y: 0.018, w: bw * 0.96, d: bl * 0.95 }, { y: 0.017, w: bw * 0.66, d: bl * 0.68, z: 0.02 }, { y: 0, w: bw * 0.64, d: bl * 0.66, z: 0.02 }, { y: -0.004, w: bw * 0.64, d: bl * 0.66, z: 0.02 }], { n: 2.3, seg: 56, top: false, bottom: false }), plastic(own('#fbfbfa')), 0, 0.402, sz);
   if (lift) {
     disc(g, bw * 0.24, 0.002, glass('#a9d3de', 0.75), 0, 0.29, zc + 0.01, 40).scale.z = 1.35;
     const l = sub(g, 0, 0.42, -d / 2 + 0.185); l.rotation.x = -1.75; add(l, loftGeo([{ y: 0, w: bw * 0.97, d: bl * 0.94 }, { y: 0.012, w: bw * 0.97, d: bl * 0.94 }, { y: 0.017, w: bw * 0.9, d: bl * 0.87 }], { n: 2.3 }), plastic(own('#fbfbfa')), 0, 0, bl * 0.46);

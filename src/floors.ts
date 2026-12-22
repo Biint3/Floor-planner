@@ -2,6 +2,8 @@
 // (in metres, so planks and tiles have their real size) and as textures in 3D.
 
 import type { Room, RoomType } from './model';
+import { PBR } from './pbr';
+import { planStyle } from './planstyle';
 
 export type FloorKind =
   | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
@@ -128,10 +130,54 @@ export function floorPatternDefs(): string {
   return defsCache;
 }
 
+/** Fill for a floor finish in the plan's current style: a photo of the material at its real size, or the drawn pattern. */
+export function floorFill(kind: FloorKind): string {
+  if (planStyle() === 'drawing') return `url(#fl-${kind})`;
+  photoFloor(kind);
+  return `url(#ph-${kind})`;
+}
+
+const photos = new Set<FloorKind>();
+/** Adds the pattern `ph-<kind>`: the drawn one until the photo (the same as in 3D, in the same tone) is there. */
+function photoFloor(kind: FloorKind) {
+  const drawn = document.getElementById(`fl-${kind}`);
+  if (photos.has(kind) || !drawn) return;
+  photos.add(kind);
+  const p = drawn.cloneNode(true) as SVGPatternElement, set = PBR[kind];
+  p.id = `ph-${kind}`;
+  drawn.after(p);
+  const img = new Image();
+  img.onload = () => {
+    const n = Math.min(768, img.width), c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0, n, n);
+    if (set.gain) {
+      const px = g.getImageData(0, 0, n, n), d = px.data;
+      const lut = set.gain.map((k) => Uint8ClampedArray.from({ length: 256 }, (_, i) => {
+        const v = i / 255, l = (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * k;
+        return 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+      }));
+      // calm the contrast and lift it a little: a floor seen from above is a background, and the tile repeats
+      const mean = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { d[i + k] = lut[k][d[i + k]]; mean[k] += d[i + k] / (n * n); }
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] = (mean[k] + (d[i + k] - mean[k]) * 0.68) * 0.93 + 25;
+      g.putImageData(px, 0, 0);
+    }
+    c.toBlob((b) => {
+      if (!b) return;
+      const s = set.size;
+      p.setAttribute('width', String(s)); p.setAttribute('height', String(s)); p.removeAttribute('patternTransform');
+      // a hair larger than the tile, so no seam shows between tiles
+      p.innerHTML = `<image href="${URL.createObjectURL(b)}" width="${s * 1.002}" height="${s * 1.002}" preserveAspectRatio="none"/>`;
+    }, 'image/webp', 0.88);
+  };
+  img.src = `${import.meta.env.BASE_URL}tex/${kind}_c.webp`;
+}
+
 /** A small square preview of a floor finish, for pickers. */
 export function floorSwatch(kind: FloorKind, size = 26): string {
   const s = kind === 'concrete' ? 1.2 : kind === 'grey-tile' ? 1.4 : 0.8;
-  return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="url(#fl-${kind})"/></svg>`;
+  return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${floorFill(kind)}"/></svg>`;
 }
 
 /** Shared SVG definitions (floor patterns, furniture shadow), mounted once in the page so the

@@ -69,9 +69,9 @@ function myItem3D(f: Furniture, h: number, floorHeight: number): THREE.Group | n
 const made = new Map<string, THREE.Group>();
 const KEEP = 160;
 /** What a piece looks like depends on this, and on nothing else about the item. */
-export function pieceKey(f: Furniture, floorHeight: number): string {
+export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): string {
   const it = myItem(f.kind), m = modelInfo(f.kind);
-  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, PLAN.on].join('|');
+  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
 }
 
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */

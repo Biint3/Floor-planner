@@ -7,7 +7,9 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } f
 const CHAIR_GRIP = 0.14;
 /** …and a little to the side, so it stays clear of the middle resize handle when tucked in. */
 const chairGripX = (fu: { w: number }) => -Math.min(0.18, fu.w * 0.2);
-import { ensureSharedDefs, floorOf } from './floors';
+import { ensureSharedDefs, floorFill, floorOf } from './floors';
+import { planStyle } from './planstyle';
+import { sprite, spriteShadowSvg, spriteSvg } from './topview';
 import { wallSnap } from './wallsnap';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
@@ -158,7 +160,7 @@ export class PlanView {
     for (const r of f.rooms) {
       if (r.poly.length < 3) continue;
       const pts = r.poly.map((p) => `${p.x},${p.y}`).join(' ');
-      out.push(`<polygon class="room" points="${pts}" fill="url(#fl-${floorOf(r)})" data-room="${r.id}"/>`);
+      out.push(`<polygon class="room" points="${pts}" fill="${floorFill(floorOf(r))}" data-room="${r.id}"/>`);
     }
     out.push('</g>');
     const selRoom = sel?.type === 'room' ? f.rooms.find((r) => r.id === sel.id) : undefined;
@@ -168,15 +170,30 @@ export class PlanView {
     const zones = slopeZones(f);
     if (zones.length) out.push(this.slopesSvg(f, zones, sel?.type === 'wall' ? sel.id : null));
 
+    const photo = planStyle() === 'photo';
+    // soft shade where the floor meets the walls
+    if (photo) out.push(this.wallShade(f));
+
     // Furniture
     if (store.ui.showFurniture) {
-      const ordered = [...f.furniture].sort((a, b) => Number(b.kind.startsWith('rug')) - Number(a.kind.startsWith('rug')));
+      const layer = (k: Furniture) => (k.kind.startsWith('rug') ? 0 : DEF[k.kind]?.ceiling || k.mount === 'ceiling' ? 3 : (k.z ?? DEF[k.kind]?.z ?? 0) > 0.3 ? 2 : 1);
+      const ordered = [...f.furniture].sort((a, b) => layer(a) - layer(b));
+      const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(fu)] as const) : []);
+      let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
+        if (photo && !shaded && layer(fu) > 0) {
+          // all shadows lie on the floor and the rugs, under every piece
+          shaded = true;
+          out.push('<g class="fu-shadows" clip-path="url(#shade-clip)">');
+          for (const k of ordered) { const p = pics.get(k.id); if (p && layer(k) > 0) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
+          out.push('</g>');
+        }
+        const pic = pics.get(fu.id);
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
+        out.push(`<g class="fu${pic ? ' ph' : ''}${layer(fu) === 3 ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
         if (fu.fixed && isSel && !isBike(fu.kind)) {
@@ -244,6 +261,13 @@ export class PlanView {
     this.onRender?.();
   }
 
+  /** The piece about to be placed, under the pointer. */
+  private ghost(kind: string, w: number, d: number, rot: number): string {
+    const bikeId = store.ui.furnitureBikeId ?? undefined;
+    const pic = planStyle() === 'photo' ? sprite({ id: 'ghost-' + kind, kind, x: 0, y: 0, rot, w, d, bikeId } as Furniture) : null;
+    return pic ? spriteSvg(pic, w, d) : symbol2D(kind, w, d, 'floor', bikeId);
+  }
+
   private renderUnderlay(f: Floor) {
     const u = f.underlay;
     if (!u || !u.visible || !store.ui.showUnderlay) {
@@ -262,6 +286,16 @@ export class PlanView {
     img.setAttribute('width', String(u.pw * u.mpp));
     img.setAttribute('height', String(u.ph * u.mpp));
     img.setAttribute('opacity', String(u.opacity));
+  }
+
+  private wallShade(f: Floor): string {
+    let d = 'M0 0';
+    for (const w of f.walls) { const u = wallDir(w); for (const [a, b] of wallSolidSpans(f, w).spans) d += `M${(w.a.x + u.x * a).toFixed(3)} ${(w.a.y + u.y * a).toFixed(3)}L${(w.a.x + u.x * b).toFixed(3)} ${(w.a.y + u.y * b).toFixed(3)}`; }
+    const t = f.walls.length ? f.walls.reduce((s, w) => s + w.thickness, 0) / f.walls.length : 0.12;
+    const rooms = f.rooms.filter((r) => r.poly.length >= 3);
+    if (!rooms.length) return '<clipPath id="shade-clip"><rect x="-500" y="-500" width="1000" height="1000"/></clipPath>';
+    // many thin steps read as one soft gradient, and it stays inside the rooms
+    return `<clipPath id="shade-clip">${rooms.map((r) => `<polygon points="${r.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`).join('')}</clipPath><g class="wall-shade" clip-path="url(#shade-clip)">${[...Array(12).keys()].map((i) => `<path d="${d}" stroke-width="${(t + 0.7 * ((i + 1) / 12) ** 1.7).toFixed(3)}"/>`).join('')}</g>`;
   }
 
   private wallPath(f: Floor, w: Wall, selected: boolean): string {
@@ -488,7 +522,7 @@ export class PlanView {
         const ws = def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
-        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${symbol2D(def.kind, sz.w, sz.d, 'floor', store.ui.furnitureBikeId ?? undefined)}</g>`;
+        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
       }
     }
     if (this.snapInfo && (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate')) {

@@ -6,6 +6,8 @@ import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, FURNITURE_COLORS, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
+import { planStyle, setPlanStyle } from './planstyle';
+import { onSprites, sprite, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
@@ -255,18 +257,18 @@ function hourText(h: number) {
   const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
   return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`;
 }
-const PLAN_STYLE_KEY = 'fp.planStyle.v1';
-/** "drawing" tones the floor finishes down so walls, furniture and labels read first; "colour" shows them in full. */
-let planStyle: 'drawing' | 'colour' = localStorage.getItem(PLAN_STYLE_KEY) === 'colour' ? 'colour' : 'drawing';
 function applyPlanStyle() {
-  document.body.classList.toggle('plan-drawing', planStyle === 'drawing');
-  $('.plan-style').textContent = planStyle === 'drawing' ? 'Drawing' : 'Colour';
+  document.body.classList.toggle('plan-drawing', planStyle() === 'drawing');
+  $('.plan-style').textContent = planStyle() === 'drawing' ? 'Drawing' : 'Photo';
 }
 $('.plan-style').onclick = () => {
-  planStyle = planStyle === 'drawing' ? 'colour' : 'drawing';
-  localStorage.setItem(PLAN_STYLE_KEY, planStyle);
+  setPlanStyle(planStyle() === 'drawing' ? 'photo' : 'drawing');
   applyPlanStyle();
+  plan.render();
+  renderSide();
 };
+// pictures of the furniture from above arrive one by one
+onSprites(() => { if (store.ui.view === 'plan' && !plan.dragging) plan.render(); fillThumbs(); });
 applyPlanStyle();
 document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) => {
   b.onclick = () => {
@@ -386,8 +388,30 @@ function sideTabs(active: SideTab): string {
 /** Catalogue thumbnail of an item, in its default colours. */
 function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string): string {
   const pad = Math.max(w, d) * 0.08 + 0.06;
-  return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
+  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color }))}"` : '';
+  return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
 }
+
+/** Swaps the drawn thumbnails that are on screen for pictures of the furniture, as they come into view. */
+const thumbSeen = new IntersectionObserver((es) => {
+  for (const e of es) (e.target as SVGElement).toggleAttribute('data-seen', e.isIntersecting);
+  fillThumbs();
+}, { rootMargin: '120px' });
+function fillThumbs() {
+  document.querySelectorAll<SVGSVGElement>('.fu-thumb[data-photo]').forEach((t) => {
+    if (!t.hasAttribute('data-seen')) { thumbSeen.observe(t); return; }
+    const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string };
+    const s = sprite({ id: '', x: 0, y: 0, rot: 0, ...o }, { small: true });
+    if (!s) return;
+    thumbSeen.unobserve(t);
+    t.removeAttribute('data-photo');
+    const { x, y, w, h } = s.box, p = Math.max(w, h) * 0.05;
+    t.setAttribute('viewBox', `${x - p} ${y - p} ${w + 2 * p} ${h + 2 * p}`);
+    t.innerHTML = `<g opacity=".5">${spriteShadowSvg(s, o.w, o.d)}</g>` + spriteSvg(s, o.w, o.d);
+  });
+}
+
+new MutationObserver(() => fillThumbs()).observe($('.side'), { childList: true });
 
 function renderCatalog(): string {
   const ui = store.ui;
@@ -1398,6 +1422,7 @@ function openSettings() {
 }
 
 async function exportPlanPng() {
+  if (planStyle() === 'photo') { plan.render(); await spritesReady(); plan.render(); }
   const svg = plan.svg.cloneNode(true) as SVGSVGElement;
   const r = plan.svg.getBoundingClientRect();
   svg.setAttribute('width', String(r.width)); svg.setAttribute('height', String(r.height));
@@ -1406,6 +1431,15 @@ async function exportPlanPng() {
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
   style.textContent = css;
   svg.prepend(style);
+  // the shared patterns and furniture pictures, with every picture inside the file
+  const shared = document.querySelector('#shared-defs defs')!.cloneNode(true) as SVGDefsElement;
+  const used = new XMLSerializer().serializeToString(svg);
+  for (const c of [...shared.children]) if (!used.includes(`#${c.id}"`) && !used.includes(`#${c.id})`)) c.remove();
+  for (const im of [...shared.querySelectorAll('image')]) {
+    const blob = await fetch(im.getAttribute('href')!).then((x) => x.blob());
+    im.setAttribute('href', await new Promise<string>((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result as string); fr.readAsDataURL(blob); }));
+  }
+  svg.prepend(shared);
   const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', '#fff');
   svg.insertBefore(bg, style.nextSibling);
@@ -1524,7 +1558,7 @@ function syncAll(reason: string) {
 }
 
 store.on(syncAll);
-void initModels(() => store.setUI({}, 'models'));
+void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 // Embed mode (embed.ts): a view-only plan and 3D for the Apartment analyzer. It keeps up with the
 // designs (sync, or another tab of the planner saving) and tells the analyzer what there is.
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
@@ -1605,4 +1639,4 @@ addEventListener('hashchange', takeHash);
 takeHash();
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
-(window as unknown as { fp: unknown }).fp = { store, plan, get three() { return three; } };
+(window as unknown as { fp: unknown }).fp = { store, plan, spritesIdle, get three() { return three; } };

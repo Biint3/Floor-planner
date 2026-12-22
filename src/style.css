@@ -736,3 +736,14 @@ body[data-view='interior'] .layers { top: 56px; }
 body.embed .variant-btn, body.embed .case-link { display: none; }
 /* changes that could not be stored (main.ts) */
 .save-warning { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9000; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 10px; background: #a32424; color: #fff; font-size: 13.5px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+
+/* the plan in photo style: furniture pictures instead of symbols */
+.plan-svg .fu.ph, .fu-thumb .fu.ph { stroke: none; filter: none; }
+.plan-svg .fu.ph.over { opacity: .9; }
+.plan-svg .fu.ph > .fu-box { fill: none; stroke: none; stroke-dasharray: none; }
+.plan-svg .fu.ph.sel > .fu-box { stroke: var(--accent); stroke-width: 1.4; }
+.plan-svg .fu.ph.warn > .fu-box, .plan-svg .fu.ph.too-low > .fu-box { stroke: #d64532; stroke-width: 1.6; }
+.plan-svg .fu.ph.blocked > .fu-box { stroke: #d64532; stroke-width: 2.4; }
+.plan-svg .fu-shadows { pointer-events: none; opacity: .62; }
+.plan-svg .wall-shade { fill: none; stroke: #2a1f14; stroke-opacity: .02; stroke-linecap: round; pointer-events: none; }
+.plan-svg .wall-shade path { vector-effect: none; }
