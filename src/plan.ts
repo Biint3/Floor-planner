@@ -9,6 +9,7 @@ const CHAIR_GRIP = 0.14;
 const chairGripX = (fu: { w: number }) => -Math.min(0.18, fu.w * 0.2);
 import { ensureSharedDefs, floorFill, floorOf } from './floors';
 import { planStyle } from './planstyle';
+import { coverHeight, OVERHEAD, stacked } from './stacking';
 import { sprite, spriteShadowSvg, spriteSvg } from './topview';
 import { wallSnap } from './wallsnap';
 import { moveItem, WallStop, wallsStop } from './collide';
@@ -26,7 +27,7 @@ const ACCENT = '#2f6fed';
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
-  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop }
+  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string }
   | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
@@ -176,24 +177,23 @@ export class PlanView {
 
     // Furniture
     if (store.ui.showFurniture) {
-      const layer = (k: Furniture) => (k.kind.startsWith('rug') ? 0 : DEF[k.kind]?.ceiling || k.mount === 'ceiling' ? 3 : (k.z ?? DEF[k.kind]?.z ?? 0) > 0.3 ? 2 : 1);
-      const ordered = [...f.furniture].sort((a, b) => layer(a) - layer(b));
+      const ordered = stacked(f.furniture), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
       const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(fu)] as const) : []);
       let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
-        if (photo && !shaded && layer(fu) > 0) {
+        if (photo && !shaded && !isRug(fu)) {
           // all shadows lie on the floor and the rugs, under every piece
           shaded = true;
           out.push('<g class="fu-shadows" clip-path="url(#shade-clip)">');
-          for (const k of ordered) { const p = pics.get(k.id); if (p && layer(k) > 0) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
+          for (const k of ordered) { const p = pics.get(k.id); if (p && !isRug(k)) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
           out.push('</g>');
         }
         const pic = pics.get(fu.id);
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${pic ? ' ph' : ''}${layer(fu) === 3 ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
+        out.push(`<g class="fu${pic ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
         if (fu.fixed && isSel && !isBike(fu.kind)) {
@@ -544,18 +544,15 @@ export class PlanView {
     return best;
   }
 
-  private hitFurniture(p: Pt): Furniture | null {
-    if (!store.ui.showFurniture) return null;
-    const list = store.floor.furniture;
-    // topmost first; rugs last
-    const ordered = [...list].reverse().sort((a, b) => Number(a.kind.startsWith('rug')) - Number(b.kind.startsWith('rug')));
-    for (const fu of ordered) {
+  /** The pieces at a point, the one on top first. */
+  private furnitureAt(p: Pt): Furniture[] {
+    if (!store.ui.showFurniture) return [];
+    return stacked(store.floor.furniture).reverse().filter((fu) => {
       const a = (-fu.rot * Math.PI) / 180;
       const dx = p.x - fu.x, dy = p.y - fu.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      if (Math.abs(lx) <= fu.w / 2 && Math.abs(ly) <= fu.d / 2) return fu;
-    }
-    return null;
+      return Math.abs(lx) <= fu.w / 2 && Math.abs(ly) <= fu.d / 2;
+    });
   }
 
   private hitOpening(p: Pt): Opening | null {
@@ -764,11 +761,14 @@ export class PlanView {
       this.drag = { kind: 'opening', id: o.id, moved: false };
       return;
     }
-    const fu = this.hitFurniture(p);
+    // the selected piece can be dragged from any part of it, also from under a table; a second click there without
+    // moving selects the next piece below (onUp)
+    const pile = this.furnitureAt(p), cur = pile.findIndex((k) => store.ui.selection?.type === 'furniture' && store.ui.selection.id === k.id);
+    const fu = pile[Math.max(0, cur)];
     if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) {
       store.checkpoint();
       store.setUI({ selection: { type: 'furniture', id: fu.id } }, 'select');
-      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false };
+      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false, next: cur >= 0 && pile.length > 1 ? pile[(cur + 1) % pile.length].id : undefined };
       return;
     }
     const hw = this.nearestWall(p, 3);
@@ -916,6 +916,7 @@ export class PlanView {
     if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
       // nothing changed – drop the checkpoint we created
       store.undoDiscard();
+      if (d.kind === 'furniture' && d.next) store.setUI({ selection: { type: 'furniture', id: d.next } }, 'select');
     } else if (d && d.kind !== 'pan') store.changed('project');
   }
 
