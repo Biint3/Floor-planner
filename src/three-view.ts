@@ -26,7 +26,10 @@ import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
-import { buildWall } from './three-walls';
+import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
+import { faceAt, UNPAINTED, type Face } from './paint';
+import { paintClick, paintTargets } from './paint-ui';
+import { toolOptions } from './tooloptions';
 import { Accumulator } from './accumulate';
 
 const SLAB = 0.25;
@@ -148,6 +151,9 @@ export class ThreeView {
   onRoomsChanged: ((rooms: Room[]) => void) | null = null;
   // furniture editing
   private items = new Map<string, THREE.Group>();
+  /** The sides of the walls of the current floor, and the paint shown on them while aiming. */
+  private faces: THREE.Mesh[] = [];
+  private aim: { key: string; g: THREE.Group } | null = null;
   private ray = new THREE.Raycaster();
   private drag: {
     id: string; g: THREE.Group; start: { x: number; y: number }; off: THREE.Vector3; plane: THREE.Plane; moved: boolean; rot: number;
@@ -336,6 +342,8 @@ export class ThreeView {
     disposeTree(this.root);
     this.root.clear();
     this.items.clear();
+    this.faces = [];
+    this.aim = null;
     this.drag = null;
     this.roomLights = [];
     const elev = elevations(p);
@@ -472,12 +480,14 @@ export class ThreeView {
 
     // Walls
     const facade = this.facadeMaterial();
-    const inner = texMat('wall-inner', null, 0.92, 'plaster', '#f3f1ed');
+    const inner = innerMat();
     const cap = mat(mode === 'exterior' ? '#26272a' : '#d9d5cd', 0.9);
     void isTop;
     for (const w of f.walls) {
-      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat() }, mode === 'walk' ? 88 : mode === 'exterior' && w.exterior ? 0 : 72);
-      if (wg) g.add(wg);
+      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && w.exterior ? 0 : 72);
+      if (!wg) continue;
+      g.add(wg);
+      if (editable) wg.traverse((o) => { if (o.userData.face) this.faces.push(o as THREE.Mesh); });
     }
     if (mode !== 'exterior') this.buildSlopes(g, f, mode);
 
@@ -757,6 +767,7 @@ export class ThreeView {
         return;
       }
       if (e.button !== 0 || store.readOnly) return;
+      if (store.ui.tool === 'paint') { this.down = { x: e.clientX, y: e.clientY, id: null, slack: e.pointerType === 'touch' ? 10 : 4 }; this.aimPaint(null); return; }
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
       const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined } : this.pick(e.clientX, e.clientY);
@@ -792,6 +803,10 @@ export class ThreeView {
     canvas.addEventListener('pointermove', (e) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
       const d = this.drag;
+      if (store.ui.tool === 'paint') {
+        if (!e.buttons && e.pointerType !== 'touch') { this.aimPaint(e); canvas.style.cursor = this.aim ? 'pointer' : ''; }
+        return;
+      }
       if (!d) {
         if (!e.buttons) {
           const over = this.pickHandle(e.clientX, e.clientY) ? null : this.pick(e.clientX, e.clientY)?.id;
@@ -848,6 +863,10 @@ export class ThreeView {
       this.down = null;
       this.controls.enabled = true;
       canvas.style.cursor = '';
+      if (store.ui.tool === 'paint') {
+        if (click) { const p = this.paintAt(e.clientX, e.clientY); paintClick(p.face, p.room); }
+        return;
+      }
       if (d) {
         this.drag = null;
         const to = d.g.userData.to as { x: number; y: number; rot: number; w?: number; d?: number } | undefined;
@@ -869,6 +888,45 @@ export class ThreeView {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', () => this.aimPaint(null));
+  }
+
+  /** The side of a wall under a screen point, or the room whose floor is there. Furniture does not get in the way. */
+  private paintAt(cx: number, cy: number): { face: Face | null; room: Room | null } {
+    const f = store.floor, r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
+    const hit = this.ray.intersectObjects(this.faces, false)[0];
+    if (hit) {
+      const { wall, side } = hit.object.userData.face as { wall: string; side: 1 | -1 }, w = f.walls.find((x) => x.id === wall);
+      if (!w) return { face: null, room: null };
+      const d = wallDir(w);
+      return { face: faceAt(f, w, side, (hit.point.x - w.a.x) * d.x + (hit.point.z - w.a.y) * d.y), room: null };
+    }
+    const elev = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)];
+    const p = this.floorPoint(cx, cy, new THREE.Plane(new THREE.Vector3(0, 1, 0), -elev));
+    return { face: null, room: (p && f.rooms.find((x) => x.poly.length > 2 && pointInPoly({ x: p.x, y: p.z }, x.poly))) || null };
+  }
+
+  /** Shows the paint on what a click there would paint; null takes it away. */
+  aimPaint(at: { clientX: number; clientY: number } | null) {
+    const p = at && this.paintAt(at.clientX, at.clientY);
+    const to = p ? paintTargets(p.face, p.room) : [];
+    const key = to.length ? `${toolOptions.paint}|${to.map((x) => `${x.w.id}${x.side}${x.s0}`).join()}` : '';
+    if (key === (this.aim?.key ?? '')) return;
+    if (this.aim) { this.aim.g.removeFromParent(); disposeTree(this.aim.g); this.aim = null; }
+    if (key) {
+      const f = store.floor, g = new THREE.Group();
+      g.position.y = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)];
+      for (const x of to) {
+        const m = new THREE.Mesh(faceGeometry(f, x.w, f.height, x.side, ...faceSpan(f, x), 0.003), toolOptions.paint ? paintMat(toolOptions.paint) : innerMat());
+        m.receiveShadow = true;
+        placeAtWall(m, x.w);
+        g.add(m);
+      }
+      this.root.add(g);
+      this.aim = { key, g };
+    }
+    this.invalidate();
   }
 
   /** Puts a held item back where it was and gives the finger that held it to the camera. */
@@ -1052,6 +1110,20 @@ function texMat(key: string, map: THREE.Texture | null, rough: number, pbr?: str
     m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: color ?? '#ffffff' });
     if (pbr) applyPbr(m, pbr, { color });
     texMats.set(key, m);
+  }
+  return m;
+}
+
+const innerMat = () => texMat('wall-inner', null, 0.92, 'plaster', UNPAINTED);
+/** Average brightness of the plaster photo (linear), so that a paint comes out in the colour picked. */
+const PLASTER = 0.887;
+const paints = new Map<string, THREE.MeshStandardMaterial>();
+function paintMat(color: string) {
+  let m = paints.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
+    applyPbr(m, 'plaster', { exact: new THREE.Color(color).multiplyScalar(1 / PLASTER) });
+    paints.set(color, m);
   }
   return m;
 }

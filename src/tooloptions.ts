@@ -8,8 +8,11 @@ import { newRail } from './railings';
 
 export type WallKind = 'inner' | 'outer' | 'rail';
 
-export const toolOptions: { wall: WallKind; door: OpeningKind; doorWidth: number | null; design: string | null; windowWidth: number } = {
+export const toolOptions: { wall: WallKind; door: OpeningKind; doorWidth: number | null; design: string | null; windowWidth: number;
+  /** Paint: the colour (null takes paint off), and whether a click does the whole room. */
+  paint: string | null; paintRoom: boolean } = {
   wall: 'inner', door: 'door', doorWidth: null, design: null, windowWidth: typeOf('window').width,
+  paint: '#aab59c', paintRoom: false,
 };
 
 const RAIL_THICKNESS = 0.08;

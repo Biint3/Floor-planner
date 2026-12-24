@@ -5,6 +5,8 @@ import { icon } from './icons';
 import { designsFor, TYPES, typeOf } from './joinery';
 import type { Opening, OpeningKind, Wall } from './model';
 import { frontPic, planPic } from './openingpics';
+import { paintName, UNPAINTED } from './paint';
+import { bindPaints, paintPicker } from './paint-ui';
 import type { PlanView } from './plan';
 import { store, type Tool } from './store';
 import { setWallThickness, toolOptions as opt, WALL_THICKNESS, wallThickness, type WallKind } from './tooloptions';
@@ -19,6 +21,7 @@ const BUTTONS: Button[] = [
   { id: 'window', label: 'Window', how: 'Pick a style, then click a wall', key: 'N', group: 'Add' },
   { id: 'stairs', label: 'Stairs', how: 'Stairs and columns', key: 'S', group: 'Add' },
   { id: 'furniture', label: 'Furniture', how: 'Pick an item, then click where it goes', key: 'U', group: 'Add' },
+  { id: 'paint', label: 'Paint', how: 'Pick a colour, then click a wall or a room', key: 'P', group: 'Add' },
   { id: 'measure', label: 'Measure', how: 'The distance between two points', key: 'M', group: 'Check' },
   { id: 'calibrate', label: 'Set scale', how: 'Give a line its real length', key: 'K', group: 'Check' },
 ];
@@ -146,6 +149,12 @@ function content(): { title: string; step: string; options?: string; canFinish?:
         options: `<div class="op-tiles">${all.map((d) => tile(`data-design="${d.id}"`, d.id === now, windowPic(d.id), d.label)).join('')}</div>${widths('win-w', typeOf('window').widths, opt.windowWidth)}`,
       };
     }
+    case 'paint':
+      return {
+        title: 'Paint',
+        step: !walls ? 'There are no walls yet. Draw a wall first.' : opt.paintRoom ? 'Click in a room to paint all its walls.' : store.ui.view === 'plan' ? 'Click a wall, on the side you want to paint.' : 'Click the wall you want to paint.',
+        options: `${seg('paint-what', [['wall', 'One wall'], ['room', 'Whole room']], opt.paintRoom ? 'room' : 'wall')}<span class="paint-now"><i style="background:${opt.paint ?? UNPAINTED}"></i>${paintName(opt.paint)}</span>${paintPicker(opt.paint)}`,
+      };
     case 'measure': {
       const last = host.plan.measured;
       return { title: 'Measure', step: n ? 'Click the second point.' : last === null ? 'Click the first point.' : `<b class="measured">${last.toFixed(2)} m</b> Click a point to measure again.` };
@@ -167,9 +176,12 @@ export function renderToolBar() {
     b.setAttribute('aria-pressed', String(b.dataset.tool === now));
   });
   const el = document.querySelector<HTMLElement>('.tool-bar')!;
-  const c = store.ui.view === 'plan' && !store.readOnly ? content() : null;
+  // walls can be painted in 3D too
+  const inPlan = store.ui.view === 'plan', in3d = store.ui.tool === 'paint' && (store.ui.view === '3d' || store.ui.view === 'interior');
+  const c = (inPlan || in3d) && !store.readOnly ? content() : null;
   el.hidden = !c;
   document.body.classList.toggle('has-tool-bar', !!c);
+  document.body.classList.toggle('painting', !!c && store.ui.tool === 'paint');
   if (!c) {
     shown = '';
     if (roomFor) { roomFor = null; host.plan.cover(0); }
@@ -178,13 +190,14 @@ export function renderToolBar() {
   const drawing = host.plan.steps > 0;
   const html = `<div class="tb-head"><b>${c.title}</b><span class="tb-step" aria-live="polite">${c.step}</span>${drawing ? '<button class="btn small ghost tb-back" title="Remove the last point (Backspace)">Undo point</button>' : ''}${drawing && c.canFinish !== undefined
     ? `<button class="btn small primary tb-finish" ${c.canFinish ? '' : 'disabled'}>Finish <kbd>Enter</kbd></button>` : '<button class="btn small tb-done">Done <kbd>Esc</kbd></button>'}</div>${c.options ? `<div class="tb-options">${c.options}</div>` : ''}`;
-  if (html === shown) return;
-  shown = html;
+  if (`${inPlan}${html}` === shown) return;
+  shown = `${inPlan}${html}`;
   // a choice made with the keyboard keeps the focus on it
   const at = el.contains(document.activeElement) ? [...el.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
   el.innerHTML = html;
   // the plan stays where it is while the tool is in use
-  if (roomFor !== store.ui.tool) {
+  if (!inPlan) { if (roomFor) { roomFor = null; host.plan.cover(0); } }
+  else if (roomFor !== store.ui.tool) {
     roomFor = store.ui.tool;
     host.plan.cover(el.offsetHeight ? el.parentElement!.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0);
   }
@@ -200,6 +213,8 @@ export function renderToolBar() {
   on('door-w', (v) => { opt.doorWidth = +v; });
   on('design', (v) => { opt.design = v; });
   on('win-w', (v) => { opt.windowWidth = +v; });
+  on('paint-what', (v) => { opt.paintRoom = v === 'room'; });
+  bindPaints(el, (c) => { opt.paint = c; renderToolBar(); host.plan.redraw(); });
   el.querySelector<HTMLButtonElement>('.tb-back')?.addEventListener('click', () => host.plan.dropPoint());
   el.querySelector<HTMLButtonElement>('.tb-finish')?.addEventListener('click', () => host.plan.finishDraft());
   el.querySelector<HTMLButtonElement>('.tb-done')?.addEventListener('click', () => store.setUI({ tool: 'select' }, 'tool'));

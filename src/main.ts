@@ -32,6 +32,7 @@ import { sampleProject } from './sample';
 import { WallMove } from './wallmove';
 import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
 import { store, type ViewMode } from './store';
+import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
 import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
@@ -198,7 +199,7 @@ function renderFloors() {
     const { value: name, checked: copyWalls } = ans;
     store.mutate((pp) => {
       const f = emptyFloor(name);
-      if (copyWalls) f.walls = store.floor.walls.filter((w) => w.exterior).map((w) => ({ ...w, id: uid('w'), a: { ...w.a }, b: { ...w.b } }));
+      if (copyWalls) f.walls = store.floor.walls.filter((w) => w.exterior).map((w) => ({ ...w, id: uid('w'), a: { ...w.a }, b: { ...w.b }, paint: undefined }));
       pp.floors.push(f);
       store.ui.floorIndex = pp.floors.length - 1;
     }, 'floor');
@@ -614,7 +615,7 @@ function renderRoomsPanel(): string {
   </div>` : ''}
   <details class="panel help">
     <summary><b>Shortcuts</b></summary>
-    <p class="muted small">V select · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
+    <p class="muted small">V select · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · P paint · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
   </details>`;
 }
 
@@ -765,6 +766,7 @@ function renderProps(): string {
         <label class="field"><span>Thickness (m)</span><input class="p-th" type="number" step="0.01" min="0.05" max="0.8" value="${w.thickness}"></label>
       </div>
       ${railBox(w.rail ?? 'wall', 'Shown as', w.rail ? 'To change the whole balcony at once, select the balcony instead.' : 'For a balcony or an open stairwell, pick a railing.')}
+      ${w.rail ? '' : wallPaintBox(w)}
       <label class="check"><input type="checkbox" class="p-ext" ${w.exterior ? 'checked' : ''}> Exterior wall (facade material)</label>
       ${w.rail ? '' : `<label class="field"><span>Renovation</span><select class="p-remove"><option value="">Keep this wall</option><option value="light" ${w.remove === 'light' ? 'selected' : ''}>Take it down (partition)</option><option value="bearing" ${w.remove === 'bearing' ? 'selected' : ''}>Open it up (load-bearing, needs a beam)</option></select></label>
       ${slopeBox(f, w)}`}
@@ -787,6 +789,7 @@ function renderProps(): string {
       <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
       ${(() => { const low = lowArea(f, r.poly); return low > 0.05 ? `<p class="muted small">Sloped ceiling: <b>${fmtArea(low)}</b> has less than 1.5 m headroom, so <b>${fmtArea(Math.max(0, polyArea(r.poly) - low))}</b> is usable at full height.</p>` : ''; })()}
       ${isOutdoor(r) ? railBox(railingOf(f, r), 'Railing', 'Goes on every outer side; the walls of the house stay. To change one side, select that side.') : ''}
+      ${roomPaintBox(r)}
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
       <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
       <div class="btn-row"><button class="btn small primary p-furnish" title="Furnish this room in a style you choose">✦ Furnish room…</button><button class="btn small ghost danger p-del">Delete room</button></div>
@@ -969,6 +972,7 @@ function bindProps(side: HTMLElement) {
     };
     q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
     q<HTMLInputElement>('.p-ext')!.onchange = (e) => store.mutate(() => { w.exterior = (e.target as HTMLInputElement).checked; });
+    bindWallPaint(side, w, renderSide);
     bindRailBox(side, w.rail ?? 'wall', (rail) => store.mutate(() => { if (rail) w.rail = rail; else delete w.rail; }));
     q<HTMLSelectElement>('.p-remove')?.addEventListener('change', (e) => store.mutate((p) => {
       const v = (e.target as HTMLSelectElement).value as 'light' | 'bearing' | '';
@@ -1024,6 +1028,7 @@ function bindProps(side: HTMLElement) {
       store.mutate(() => { n = setRailing(f, r, rail); });
       if (!n) toast('This room has no outer sides.');
     });
+    bindRoomPaint(side, r);
     q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {
@@ -1323,15 +1328,21 @@ function renderViewPanel(): string {
     <h4>${icon('camera')} Camera</h4>
     <div class="btn-row">${view === '3d' || view === 'exterior' ? '<button class="btn small cam" data-cam="angle">Angle</button><button class="btn small cam" data-cam="top">Top down</button>' : ''}<button class="btn small snap">Save image (PNG)</button></div>
   </div>`;
+  const painting = store.ui.tool === 'paint';
+  const paint = view === 'walk' || !store.floor.walls.length || store.readOnly ? '' : `<div class="panel">
+    <h4>${icon('paint')} Wall paint</h4>
+    <div class="btn-row"><button class="btn small paint-walls${painting ? ' on' : ''}" aria-pressed="${painting}">${painting ? 'Stop painting' : 'Paint walls…'}</button></div>
+  </div>`;
   if (view === 'exterior') return exterior + light + camera;
-  if (view === '3d') return house + light + camera;
-  return light + camera;
+  if (view === '3d') return house + paint + light + camera;
+  return paint + light + camera;
 }
 
 function bindViewPanel(side: HTMLElement) {
   side.querySelector<HTMLSelectElement>('.facade')?.addEventListener('change', (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; }));
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); }));
+  side.querySelector<HTMLButtonElement>('.paint-walls')?.addEventListener('click', () => { if (store.ui.tool === 'paint') store.setUI({ tool: 'select' }, 'tool'); else startPainting(false); });
   const hour = side.querySelector<HTMLInputElement>('.hour')!;
   const setHour = (h: number) => {
     store.ui.hour = h;
@@ -1567,6 +1578,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (store.ui.view !== 'plan') {
+    if (e.key.toLowerCase() === 'p' && store.ui.view !== 'exterior') { startPainting(false); return; }
     const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
     if (v) store.setUI({ view: v as ViewMode }, 'view');
     return;
@@ -1609,6 +1621,7 @@ function syncAll(reason: string) {
     // the 3D views get the whole screen; the plan and a new selection bring the sheet back (before the views measure themselves)
     if (reason === 'view') setSheet(ui.view === 'plan');
     else if (reason === 'select' && ui.selection) setSheet(true);
+    else if (reason === 'tool' && ui.tool === 'paint') setSheet(false); // the wall to paint is behind it
   }
   if (reason === 'tool') plan.setTool(ui.tool);
   renderToolBar();
@@ -1623,6 +1636,7 @@ function syncAll(reason: string) {
     const rebuild = () => store.asShown(() => t.rebuild());
     if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150);
     else if (reason === 'select' && built3d === ui.view) t.updateSelection();
+    else if (reason === 'tool' && built3d === ui.view) { t.aimPaint(null); t.updateSelection(); }
     else { rebuild(); built3d = ui.view; }
   }
   // interior room chips / walk help

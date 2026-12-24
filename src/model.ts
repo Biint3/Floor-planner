@@ -23,6 +23,8 @@ export interface Wall {
   remove?: 'light' | 'bearing';
   /** Stands as a railing of this kind instead of going up to the ceiling (balconies, terraces, stairwells). */
   rail?: Rail;
+  /** Paint that differs from its room's, by side and room (see paint.ts). */
+  paint?: Record<string, string>;
 }
 
 /** Vertical bars, glass panels, horizontal rails, wooden slats, or a low masonry wall. */
@@ -60,6 +62,8 @@ export interface Room {
   poly: Pt[];
   /** Floor finish (oak, tiles…); the room type decides when unset. */
   floor?: import('./floors').FloorKind;
+  /** Colour of its walls; unset: white. */
+  paint?: string;
   /** Area as printed in the source brochure, for comparison. */
   listedArea?: number;
   /** What the user asked the interior designer to include (true) or leave out (false). */
@@ -312,6 +316,7 @@ export function splitWall(f: Floor, w: Wall, t: number): Wall {
   const p = lerp(w.a, w.b, t), rest: Wall = { ...w, id: uid('w'), a: { ...p }, b: { ...w.b } };
   if (w.rail) rest.rail = { ...w.rail };
   if (w.slope) rest.slope = { ...w.slope };
+  if (w.paint) rest.paint = { ...w.paint };
   for (const o of f.openings.filter((x) => x.wallId === w.id)) {
     if (o.t > t) { o.wallId = rest.id; o.t = (o.t - t) / (1 - t); } else o.t /= t;
   }
