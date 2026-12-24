@@ -90,7 +90,8 @@ export class Accumulator {
     r.setRenderTarget(this.sum); if (i === 1) { r.setClearColor(0, 1); r.clear(); }
     this.add.uniforms.t.value = this.one.texture; this.quad.material = this.add; r.render(this.quad, this.flat);
     // the first few are still patchy: leave the plain picture up until they even out
-    if (i >= Math.min(8, this.samples)) {
+    // and each one after changes little: show every fourth
+    if (i === this.samples || (i >= 8 && i % 4 === 0)) {
       this.div.uniforms.t.value = this.sum.texture; this.div.uniforms.k.value = this.gain / i; this.quad.material = this.div;
       r.setRenderTarget(this.mean); r.render(this.quad, this.flat);
       r.setRenderTarget(null);
