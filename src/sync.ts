@@ -78,6 +78,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
   /** Not now, but soon. */
   const later = () => { clearTimeout(retry); retry = window.setTimeout(() => { if (hold()) later(); else void sync.sync(); }, 400); };
   let signedIn: string | null = null;
+  let latest: SyncState, slow = 0;
   let update: (s: SyncState) => void = () => {};
   const fingerprint = (k: string): string | undefined => {
     if (k.startsWith('project:')) { if (hold()) return 'busy'; store.flush(); const p = store.listProjects().find((x) => x.id === k.slice(8)); return p && `${p.updated}`; }
@@ -175,7 +176,11 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
       changed(showForeign() || keys.some((k) => k === 'myitems' || k === 'mybikes') ? 'catalog' : 'projects');
     },
     onChange(s) {
-      update(s);
+      // most syncs take half a second, and a shared case has one after every edit: only say so when it takes longer
+      latest = s;
+      if (!s.busy) { clearTimeout(slow); slow = 0; }
+      else slow ||= window.setTimeout(() => update(latest), 2000);
+      update({ ...s, busy: false });
       if (!live) return;
       if (s.checked && s.configured && !s.email) forgetShares();
       else if (s.email && s.email !== signedIn) lookNow();

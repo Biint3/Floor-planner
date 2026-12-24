@@ -54,7 +54,7 @@ export function openingPanel(f: Floor, w: Wall, o: Opening, head: (t: string) =>
     ${chips('op-w', t.widths, o.width)}
     ${peers ? `<div class="btn-row"><button class="btn small op-all">Use this look on ${peers === 1 ? `the other ${ext ? 'outer' : 'inside'} ${ONE[fam]}` : `all ${peers + 1} ${ext ? 'outer' : 'inside'} ${ONE[fam]}s`}</button></div>` : ''}
     <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div>
-    <p class="muted small">Drag it along its wall, or to another wall.</p></div>`;
+    <p class="muted small">Drag it along its wall, or to another wall. Drag its end handles to change the width (Shift = fine).</p></div>`;
 }
 
 export function bindOpeningPanel(side: HTMLElement, f: Floor, w: Wall, o: Opening) {
