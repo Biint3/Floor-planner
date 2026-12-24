@@ -337,7 +337,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Click furniture to select it, drag it to move it, drag the round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
