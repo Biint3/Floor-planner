@@ -434,7 +434,13 @@ export class ThreeView {
     if (this.quickScale < 1) this.setQuick(1); // this view may be a lighter one
     if (busy()) this.veil.hidden = false;
     const t = performance.now(), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    while (busy() && performance.now() - t < 12000) await wait(20);
+    // what has arrived goes to the graphics card while the rest is on its way
+    for (const sent = new Set<THREE.Texture>(); busy() && performance.now() - t < 12000;) {
+      const next = [...texturesOf(this.root)].find((x) => !sent.has(x));
+      if (next) { sent.add(next); this.renderer.initTexture(next); }
+      await wait(next ? 0 : 15);
+      if (this.framedKey !== key) return;
+    }
     if (this.framedKey !== key) return; // another view was opened meanwhile, and looks after the cover itself
     await Promise.race([this.ready(), wait(5000)]).catch(() => {});
     if (this.framedKey !== key) return;
@@ -461,7 +467,7 @@ export class ThreeView {
    *  time when the page has nothing else to do, so that 3D opens at once. Stops when 3D is opened before it is done. */
   async ahead(f: Floor) {
     const free = () => new Promise<void>((r) => requestIdleCallback(() => r())), stop = () => this.active;
-    const some = new THREE.Group(), textures = new Set<THREE.Texture>(), sheet = new THREE.PlaneGeometry();
+    const some = new THREE.Group(), sheet = new THREE.PlaneGeometry();
     // the finishes of the floors and walls first: only their materials count here
     for (const m of new Set([...f.rooms.map((r) => this.floorMaterial(r)), this.facadeMaterial(), innerMat(), glassMat()])) { const k = new THREE.Mesh(sheet, m); k.receiveShadow = true; some.add(k); }
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
@@ -476,8 +482,19 @@ export class ThreeView {
     const made = this.ready();
     some.removeFromParent();
     await made;
-    some.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t) textures.add(t); });
-    for (const t of textures) { await free(); if (stop()) return; this.renderer.initTexture(t); }
+    for (const t of texturesOf(some)) { await free(); if (stop()) return; this.renderer.initTexture(t); }
+    // the first time something is drawn takes the graphics card far longer than later on: do it now, piece by piece and out of sight
+    some.traverse((o) => { o.frustumCulled = false; });
+    for (const o of [...some.children]) {
+      await free();
+      if (stop()) return;
+      this.scene.add(o);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.quick.render();
+      o.removeFromParent();
+    }
+    await free();
+    if (!stop()) this.composer.render();
   }
 
   private buildFloor(f: Floor, e: number, mode: ViewMode, editable = false): THREE.Group {
@@ -1214,6 +1231,16 @@ function slideChairs(g: THREE.Group, by: number) {
     const k = o.userData.chair as { ax: number; az: number; along: number; px: number; pz: number } | undefined;
     if (k) o.position.set(k.px + k.ax * (k.along + by), o.position.y, k.pz + k.az * (k.along + by));
   });
+}
+
+/** The textures that have arrived for the materials in here. */
+function texturesOf(root: THREE.Object3D): Set<THREE.Texture> {
+  const all = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t?.image) all.add(t);
+  });
+  return all;
 }
 
 function largestRoom(f: Floor): Room | undefined {
