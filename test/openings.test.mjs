@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
-const { OpeningMove, newOpening, changeKind, resizeOpening } = await vite.ssrLoadModule('/src/openings.ts');
+const { OpeningResize, OpeningMove, newOpening, changeKind, resizeOpening } = await vite.ssrLoadModule('/src/openings.ts');
 
 const { TYPES, designsFor, leafParts, sashes, isGlazed, openingSpan } = await vite.ssrLoadModule('/src/joinery.ts');
 
@@ -83,4 +83,19 @@ test('every design fits inside its door or window', () => {
     for (const p of parts) assert.ok(p.x > -1e-6 && p.y > -1e-6 && p.x + p.w < width + 1e-6 && p.y + p.h < h + 1e-6, `${kind} ${id} ${JSON.stringify(p)}`);
   }
   assert.ok(isGlazed({ kind: 'door', style: 'glazed' })); assert.ok(!isGlazed({ kind: 'door' }));
+});
+
+test('dragging an end changes the width and leaves the other end in place', () => {
+  const f = plan(), o = f.openings[0]; // from 1.55 to 2.45 on a 4 m wall
+  const b = new OpeningResize(f, o, 'b', { x: 2.47, y: 0 });
+  b.to({ x: 2.68, y: 0.5 }, 0.05); near(o.width, 1.1); near(o.t * 4 - o.width / 2, 1.55);
+  b.to({ x: 9, y: 0 }, 0.05); near(o.width, 1.25); // the widest a hinged door gets
+  b.to({ x: 0, y: 0 }, 0.05); near(o.width, 0.5); near(o.t * 4 - o.width / 2, 1.55);
+});
+
+test('an end stops at the corner and at the next opening', () => {
+  const f = plan(), o = f.openings[0]; o.kind = 'window';
+  f.openings.push({ id: 'win', wallId: 'top', t: 0.75, width: 1, kind: 'window' });
+  new OpeningResize(f, o, 'b', { x: 2.45, y: 0 }).to({ x: 3.5, y: 0 }, 0.05); near(o.t * 4 + o.width / 2, 2.5);
+  new OpeningResize(f, o, 'a', { x: 1.55, y: 0 }).to({ x: -1, y: 0 }, 0.05); near(o.t * 4 - o.width / 2, 0.05); near(o.t * 4 + o.width / 2, 2.5);
 });

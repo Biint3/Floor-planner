@@ -1650,6 +1650,10 @@ function syncAll(reason: string) {
     // the length field follows the wall being dragged
     const id = ui.selection.id, w = f.walls.find((x) => x.id === id), len = document.querySelector<HTMLInputElement>('.p-len');
     if (w && len) len.value = wallLen(w).toFixed(2);
+  } else if (ui.selection?.type === 'opening') {
+    // and the width field a door or window being resized
+    const id = ui.selection.id, o = f.openings.find((x) => x.id === id), width = document.querySelector<HTMLInputElement>('.op-panel .p-w');
+    if (o && width) width.value = String(o.width);
   }
   placeItemBar();
 }

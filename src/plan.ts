@@ -27,7 +27,7 @@ import {
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { LEAF, openingSvg } from './openingpics';
-import { doorLeaves, newOpening, OpeningMove } from './openings';
+import { doorLeaves, newOpening, OpeningMove, OpeningResize } from './openings';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
@@ -53,6 +53,7 @@ type Drag =
   | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; move: WallMove; moved: boolean }
   | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; move: WallMove; moved: boolean }
   | { kind: 'roomVertex'; roomId: string; index: number; orig: Pt[]; moved: boolean }
+  | { kind: 'openingEnd'; id: string; start: Pt; resize: OpeningResize; moved: boolean }
   | { kind: 'opening'; id: string; start: Pt; move: OpeningMove; moved: boolean }
   | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean };
 
@@ -298,6 +299,13 @@ export class PlanView {
         tags.push({ x: m.x + n.x * px(18) - px(28), y: m.y + n.y * px(18) - px(8), w: px(56), h: px(16) });
       }
     }
+    if (sel?.type === 'opening' && !store.readOnly) {
+      const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
+      if (o && w) {
+        const d = wallDir(w), rot = (Math.atan2(d.y, d.x) * 180) / Math.PI, k = px(9);
+        for (const p of openingEnds(w, o)) out.push(`<rect class="rs-handle" x="${-k / 2}" y="${-k / 2}" width="${k}" height="${k}" rx="${px(2)}" transform="translate(${p.x} ${p.y}) rotate(${rot})" style="cursor:${resizeCursor(1, 0, rot)}"><title>Drag to change the width</title></rect>`);
+      }
+    }
     out.push(this.liveDims(f, tags));
     if (sel?.type === 'room') {
       const r = f.rooms.find((x) => x.id === sel.id);
@@ -452,6 +460,14 @@ export class PlanView {
         s += `<g class="live-dim"><line x1="${l.a.x}" y1="${l.a.y}" x2="${l.b.x}" y2="${l.b.y}"/>${[l.a, l.b].map((p) => `<line x1="${p.x - dir.x * tk}" y1="${p.y - dir.y * tk}" x2="${p.x + dir.x * tk}" y2="${p.y + dir.y * tk}"/>`).join('')}</g>`;
         s += this.label(t, l.m.x, l.m.y);
         tags.push({ x: l.m.x - hw, y: l.m.y - hh, w: hw * 2, h: hh * 2 });
+      }
+    } else if (d.kind === 'openingEnd') {
+      const o = f.openings.find((x) => x.id === d.id), w = o && f.walls.find((x) => x.id === o.wallId);
+      if (o && w) {
+        // on the side a door doesn't swing to
+        const t = text(o.width, d.resize.before), n = wallNormal(w), k = -(o.side ?? 1), c = lerp(w.a, w.b, o.t);
+        const off = w.thickness / 2 + px(Math.abs(n.x) * (t.length * 3.1 + 12) + Math.abs(n.y) * 18);
+        s += this.label(t, c.x + n.x * k * off, c.y + n.y * k * off);
       }
     } else if (d.kind === 'vertex') {
       for (const w of new Set(d.points.map((x) => x.w))) {
@@ -835,6 +851,19 @@ export class PlanView {
         }
       }
     }
+    if (sel?.type === 'opening') {
+      const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
+      if (o && w) {
+        // a finger needs more room; a narrow one keeps its middle for moving it
+        const reach = Math.min((e.pointerType === 'touch' ? 16 : 8) / this.s, o.width * 0.3);
+        const ds = openingEnds(w, o).map((q) => dist(p, q)), i = ds[0] <= ds[1] ? 0 : 1;
+        if (ds[i] < reach) {
+          store.checkpoint();
+          this.drag = { kind: 'openingEnd', id: o.id, start: p, resize: new OpeningResize(f, o, i ? 'b' : 'a', p), moved: false };
+          return;
+        }
+      }
+    }
     if (sel?.type === 'furniture') {
       const fu = f.furniture.find((x) => x.id === sel.id);
       const h = fu && this.hitHandle(fu, p);
@@ -980,6 +1009,11 @@ export class PlanView {
           r.poly[d.index] = this.snapPoint(p, null, e.shiftKey, { corner: r.poly[d.index] });
           d.moved = true; store.changed('drag'); return;
         }
+        case 'openingEnd': {
+          if (!d.moved && dist(p, d.start) < 3 / this.s) return;
+          d.resize.to(p, e.shiftKey ? 0.01 : 0.05);
+          d.moved = true; store.changed('drag'); return;
+        }
         case 'opening': {
           // a click with a shaky hand only selects it
           if (!d.moved && dist(p, d.start) < 3 / this.s) return;
@@ -1098,6 +1132,12 @@ export class PlanView {
 // ---------------------------------------------------------------- helpers
 
 const HANDLES: [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+
+/** The two ends of a door or window, on the middle line of its wall. */
+function openingEnds(w: Wall, o: Opening): [Pt, Pt] {
+  const h = o.width / 2 / wallLen(w);
+  return [lerp(w.a, w.b, o.t - h), lerp(w.a, w.b, o.t + h)];
+}
 
 /** Resize cursor that matches a handle's direction on screen, whatever the item's rotation. */
 function resizeCursor(hx: number, hy: number, rot: number): string {
