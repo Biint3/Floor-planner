@@ -1187,7 +1187,7 @@ export class ThreeView {
               fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
               if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
               if (to.z !== undefined) fu.z = to.z;
-              d.riders.follow(); putDown(store.floor, fu);
+              d.riders.follow(); putDown(store.floor, fu, true);
             }
             store.ui.selection = { type: 'furniture', id: d.id };
           });

@@ -60,8 +60,11 @@ export function duplicateThing(f: Floor, fu: Furniture): Furniture {
   return c;
 }
 
-/** A small thing is let go: it stands on what is there, and what that was shown with can be moved from then on. */
-export function putDown(f: Floor, fu: Furniture) {
-  const on = settle(f, fu);
-  if (on && DEF[fu.kind]?.onTop) unpack(f, on);
+/** A small thing is let go: it stands on what is there, and what that was shown with can be moved from then on. When
+ *  only the place in the plan was picked, not the shelf (`aimed`), it goes to one where nothing is in the way. */
+export function putDown(f: Floor, fu: Furniture, aimed = false) {
+  const chosen = aimed || !!hostOf(f, fu), on = settle(f, fu);
+  if (!on || !DEF[fu.kind]?.onTop || !unpack(f, on).length || chosen) return;
+  delete fu.z;
+  settle(f, fu);
 }

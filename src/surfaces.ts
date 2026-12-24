@@ -106,10 +106,14 @@ export function placesFor(f: Floor, fu: Furniture): Place[] {
     return surfacesOf(b).filter((s) => q.x >= s.x0 - 0.001 && q.x <= s.x1 + 0.001 && q.y >= s.y0 - 0.001 && q.y <= s.y1 + 0.001).map((board) => ({ z: board.z, on: b, board }));
   }).filter((p, i, all) => all.findIndex((q) => q.z === p.z && q.on === p.on) === i).sort((a, b) => a.z - b.z);
 }
-/** The one it goes to by itself: where it is when that is one of them, else the highest up to chest height it fits on. */
+/** Something else stands at that place already. */
+const taken = (f: Floor, fu: Furniture, z: number) => f.furniture.some((o) => o !== fu && o.id !== fu.id && standsOn(o.kind) && near(baseOf(o), z) && Math.hypot(o.x - fu.x, o.y - fu.y) < (Math.min(o.w, o.d) + Math.min(fu.w, fu.d)) / 2 - 0.01);
+/** The one it goes to by itself: where it is when that is one of them, else the highest up to chest height it fits on,
+ *  a free one first. */
 function placeFor(f: Floor, fu: Furniture): Place | null {
   const all = placesFor(f, fu), z = baseOf(fu), h = heightOf(fu);
-  return all.find((p) => near(p.z, z)) ?? all.filter((p) => p.z <= 1.3 && p.board.room >= h).pop() ?? all.filter((p) => p.z <= 1.3).pop() ?? all[0] ?? null;
+  const fits = all.filter((p) => p.board.room >= h), low = fits.filter((p) => p.z <= 1.3), free = (l: Place[]) => l.filter((p) => !taken(f, fu, p.z)).pop();
+  return all.find((p) => near(p.z, z)) ?? free(low) ?? free(fits) ?? low.pop() ?? all.filter((p) => p.z <= 1.3).pop() ?? all[0] ?? null;
 }
 /** What a small piece stands on now, if anything: of two tables pushed into each other, the one whose middle is nearer. */
 export function hostOf(f: Floor, fu: Furniture): Furniture | null {
