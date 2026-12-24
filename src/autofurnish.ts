@@ -5,6 +5,7 @@
 // chosen interior style (styles.ts).
 
 import { bikeFootprint, defaultBikeZ, myBikes } from './bikes';
+import { STRUCTURE } from './structure';
 import { isBase, isUnit, UNITS } from './units';
 import { isOpenPlanKitchen, roomTypeFromName } from './danish';
 import { DEF } from './furniture';
@@ -1343,7 +1344,7 @@ function placeBikeWall(ctx: Ctx): boolean {
 }
 
 /** Kinds the furnisher never removes or restyles: the building's own parts and the user's bikes. */
-export const KEEP_KINDS = new Set(['stairs', 'radiator', ...UNITS.map((u) => u.kind)]);
+export const KEEP_KINDS = new Set([...STRUCTURE.map((s) => s.kind), 'radiator', ...UNITS.map((u) => u.kind)]);
 export const keepOnRefurnish = (fu: Furniture) => !!fu.fixed || KEEP_KINDS.has(fu.kind) || fu.kind.startsWith('bike-') && !!fu.bikeId;
 
 /** Furnish the given rooms of a floor. */

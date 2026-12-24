@@ -22,6 +22,7 @@ const CHROME = L('Chrome', 'chrome', '#d5d9dc'), BRASS = L('Brass', 'brass', '#b
 const GLOSS_WHITE = L('White', 'gloss', '#f4f3f0'), GLOSS_BLACK = L('Black', 'gloss', '#26272a');
 const MARBLE = L('Marble', 'marble', '#ebe9e5');
 const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')];
+const COLUMN = [OAK, PALE, WALNUT, BLACK_OAK, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
 const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
 const BEDDING = [L('Olive knit', 'knit', '#5d7f3a'), L('Sand knit', 'knit', '#c9b797'), L('Terracotta knit', 'knit', '#b5603f'), L('Dusty blue knit', 'knit', '#6d8aa3'), L('Charcoal knit', 'knit', '#4a4c50')];
@@ -44,6 +45,8 @@ const LOOKS: Record<string, Look[]> = {
   'bunk-bed': [L('Light ash', 'light', '#d9bd95'), OAK, WHITE, L('Dusty blue', 'paint', '#7f97a8')],
   'coffee-table': [...WOODS.slice(0, 4), MARBLE], 'coffee-round': [...WOODS.slice(0, 4), MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE],
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
+  column: COLUMN, 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
+  'stairs-l': WOODS, 'stairs-u': WOODS, 'stairs-spiral': [...WOODS, BLACK_METAL],
   chair: WOODS, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS, bookshelf: WOODS, 'shoe-rack': WOODS, 'coat-hooks': WOODS, stairs: WOODS,
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE],
   dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: [WHITE, CASHMERE, SAGE, OAK, WALNUT], vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],

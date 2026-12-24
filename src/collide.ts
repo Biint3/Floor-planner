@@ -6,6 +6,7 @@ import { DEF } from './furniture';
 import { isBike } from './bikes';
 import { pointInPoly, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Pt } from './model';
 import { detectRooms } from './rooms';
+import { isStructure } from './structure';
 
 type Box = Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>;
 
@@ -55,10 +56,10 @@ function overlaps(a: Pt[], b: Pt[]): boolean {
   return true;
 }
 
-/** Items that walls stop: not wall- or ceiling-mounted pieces, wall-hung bikes or stairs. */
+/** Items that walls stop: not wall- or ceiling-mounted pieces, wall-hung bikes, stairs or columns (those may stand in a wall). */
 export function wallsStop(fu: Furniture): boolean {
   const def = DEF[fu.kind];
-  if (!def || def.wall || def.ceiling || fu.kind === 'stairs' || fu.kind === 'car') return false;
+  if (!def || def.wall || def.ceiling || isStructure(fu.kind) || fu.kind === 'car') return false;
   if (isBike(fu.kind) && fu.mount && fu.mount !== 'floor') return false;
   return true;
 }

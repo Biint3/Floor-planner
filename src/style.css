@@ -939,3 +939,14 @@ body.embed .variants, body.embed .case-link { display: none; }
   .case-rows .case-more { grid-column: 3; }
   .case-rows .case-vars, .case-rows .case-in { grid-column: 2; grid-row: auto; }
 }
+
+/* columns and stairs */
+.plan-svg .fu .over-line { fill: none; stroke: #222; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.stair-over { pointer-events: none; }
+.type-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.type-row button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 11px; cursor: pointer; }
+.type-row button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.type-row svg { width: 34px; height: 34px; }
+.item-panel ~ .panel .seg { display: flex; }
+.item-panel ~ .panel .seg button { flex: 1; justify-content: center; padding: 5px 4px; }
+.fu-thumb .fu .arrow { fill: none; stroke: #222; }

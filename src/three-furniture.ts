@@ -72,7 +72,7 @@ const KEEP = 160;
 /** What a piece looks like depends on this, and on nothing else about the item. */
 export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): string {
   const it = myItem(f.kind), m = modelInfo(f.kind);
-  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
+  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, f.h, f.trim, f.stairs && JSON.stringify(f.stairs), floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
 }
 
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */

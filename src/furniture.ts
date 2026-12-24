@@ -2,13 +2,14 @@
 // the "back" of each piece is at y = -d/2 (the side that goes against a wall).
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
-import type { BikeMount } from './model';
+import type { BikeMount, Furniture } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { SHOP_ITEMS, shopItem } from './shops';
+import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items' | 'From shops';
+  | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Structure' | 'Other' | 'My items' | 'From shops';
 
 export interface FurnitureDef {
   kind: string;
@@ -96,7 +97,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'gear-locker', label: 'Gear locker', da: 'Udstyrsskab', w: 0.8, d: 0.5, h: 1.9, cat: 'Bike storage & gear' },
   { kind: 'bike-shelter', label: 'Bike shelter', da: 'Cykeloverdækning', w: 2.6, d: 2.0, h: 2.1, cat: 'Bike storage & gear' },
   { kind: 'balcony-bbq', label: 'Balcony BBQ', da: 'Altangrill', w: 0.95, d: 0.5, h: 1.0, cat: 'Outdoor' },
-  { kind: 'stairs', label: 'Stairs', da: 'Trappe', w: 1.0, d: 2.8, h: 2.8, cat: 'Other' },
+  ...STRUCTURE,
   { kind: 'car', label: 'Car', da: 'Bil', w: 1.85, d: 4.5, h: 1.5, cat: 'Other' },
   ...SHOP_ITEMS,
 ];
@@ -106,11 +107,11 @@ const KIND_COLOR: Record<string, string> = {
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
-  'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32',
+  'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
   Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', 'Kitchen units': '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
-  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Other: '#e3ddd3', 'My items': '#d9cbb5', 'From shops': '#e7dccd',
+  'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Structure: '#c69a66', Other: '#e3ddd3', 'My items': '#d9cbb5', 'From shops': '#e7dccd',
 };
 /** Colour presets offered in the properties panel. */
 export const FURNITURE_COLORS: [string, string][] = [
@@ -177,12 +178,13 @@ function chairsAround(w: number, d: number, round: boolean, gap: number): string
 }
 
 /** SVG markup for a furniture symbol in local coordinates (metres). */
-export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string, chairGap?: number): string {
+export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string, chairGap?: number, own?: Furniture): string {
   const gap = chairGapOf({ kind, chairGap });
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   const shop = shopItem(kind);
   if (shop) return shop.symbol(w, d);
+  if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;
@@ -410,13 +412,6 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       let s = r(x0, y0, w, d, 'class="soft" stroke-dasharray="4 3"');
       s += r(x0, y0, 0.08, 0.08) + r(-x0 - 0.08, y0, 0.08, 0.08) + r(x0, -y0 - 0.08, 0.08, 0.08) + r(-x0 - 0.08, -y0 - 0.08, 0.08, 0.08);
       return s + l(x0, y0 + 0.02, -x0, y0 + 0.02);
-    }
-    case 'stairs': {
-      const steps = Math.max(3, Math.round(d / 0.27));
-      let s = r(x0, y0, w, d, 'class="m-wood-l"');
-      for (let i = 1; i < steps; i++) s += r(x0, y0 + (d / steps) * i - 0.012, w, 0.024, 'class="m-wood"');
-      s += `<path d="M0 ${-y0 - 0.15} L0 ${y0 + 0.25} M-0.08 ${y0 + 0.38} L0 ${y0 + 0.22} L0.08 ${y0 + 0.38}" fill="none" class="arrow"/>`;
-      return s;
     }
     case 'balcony-bbq': {
       // compact lidded grill on a cart: fold-out side shelves, grate in the middle, knobs at the front (+y)

@@ -15,6 +15,7 @@ import {
 } from './model';
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
+import { isStairs, isStructure } from './structure';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } from './textures';
@@ -476,7 +477,8 @@ export class ThreeView {
     if (mode !== 'exterior') this.buildSlopes(g, f, mode);
 
     // Furniture
-    if (store.ui.showFurniture) for (const fu of f.furniture) {
+    for (const fu of f.furniture) {
+      if (!store.ui.showFurniture && !isStructure(fu.kind)) continue;
       const fg = buildFurniture(fu, H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
@@ -942,7 +944,7 @@ export class ThreeView {
       void L;
     }
     for (const fu of f.furniture) {
-      if (fu.kind.startsWith('rug') || fu.kind === 'stairs') continue;
+      if (fu.kind.startsWith('rug') || isStairs(fu.kind)) continue;
       const r = Math.min(fu.w, fu.d) / 2;
       const a = (fu.rot * Math.PI) / 180;
       const along = Math.max(fu.w, fu.d) / 2 - r;

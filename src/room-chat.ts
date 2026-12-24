@@ -3,6 +3,7 @@
 // now, the furniture we can draw), the user pastes Claude's JSON reply back, and the designer's own
 // checks test it before anything is placed. Problems go back to Claude as a short fix-up message.
 
+import { STRUCTURE } from './structure';
 import { isUnit } from './units';
 import { checkLayout, roomFrame, type RoomFrame } from './autofurnish';
 import { myBikes } from './bikes';
@@ -14,7 +15,7 @@ import { dress, type InteriorStyle } from './styles';
 const WALLS = ['n', 'e', 's', 'w'] as const;
 const WALL = { n: 'North', e: 'East', s: 'South', w: 'West' } as const;
 /** Kinds Claude may not add: the building's own parts. */
-const NOT_OFFERED = new Set(['stairs', 'radiator', 'car', 'bike-shelter', 'kitchen-run', 'kitchen-tall']);
+const NOT_OFFERED = new Set([...STRUCTURE.map((s) => s.kind), 'radiator', 'car', 'bike-shelter', 'kitchen-run', 'kitchen-tall']);
 const m = (v: number) => +v.toFixed(2);
 
 export interface ChatRedesign {
