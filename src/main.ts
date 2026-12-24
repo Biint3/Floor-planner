@@ -25,6 +25,7 @@ import {
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
+import { WallMove } from './wallmove';
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
@@ -847,8 +848,10 @@ function bindProps(side: HTMLElement) {
         const old = wallLen(w);
         const ox = w.b.x, oy = w.b.y;
         const nb = { x: w.a.x + ((w.b.x - w.a.x) / old) * L, y: w.a.y + ((w.b.y - w.a.y) / old) * L };
-        for (const o of f.walls) for (const k of ['a', 'b'] as const) if (o !== w && Math.abs(o[k].x - ox) < 1e-3 && Math.abs(o[k].y - oy) < 1e-3) o[k] = { ...nb };
-        w.b = nb;
+        const ends = f.walls.flatMap((o) => (['a', 'b'] as const).filter((k) => (o === w ? k === 'b' : Math.abs(o[k].x - ox) < 1e-3 && Math.abs(o[k].y - oy) < 1e-3)).map((end) => ({ w: o, end })));
+        const move = new WallMove(f, ends);
+        for (const e of ends) e.w[e.end] = { ...nb };
+        move.follow();
       });
     };
     q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
@@ -1588,6 +1591,11 @@ function syncAll(reason: string) {
   $('.walk-help').hidden = ui.view !== 'walk';
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();
+  else if (ui.selection?.type === 'wall') {
+    // the length field follows the wall being dragged
+    const id = ui.selection.id, w = f.walls.find((x) => x.id === id), len = document.querySelector<HTMLInputElement>('.p-len');
+    if (w && len) len.value = wallLen(w).toFixed(2);
+  }
   placeItemBar();
 }
 
