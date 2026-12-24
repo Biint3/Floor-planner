@@ -103,13 +103,17 @@ export interface Furniture {
   /** Part of the home as drawn on the imported plan (kitchen units, toilet, built-in wardrobes):
    *  the interior designer keeps it where it is and furnishes around it. */
   fixed?: boolean;
-  /** Columns and stairs: how high they go (m). Unset: up to the ceiling. */
+  /** Columns, stairs and pieces made to measure (see homeware.ts): how high they are (m). Unset: up to the ceiling, or as in the catalogue. */
   h?: number;
   /** Columns: with a base and a top. */
   trim?: boolean;
   stairs?: StairOpts;
-  /** Projector screen: pulled down (true, the default) or rolled up into its case. */
+  /** Projector screen: pulled down (true, the default) or rolled up into its case. Curtains: drawn (true) or open (the default). */
   down?: boolean;
+  /** Tables and shelves: without the lamps, books and vases they are shown with, so there is room for one's own. */
+  bare?: boolean;
+  /** Pictures: which one hangs in the frame. */
+  motif?: number;
 }
 
 /** How stairs are made (see structure.ts); what is unset gets the usual for its kind. */

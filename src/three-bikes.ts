@@ -545,6 +545,7 @@ function gear(f: Furniture, H: number): THREE.Group | null {
     case 'wall-shelf': {
       board(g, w, 0.025, d, P.wood(), 0, z0, 0, 'x', 0.005);
       for (const sx of [-w / 2 + 0.1, w / 2 - 0.1]) path(g, [v(sx, z0 - 0.17, wallZ + 0.006), v(sx, z0 - 0.007, wallZ + 0.006), v(sx, z0 - 0.007, d / 2 - 0.04)], 0.0065, P.dark(), 0.015);
+      if (f.bare) return g;
       const y = z0 + 0.025; basket(g, -w / 2 + 0.2, y, 0, 0.3, 0.17, d * 0.8);
       board(g, 0.2, 0.1, d * 0.62, enamel('#3f6b52', 0.4), -w / 2 + 0.48, y, 0, 'x', 0.008); board(g, 0.204, 0.02, d * 0.64, enamel('#3f6b52', 0.4), -w / 2 + 0.48, y + 0.1, 0, 'x', 0.007);
       turned(g, [[0, 0], [0.035, 0], [0.037, 0.13], [0.022, 0.155], [0.02, 0.185], [0, 0.187]], enamel('#3f8fc9', 0.3), w / 2 - 0.27, y, 0, 28); turned(g, [[0, 0], [0.03, 0], [0.03, 0.12], [0.012, 0.135], [0.012, 0.16], [0, 0.16]], plastic('#e0b63a'), w / 2 - 0.19, y, 0.01, 24);

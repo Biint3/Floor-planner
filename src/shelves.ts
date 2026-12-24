@@ -17,8 +17,8 @@ export interface Shelf { id: string; label: string; icon: string; groups: [label
 export const SHELVES: Shelf[] = [
   { id: 'living', label: 'Living', icon: '🛋', groups: [
     ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair']],
-    ['Coffee tables', ['coffee-table', 'coffee-round']],
-    ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'wall-shelf']],
+    ['Coffee & side tables', ['coffee-table', 'coffee-round', 'side-table', 'tray-table', 'console-table', 'pouf']],
+    ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
     ['Projector', ['projector', 'projector-ceiling', 'projector-screen']],
     ['Heating', ['wood-stove', 'radiator']],
   ] },
@@ -32,6 +32,7 @@ export const SHELVES: Shelf[] = [
     ['Base cabinets', ['unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop']],
     ['Wall cabinets', ['unit-wall', 'unit-wall-glass', 'unit-wall-open', 'unit-wall-corner']],
     ['Tall cabinets', ['unit-larder', 'unit-tall-oven', 'unit-tall-fridge']],
+    ['On the counter', ['jars', 'cutting-boards', 'fruit-bowl', 'plant-small']],
   ] },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏', groups: [
     ['Beds', ['bed-double', 'bed-single', 'bunk-bed', 'bed-wall']],
@@ -41,7 +42,8 @@ export const SHELVES: Shelf[] = [
   { id: 'office', label: 'Office', icon: '💻', groups: [
     ['Desks', ['desk']],
     ['Desk chairs', ['office-chair']],
-    ['Storage', ['bookshelf', 'wall-shelf']],
+    ['Storage', ['bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'wall-shelf', 'trolley']],
+    ['Desk lamps', ['table-lamp', 'dome-lamp']],
   ] },
   { id: 'bath', label: 'Bath', icon: '🛁', groups: [
     ['Bathroom', ['toilet', 'vanity', 'shower', 'bathtub']],
@@ -51,10 +53,22 @@ export const SHELVES: Shelf[] = [
     ['Entry', ['coat-hooks', 'shoe-rack', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'pram']],
     ['Laundry', ['washer', 'dryer', 'utility-counter', 'drying-rack']],
   ] },
-  { id: 'decor', label: 'Lamps & decor', icon: '💡', groups: [
-    ['Lamps', ['floor-lamp', 'pendant']],
+  { id: 'lights', label: 'Lights', icon: '💡', groups: [
+    ['Pendants', ['pendant', 'pendant-globe', 'pendant-woven', 'pendant-linear']],
+    ['Table lamps', ['table-lamp', 'dome-lamp']],
+    ['Floor lamps', ['floor-lamp', 'reading-lamp']],
+    ['Wall lamps', ['wall-lamp', 'led-strip']],
+    ['On the ceiling', ['ceiling-lamp', 'ceiling-spot', 'spot-bar', 'ceiling-fan']],
+  ] },
+  { id: 'decor', label: 'Decor', icon: '🪴', groups: [
+    ['Pictures & clocks', ['wall-art', 'gallery-wall', 'wall-clock']],
+    ['Mirrors', ['mirror-round', 'mirror-tall']],
+    ['Curtains & wall panels', ['curtains', 'slat-panel']],
     ['Rugs', ['rug', 'rug-round']],
-    ['Plants', ['plant']],
+    ['Plants', ['plant', 'plant-palm', 'plant-strelitzia', 'plant-olive', 'plant-small']],
+    ['Vases & bowls', ['vase', 'vase-twigs', 'floor-vase', 'fruit-bowl']],
+    ['For shelves & tables', ['book-stack', 'book-row', 'candles', 'tray', 'beads', 'sculpture', 'jars', 'cutting-boards']],
+    ['Baskets & cushions', ['basket', 'cushion', 'pouf']],
   ] },
   { id: 'bikes', label: 'Bikes', icon: '🚲', groups: [
     ['Bikes', []],
@@ -72,7 +86,7 @@ export const SHELVES: Shelf[] = [
 
 /** Where items of a category go when no group lists them. */
 const HOME: Record<FurnitureCat, [shelf: string, group: string]> = {
-  Living: ['living', 'More'], Dining: ['dining', 'Tables'], Kitchen: ['kitchen', 'Appliances'], 'Kitchen units': ['kitchen', 'Base cabinets'],
+  Living: ['living', 'More'], Lighting: ['lights', 'More'], Decor: ['decor', 'More'], Dining: ['dining', 'Tables'], Kitchen: ['kitchen', 'Appliances'], 'Kitchen units': ['kitchen', 'Base cabinets'],
   Bedroom: ['bedroom', 'More'], Bath: ['bath', 'Bathroom'], 'Entry & utility': ['utility', 'More'], Bikes: ['bikes', 'Bikes'],
   'Bike storage & gear': ['bikes', 'Tools & gear'], Outdoor: ['outdoor', 'Balcony & terrace'], Structure: ['structure', 'Columns'],
   Other: ['outdoor', 'More'], 'My items': ['mine', ''], 'From shops': ['shops', ''],
@@ -87,7 +101,14 @@ const SYNONYMS: Record<string, string> = {
   'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator', 'unit-fridge': 'refrigerator mini fridge undercounter',
   'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
-  'coat-hooks': 'coat rack hanger', pram: 'stroller baby', 'balcony-bbq': 'grill barbecue',
+  'coat-hooks': 'coat rack hanger',
+  'cube-shelf': 'bookcase kallax shelving room divider rumdeler', 'shelf-system': 'bookcase string ladder shelving wall unit reolsystem', 'floating-shelf': 'wall shelf væghylde lack', 'picture-ledge': 'photo shelf', 'console-table': 'hallway table entry sidebord',
+  'side-table': 'drum round table bedside sofabord', 'tray-table': 'round side table sofabord', trolley: 'cart bar', pouf: 'ottoman footstool stool skammel',
+  'table-lamp': 'light bedside desk sengelampe', 'dome-lamp': 'light mushroom desk svampelampe', 'reading-lamp': 'light floor lamp gulvlampe', 'wall-lamp': 'light sconce', 'pendant-globe': 'light ceiling lamp ball glass loftlampe', 'pendant-woven': 'light ceiling lamp rattan bamboo wicker loftlampe', 'pendant-linear': 'light ceiling lamp bar dining led loftlampe',
+  'ceiling-lamp': 'light flush plafond', 'ceiling-spot': 'light spotlight downlight', 'spot-bar': 'light spotlight track rail', 'led-strip': 'light cove', 'ceiling-fan': 'light ventilator',
+  'wall-art': 'picture print poster painting frame plakat ramme', 'gallery-wall': 'pictures prints posters paintings frames plakater', 'mirror-round': 'mirror', 'mirror-tall': 'mirror full length arch', 'wall-clock': 'clock ur', 'slat-panel': 'acoustic panel slats lamella akustikpanel trælameller',
+  curtains: 'drapes sheer blinds window', 'plant-palm': 'plant kentia areca', 'plant-strelitzia': 'plant banana', 'plant-olive': 'plant tree', 'plant-small': 'plant herb potteplante', 'floor-vase': 'pampas dried', 'vase-twigs': 'branches flowers', vase: 'flowers', 'book-stack': 'coffee table books', 'book-row': 'books',
+  'fruit-bowl': 'bowl', candles: 'candle holder', tray: 'decor', beads: 'decor garland', sculpture: 'art figure ornament figur', jars: 'kitchen utensils containers', 'cutting-boards': 'chopping board kitchen skærebræt', cushion: 'pillow throw pillow', basket: 'storage laundry vasketøjskurv', pram: 'stroller baby', 'balcony-bbq': 'grill barbecue',
 };
 
 /** The shelves with the items that stand on them now (the catalogue grows with my items); empty groups are left out. */
