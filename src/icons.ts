@@ -6,6 +6,7 @@ const ICON: Record<string, string> = {
   door: '<path d="M5.5 7a9.5 9.5 0 0 1 9 9.5h-9z" fill="currentColor" fill-opacity=".12" stroke="none"/><path d="M5.5 7a9.5 9.5 0 0 1 9 9.5" stroke-width="1.1"/><path d="M5.5 16.5V5.5M2.5 16.5h3M14.5 16.5h3" stroke-width="2"/>',
   window: '<path d="M4.5 3h11v12.5h-11z" fill="currentColor" fill-opacity=".12"/><path d="M10 3v12.5M4.5 9h11M3 17h14"/>',
   furniture: '<path d="M5 9V6.5A1.5 1.5 0 0 1 6.5 5h7A1.5 1.5 0 0 1 15 6.5V9"/><path d="M3 10.5a1.5 1.5 0 0 1 3 0V12h8v-1.5a1.5 1.5 0 0 1 3 0V15H3z" fill="currentColor" fill-opacity=".14"/><path d="M5 15v1.5M15 15v1.5"/>',
+  paint: '<path d="M4 3.5h10.5v4.5H4z" fill="currentColor" fill-opacity=".16"/><path d="M14.5 5.7H17v4.8h-7v2.3"/><path d="M8.7 12.8h2.6v4.7H8.7z"/>',
   measure: '<path d="M3 14l11-11 3 3L6 17z"/><path d="M6 11l1.5 1.5M8.5 8.5L10 10M11 6l1.5 1.5"/>',
   calibrate: '<path d="M3 5v10M17 5v10M5.5 10h9M7.5 8l-2 2 2 2M12.5 8l2 2-2 2"/>',
   pan: '<g transform="scale(.8333)" stroke-width="1.8"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>',

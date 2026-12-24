@@ -6,9 +6,10 @@ import { bake, bar, blackMetal, board, disc, drum, metal, paint, rod, sub, surfa
 import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, type Part, type Sash } from './joinery';
 import { FRAME, foldRuns } from './openings';
 import { buildRailing } from './three-rails';
-import { endpointConnected, pointInPoly, wallDir, wallLen, wallNormal, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
+import { facesOf, flushNext, outerSide, paintOf, type Face, type Side } from './paint';
+import { endpointConnected, projectOnSegment, wallDir, wallLen, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
-export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material }
+export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material; paint: (color: string) => THREE.Material }
 
 const white = () => paint('#f3f1ec', 0.42);
 const finish = (o: Opening, exterior: boolean) => { const l = finishOf(o, exterior); return surface(l.mat, l.color); };
@@ -30,45 +31,98 @@ class Quads {
 }
 const solid = (m: THREE.Mesh) => { m.castShadow = m.receiveShadow = true; return m; };
 
+/** One side of a wall from u0 to u1, with its openings cut out, in the wall's own frame. */
+export function faceGeometry(f: Floor, w: Wall, H: number, side: Side, u0: number, u1: number, off = 0): THREE.BufferGeometry {
+  const s = new THREE.Shape(), holes = wallSolidSpans(f, w).holes.filter((h) => h.e > u0 && h.s < u1), z = w.thickness / 2 + off;
+  s.moveTo(u0, 0);
+  for (const { o, s: a, e: b } of holes) if (o.kind !== 'window') { const top = Math.min(openingSpan(o, H)[1], H - 0.001); s.lineTo(a, 0); s.lineTo(a, top); s.lineTo(b, top); s.lineTo(b, 0); }
+  s.lineTo(u1, 0); s.lineTo(u1, H); s.lineTo(u0, H); s.closePath();
+  for (const { o, s: a, e: b } of holes) if (o.kind === 'window') { const [y0, y1] = openingSpan(o, H), k = new THREE.Path(); k.moveTo(a, y0); k.lineTo(a, y1); k.lineTo(b, y1); k.lineTo(b, y0); k.closePath(); s.holes.push(k); }
+  const g = new THREE.ShapeGeometry(s);
+  if (side < 0) {
+    g.setIndex([...g.index!.array].reverse());
+    const n = g.getAttribute('normal'); for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 0, -1);
+  }
+  return g.translate(0, 0, side * z);
+}
+
+/** Puts something made in a wall's own frame where the wall stands. */
+export function placeAtWall(o: THREE.Object3D, w: Wall) {
+  const d = wallDir(w);
+  o.position.set(w.a.x, 0, w.a.y); o.rotation.y = -Math.atan2(d.y, d.x);
+}
+
+/** Whether a wall ends on the middle of one that goes on to both sides (in one piece or two). */
+function endsInside(f: Floor, w: Wall, end: 'a' | 'b'): boolean {
+  const p = w[end], d = wallDir(w);
+  return f.walls.some((o) => {
+    if (o === w || o.rail || Math.abs(d.x * wallDir(o).x + d.y * wallDir(o).y) > 0.5) return false;
+    const at = projectOnSegment(p, o.a, o.b), s = at.t * wallLen(o);
+    if (at.d > 0.02) return false;
+    if (s > w.thickness && wallLen(o) - s > w.thickness) return true;
+    return !!flushNext(f, o, 1, s < wallLen(o) / 2 ? 'a' : 'b');
+  });
+}
+
+/** How far a wall reaches: to the middle of a wall it ends on, so that it stays well behind the paint on the other side; at a
+ *  corner to a hair short of the other wall's far face, so the two never flicker. */
+const reach = (f: Floor, w: Wall): [number, number] => {
+  const z = w.thickness / 2 - 0.0012, k = (end: 'a' | 'b') => (endpointConnected(f, w, end) && !endsInside(f, w, end) ? z : 0);
+  return [-k('a'), wallLen(w) + k('b')];
+};
+
+/** Two faces that meet in one plane overlap by this much (m), so that nothing shows through the joint. */
+const LAP = 0.002;
+/** The stretch a face is drawn on. Where the next wall carries on in the same plane each stops at the joint, as they may differ in colour. */
+export function faceSpan(f: Floor, x: Pick<Face, 'w' | 'side' | 's0' | 's1'>): [number, number] {
+  const [x0, x1] = reach(f, x.w);
+  return [x.s0 > 1e-3 ? x.s0 : flushNext(f, x.w, x.side, 'a') ? -LAP : x0, x.s1 < wallLen(x.w) - 1e-3 ? x.s1 : flushNext(f, x.w, x.side, 'b') ? wallLen(x.w) + LAP : x1];
+}
+
 export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats: WallMaterials, openAngle: number): THREE.Group | null {
   const L = wallLen(w);
   if (L < 0.01) return null;
   if (w.rail) return buildRailing(f, w, mats, openAngle);
-  const d = wallDir(w), n = wallNormal(w), t = w.thickness, z = t / 2;
+  const t = w.thickness, z = t / 2;
   const out = new THREE.Group();
-  out.position.set(w.a.x, 0, w.a.y); out.rotation.y = -Math.atan2(d.y, d.x);
-  // which side faces outside?
-  const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
-  const outside = (k: number) => !!(w.exterior && foot) && !pointInPoly({ x: mid.x + n.x * k, y: mid.y + n.y * k }, foot);
-  const posOut = outside(z + 0.12), negOut = outside(-(z + 0.12)), outer = posOut ? 1 : negOut ? -1 : 0;
-  // joined ends run into the other wall, a hair short of its far face so the two never flicker
-  const x0 = endpointConnected(f, w, 'a') ? -(z - 0.0012) : 0, x1 = L + (endpointConnected(f, w, 'b') ? z - 0.0012 : 0);
+  placeAtWall(out, w);
+  const outer = outerSide(w, foot), [x0, x1] = reach(f, w);
   const { spans, holes } = wallSolidSpans(f, w);
   const heights = (o: Opening) => openingSpan(o, H);
 
-  // both faces in one piece each, with the openings cut out: no joints to see or to leak light
-  const s = new THREE.Shape();
-  s.moveTo(x0, 0);
-  for (const { o, s: a, e: b } of holes) if (o.kind !== 'window') { const top = Math.min(heights(o)[1], H - 0.001); s.lineTo(a, 0); s.lineTo(a, top); s.lineTo(b, top); s.lineTo(b, 0); }
-  s.lineTo(x1, 0); s.lineTo(x1, H); s.lineTo(x0, H); s.closePath();
-  for (const { o, s: a, e: b } of holes) if (o.kind === 'window') { const [y0, y1] = heights(o), k = new THREE.Path(); k.moveTo(a, y0); k.lineTo(a, y1); k.lineTo(b, y1); k.lineTo(b, y0); k.closePath(); s.holes.push(k); }
-  const front = new THREE.ShapeGeometry(s), back = front.clone();
-  back.setIndex([...back.index!.array].reverse());
-  const nb = back.getAttribute('normal'); for (let i = 0; i < nb.count; i++) nb.setXYZ(i, 0, 0, -1);
-  front.translate(0, 0, z); back.translate(0, 0, -z);
-  out.add(solid(new THREE.Mesh(front, posOut ? mats.facade : mats.inner)), solid(new THREE.Mesh(back, negOut ? mats.facade : mats.inner)));
+  // both sides, in one piece for each colour with the openings cut out: no joints to see or to leak light
+  const faces = facesOf(f, w, outer);
+  const look = (x: Face) => { const c = paintOf(x); return x.outside ? mats.facade : c ? mats.paint(c) : mats.inner; };
+  const lookAt = (side: Side, s: number) => { const all = faces.filter((x) => x.side === side); return look(all.find((x) => s <= x.s1) ?? all[all.length - 1]); };
+  for (const side of [1, -1] as const) {
+    const parts: { s0: number; s1: number; m: THREE.Material }[] = [];
+    for (const x of faces) if (x.side === side) { const m = look(x), last = parts[parts.length - 1]; if (last?.m === m) last.s1 = x.s1; else parts.push({ s0: x.s0, s1: x.s1, m }); }
+    for (const { s0, s1, m } of parts) {
+      const face = solid(new THREE.Mesh(faceGeometry(f, w, H, side, ...faceSpan(f, { w, side, s0, s1 })), m));
+      face.userData.face = { wall: w.id, side };
+      out.add(face);
+    }
+  }
 
   // ends, reveals and the cut top
-  const ends = new Quads(), rev = new Quads(), top = new Quads();
-  ends.add([x0, 0, -z], [x0, 0, z], [x0, H, z], [x0, H, -z], t, H); ends.add([x1, 0, z], [x1, 0, -z], [x1, H, -z], [x1, H, z], t, H);
-  top.add([x0, H, z], [x1, H, z], [x1, H, -z], [x0, H, -z], x1 - x0, t);
+  const by = new Map<THREE.Material, Quads>(), quads = (m: THREE.Material) => { let q = by.get(m); if (!q) by.set(m, (q = new Quads())); return q; };
+  /** Across the wall at x, facing `dir`: in one piece, or half in the look of each side. */
+  const across = (x: number, dir: Side, y0: number, y1: number, front: THREE.Material, back: THREE.Material) => {
+    for (const [za, zb, m] of (front === back ? [[-z, z, front]] : [[-z, 0, back], [0, z, front]]) as [number, number, THREE.Material][]) {
+      const [p, q] = dir > 0 ? [zb, za] : [za, zb];
+      quads(m).add([x, y0, p], [x, y0, q], [x, y1, q], [x, y1, p], zb - za, y1 - y0);
+    }
+  };
+  for (const [x, dir, s] of [[x0, -1, 0], [x1, 1, L]] as const) across(x, dir, 0, H, outer ? mats.facade : lookAt(1, s), outer ? mats.facade : lookAt(-1, s));
+  quads(mats.cap).add([x0, H, z], [x1, H, z], [x1, H, -z], [x0, H, -z], x1 - x0, t);
   for (const { o, s: a, e: b } of holes) {
-    const [y0, y1] = heights(o);
-    rev.add([a, y0, z], [a, y0, -z], [a, y1, -z], [a, y1, z], t, y1 - y0); rev.add([b, y0, -z], [b, y0, z], [b, y1, z], [b, y1, -z], t, y1 - y0);
+    const [y0, y1] = heights(o), rev = quads(mats.inner);
+    // an open passage is painted like the walls around it; doors and windows have white linings
+    const gap = o.kind === 'gap' && !outer, m = (s: number, side: Side) => (gap ? lookAt(side, s) : mats.inner);
+    across(a, 1, y0, y1, m(a, 1), m(a, -1)); across(b, -1, y0, y1, m(b, 1), m(b, -1));
     rev.add([a, y1, -z], [b, y1, -z], [b, y1, z], [a, y1, z], b - a, t); if (y0 > 0) rev.add([a, y0, z], [b, y0, z], [b, y0, -z], [a, y0, -z], b - a, t);
   }
-  out.add(ends.mesh(outer ? mats.facade : mats.inner), top.mesh(mats.cap));
-  if (holes.length) out.add(rev.mesh(mats.inner));
+  for (const [m, q] of by) out.add(q.mesh(m));
 
   // joinery
   const g = new THREE.Group(), wd = white();
