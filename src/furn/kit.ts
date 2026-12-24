@@ -22,6 +22,19 @@ export type Weave = 'linen' | 'cotton' | 'wool' | 'boucle' | 'knit';
 export type Tone = 'oak' | 'light' | 'walnut' | 'white-oak';
 export type Mat = THREE.Material;
 
+/** Materials that shine: how much brighter by day and in the evening than they were made. */
+const LAMPS: { m: THREE.MeshStandardMaterial; made: number; day: number; night: number }[] = [];
+let evening = 0;
+function lamp<T extends THREE.MeshStandardMaterial>(m: T, day: number, night: number): T {
+  m.userData.lamp = true;
+  const l = { m, made: m.emissiveIntensity, day, night };
+  LAMPS.push(l); shine(l);
+  return m;
+}
+const shine = (l: (typeof LAMPS)[0]) => { l.m.emissiveIntensity = l.made * (l.day + (l.night - l.day) * evening); };
+/** Turns the lamps up towards the evening (0 by day, 1 at night). */
+export function lampsAt(night: number) { evening = night; LAMPS.forEach(shine); }
+
 /** Lighter (k > 0) or darker variant of a colour. */
 export const tint = (c: string, k: number) => '#' + new THREE.Color(c).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getHexString();
 
@@ -56,8 +69,8 @@ export const glassDark = () => cached('glassDark', () => new THREE.MeshPhysicalM
 /** Clear glass, seen by its tint and reflections. */
 export const glass = (color = '#dcebee', opacity = 0.2) => cached(`glass${color}${opacity}`, () => Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 }), { userData: { noShadow: true } }));
 export const mirror = () => metal('#eef1f3', 0.03);
-export const glow = (color = '#ffe3b4', intensity = 0.75) => cached(`glow${color}${intensity}`, () => Object.assign(new THREE.MeshStandardMaterial({ color: '#fbf1de', emissive: color, emissiveIntensity: intensity, roughness: 0.9, side: THREE.DoubleSide }), { userData: { noShadow: true } }));
-export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22 * new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }));
+export const glow = (color = '#ffe3b4', intensity = 0.75) => cached(`glow${color}${intensity}`, () => lamp(Object.assign(new THREE.MeshStandardMaterial({ color: '#fbf1de', emissive: color, emissiveIntensity: intensity, roughness: 0.9, side: THREE.DoubleSide }), { userData: { noShadow: true } }), 1.4, 2.2));
+export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => lamp(Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22 * new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }), 3.2, 6));
 export const leafMat = (i = 0) => cached('leaf' + i, () => applyPbr(new THREE.MeshPhysicalMaterial({ color: '#3d6e2f', roughness: 0.45, side: THREE.DoubleSide, clearcoat: 0.25, clearcoatRoughness: 0.35 }), 'leaf', { repeat: 1, color: ['#ffffff', '#d6e8b4', '#c2dcd0', '#f3e9b0'][i] }));
 
 /** Pile that lights up at grazing angles. */
@@ -66,7 +79,7 @@ export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr
 }), 'cotton', { color }));
 /** Oak stained black: dark, with the grain still showing. */
 export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
-const opal = (c: string) => cached(`opal${c}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }));
+const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
 /** Sheet metal seen from both sides (lamp shades). */
 const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));
 
