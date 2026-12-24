@@ -5,6 +5,7 @@
 // chosen interior style (styles.ts).
 
 import { bikeFootprint, defaultBikeZ, myBikes } from './bikes';
+import { wellsOf } from './stairwells';
 import { STRUCTURE } from './structure';
 import { isBase, isUnit, UNITS } from './units';
 import { isOpenPlanKitchen, roomTypeFromName } from './danish';
@@ -193,7 +194,8 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
     }
   }
   // what stays in the room takes its floor, plus the space to use it
-  const fixed = f.furniture.filter((fu) => keepOnRefurnish(fu) && pointInPoly(fu, room.poly));
+  // (and so does the opening of stairs that come up from the floor below)
+  const fixed = [...f.furniture.filter((fu) => keepOnRefurnish(fu)), ...wellsOf(f).map((w) => w.stairs)].filter((fu) => pointInPoly(fu, room.poly));
   const placed: BBox[] = [];
   const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6, dryer: 0.6, 'utility-counter': 0.8 };
   for (const fu of fixed) {
