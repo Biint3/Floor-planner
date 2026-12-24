@@ -7,6 +7,7 @@
 // keeping its handlebars (half their width) clear of every obstacle.
 
 import { isBike, specFor } from './bikes';
+import { wellsOf } from './stairwells';
 import { isStairs } from './structure';
 import { ceilingAt, slopeZones } from './slopes';
 import { DEF } from './furniture';
@@ -115,7 +116,7 @@ let cache: Map<string, BikeFit> = new Map();
 export function checkBikes(floor: Floor, viaStairs = false): Map<string, BikeFit> {
   const bikes = floor.furniture.filter((f) => isBike(f.kind));
   if (!bikes.length) return new Map();
-  const key = JSON.stringify([viaStairs, floor.height, floor.walls, floor.openings, floor.furniture, localStorage.getItem('fp.myBikes')]);
+  const key = JSON.stringify([viaStairs && wellsOf(floor).map((w) => w.poly), floor.height, floor.walls, floor.openings, floor.furniture, localStorage.getItem('fp.myBikes')]);
   if (key === cacheKey) return cache;
   cacheKey = key;
   cache = run(floor, bikes, viaStairs);
@@ -212,7 +213,7 @@ function run(floor: Floor, bikes: Furniture[], viaStairs: boolean): Map<string, 
   const goal = new Uint8Array(n);
   for (let i = 0; i < g.nx; i++) { goal[i] = 1; goal[(g.ny - 1) * g.nx + i] = 1; }
   for (let j = 0; j < g.ny; j++) { goal[j * g.nx] = 1; goal[j * g.nx + g.nx - 1] = 1; }
-  if (viaStairs) for (const f of floor.furniture) if (isStairs(f.kind)) g.fill(footprintPoly(f), (k) => { goal[k] = 1; });
+  if (viaStairs) for (const f of [...floor.furniture, ...wellsOf(floor).map((w) => w.stairs)]) if (isStairs(f.kind)) g.fill(footprintPoly(f), (k) => { goal[k] = 1; });
 
   const search = (b: Furniture, r: number) => {
     const blocked = walls.slice();

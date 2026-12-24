@@ -17,6 +17,8 @@ export const HOMEWARE: FurnitureDef[] = [
   living({ kind: 'floating-shelf', label: 'Floating shelf', da: 'Svævehylde', w: 1.1, d: 0.26, h: 0.05, wall: true, z: 1.35 }),
   living({ kind: 'picture-ledge', label: 'Picture ledge', da: 'Billedhylde', w: 1.15, d: 0.12, h: 0.07, wall: true, z: 1.2 }),
   living({ kind: 'console-table', label: 'Console table', da: 'Konsolbord', w: 1.1, d: 0.34, h: 0.8, against: true }),
+  living({ kind: 'coffee-oval', label: 'Oval pedestal table', da: 'Ovalt sofabord på søjler', w: 1.4, d: 0.8, h: 0.4 }),
+  living({ kind: 'lounge-chair', label: 'Lounge chair', da: 'Loungestol i læder', w: 0.7, d: 0.78, h: 0.8 }),
   living({ kind: 'side-table', label: 'Fluted side table', da: 'Sidebord med riller', w: 0.42, d: 0.42, h: 0.5 }),
   living({ kind: 'tray-table', label: 'Tray table', da: 'Bakkebord', w: 0.45, d: 0.45, h: 0.53 }),
   living({ kind: 'trolley', label: 'Trolley', da: 'Rullebord', w: 0.45, d: 0.35, h: 0.77 }),
@@ -104,6 +106,9 @@ export function homeSymbol(kind: string, w: number, d: number): string {
     case 'floating-shelf': case 'picture-ledge': case 'console-table': case 'cutting-boards': case 'jars':
       return r(x0, y0, w, d, 'class="m-wood-l"', Math.min(0.02, d / 4));
     case 'side-table': case 'tray-table': return c(0, 0, R, 'class="m-wood"') + c(0, 0, R * 0.88, 'class="m-wood-l"');
+    case 'coffee-oval': return [['m-wood', 1], ['m-wood-l', 0.9]].map(([k, q]) => `<ellipse cx="0" cy="0" rx="${n3((w / 2) * +q)}" ry="${n3((d / 2) * +q)}" class="${k}"/>`).join('');
+    case 'lounge-chair': return r(x0, y0 + d * 0.14, 0.055, d * 0.8, 'class="m-wood"', 0.02) + r(-x0 - 0.055, y0 + d * 0.14, 0.055, d * 0.8, 'class="m-wood"', 0.02) +
+      r(x0 + 0.07, y0 + d * 0.2, w - 0.14, d * 0.76, 'class="m-c"', 0.04) + r(x0 + 0.07, y0, w - 0.14, d * 0.2, 'class="m-cd"', 0.04);
     case 'pouf': case 'basket': return c(0, 0, R, 'class="m-cd"') + c(0, 0, R * 0.8, 'class="m-c"');
     case 'trolley': return r(x0, y0, w, d, 'class="m-steel"', 0.04) + r(x0 + 0.03, y0 + 0.03, w - 0.06, d - 0.06, 'class="m-steel-d"', 0.03);
     case 'table-lamp': case 'dome-lamp': case 'reading-lamp': case 'pendant-globe': case 'pendant-woven': case 'ceiling-lamp': case 'ceiling-spot': return lamp;

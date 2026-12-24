@@ -5,6 +5,7 @@ import {
   plastic, rng, rod, roundRect, slab, soft, sub, surfaceGeo, tint, turned, upholstery, wf, wicker, type Mat, type Parent,
 } from './kit';
 import { cushionGeo } from './cloth';
+import { fluted } from './shelving';
 import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase, STYLING } from './decor';
 
 /** The cord sewn into the seams of upholstery: a shade darker than its cover. */
@@ -80,6 +81,32 @@ export function armchair({ g, w, d, col }: Piece) {
   pillow(g, 0.4, 0.28, 0.13, fabric(accentOr('#c0a27a')), 0.03, 0.44, -d / 2 + 0.24, -0.3, 0.12, 3, true);
 }
 
+/** An open wooden armchair with a loose leather seat and back. */
+export function loungeChair({ g, w, d, h, col }: Piece) {
+  const m = skin(() => upholstery(col)), oak = wf('walnut'), X = w / 2 - 0.028, iw = w - 0.13, armY = 0.55;
+  for (const s of [-1, 1]) {
+    // front leg straight, back leg raked; both thickest where the rail meets them
+    bar(g, [[s * X, 0, d / 2 - 0.05], [s * X, 0.3, d / 2 - 0.075], [s * X, armY + 0.004, d / 2 - 0.085]], (t) => 0.013 + 0.009 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5), oak, { seg: 14, round: 12 });
+    bar(g, [[s * X, 0, -d / 2 + 0.035], [s * X, 0.27, -d / 2 + 0.125], [s * X, armY - 0.03, -d / 2 + 0.17]], (t) => 0.013 + 0.009 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5), oak, { seg: 14, round: 12 });
+    // the arm: broad in front, narrowing and dipping to the back
+    add(g, boxGeo(0.06, 0.024, d - 0.14, { r: 0.011, grain: 'z', step: 0.04, warp: (p) => { const t = p.z / (d - 0.14) + 0.5; p.x *= 0.72 + 0.42 * t; p.y += -0.03 * (1 - t) ** 1.5 + 0.006 * Math.sin(t * Math.PI); } }), oak, s * X, armY + 0.008, 0.03);
+    add(g, boxGeo(0.022, 0.05, d - 0.26, { r: 0.007, grain: 'z' }), oak, s * (X - 0.004), 0.285, 0.012, -0.09);
+  }
+  board(g, iw + 0.07, 0.05, 0.022, oak, 0, 0.29, d / 2 - 0.074, 'x', 0.007);
+  board(g, iw + 0.07, 0.045, 0.022, oak, 0, 0.235, -d / 2 + 0.122, 'x', 0.007);
+  // seat, sloping to the back
+  const seat = sub(g, 0, 0.305, 0.045); seat.rotation.x = -0.1;
+  board(seat, iw, 0.012, d - 0.2, oak, 0, 0, 0);
+  soft(seat, iw, 0.095, d - 0.17, m, 0, 0.012, 0.01, { r: 0.034, puff: [0.002, 0.016, 0.006], wrinkle: 0.004, scale: 7, seed: 3, step: 0.035 });
+  for (const y of [0.1, 0.02]) piping(seat, iw - 0.018, d - 0.186, 0.03, y, m, 0, 0.01);
+  // back: a frame with slats behind a leather cushion, its top rail showing
+  const bh = h - 0.33, back = sub(g, 0, 0.33, -d / 2 + 0.165); back.rotation.x = -0.3;
+  for (const s of [-1, 1]) bar(back, [[s * (iw / 2 - 0.012), -0.05, -0.03], [s * (iw / 2 - 0.012), bh * 0.6, -0.034], [s * (iw / 2 - 0.02), bh, -0.045]], (t) => 0.014 - 0.003 * t, oak, { seg: 12, round: 10 });
+  for (let i = 0; i < 3; i++) add(back, boxGeo(iw - 0.02, 0.036, 0.012, { r: 0.005, grain: 'x' }), oak, 0, bh * (0.2 + i * 0.26), -0.034);
+  add(back, boxGeo(iw + 0.05, 0.055, 0.024, { r: 0.01, grain: 'x', step: 0.04, warp: (p) => { p.z -= 0.022 * (1 - (p.x / (iw / 2)) ** 2); p.y += 0.008 * (1 - (p.x / (iw / 2)) ** 2); } }), oak, 0, bh, -0.032);
+  add(back, boxGeo(iw - 0.03, bh - 0.03, 0.085, { r: 0.036, puff: [0, 0.004, 0.018], wrinkle: 0.005, scale: 7, seed: 8, step: 0.035, warp: (p) => { p.z += Math.max(0, -p.y) * 0.06; } }), m, 0, bh / 2 + 0.005, 0.02);
+}
+
 function tray(g: Parent, x: number, y: number, z: number, r: number) {
   if (!STYLING.on) return;
   turned(g, [[0, 0], [r, 0], [r + 0.003, 0.004], [r + 0.003, 0.018], [r - 0.002, 0.018], [r - 0.003, 0.006], [0, 0.006]], blackMetal(), x, y, z, 48);
@@ -95,6 +122,16 @@ export function coffeeTable({ g, w, d }: Piece) {
   stack(g, -w * 0.24, 0.42, -d * 0.05, 3, 4, 0.27, 0.2);
   tray(g, w * 0.2, 0.42, 0, Math.min(0.15, d * 0.27));
   stack(g, w * 0.12, 0.166, 0, 2, 9, 0.28, 0.21);
+}
+/** An oval top with a soft rim on two fluted drums. */
+export function coffeeOval({ g, w, d, h, f }: Piece) {
+  const m = wf('walnut'), t = 0.045, R = Math.min(d * 0.25, w * 0.17), oval = new THREE.Shape();
+  oval.absellipse(0, 0, w / 2, d / 2, 0, Math.PI * 2, false, 0);
+  slab(g, oval, t, topOf('walnut'), h - t, 0.016, { curve: 48 });
+  for (const s of [-1, 1]) fluted(g, R, h - t, m, s * w * 0.21, 0, 0, Math.round(R * 190));
+  if (f.bare) return;
+  const pile = stack(g, -w * 0.2, h, d * 0.06, 2, 14, 0.27, 0.2); bowl(g, 0.065, 0.045, brass(), -w * 0.2, pile, d * 0.06);
+  vase(g, w * 0.13, h, -d * 0.12, 0.2, clay('#d8cbb6'), 1.5); twigs(g, w * 0.13, h + 0.16, -d * 0.12, 0.34, 6);
 }
 export function coffeeRound({ g, w, d }: Piece) {
   const R = Math.min(w, d) / 2;
