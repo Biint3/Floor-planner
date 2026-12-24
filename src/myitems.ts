@@ -3,6 +3,7 @@
 // a 3D model, when there is one, lives in the IndexedDB model store under the same kind.
 
 import * as THREE from 'three';
+import type { Offers } from './shops';
 import { CATALOG, DEF, type FurnitureCat, type FurnitureDef } from './furniture';
 
 export interface MyItem {
@@ -11,6 +12,8 @@ export interface MyItem {
   /** Shop / source name, shown under the label. */
   source: string;
   url?: string;
+  /** The price on its page when it was read, in the country of that page. */
+  buy?: Offers;
   w: number;
   d: number;
   h: number;
@@ -94,6 +97,7 @@ export interface ProductInfo {
   d?: number;
   h?: number;
   images?: string[];
+  buy?: Offers;
 }
 
 const decode = (s: string) => s
@@ -156,6 +160,16 @@ export function parseDimensions(text: string): Pick<ProductInfo, 'w' | 'd' | 'h'
   return out;
 }
 
+/** The price a page gives to search engines, when it is a shop in one of the countries we keep prices for. */
+function pagePrice(html: string, pageUrl: string): Offers | undefined {
+  const country = pageUrl.match(/^https?:\/\/[^/]*\.(dk|es|ee)(?=[/:?#]|$)/i)?.[1] ?? pageUrl.match(/^https?:\/\/[^/]+\/(?:[a-z]{2}-)?(dk|es|ee)(?=[/?#]|$)/i)?.[1];
+  const c = country?.toLowerCase() as 'dk' | 'es' | 'ee' | undefined;
+  const money = html.match(/"priceCurrency"\s*:\s*"(\w+)"/)?.[1] ?? meta(html, 'product:price:currency') ?? meta(html, 'og:price:currency');
+  const price = parseFloat(html.match(/"price"\s*:\s*"?(\d+(?:\.\d+)?)"?\s*[,}]/)?.[1] ?? meta(html, 'product:price:amount') ?? meta(html, 'og:price:amount') ?? '');
+  if (!c || !(price > 0) || money !== (c === 'dk' ? 'DKK' : 'EUR')) return undefined;
+  return { [c]: { price, read: new Date().toISOString().slice(0, 10), url: pageUrl } };
+}
+
 /** Name, photo, size and 3D model link from a product page's HTML. */
 export function parseProductPage(html: string, pageUrl: string): ProductInfo {
   const abs = (u?: string) => { if (!u) return undefined; try { return new URL(u, pageUrl).href; } catch { return undefined; } };
@@ -194,6 +208,7 @@ export function parseProductPage(html: string, pageUrl: string): ProductInfo {
   }
   const model = html.match(/["'(]((?:https?:)?\/\/[^"'()\s]+?\.glb(?:\?[^"'()\s]*)?)["')]/i) ?? html.match(/["']([^"'\s]+?\.glb)["']/i);
   info.model = abs(model?.[1]);
+  info.buy = pagePrice(html, pageUrl);
   return info;
 }
 

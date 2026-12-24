@@ -174,7 +174,7 @@ test('a large plan is stored in pieces and comes back whole', async () => {
 test('the invitation email leads to joining, with the invited address filled in', async () => {
   const ann = await signIn('ann+plans@example.com');
   await ann.put({ id: 'proj_mail', name: 'Mail house', savedAt: 1 });
-  assert.equal((await ann.call('share', { method: 'POST', body: { doc: 'project:proj_mail', email: "o'neil+x@example.com" } })).status, 200);
+  assert.equal((await ann.call('share', { method: 'POST', body: { caseId: 'proj_mail', name: 'Mail house', docs: ['proj_mail'], email: "o'neil+x@example.com" } })).status, 200);
   const m = mails.at(-1), link = /https:\S+/.exec(m.text)[0];
   assert.equal(m.to, "o'neil+x@example.com");
   assert.equal(decodeURIComponent(/^https:\/\/app\.example\/#invited=(.*)$/.exec(link)[1]), "o'neil+x@example.com");

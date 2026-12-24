@@ -49,6 +49,7 @@ import { caseUrl, isAddress } from './flat';
 import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
 import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, renderVariants } from './cases-ui';
 import { icon } from './icons';
+import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingBox, shoppingRow } from './shopping-ui';
 import { ask, askName, confirmBox } from './dialogs';
 import { bindLocationPanel, locationPanel } from './location-ui';
 import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
@@ -598,6 +599,7 @@ function renderRoomsPanel(): string {
   ${renderBikeCheck()}
   ${renderSunPanel()}
   ${renderRenoPanel()}
+  ${shoppingBox()}
   <details class="panel" ${f.walls.length ? '' : 'open'}>
     <summary><b>Floor settings</b></summary>
     <div class="grid2">
@@ -629,6 +631,7 @@ function bindDefaultPanel(side: HTMLElement) {
   const f = store.floor;
   bindSunPanel(side);
   bindRenoPanel(side);
+  bindShoppingBox(side);
   side.querySelectorAll<HTMLLIElement>('.bike-list li').forEach((li) => {
     li.onclick = () => store.setUI({ selection: { type: 'furniture', id: li.dataset.fu! } }, 'select');
   });
@@ -852,6 +855,7 @@ function renderProps(): string {
     ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
     ${shop.positions ? `<div class="field"><span>Position (length in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span>${esc(p.name)}<br>${Math.round(p.w * 100)}</span></button>`; }).join('')}</div></div>` : ''}
     <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
+    ${shoppingRow(fu)}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
   </div>
@@ -1046,6 +1050,7 @@ function bindProps(side: HTMLElement) {
     });
   } else {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
+    bindShoppingRow(side, fu);
     const cornered = goesInCorner(fu.kind); // its corner stays in the corner of the room
     q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => store.mutate(() => setWidth(f, fu, +b.dataset.w!))));
@@ -1427,6 +1432,7 @@ function openMenu() {
     <button data-m="sample">New case from the sample (Garden House)</button>
     ${isAddress(store.project.name) ? `<a href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">Open the flat's financial case ↗</a>` : ''}
     <hr>
+    <button data-m="shopping">Shopping list…</button>
     <button data-m="import">Import floor plan (PDF / image)…</button>
     <button data-m="json-in">Open plan file (.json)…</button>
     <button data-m="json-out">Save plan file (.json)</button>
@@ -1448,6 +1454,7 @@ function menuAction(m: string) {
     case 'new': void newCase(); break;
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
     case 'projects': openCases(); break;
+    case 'shopping': openShopping(); break;
     case 'variant': newVariant(store.project); break;
     case 'import': openImportWizard(() => plan.requestFit()); break;
     case 'json-out': {
@@ -1697,6 +1704,7 @@ function sharesChanged() {
   $('.projects-btn').classList.toggle('news', invites().length > 0);
 }
 
+initShopping({ thumb: (f) => thumb(f.kind, f.w, f.d, undefined, f.color, { mat: f.mat, finish: f.finish, accent: f.accent }), fillThumbs, caseTitle });
 initCases({
   bar: $('.variants'),
   fit: () => plan.requestFit(),

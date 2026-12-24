@@ -1,17 +1,37 @@
 // "From shops": real products from shop catalogues, at the size the shop gives. Unlike My items (which a
 // user adds in their own browser) these ship with the app, each with its own 3D model and plan drawing.
 //
-// To add a product: add an entry to SHOP_ITEMS, with sizes from the product page (not the package sizes),
+// To add a product: add an entry to SHOP_ITEMS, with sizes from the product page (not the package sizes), its price in
+// each country it is sold in (`buy`, for the shopping list),
 // and a model under the same kind in three-shops.ts. Never rename a kind: saved designs refer to it.
 
 import type { FurnitureDef } from './furniture';
 import { robeSymbol } from './robeshape';
 
+/** The countries that prices are kept for. */
+export type Country = 'dk' | 'es' | 'ee';
+/** What a product costs in one country: read from the shop's page there, never converted. */
+export interface Offer {
+  /** For one purchase as sold, VAT included: DKK in Denmark, EUR in Spain and Estonia. */
+  price: number;
+  /** The day it was read (YYYY-MM-DD). */
+  read: string;
+  /** The product's page in that country, when it is not the item's own `url`. */
+  url?: string;
+  /** Who sells it there, when it is not the item's own `shop`. */
+  shop?: string;
+}
+export type Offers = Partial<Record<Country, Offer>>;
+
 export interface ShopItem extends FurnitureDef {
   shop: string;
   url: string;
   /** Other sizes the shop sells it in, each with its own page; w and d are the standard one. */
-  sizes?: { w: number; d: number; url: string }[];
+  sizes?: { w: number; d: number; url: string; buy?: Offers }[];
+  /** Its price per country; a country is left out when it is not sold there. */
+  buy?: Offers;
+  /** How many placed pieces one purchase covers, when it is more than one. */
+  pack?: number;
   /** An extendable piece: every position it can stand in, from closed to fully extended (w and d are the closed one). */
   positions?: { name: string; w: number; d: number }[];
   /** Finish as the shop names it. */
@@ -38,10 +58,12 @@ export const SHOP_ITEMS: ShopItem[] = [
     // the kind says 120x60, its first standard size: saved designs refer to it
     kind: 's-ikea-mittzon-desk-120x60-oak-white', shop: 'IKEA', label: 'MITTZON desk', da: 'Skrivebord', finish: 'Oak veneer, white',
     url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s99528130/',
+    // not sold in Spain in oak veneer (2026-12-24)
+    buy: { dk: { price: 1800, read: '2026-12-24' }, ee: { price: 240, read: '2026-12-24', url: 'https://www.ikea.com/ee/en/p/mittzon-desk-oak-veneer-white-s99528130/' } },
     sizes: [
-      { w: 1.4, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s39528053/' },
-      { w: 1.2, d: 0.8, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s29526097/' },
-      { w: 1.2, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s09525862/' },
+      { w: 1.4, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s39528053/', buy: { dk: { price: 1600, read: '2026-12-24' }, ee: { price: 210, read: '2026-12-24', url: 'https://www.ikea.com/ee/en/p/mittzon-desk-oak-veneer-white-s39528053/' } } },
+      { w: 1.2, d: 0.8, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s29526097/', buy: { dk: { price: 1650, read: '2026-12-24' }, ee: { price: 220, read: '2026-12-24', url: 'https://www.ikea.com/ee/en/p/mittzon-desk-oak-veneer-white-s29526097/' } } },
+      { w: 1.2, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s09525862/', buy: { dk: { price: 1450, read: '2026-12-24' }, ee: { price: 200, read: '2026-12-24', url: 'https://www.ikea.com/ee/en/p/mittzon-desk-oak-veneer-white-s09525862/' } } },
     ],
     w: 1.4, d: 0.8, h: 0.75, cat: 'From shops', like: 'desk', color: '#dcb684',
     note: 'The height is set between 65 and 85 cm when you assemble it; it is shown at 75 cm.',
@@ -56,6 +78,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     kind: 's-ikea-langfjall-chair-beige-white', shop: 'IKEA', label: 'LÅNGFJÄLL chair', da: 'Konferencestol', finish: 'Gunnared beige, white',
     url: 'https://www.ikea.com/dk/da/p/langfjaell-konferencestol-gunnared-beige-hvid-s19252366/',
+    buy: { dk: { price: 999, read: '2026-12-24' } },
     w: 0.68, d: 0.68, h: 0.86, cat: 'From shops', like: 'office-chair', color: '#d9d2c8',
     note: 'The seat adjusts between 43 and 53 cm; it is shown at 47 cm, with the back at 86 cm.',
     symbol: (w, d) => {
@@ -73,6 +96,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     kind: 's-nimara-lewis-table-round-100-oak', shop: 'Nimara', label: 'Lewis extendable table', da: 'Rundt spisebord med udtræk', finish: 'Oak veneer',
     url: 'https://nimara.dk/products/lewis-lamel-rundt-spisebord-i-egefiner-med-udtraek-og-2-plader-oe100',
+    buy: { dk: { price: 2999, read: '2026-12-24' } },
     positions: [{ name: 'Closed', w: 1, d: 1 }, { name: 'One leaf', w: 1.4, d: 1 }, { name: 'Two leaves', w: 1.8, d: 1 }],
     w: 1, d: 1, h: 0.75, cat: 'From shops', like: 'dining-round', color: '#d3a06a',
     note: 'Both leaves come with it. Chairs are separate.',
@@ -89,6 +113,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     // IKEA's drawing: a 100 x 58 frame along one wall, starting 10 cm from the corner, and the 53 x 58 corner unit beside it
     kind: 's-ikea-pax-corner-grimo-white', shop: 'IKEA', label: 'PAX / GRIMO corner wardrobe', da: 'Hjørnegarderobe', finish: 'White, two doors',
     url: 'https://www.ikea.com/dk/da/p/pax-grimo-hjornegarderobe-hvid-hvid-s29502652/',
+    buy: { dk: { price: 3790, read: '2026-12-24' }, es: { price: 343, read: '2026-12-24', url: 'https://www.ikea.com/es/es/p/pax-grimo-armario-esquinero-blanco-blanco-s29502652/' } },
     w: 1.105, d: 1.105, h: 2.01, cat: 'From shops', like: 'wardrobe-corner', color: '#f4f4f2',
     note: 'A 100 cm frame with a clothes rail and a corner unit with shelves, 201 cm high; there is also one of 236 cm. The ceiling has to be at least 202 cm. Handles are sold separately.',
     symbol: (w, d) => robeSymbol(false, w, d),
@@ -96,6 +121,8 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     kind: 's-ikea-pax-corner-gullaberg-white', shop: 'IKEA', label: 'PAX / GULLABERG corner wardrobe', da: 'Hjørnegarderobe', finish: 'White, three doors',
     url: 'https://www.ikea.com/dk/da/p/pax-gullaberg-hjornegarderobe-hvid-hvid-s59600019/',
+    // in Spain 689 from September 2026 to April 2027, before that 734
+    buy: { dk: { price: 7040, read: '2026-12-24' }, es: { price: 689, read: '2026-12-24', url: 'https://www.ikea.com/es/es/p/pax-gullaberg-armario-esquinero-blanco-blanco-s59600019/' } },
     w: 1.105, d: 1.605, h: 2.01, cat: 'From shops', like: 'wardrobe-corner', color: '#f4f4f2',
     note: 'IKEA sells it with the long side on the left as you face the corner; check in its PAX planner before you count on the other way round. 201 cm high, also sold in 236 cm. Handles are sold separately.',
     symbol: (w, d) => robeSymbol(false, w, d),
@@ -105,7 +132,7 @@ export const SHOP_ITEMS: ShopItem[] = [
 const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
 export const shopItem = (kind: string) => BY_KIND.get(kind);
 /** The size (or position) of the product that a placed piece has, with its page; undefined when it does not come in that size. */
-export const soldSize = (item: ShopItem, w: number, d: number): { w: number; d: number; url: string } | undefined =>
-  [item, ...(item.sizes ?? []), ...(item.positions ?? []).map((p) => ({ ...p, url: item.url }))].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
+export const soldSize = (item: ShopItem, w: number, d: number): { w: number; d: number; url: string; buy?: Offers } | undefined =>
+  [item, ...(item.sizes ?? []), ...(item.positions ?? []).map((p) => ({ ...p, url: item.url, buy: item.buy }))].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
 /** The built-in piece an item counts as: a shop's desk is a desk. */
 export const baseKind = (kind: string) => BY_KIND.get(kind)?.like ?? kind;
