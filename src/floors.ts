@@ -7,7 +7,7 @@ import { planStyle } from './planstyle';
 
 export type FloorKind =
   | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
-  | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'deck'
+  | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'lino' | 'deck'
   | 'travertine' | 'limestone'
   | 'pine' | 'pine-light' | 'strip-oak' | 'strip-dark' | 'herringbone' | 'dark-tile' | 'hex-tile' | 'terracotta'
   | 'mosaic-white' | 'mosaic-blue' | 'pebble' | 'mat' | 'hardwood-deck' | 'grey-deck';
@@ -39,6 +39,7 @@ export const FLOORS: FloorDef[] = [
   { kind: 'carpet', label: 'Carpet', da: 'Tæppe', color: '#b4a89a' },
   { kind: 'mat', label: 'Entrance mat', da: 'Måtte', color: '#3b3a39' },
   { kind: 'vinyl', label: 'Vinyl', da: 'Vinyl', color: '#d9d4cb' },
+  { kind: 'lino', label: 'Dark linoleum', da: 'Mørk linoleum', color: '#786c63' },
   { kind: 'deck', label: 'Decking', da: 'Terrasse', color: '#a58b6e' },
   { kind: 'hardwood-deck', label: 'Hardwood decking', da: 'Hårdttræsterrasse', color: '#8a4b30' },
   { kind: 'grey-deck', label: 'Weathered decking', da: 'Patineret terrasse', color: '#8e8a84' },
@@ -168,6 +169,7 @@ export function floorPatternDefs(): string {
     speckle('fl-terrazzo', '#e8e2d8', 0.5, 70, ['#b9a690', '#8f9aa1', '#d7b9a3', '#6f6a64', '#fff'], [0.004, 0.016], 13),
     speckle('fl-concrete', '#bab8b3', 1.2, 40, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15),
     speckle('fl-carpet', '#b4a89a', 0.2, 120, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17),
+    speckle('fl-lino', '#786c63', 1.2, 60, ['rgba(255,255,255,.05)', 'rgba(0,0,0,.05)'], [0.05, 0.2], 16),
     planks('fl-vinyl', '#d9d4cb', 0.22, 1.2, 4, 19, 'rgba(90,85,75,.18)'),
     planks('fl-deck', '#a58b6e', 0.14, 2.4, 6, 23, 'rgba(50,35,20,.5)'),
     planks('fl-pine', '#d6a263', 0.12, 3.6, 6, 27, 'rgba(90,55,20,.35)'),
@@ -249,7 +251,7 @@ function photoFloor(kind: FloorKind) {
 
 /** A small square preview of a floor finish, for pickers. */
 export function floorSwatch(kind: FloorKind, size = 26): string {
-  const s = kind === 'concrete' ? 1.2 : kind === 'grey-tile' || kind === 'dark-tile' ? 1.4 : kind.startsWith('mosaic') || kind === 'pebble' ? 0.4 : 0.8;
+  const s = kind === 'concrete' || kind === 'lino' ? 1.2 : kind === 'grey-tile' || kind === 'dark-tile' ? 1.4 : kind.startsWith('mosaic') || kind === 'pebble' ? 0.4 : 0.8;
   return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${floorFill(kind)}"/></svg>`;
 }
 

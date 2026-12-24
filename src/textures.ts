@@ -177,6 +177,7 @@ export function floorTexture(kind: string): THREE.Texture {
     case 'grey-tile': return tileTexture('#a9a6a1', 0.6);
     case 'terrazzo': return speckleTexture('terrazzo', '#e8e2d8', 1, 900, ['#b9a690', '#8f9aa1', '#d7b9a3', '#6f6a64', '#fff'], [0.004, 0.016], 13);
     case 'concrete': return speckleTexture('concrete', '#bab8b3', 2, 120, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15);
+    case 'lino': return speckleTexture('lino', '#786c63', 2, 120, ['rgba(255,255,255,.05)', 'rgba(0,0,0,.05)'], [0.06, 0.25], 16);
     case 'carpet': return speckleTexture('carpet', '#b4a89a', 1, 6000, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17);
     case 'vinyl': return woodTexture('#d9d4cb');
     case 'deck': case 'hardwood-deck': case 'grey-deck': return deckTexture();

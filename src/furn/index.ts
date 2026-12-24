@@ -5,17 +5,23 @@ import { DEF, defaultColor } from '../furniture';
 import { isStairs, STRUCTURE } from '../structure';
 import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
+import { hasOwnHeight } from '../homeware';
+import * as acc from './accessories';
 import * as bath from './bath';
 import * as bedroom from './bedroom';
 import { angledWardrobe, cornerWardrobe } from './corner-wardrobe';
+import { STYLING } from './decor';
 import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
 import { UNIT_BUILD } from './kitchen-units';
 import { sofaL } from './corner-sofa';
+import * as lights from './lights';
 import * as living from './living';
 import { elevation, type Piece } from './piece';
+import * as shelving from './shelving';
 import * as structure from './structure';
 import * as utility from './utility';
+import * as wall from './wallpieces';
 
 const BUILD: Record<string, (p: Piece) => void> = {
   sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
@@ -27,22 +33,29 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
+  'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,
+  'table-lamp': lights.tableLamp, 'dome-lamp': lights.domeLamp, 'reading-lamp': lights.readingLamp, 'wall-lamp': lights.wallLamp, 'pendant-globe': lights.globePendant, 'pendant-woven': lights.wovenPendant, 'pendant-linear': lights.linearPendant,
+  'ceiling-lamp': lights.ceilingLamp, 'ceiling-spot': lights.ceilingSpot, 'spot-bar': lights.spotBar, 'led-strip': lights.ledStrip, 'ceiling-fan': lights.ceilingFan,
+  'wall-art': wall.wallArt, 'gallery-wall': wall.galleryWall, 'mirror-round': wall.mirrorRound, 'mirror-tall': wall.mirrorTall, 'wall-clock': wall.wallClock, 'slat-panel': wall.slatPanel, curtains: wall.curtains,
+  'plant-palm': acc.palm, 'plant-strelitzia': acc.strelitzia, 'plant-olive': acc.olive, 'plant-small': acc.smallPlant, 'floor-vase': acc.floorVase, vase: acc.vasePiece, 'vase-twigs': acc.vaseTwigs, 'book-stack': acc.bookStack, 'book-row': acc.bookRow,
+  'fruit-bowl': acc.fruitBowl, candles: acc.candles, tray: acc.trayPiece, beads: acc.beads, sculpture: acc.sculpture, jars: acc.jars, 'cutting-boards': acc.cuttingBoards, cushion: acc.cushion, basket: acc.basketPiece,
   ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : structure.column])),
   ...UNIT_BUILD,
 };
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
 const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
-  'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', ...UNIT_FRONTS]);
+  'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', 'pouf', 'curtains', 'cushion', ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 
 export { elevation };
 
 /** The built-in model of an item, standing at the origin. */
 export function buildPiece(f: Furniture, floorHeight: number): THREE.Group {
-  const g = new THREE.Group(), def = DEF[f.kind], h = def?.h ?? 0.8;
+  const g = new THREE.Group(), def = DEF[f.kind], h = (hasOwnHeight(f.kind) ? f.h : undefined) ?? def?.h ?? 0.8;
   const look = f.mat && f.color ? { mat: f.mat, color: f.color } : undefined;
   setStyle(f.finish, f.accent, pickFor(f), look, !OWN_COLOR.has(f.kind) || f.kind === 'bunk-bed');
+  STYLING.on = !f.bare;
   try {
     const make = BUILD[f.kind];
     if (make) make({ g, f, w: f.w, d: f.d, h, col: f.color ?? defaultColor(f.kind), floorHeight });
@@ -50,6 +63,6 @@ export function buildPiece(f: Furniture, floorHeight: number): THREE.Group {
       const m = new THREE.Mesh(boxGeo(f.w, h, f.d, { r: 0.01 }), paint('#8b8e92', 0.6));
       m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);
     }
-  } finally { setStyle(); }
+  } finally { setStyle(); STYLING.on = true; }
   return g;
 }

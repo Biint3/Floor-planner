@@ -5,7 +5,7 @@ import {
   plastic, rng, rod, roundRect, slab, soft, sub, surfaceGeo, tint, turned, upholstery, wf, wicker, type Mat, type Parent,
 } from './kit';
 import { cushionGeo } from './cloth';
-import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase } from './decor';
+import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase, STYLING } from './decor';
 
 /** The cord sewn into the seams of upholstery: a shade darker than its cover. */
 export const cord = (m: Mat): Mat => (m.userData.color ? paint(tint(m.userData.color, -0.35), 0.9) : m);
@@ -81,6 +81,7 @@ export function armchair({ g, w, d, col }: Piece) {
 }
 
 function tray(g: Parent, x: number, y: number, z: number, r: number) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [r, 0], [r + 0.003, 0.004], [r + 0.003, 0.018], [r - 0.002, 0.018], [r - 0.003, 0.006], [0, 0.006]], blackMetal(), x, y, z, 48);
   candle(g, x - r * 0.35, y + 0.006, z - r * 0.2, 0.09);
   candle(g, x - r * 0.05, y + 0.006, z - r * 0.5, 0.14);
@@ -216,6 +217,7 @@ export function bookshelf({ g, w, d, h }: Piece) {
   if (!PLAN.on && h < 2.3) { stack(g, -w * 0.25, h - 0.02 + 0.022, 0, 2, 8); vase(g, w * 0.28, h, 0, 0.2, ceramic('#e3ddd0')); }
 }
 export function basket(g: Parent, x: number, y: number, z: number, w: number, h: number, d: number) {
+  if (!STYLING.on) return;
   loft(g, [{ y: 0.004, w: w * 0.88, d: d * 0.88 }, { y: h * 0.5, w: w * 0.97, d: d * 0.97 }, { y: h, w, d }, { y: h, w: w - 0.014, d: d - 0.014 }, { y: 0.012, w: w * 0.84, d: d * 0.84 }], wicker(), x, y, z, { n: 5, seg: 44 });
   const pts = roundRect(w - 0.006, d - 0.006, Math.min(w, d) * 0.22).getPoints(5).slice(0, -1).map((p) => [p.x + x, y + h, p.y + z]);
   bar(g, pts, 0.007, wicker(), { closed: true, seg: 60, round: 6 });

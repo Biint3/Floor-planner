@@ -35,6 +35,11 @@ const KITCHEN = COUNTER.map((l, i) => ({ ...l, name: `${l.name}, ${['marble', 's
 const SHADE = [L('Natural linen', 'shade', '#f1e7d5'), L('White linen', 'shade', '#faf8f3'), L('Rust linen', 'shade', '#b8694a'), L('Black linen', 'shade', '#33322f')];
 const RACK = [L('Galvanised', 'galvanised', '#b4b9bd'), BLACK_METAL, L('White', 'paint', '#f0efeb')];
 
+const PENDANTS = [L('Opal glass', 'opal', '#f4f1ea'), BRASS, BLACK_METAL, L('Sage enamel', 'gloss', '#8f9c86'), L('Terracotta enamel', 'gloss', '#b5603f')];
+const FRAME = [OAK, L('Black', 'paint', '#26272a'), L('White', 'paint', '#f4f3f0'), WALNUT, BRASS], RIM = [BRASS, BLACK_METAL, OAK, WALNUT, CHROME];
+const POTS = [L('Sand clay', 'clay', '#cfc2ad'), L('Terracotta', 'clay', '#b5694a'), L('White glaze', 'ceramic', '#f3f1ec'), L('Concrete', 'concrete', '#b5b3ae'), L('Basket', 'wicker', '#b48a52'), L('Black', 'clay', '#2b2b2d')];
+const VASES = [L('Sand clay', 'clay', '#d8cbb6'), L('White glaze', 'ceramic', '#f3f1ec'), L('Terracotta', 'clay', '#b5694a'), L('Sage glaze', 'ceramic', '#8f9c86'), L('Black', 'clay', '#2b2b2d')];
+
 /** The first one is how the piece looks when nothing is picked. */
 const LOOKS: Record<string, Look[]> = {
   sofa: COUCH,
@@ -64,6 +69,19 @@ const LOOKS: Record<string, Look[]> = {
   pendant: [L('Opal glass', 'opal', '#f4f1ea'), BRASS, L('Black', 'black-metal', '#2a2b2e'), L('Sage enamel', 'gloss', '#8f9c86')], 'floor-lamp': SHADE,
   radiator: [L('White', 'paint', '#f6f5f2'), L('Anthracite', 'paint', '#3c3f43'), L('Sand', 'paint', '#cdbfa9')], 'wood-stove': [L('Cast iron', 'iron', '#26272a'), L('Grey soapstone', 'stone', '#8b8c89'), L('White', 'gloss', '#efede8')],
   plant: [L('Sand clay', 'clay', '#c9b9a2'), L('Terracotta', 'clay', '#b5694a'), L('White glaze', 'ceramic', '#f3f1ec'), L('Concrete', 'concrete', '#b5b3ae'), L('Basket', 'wicker', '#b48a52')],
+  'cube-shelf': [WHITE, OAK, WALNUT, PALE, BLACK_OAK], 'shelf-system': WOODS, 'floating-shelf': WOODS, 'picture-ledge': [L('White', 'paint', '#f3f2ee'), L('Black', 'paint', '#26272a'), OAK, WALNUT],
+  'console-table': WOODS, 'side-table': WOODS, 'tray-table': [L('Dark green', 'paint', '#2c4438'), L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a'), BRASS], trolley: [L('White', 'paint', '#f1f0ec'), L('Black', 'paint', '#26272a'), L('Sage', 'paint', '#97a38c')],
+  pouf: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
+  'table-lamp': [L('Cream ceramic', 'ceramic', '#e4dccb'), L('Terracotta', 'clay', '#b5694a'), L('Sage glaze', 'ceramic', '#8f9c86'), L('Black', 'clay', '#2b2b2d'), BRASS], 'dome-lamp': PENDANTS, 'reading-lamp': [BLACK_METAL, BRASS, L('White', 'paint', '#f1f0ec')],
+  'wall-lamp': [BRASS, BLACK_METAL, CHROME], 'pendant-globe': PENDANTS, 'pendant-woven': [L('Natural', 'wicker', '#b48a52'), L('Black', 'paint', '#2a2724'), L('White', 'paint', '#efece4')], 'pendant-linear': [BLACK_METAL, BRASS, L('White', 'paint', '#f1f0ec')],
+  'ceiling-lamp': [BRASS, L('White', 'paint', '#f1f0ec'), BLACK_METAL, OAK], 'ceiling-spot': [L('White', 'paint', '#f1f0ec'), BLACK_METAL, BRASS], 'spot-bar': [BLACK_METAL, L('White', 'paint', '#f1f0ec'), BRASS],
+  'led-strip': [L('White', 'paint', '#e9e8e4'), BLACK_METAL], 'ceiling-fan': [OAK, WALNUT, BLACK_OAK, L('White', 'paint', '#f1f0ec')],
+  'wall-art': FRAME, 'gallery-wall': FRAME, 'mirror-round': RIM, 'mirror-tall': RIM, 'wall-clock': [L('White', 'paint', '#f2f0ea'), OAK, BRASS, BLACK_METAL],
+  'slat-panel': WOODS, curtains: [L('Natural linen', 'linen', '#ddd3c1'), L('White sheer', 'shade', '#faf8f3'), L('Sage linen', 'linen', '#98a28d'), L('Rust linen', 'linen', '#b0694c'), L('Grey linen', 'linen', '#8e8f8f'), L('Charcoal linen', 'linen', '#47484a')],
+  'plant-palm': POTS, 'plant-strelitzia': POTS, 'plant-olive': POTS, 'plant-small': POTS, 'floor-vase': VASES, vase: VASES, 'vase-twigs': VASES,
+  'fruit-bowl': [WALNUT, OAK, L('White', 'ceramic', '#f3f1ec'), MARBLE], candles: [BRASS, BLACK_METAL, CHROME], tray: [WALNUT, OAK, BLACK_OAK, MARBLE], beads: [L('Light wood', 'light', '#d9bd95'), WALNUT, L('White', 'paint', '#eeebe4')],
+  sculpture: [L('Sandstone', 'clay', '#e2dacb'), L('Terracotta', 'clay', '#b5694a'), L('Black', 'clay', '#2b2b2d'), BRASS], jars: VASES, 'cutting-boards': [OAK, WALNUT, PALE],
+  cushion: [OAT, L('Rust linen', 'linen', '#b0694c'), L('Sage linen', 'linen', '#98a28d'), BOUCLE, L('Forest velvet', 'velvet', '#35574a'), COGNAC], basket: [L('Rattan', 'wicker', '#b48a52'), L('Jute', 'jute', '#cbb48c'), L('Grey', 'wool', '#8d8f92')],
   projector: PLAIN, 'projector-ceiling': PLAIN, 'projector-screen': PLAIN,
   'drying-rack': [L('Steel', 'metal', '#dcdcdc'), ...PLAIN],
   pram: [L('Navy canvas', 'linen', '#3b4a5a'), L('Grey canvas', 'linen', '#85888b'), L('Sand canvas', 'linen', '#c8b99f'), L('Olive canvas', 'linen', '#67704e')],
