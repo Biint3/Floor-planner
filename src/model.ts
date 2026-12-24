@@ -171,6 +171,10 @@ export interface Project {
   facade: Facade;
   roof: 'gable' | 'flat' | 'hip';
   roofPitch: number;
+  /** What the roof is covered with; unset: slate. */
+  roofCover?: import('./roof-covers').RoofCover;
+  /** The surroundings shown outside in 3D (see locations.ts); unset: an open lawn. */
+  location?: import('./locations').HomeLocation;
   /** Interior style last used to furnish the home (see styles.ts). */
   style?: string;
   /** Where north is on the plan: degrees clockwise from straight up (unset: not known, so no sunlight figures). */

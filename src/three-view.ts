@@ -19,7 +19,8 @@ import { isStairs, isStructure } from './structure';
 import { bake } from './furn/kit';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
-import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } from './textures';
+import { placeOf } from './locations';
+import { boardTexture, brickTexture, floorTexture } from './textures';
 import { slopeZones } from './slopes';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
@@ -32,6 +33,9 @@ import { faceAt, UNPAINTED, type Face } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
 import { toolOptions } from './tooloptions';
 import { Accumulator } from './accumulate';
+import { Scenery } from './scenery';
+import { roofOf } from './roof-covers';
+import { parapet, pitchedRoof } from './roofs';
 
 const SLAB = 0.25;
 const EYE = 1.62;
@@ -116,7 +120,7 @@ export class ThreeView {
   readonly el: HTMLElement;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 500);
+  readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 700);
   readonly controls: OrbitControls;
   private root = new THREE.Group();
   private sun = new THREE.DirectionalLight('#ffffff', 2.5);
@@ -125,7 +129,8 @@ export class ThreeView {
   private ceiling = new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: 1, side: THREE.DoubleSide, emissive: '#fff6ea', envMapIntensity: 0.5 });
   private roomLights: THREE.PointLight[] = [];
   private ground: THREE.Mesh;
-  private grass: THREE.Mesh;
+  /** What is outside (scenery.ts). Not in `root`, which is emptied for every change. */
+  private scenery = new Scenery();
   private active = false;
   private raf = 0;
   private composer: EffectComposer;
@@ -150,7 +155,7 @@ export class ThreeView {
   /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
   private skyBusy = true;
   private veil = document.createElement('div');
-  private sky: { env: THREE.Texture; bg: THREE.Texture } | null = null;
+  private sky: { env: THREE.Texture; bg: THREE.Texture; horizon: THREE.Color } | null = null;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   private maxElev = 3;
   private mode: ViewMode = '3d';
@@ -159,6 +164,8 @@ export class ThreeView {
   private keys = new Set<string>();
   private yaw = 0; private pitch = 0;
   private walkPos = new THREE.Vector3();
+  /** Height of the floor being walked on: above 0 there is no way out onto the land. */
+  private walkElev = 0;
   private colliders: { a: Pt; b: Pt; r: number }[] = [];
   private lastT = 0;
   private dragLook: { x: number; y: number } | null = null;
@@ -206,10 +213,11 @@ export class ThreeView {
     this.scene.environmentIntensity = 0.55;
     new HDRLoader().load(`${import.meta.env.BASE_URL}hdri/sky_1k.hdr`, (hdr) => {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
-      this.sky = { env: pmrem.fromEquirectangular(hdr).texture, bg: hdr };
+      this.sky = { env: pmrem.fromEquirectangular(hdr).texture, bg: hdr, horizon: horizonOf(hdr) };
       this.skyBusy = false;
       this.applyHour(store.ui.hour);
     }, undefined, () => { this.skyBusy = false; });
+    const scenery = this.scenery.group;
     // Ambient occlusion: contact shadows where furniture meets floors and walls (4× MSAA for clean edges)
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -219,6 +227,12 @@ export class ThreeView {
     this.ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 0.6, scale: 1.2 });
     this.ao.blendIntensity = 0.9;
+    // cut-out leaves would count as whole cards here: leave them out
+    const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] }, hide = ao._overrideVisibility;
+    ao._overrideVisibility = function () {
+      hide.call(this);
+      for (const o of scenery.children) if (o.userData.leaves && o.visible) { o.visible = false; this._visibilityCache.push(o); }
+    };
     this.composer.addPass(this.ao);
     // a soft glow around lamps, LED strips and bright window light
     this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9);
@@ -252,15 +266,7 @@ export class ThreeView {
     this.ground.receiveShadow = true;
     this.ground.renderOrder = 1; // after the house, so what the house covers is not shaded for nothing
     this.scene.add(this.ground);
-    const gt = grassTexture();
-    this.grass = new THREE.Mesh(new THREE.CircleGeometry(120, 64), applyPbr(new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }), 'grass'));
-    const uv = this.grass.geometry.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 240, uv.getY(i) * 240);
-    this.grass.rotation.x = -Math.PI / 2;
-    this.grass.position.y = -0.02;
-    this.grass.receiveShadow = true;
-    this.grass.renderOrder = 1;
-    this.scene.add(this.grass);
+    this.scene.add(this.scenery.group);
 
     new ResizeObserver(() => this.resize()).observe(el);
     this.bindWalk();
@@ -412,18 +418,22 @@ export class ThreeView {
       disposeTree(s.g); s.faces.forEach((m) => m.geometry.dispose());
       this.shells.delete(k);
     }
-    if (mode === 'exterior') this.buildRoofs(p, elev);
+    if (mode === 'exterior' && placeOf(p) !== 'block') this.buildRoofs(p, elev);
     this.bounds = pts.length ? bboxOf(pts) : { minX: 0, minY: 0, maxX: 10, maxY: 8 };
     const top = visible[visible.length - 1];
     this.maxElev = elev[top] + p.floors[top].height;
 
-    this.ground.visible = mode !== 'exterior';
-    this.grass.visible = mode === 'exterior' || mode === 'walk';
+    // the dollhouse stands on a plain sheet; the other views look outside
+    this.ground.visible = mode === '3d';
+    this.scenery.group.visible = mode !== '3d';
+    const moved = mode !== '3d' && this.scenery.update(p, this.facadeMaterial());
+    this.scenery.indoors(mode === 'interior');
     this.applyHour(ui.hour);
 
     if (mode === 'walk') this.buildColliders(store.floor);
-    const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}`;
+    const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ''}`;
     if (key !== this.framedKey) { this.frame(); this.framedKey = key; void this.unveil(key); }
+    else if (moved) void this.unveil(key); // another place seen from where one stands: its materials first
   }
 
   /** Covers a newly opened view while its materials, sky and 3D files arrive, so it is not seen in plain colours first.
@@ -689,24 +699,22 @@ export class ThreeView {
 
   private buildRoofs(p: Project, elev: number[]) {
     const pitch = (p.roofPitch * Math.PI) / 180;
-    const roofMat = texMat('roof', roofTexture(), 0.85, 'roof');
     const facade = this.facadeMaterial();
     p.floors.forEach((f, i) => {
       const foot = footprintPolygon(f);
       if (!foot || foot.length < 3) return;
       const top = elev[i] + f.height;
-      const above = p.floors[i + 1];
-      const isTop = !above;
+      const isTop = i === p.floors.length - 1;
       const bb = bboxOf(foot);
       const rectangular = polyArea(foot) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) > 0.88;
-      if (isTop && p.roof !== 'flat' && rectangular) {
-        this.root.add(pitchedRoof(bb, top, pitch, p.roof, roofMat, facade));
-      } else {
-        // flat roof slab with a small parapet edge
-        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: isTop ? 0.3 : SLAB - 0.002, bevelEnabled: false });
+      if (isTop && p.roof !== 'flat' && rectangular) this.root.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade));
+      else if (isTop) this.root.add(parapet(foot, top, facade));
+      else {
+        // where the storey above is smaller
+        const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: SLAB - 0.002, bevelEnabled: false });
         geo.rotateX(Math.PI / 2);
         const m = new THREE.Mesh(geo, mat('#4a4c4f', 0.9));
-        m.position.y = top + (isTop ? 0.3 : SLAB - 0.002);
+        m.position.y = top + SLAB - 0.002;
         m.castShadow = true; m.receiveShadow = true;
         this.root.add(m);
       }
@@ -731,11 +739,12 @@ export class ThreeView {
       dir = new THREE.Vector3(v.x * Math.cos(el), Math.sin(el), v.y * Math.cos(el)).normalize();
     }
     const cx = (this.bounds.minX + this.bounds.maxX) / 2, cz = (this.bounds.minY + this.bounds.maxY) / 2;
-    const R = Math.max(8, Math.hypot(this.bounds.maxX - this.bounds.minX, this.bounds.maxY - this.bounds.minY));
+    // outside, what stands near the home throws shadows too
+    const R = Math.max(8, Math.hypot(this.bounds.maxX - this.bounds.minX, this.bounds.maxY - this.bounds.minY), mode === 'exterior' || mode === 'walk' ? this.scenery.shadow : 0), away = Math.max(40, R * 2);
     this.sun.target.position.set(cx, 0, cz);
-    this.sun.position.set(cx + dir.x * 40, Math.max(0.5, dir.y * 40), cz + dir.z * 40);
+    this.sun.position.set(cx + dir.x * away, Math.max(0.5, dir.y * away), cz + dir.z * away);
     const cam = this.sun.shadow.camera;
-    cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 1; cam.far = 120;
+    cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 1; cam.far = away * 3;
     cam.updateProjectionMatrix();
     const day = Math.max(0, Math.sin(el));
     const warm = 1 - Math.min(1, day * 2.2);
@@ -755,17 +764,15 @@ export class ThreeView {
       if ((o as THREE.Mesh).userData?.lamp) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 1.5;
     });
     this.ceiling.emissiveIntensity = 0.32 * Math.min(1, day * 1.6) * (1 - night);
-    let bg: THREE.Color;
-    if (mode === 'exterior' || mode === 'walk') {
-      const dayC = new THREE.Color('#cfe2f1'), dusk = new THREE.Color('#f0c7a2'), nightC = new THREE.Color('#1b2333');
-      bg = dayC.clone().lerp(dusk, warm * (1 - night)).lerp(nightC, night);
-    } else {
-      bg = new THREE.Color('#efece6').lerp(new THREE.Color('#d9d7e0'), night * 0.6);
-    }
-    const outdoors = mode === 'exterior' || mode === 'walk';
-    this.scene.background = this.sky && outdoors && night < 0.6 ? this.sky.bg : bg;
-    this.scene.backgroundIntensity = (0.45 + day * 1.15) * (1 - night * 0.8);
-    this.scene.fog = mode === 'exterior' ? new THREE.Fog(bg, 70, 200) : outdoors ? new THREE.Fog(bg, 45, 120) : new THREE.Fog(bg, 30, 70);
+    this.scenery.night(night);
+    const outdoors = mode === 'exterior' || mode === 'walk', outside = mode !== '3d';
+    const glow = outside ? (0.75 + day * 0.85) * (1 - night * 0.8) : 1;
+    let bg = new THREE.Color('#efece6').lerp(new THREE.Color('#d9d7e0'), night * 0.6);
+    // far away the land fades into the sky just above the horizon
+    if (outside) bg = night < 0.6 && this.sky ? this.sky.horizon.clone().multiplyScalar(glow).lerp(new THREE.Color('#f0c7a2'), warm * (1 - night) * 0.12) : new THREE.Color('#1b2333').lerp(new THREE.Color('#f0c7a2'), warm * (1 - night) * 0.6);
+    this.scene.background = this.sky && outside && night < 0.6 ? this.sky.bg : bg;
+    this.scene.backgroundIntensity = glow;
+    this.scene.fog = outside ? new THREE.Fog(bg, ...this.scenery.haze) : new THREE.Fog(bg, 30, 70);
     if (this.sky) {
       this.scene.environment = this.sky.env;
       // the sky lights everything softly; indoors less, as walls and ceilings would block most of it
@@ -803,7 +810,7 @@ export class ThreeView {
       this.camera.position.set(cx + R * 0.22, ty + R * 0.95, cz + R * 1.0);
     } else if (mode === 'exterior') {
       this.controls.target.set(cx, this.maxElev * 0.45, cz);
-      this.camera.position.set(cx + R * 0.85, this.maxElev * 0.6 + R * 0.25, cz + R * 1.05);
+      this.camera.position.copy(this.scenery.eye(R)).add(this.controls.target);
     } else if (mode === 'interior') {
       const f = store.floor;
       const r = f.rooms.find((x) => x.id === store.ui.interiorRoomId) ?? largestRoom(f);
@@ -826,6 +833,7 @@ export class ThreeView {
       const f = store.floor;
       const r = f.rooms.find((x) => x.type === 'entry') ?? f.rooms.find((x) => x.type === 'hall') ?? largestRoom(f);
       const c = r ? polyMiddle(r.poly) : { x: cx, y: cz };
+      this.walkElev = elev;
       this.walkPos.set(c.x, elev + EYE, c.y);
       this.yaw = 0; this.pitch = 0;
       this.applyWalkCamera();
@@ -1210,7 +1218,9 @@ export class ThreeView {
           }
         }
       }
-      this.walkPos.x = p.x; this.walkPos.z = p.y;
+      // out of the door: up and down with the land, and no further than one can go
+      const y = this.walkElev ? EYE + this.walkElev : this.scenery.walkAt(p.x, p.y);
+      if (y !== null) { this.walkPos.x = p.x; this.walkPos.z = p.y; this.walkPos.y = y; }
     }
     this.applyWalkCamera();
   }
@@ -1231,6 +1241,16 @@ function slideChairs(g: THREE.Group, by: number) {
     const k = o.userData.chair as { ax: number; az: number; along: number; px: number; pz: number } | undefined;
     if (k) o.position.set(k.px + k.ax * (k.along + by), o.position.y, k.pz + k.az * (k.along + by));
   });
+}
+
+/** The average colour of a sky picture a little above the horizon. */
+function horizonOf(hdr: THREE.DataTexture): THREE.Color {
+  const { data, width, height } = hdr.image as unknown as { data: Uint16Array | Float32Array; width: number; height: number }, c = new THREE.Color(0, 0, 0), k = data.length / (width * height);
+  const v = (i: number) => (data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]);
+  let n = 0;
+  // 1 to 5 degrees up; the first row of the picture is the top of the sky
+  for (let y = Math.round(height * 0.472); y < height * 0.495; y += 2) for (let x = 0; x < width; x += 8) { const i = (y * width + x) * k; c.r += Math.min(4, v(i)); c.g += Math.min(4, v(i + 1)); c.b += Math.min(4, v(i + 2)); n++; }
+  return c.multiplyScalar(1 / n);
 }
 
 /** The textures that have arrived for the materials in here. */
@@ -1290,65 +1310,6 @@ function disposeTree(o: THREE.Object3D) {
   });
 }
 
-function pitchedRoof(bb: BBox, top: number, pitch: number, kind: 'gable' | 'hip' | 'flat', roofMat: THREE.Material, gableMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const ov = 0.45;
-  const alongX = bb.maxX - bb.minX >= bb.maxY - bb.minY;
-  // Local frame: ridge along u (x), span along v (z)
-  const Lw = alongX ? bb.maxX - bb.minX : bb.maxY - bb.minY;
-  const Sw = alongX ? bb.maxY - bb.minY : bb.maxX - bb.minX;
-  const L = Lw + ov * 2, S = Sw + ov * 2;
-  const tan = Math.tan(pitch);
-  const rise = (S / 2) * tan;
-  const hip = kind === 'hip' ? S / 2 : 0;
-  const u0 = -L / 2, u1 = L / 2, v0 = -S / 2, v1 = S / 2;
-  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const ridgeA = V(Math.min(0, u0 + hip), rise, 0), ridgeB = V(Math.max(0, u1 - hip), rise, 0);
-  const c00 = V(u0, 0, v0), c10 = V(u1, 0, v0), c11 = V(u1, 0, v1), c01 = V(u0, 0, v1);
-  const slopes: THREE.Vector3[][] = [[c00, ridgeA, ridgeB], [c00, ridgeB, c10], [c01, c11, ridgeB], [c01, ridgeB, ridgeA]];
-  if (kind === 'hip') slopes.push([c00, c01, ridgeA], [c10, ridgeB, c11]);
-  const roof = new THREE.Mesh(trisGeometry(slopes), roofMat);
-  roof.castShadow = true; roof.receiveShadow = true;
-  g.add(roof);
-  // underside (soffit)
-  const under = new THREE.Mesh(trisGeometry(slopes.map((t) => t.map((p) => p.clone().add(V(0, -0.1, 0))))), mat('#ece9e4', 0.9));
-  (under.material as THREE.Material).side = THREE.DoubleSide;
-  g.add(under);
-  if (kind === 'gable') {
-    // gable triangles flush with the end walls; the wall top sits at y = ov * tan locally
-    const ue = Lw / 2, ve = Sw / 2, y0 = ov * tan;
-    const ends: THREE.Vector3[][] = [
-      [V(-ue, y0, -ve), V(-ue, y0, ve), V(-ue, rise, 0)],
-      [V(ue, y0, -ve), V(ue, rise, 0), V(ue, y0, ve)],
-    ];
-    const endMat = gableMat.clone();
-    endMat.side = THREE.DoubleSide;
-    const endMesh = new THREE.Mesh(trisGeometry(ends, false), endMat);
-    endMesh.castShadow = true;
-    g.add(endMesh);
-  }
-  g.position.set((bb.minX + bb.maxX) / 2, top - ov * tan, (bb.minY + bb.maxY) / 2);
-  if (!alongX) g.rotation.y = Math.PI / 2;
-  return g;
-}
-
-function trisGeometry(tris: THREE.Vector3[][], orientUp = true): THREE.BufferGeometry {
-  const pos: number[] = [], uv: number[] = [];
-  for (const t of tris) {
-    // ensure upward/outward normal: compute and flip if pointing down
-    const n = new THREE.Vector3().subVectors(t[1], t[0]).cross(new THREE.Vector3().subVectors(t[2], t[0]));
-    const tri = orientUp && n.y < -1e-6 ? [t[0], t[2], t[1]] : t;
-    for (const p of tri) {
-      pos.push(p.x, p.y, p.z);
-      uv.push(orientUp ? p.x : p.z, orientUp ? p.z : p.y);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Distance from p along the unit direction d to the nearest edge of the polygon (0 when outside). */
 function rayToEdge(poly: { x: number; y: number }[], p: { x: number; y: number }, d: { x: number; y: number }): number {
