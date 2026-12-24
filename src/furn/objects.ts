@@ -10,8 +10,8 @@ import * as bedroom from './bedroom';
 import { bowl, books, candle, folded, fruit, mug, pot, shelfPlant, stack, tableLamp, twigs, vase } from './decor';
 import * as dining from './dining';
 import {
-  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drum, fabric, fittings, glass, leafGeo, leafMat, loft, matFrom, metal, own, paint, picture, plastic, rng, rod, roundRect, skin, slab, steel, sub, surfaceGeo,
-  tint, turned, wf, wood, type Mat, type Parent,
+  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drum, fabric, fittings, glass, leafGeo, leafMat, loft, matFrom, metal, own, paint, picture, plastic, rng, rod, skin, steel, sub, surfaceGeo,
+  tint, turned, wf, type Mat, type Parent,
 } from './kit';
 import { basket, soundbar, tray, tv } from './living';
 import { elevation, type Piece } from './piece';

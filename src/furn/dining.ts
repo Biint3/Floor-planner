@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { chairGapOf } from '../furniture';
 import { elevation, PLAN, type Piece } from './piece';
 import { skin, topOf, concrete, surface,
-  own,  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, matKey, metal, paint, picture,
+  own,  add, ball, bar, blackMetal, board, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, matKey, metal, paint, picture,
   plastic, rod, roundRect, slab, slabGeo, soft, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent,
 } from './kit';
 import { bowl, candle, fruit, handle, shelfPlant, twigs, vase } from './decor';

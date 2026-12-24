@@ -5,7 +5,8 @@
 import { DEF } from './furniture';
 import type { Floor, Furniture } from './model';
 import { uid } from './model';
-import { boardsOf, canBeBare, settle, toRoom } from './surfaces';
+import { boardsOf, canBeBare, heightOf, local, settle, toRoom } from './surfaces';
+import { styleSize } from './furn/objects';
 import { thingsIn } from './three-furniture';
 
 const round = (v: number, k = 1e4) => Math.round(v * k) / k;
@@ -27,9 +28,23 @@ export function shownOn(fu: Furniture, floorHeight: number): Omit<Furniture, 'id
 
 /** Turns what a piece is shown with into objects of their own. To be called inside a change (store.mutate). */
 export function unpack(f: Floor, fu: Furniture): Furniture[] {
-  const made = (shownOn(fu, f.height) ?? []).map((o): Furniture => ({ id: uid('fu'), ...o }));
+  // named after the piece: two people who do this at the same moment in a shared case get the same objects, not twice as many
+  const made = (shownOn(fu, f.height) ?? []).map((o, i): Furniture => { const id = `${fu.id}~${i}`; return { id: f.furniture.some((x) => x.id === id) ? uid('f') : id, ...o }; });
   if (made.length) { f.furniture.push(...made); fu.bare = true; }
   return made;
+}
+
+/** How high a small thing is, as it is drawn. */
+export const tall = (o: Pick<Furniture, 'kind' | 'h' | 'style'>) => (o.style ? styleSize(o.style).h : heightOf(o));
+
+/** Which of the things a piece is drawn with is at a point (`up` from the floor): its place in the list of shownOn. */
+export function shownAt(fu: Furniture, floorHeight: number, p: { x: number; y: number; up: number }): number {
+  let best = -1, size = Infinity;
+  (shownOn(fu, floorHeight) ?? []).forEach((o, i) => {
+    const h = tall(o), q = local(o, p), v = o.w * o.d * h;
+    if (Math.abs(q.x) < o.w / 2 + 0.012 && Math.abs(q.y) < o.d / 2 + 0.012 && p.up > o.z! + 0.003 && p.up < o.z! + h + 0.012 && v < size) { best = i; size = v; }
+  });
+  return best;
 }
 
 /** A small thing is let go: it stands on what is there, and what that was shown with can be moved from then on. */

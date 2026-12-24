@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { skin,
-  own,  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drapeGeo, fabric, glass, glow, leafGeo, leafMat, loft, metal, paint,
+  own,  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, drapeGeo, fabric, glass, glow, leafMat, loft, metal, paint,
   matKey, merge, noise, picture, pillowGeo, plastic, rng, rod, shade, stalk, stoneware, sub, surfaceGeo, thrown, tint, tubeGeo, turned, turnedGeo, vesselGeo, type Mat, type Parent,
 } from './kit';
 import { fruitHeap } from './food';

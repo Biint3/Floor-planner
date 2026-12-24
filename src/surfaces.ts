@@ -81,7 +81,7 @@ export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): 
 }
 
 /** A point in the room as the piece sees it, and back. */
-export const local = (b: Furniture, p: Pt): Pt => {
+export const local = (b: Pick<Furniture, 'x' | 'y' | 'rot'>, p: Pt): Pt => {
   const a = (-b.rot * Math.PI) / 180, dx = p.x - b.x, dy = p.y - b.y;
   return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
 };
@@ -93,10 +93,10 @@ function under(b: Furniture, p: Pt): boolean {
   const q = local(b, p), shape = footprint(b.kind, b.w, b.d);
   return Math.abs(q.x) <= b.w / 2 + 0.001 && Math.abs(q.y) <= b.d / 2 + 0.001 && (!shape || pointInPoly(q, shape));
 }
-const near = (a: number, b: number) => Math.abs(a - b) < 0.022;
+export const near = (a: number, b: number) => Math.abs(a - b) < 0.022;
 
-const heightOf = (fu: Furniture) => fu.h ?? DEF[fu.kind]?.h ?? 0;
-const baseOf = (fu: Furniture) => fu.z ?? DEF[fu.kind]?.z ?? 0;
+export const heightOf = (fu: Pick<Furniture, 'kind' | 'h'>) => fu.h ?? DEF[fu.kind]?.h ?? 0;
+export const baseOf = (fu: Pick<Furniture, 'kind' | 'z'>) => fu.z ?? DEF[fu.kind]?.z ?? 0;
 
 export interface Place { z: number; on: Furniture; board: Board }
 /** Where a small piece can stand at the point it is at: every board under or over that point, from low to high. */
