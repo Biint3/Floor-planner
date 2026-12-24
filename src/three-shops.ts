@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { board, fabric, paint, slab, steel } from './furn/kit';
+import { paxCorner } from './furn/corner-wardrobe';
 import { applyPbr } from './pbr';
 import { lewisLeaves, MITTZON_MODULE } from './shops';
 
@@ -238,6 +239,8 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
   's-nimara-lewis-table-round-100-oak': lewisTable,
+  's-ikea-pax-corner-grimo-white': paxCorner(true),
+  's-ikea-pax-corner-gullaberg-white': paxCorner(false),
 };
 
 /** The model of a shop product, or null when `kind` is not one. */

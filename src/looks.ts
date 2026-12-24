@@ -27,6 +27,7 @@ const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
 const BEDDING = [L('Olive knit', 'knit', '#5d7f3a'), L('Sand knit', 'knit', '#c9b797'), L('Terracotta knit', 'knit', '#b5603f'), L('Dusty blue knit', 'knit', '#6d8aa3'), L('Charcoal knit', 'knit', '#4a4c50')];
 const RUGS = [L('Taupe wool', 'wool', '#a89a8a'), L('Natural wool', 'wool', '#ddd2bf'), L('Terracotta wool', 'wool', '#ad6a4c'), L('Navy wool', 'wool', '#3c4b63'), L('Jute', 'jute', '#b99a68')];
+const ROBE = [WHITE, CASHMERE, SAGE, OAK, WALNUT];
 const COUNTER = [WHITE, CASHMERE, SAGE, MIDNIGHT, OAK, BLACK_OAK];
 /** Fronts with the worktop that goes with them (dining.ts). */
 const KITCHEN = COUNTER.map((l, i) => ({ ...l, name: `${l.name}, ${['marble', 'sandstone', 'oak', 'marble', 'concrete', 'marble'][i]} top` }));
@@ -49,7 +50,7 @@ const LOOKS: Record<string, Look[]> = {
   'stairs-l': WOODS, 'stairs-u': WOODS, 'stairs-spiral': [...WOODS, BLACK_METAL],
   chair: WOODS, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS, bookshelf: WOODS, 'shoe-rack': WOODS, 'coat-hooks': WOODS, stairs: WOODS,
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE],
-  dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: [WHITE, CASHMERE, SAGE, OAK, WALNUT], vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
+  dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: ROBE, 'wardrobe-corner': ROBE, 'wardrobe-angled': ROBE, vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
   'kitchen-run': KITCHEN, 'kitchen-tall': COUNTER, island: KITCHEN, 'utility-counter': COUNTER,
   'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
   'unit-wall': COUNTER, 'unit-wall-glass': COUNTER, 'unit-wall-open': COUNTER, 'unit-wall-corner': COUNTER, 'unit-larder': COUNTER, 'unit-tall-oven': COUNTER, 'unit-tall-fridge': COUNTER,
