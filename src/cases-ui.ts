@@ -272,6 +272,9 @@ function ago(t: number): string {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Beside the folders: the cases other people have too, whatever folder they are in. */
+const SHARED = 'shared';
+
 let page: { render(): void } | null = null;
 /** Something changed in the cases or folders: show it when the page is open. */
 export const refreshCases = () => page?.render();
@@ -332,11 +335,11 @@ export function openCases() {
 
   function render() {
     const cases = casesOf(store.listProjects()), where = folderOf(cases), folders = folderList();
-    if (folder && folder !== ARCHIVE && !folders.some((f) => f.id === folder)) folder = '';
-    const inFolder = (id: string) => cases.filter((c) => (id ? where.get(c.id) === id : where.get(c.id) !== ARCHIVE));
-    const entry = (id: string, name: string, ic: string) => `<div class="cf${folder === id && !q ? ' on' : ''}" data-f="${esc(id)}"><button class="cf-open">${icon(ic)}<span>${esc(name)}</span><i>${inFolder(id).length}</i></button>${id && id !== ARCHIVE ? `<button class="cf-more" aria-label="Rename or delete ${esc(name)}">${icon('menu')}</button>` : ''}</div>`;
+    if (folder && folder !== ARCHIVE && folder !== SHARED && !folders.some((f) => f.id === folder)) folder = '';
+    const inFolder = (id: string) => cases.filter((c) => (id && id !== SHARED ? where.get(c.id) === id : where.get(c.id) !== ARCHIVE && (!id || !!c.share)));
+    const entry = (id: string, name: string, ic: string) => `<div class="cf${folder === id && !q ? ' on' : ''}" data-f="${esc(id)}"><button class="cf-open">${icon(ic)}<span>${esc(name)}</span><i>${inFolder(id).length}</i></button>${id && id !== ARCHIVE && id !== SHARED ? `<button class="cf-more" aria-label="Rename or delete ${esc(name)}">${icon('menu')}</button>` : ''}</div>`;
     const nav = $('.case-folders');
-    nav.innerHTML = `${entry('', 'All cases', 'home')}${folders.map((f) => entry(f.id, f.name, 'folder')).join('')}
+    nav.innerHTML = `${entry('', 'All cases', 'home')}${entry(SHARED, 'Shared', 'people')}${folders.map((f) => entry(f.id, f.name, 'folder')).join('')}
       <button class="cf-new">${icon('plus')}<span>New folder</span></button><span class="cf-gap"></span>${entry(ARCHIVE, 'Archive', 'archive')}`;
     nav.querySelector<HTMLButtonElement>('.cf-new')!.onclick = () => askFolder((id) => { folder = id; });
     nav.querySelectorAll<HTMLElement>('.cf').forEach((el) => {
@@ -344,6 +347,7 @@ export function openCases() {
       el.querySelector<HTMLButtonElement>('.cf-open')!.onclick = () => { folder = id; q = ''; $<HTMLInputElement>('.case-search').value = ''; render(); };
       const more = el.querySelector<HTMLButtonElement>('.cf-more');
       if (more) more.onclick = () => folderMenu(more, id, folders.find((f) => f.id === id)!.name);
+      if (id === SHARED) return;
       // drop a case on a folder
       el.ondragover = (e) => { if (e.dataTransfer?.types.includes('text/fp-case')) { e.preventDefault(); el.classList.add('over'); } };
       el.ondragleave = () => el.classList.remove('over');
@@ -351,7 +355,7 @@ export function openCases() {
     });
 
     const { sort, list } = pref();
-    const nameOf = (id: string) => (id === ARCHIVE ? 'Archive' : folders.find((f) => f.id === id)?.name ?? '');
+    const nameOf = (id: string) => (id === ARCHIVE ? 'Archive' : id === SHARED ? 'Shared' : folders.find((f) => f.id === id)?.name ?? '');
     const words = plain(q).split(/\s+/).filter(Boolean);
     const area = (c: Case) => projectStats(latest(c)).area;
     const shown = (words.length ? cases.filter((c) => { const t = plain([c.name, ...(c.variants.length > 1 ? c.variants.map((v) => variantLabel(v, c)) : []), nameOf(where.get(c.id)!)].join(' ')); return words.every((w) => t.includes(w)); }) : inFolder(folder))
@@ -362,7 +366,7 @@ export function openCases() {
         <label class="case-sort"><span class="muted">Sort</span><select>${SORTS.map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="seg"><button data-l="" class="${list ? '' : 'on'}" title="Pictures" aria-label="Show pictures">${icon('grid')}</button><button data-l="1" class="${list ? 'on' : ''}" title="List" aria-label="Show a list">${icon('list')}</button></div></div>
       ${inviteCards()}
-      ${shown.length ? '' : `<p class="case-none muted">${words.length ? 'No case matches that.' : folder === ARCHIVE ? 'Archive the cases you are done with: they leave the other lists and stay here.' : folder ? 'This folder is empty. Drag a case onto it, or use ⋯ and “Move to a folder”.' : 'No cases yet. Import a plan or start a new case.'}</p>`}
+      ${shown.length ? '' : `<p class="case-none muted">${words.length ? 'No case matches that.' : folder === ARCHIVE ? 'Archive the cases you are done with: they leave the other lists and stay here.' : folder === SHARED ? 'No shared cases yet. Use ⋯ on a case and “Share with others…”. Cases other people share with you show here too.' : folder ? 'This folder is empty. Drag a case onto it, or use ⋯ and “Move to a folder”.' : 'No cases yet. Import a plan or start a new case.'}</p>`}
       <div class="case-${list ? 'rows' : 'grid'}">${shown.map((c) => {
         const p = latest(c), s = projectStats(p), open = c.variants.some((v) => v.id === store.project.id), f = where.get(c.id)!;
         return `<article class="case${open ? ' current' : ''}" data-c="${esc(c.id)}" draggable="true">
@@ -392,7 +396,7 @@ export function openCases() {
   $<HTMLInputElement>('.case-search').oninput = (e) => { q = (e.target as HTMLInputElement).value; render(); };
   $('.close').onclick = close;
   root.onpointerdown = (e) => { if (e.target === root) close(); };
-  $('.new').onclick = async () => { if (await host.newCase()) { if (folder && folder !== ARCHIVE) fileCase(openCase(), folder); close(); } };
+  $('.new').onclick = async () => { if (await host.newCase()) { if (folder && folder !== ARCHIVE && folder !== SHARED) fileCase(openCase(), folder); close(); } };
   $('.import').onclick = () => { close(); host.importPlan(); };
   document.addEventListener('keydown', key);
   document.body.append(root);
