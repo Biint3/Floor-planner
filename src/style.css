@@ -268,6 +268,22 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
 /* ---------------- modals */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(18, 19, 22, 0.35); display: grid; place-items: center; z-index: 100; backdrop-filter: blur(2px); }
 .modal { background: #fff; border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25); width: min(1180px, 94vw); max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+/* the app's own question windows (dialogs.ts) */
+.modal-backdrop.ask { z-index: 160; }
+.ask-box { width: min(400px, calc(100vw - 32px)); padding: 20px; }
+.ask-box h2 { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.ask-box p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; }
+.ask-box .field { margin: 14px 0 0; }
+.ask-box .check { margin: 12px 0 0; }
+.ask-field { display: flex; align-items: center; gap: 8px; }
+.ask-field i { font-style: normal; color: var(--muted); }
+.field .ask-field input.ask-value { padding: 9px 11px; font-size: 14px; border-radius: 8px; }
+.ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.ask-btns .btn { padding: 8px 14px; font-size: 13px; }
+.btn.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.primary.danger:hover { background: #ad3625; }
+.ask-btns .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) { .field .ask-field input.ask-value { font-size: 16px; } .ask-btns .btn { flex: 1; justify-content: center; padding: 11px; } }
 .modal.small { width: min(560px, 94vw); padding-bottom: 16px; }
 .modal.small > *:not(header) { margin-left: 20px; margin-right: 20px; }
 .modal header { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
