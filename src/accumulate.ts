@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import type { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TexturePass } from 'three/examples/jsm/postprocessing/TexturePass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -15,6 +16,9 @@ export class Accumulator {
   samples = 36;
   /** Brightens the still: with real shade it comes out a little darker than the plain frames. */
   gain = 1;
+  /** In the rooms the even light is worked out ahead (roomlight.ts): no light from the sky here, but shade in the corners from this pass. */
+  shade: GTAOPass | null = null;
+  private shaded = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private n = 0;
   private sky = new THREE.DirectionalLight('#fffaf2', 1);
   private one = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -44,7 +48,9 @@ export class Accumulator {
   }
 
   /** Hands most of the even light over to the sky light, which casts shadows. Call after setting the hour. */
-  light(hemi: THREE.HemisphereLight) {
+  light(hemi: THREE.HemisphereLight, indoors = false) {
+    this.sky.visible = !indoors;
+    if (indoors) return;
     this.sky.intensity = hemi.intensity * 0.72 + this.scene.environmentIntensity * 2;
     hemi.intensity *= 0.4; this.scene.environmentIntensity *= 0.45;
     this.sky.target.position.copy(this.sun.target.position);
@@ -59,10 +65,24 @@ export class Accumulator {
   /** For plain frames: the sky from one place, with faint shadows. */
   private rest() { this.aim(0.3, 0.35); this.sky.shadow.intensity = 0.3; }
 
+  /** Another grain in the shade for every picture, so that it evens out as they are averaged. */
+  private stir(p: GTAOPass, i: number) {
+    for (const m of [p.gtaoMaterial, p.pdMaterial]) {
+      const now = m.uniforms.tNoise.value as THREE.DataTexture, all: THREE.DataTexture[] = (m.userData.grains ??= [now]);
+      const k = i % 12;
+      if (!all[k]) {
+        const { data, width, height } = all[0].image as { data: Uint8Array; width: number; height: number }, turned = new Uint8Array(data.length), by = 4 * Math.round((k * width * height) / 12 + k * 7);
+        for (let j = 0; j < data.length; j++) turned[j] = data[(j + by) % data.length];
+        const t = new THREE.DataTexture(turned, width, height); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; all[k] = t;
+      }
+      m.uniforms.tNoise.value = all[k];
+    }
+  }
+
   get done() { return this.n >= this.samples; }
   /** Something moved: start over. The next plain frame casts the sun's shadows from its true place again. */
   reset() { if (this.n) this.r.shadowMap.needsUpdate = true; this.n = 0; }
-  setSize(w: number, h: number) { for (const t of [this.one, this.sum, this.mean]) t.setSize(w, h); this.post.setSize(w, h); this.n = 0; }
+  setSize(w: number, h: number) { for (const t of [this.one, this.sum, this.mean, this.shaded]) t.setSize(w, h); this.post.setSize(w, h); this.n = 0; }
 
   /** Draws one more picture and shows the average so far. False when the still is finished. */
   step(): boolean {
@@ -82,13 +102,15 @@ export class Accumulator {
     r.shadowMap.needsUpdate = true;
     const clear = r.autoClear;
     r.setRenderTarget(this.one); r.clear(); r.render(scene, cam);
+    const seen = this.shade ? this.shaded : this.one;
+    if (this.shade) { this.stir(this.shade, i); this.shade.render(r, this.shaded, this.one, 0, false); }
     cam.clearViewOffset();
     sun.position.copy(from); sun.updateMatrixWorld();
     this.rest();
 
     r.autoClear = false;
     r.setRenderTarget(this.sum); if (i === 1) { r.setClearColor(0, 1); r.clear(); }
-    this.add.uniforms.t.value = this.one.texture; this.quad.material = this.add; r.render(this.quad, this.flat);
+    this.add.uniforms.t.value = seen.texture; this.quad.material = this.add; r.render(this.quad, this.flat);
     // the first few are still patchy: leave the plain picture up until they even out
     // and each one after changes little: show every fourth
     if (i === this.samples || (i >= 8 && i % 4 === 0)) {

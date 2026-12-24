@@ -141,13 +141,13 @@ export class Store {
 
   private step(): Step { return { s: JSON.stringify(this.project), n: this.incoming.length }; }
 
-  /** An undo step without what files the design: its case's name is shared with the other variants. What others
+  /** An undo step without what files the design: its case's name and shopping list are shared with the other variants. What others
    *  changed since stays: undo only takes back what was done here. */
   private back({ s, n }: Step): Project {
-    const { name, variant, caseId } = this.project;
+    const { name, variant, caseId, shopping } = this.project;
     let p = JSON.parse(s) as Project;
     for (const { from, to } of this.incoming.slice(n)) p = mergePlans(from, p, to);
-    return { ...p, name, variant, caseId };
+    return { ...p, name, variant, caseId, shopping };
   }
 
   private forgetSteps() { this.undoStack = []; this.redoStack = []; this.incoming = []; }
@@ -180,10 +180,13 @@ export class Store {
   /** The open project is as stored: nothing to save. */
   private inStorage(p: Project) { this.dirty = false; this.known = true; this.savedAt = p.updated; }
 
+  /** Don't store the sample a new visitor starts with as long as they changed nothing in it (join-ui.ts). */
+  skipUntouched = false;
+
   /** Store the open project, if it has changes. A tab without changes never writes: its copy may be older than
    *  the one another tab or a sync has stored, or the project may have been deleted there. */
   save() {
-    if (this.readOnly || (!this.dirty && this.known)) return;
+    if (this.readOnly || (!this.dirty && (this.known || this.skipUntouched))) return;
     clearTimeout(this.saveTimer);
     try {
       const all = this.listProjects();
@@ -304,7 +307,7 @@ export class Store {
     this.emit('projects');
   }
 
-  /** Change what files projects (name, case, variant label), the open one or others. Not an undo step: a case's
+  /** Change what files projects (name, case, variant label) or belongs to the whole case (shopping), the open one or others. Not an undo step: a case's
    *  name is shared by several projects, and undo only knows the open one. */
   refile(ids: string[], fn: (p: Project) => void) {
     if (ids.includes(this.project.id)) { fn(this.project); this.changed('meta'); this.save(); }

@@ -16,7 +16,7 @@ import {
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
 import { isStairs, isStructure } from './structure';
-import { bake } from './furn/kit';
+import { bake, lampsAt } from './furn/kit';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
@@ -34,6 +34,7 @@ import { paintClick, paintTargets } from './paint-ui';
 import { toolOptions } from './tooloptions';
 import { Accumulator } from './accumulate';
 import { Scenery } from './scenery';
+import { RoomLight } from './roomlight';
 import { roofOf } from './roof-covers';
 import { parapet, pitchedRoof } from './roofs';
 
@@ -154,6 +155,12 @@ export class ThreeView {
   private photo: Accumulator;
   /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
   private skyBusy = true;
+  /** Light thrown around the rooms, in every view but Exterior. */
+  private home = new RoomLight((done) => { if (done) this.reflect(); this.invalidate(); });
+  private homeTimer = 0;
+  /** The room as its shiny things reflect it, and which one that is. */
+  private mirror: { cube: THREE.CubeCamera; made: THREE.WebGLRenderTarget | null; env: THREE.Texture | null } | null = null;
+  private pmrem: THREE.PMREMGenerator;
   private veil = document.createElement('div');
   private sky: { env: THREE.Texture; bg: THREE.Texture; horizon: THREE.Color } | null = null;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
@@ -208,7 +215,7 @@ export class ThreeView {
     this.renderer.toneMappingExposure = 1.0;
     el.append(this.renderer.domElement);
     // Soft studio light from every direction, and reflections on glossy surfaces
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const pmrem = this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
     new HDRLoader().load(`${import.meta.env.BASE_URL}hdri/sky_1k.hdr`, (hdr) => {
@@ -225,8 +232,8 @@ export class ThreeView {
     // at half size: soft shade needs no more, and at full size it took three times as long as the rest of the frame
     const aoSize = this.ao.setSize.bind(this.ao);
     this.ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
-    this.ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 0.6, scale: 1.2 });
-    this.ao.blendIntensity = 0.9;
+    this.ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.6, thickness: 0.5, scale: 1 });
+    this.ao.blendIntensity = 0.75;
     // cut-out leaves would count as whole cards here: leave them out
     const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] }, hide = ao._overrideVisibility;
     ao._overrideVisibility = function () {
@@ -258,9 +265,9 @@ export class ThreeView {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.radius = 4;
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.root);
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.root, this.home.group);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#e4e0d8', roughness: 1, envMapIntensity: 0.6 }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), Object.assign(new THREE.MeshStandardMaterial({ color: '#e4e0d8', roughness: 1, envMapIntensity: 0.6 }), { defines: { STANDARD: '', HOME_NONE: '' } }));
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.001;
     this.ground.receiveShadow = true;
@@ -348,7 +355,7 @@ export class ThreeView {
       if (this.owed) {
         this.owed = false;
         if (this.mode === 'walk') this.quick.render(); else this.composer.render();
-      } else if (now <= this.dirtyUntil || !this.photo.step()) return;
+      } else if (now <= this.dirtyUntil || !this.lit || !this.photo.step()) return;
     }
     this.placeBar();
   };
@@ -366,7 +373,9 @@ export class ThreeView {
   }
 
   /** Nothing left to draw: the picture on screen is finished. */
-  get idle() { return performance.now() > this.dirtyUntil && this.photo.done; }
+  get idle() { return performance.now() > this.dirtyUntil && this.lit && this.photo.done; }
+  /** The light in the rooms is worked out for what is shown now. */
+  private get lit() { return this.mode === 'exterior' || (!this.homeTimer && this.home.ready); }
 
   // ------------------------------------------------------------ build
 
@@ -613,11 +622,11 @@ export class ThreeView {
       }
     }
 
-    // The ceilings end at the walls: a lid over the whole floor keeps the sun from slipping in along that edge
+    // The ceilings end at the walls: a lid over the whole floor closes that edge, to the eye and to the sun
     if (foot && foot.length >= 3 && (mode === 'interior' || mode === 'walk')) {
       const lg = new THREE.ShapeGeometry(shapeFromPoly(foot, false));
       lg.rotateX(Math.PI / 2);
-      const lid = new THREE.Mesh(lg, LID);
+      const lid = new THREE.Mesh(lg, this.ceiling);
       lid.position.y = H + 0.05;
       this.blocksSun(lid);
       g.add(lid);
@@ -756,7 +765,7 @@ export class ThreeView {
     this.hemi.groundColor.set(mode === 'exterior' ? '#d8d2c8' : mode === '3d' ? '#e6dccf' : '#f7efe6').multiplyScalar(1 - night * 0.5);
     this.hemi.color.setRGB(1 - night * 0.5, 1 - night * 0.4, 1 - night * 0.1);
     for (const l of this.roomLights) {
-      l.intensity = night * 6;
+      l.intensity = mode === 'exterior' ? night * 6 : 0;
       // a light at zero still costs every pixel its share of the shading: leave it out of the scene
       l.visible = l.intensity > 0;
     }
@@ -781,8 +790,74 @@ export class ThreeView {
       this.scene.environmentRotation.y = this.scene.backgroundRotation.y = -az;
     } else this.scene.environmentIntensity = 0.22 + day * 0.18;
     this.photo.gain = mode === 'interior' || mode === 'walk' ? 1.14 : 1.05;
-    this.photo.light(this.hemi);
+    lampsAt(night);
+    this.home.group.visible = mode !== 'exterior';
+    this.photo.shade = mode === 'exterior' ? null : this.ao;
+    this.photo.light(this.hemi, mode !== 'exterior');
+    if (mode !== 'exterior') this.lightRooms(dir, el, day, night, glow);
     this.renderer.toneMappingExposure = mode === 'exterior' ? 0.95 - night * 0.3 : mode === '3d' ? 1 : 1.12;
+  }
+
+  /** The rooms get the light that comes in and is thrown around in them; the sky's even light is left for what is outside. */
+  private lightRooms(dir: THREE.Vector3, el: number, day: number, night: number, glow: number) {
+    const mode = this.mode, open = mode === '3d', p = store.project, b = this.bounds;
+    this.photo.gain = 1;
+    this.ceiling.emissiveIntensity = 0;
+    this.hemi.intensity = open ? 1.2 : 0.25 + day * 2.4;
+    if (!open) {
+      this.hemi.groundColor.set('#b9b49c').multiplyScalar(1 - night * 0.5);
+      this.scene.environment = this.mirror?.env ?? this.scene.environment;
+      this.scene.environmentIntensity = this.mirror?.env ? 1 : 0.5;
+      if (this.mirror?.env) this.scene.environmentRotation.set(0, 0, 0);
+    }
+    const shown = p.floors.map((f, i) => ({ f, i })).filter(({ i }) => (open && store.ui.bothFloors) || i === Math.min(store.ui.floorIndex, p.floors.length - 1));
+    const elev = elevations(p), first = shown[0], last = shown[shown.length - 1], out = open ? 0.35 : 0;
+    const half = Math.max(0, ...shown.flatMap(({ f }) => f.walls.map((w) => w.thickness / 2)));
+    const box = new THREE.Box3(
+      new THREE.Vector3(b.minX - half - out, elev[first.i] - 0.02, b.minY - half - out),
+      new THREE.Vector3(b.maxX + half + out, elev[last.i] + last.f.height + (open ? 0.35 : 0.02), b.maxY + half + out));
+    if (!open) this.sun.intensity *= 1.5; // rooms are pictured brighter than the outside, and the sun in them with it
+    const k = open ? 0.85 + day * 0.35 - night * 0.6 : glow * (1 - night) + 0.05;
+    const up = el > 0 ? this.sun.intensity : 0;
+    const key = JSON.stringify([shown.map(({ f }) => ({ ...f, underlay: 0, name: 0 })), mode === '3d', store.ui.showFurniture, p.facade, store.ui.hour, p.north, store.ui.sunDay]);
+    const go = () => {
+      this.homeTimer = 0;
+      if (!this.active && !this.held) return;
+      if (pbrBusy() || modelsBusy()) { this.homeTimer = window.setTimeout(go, 120); return; }
+      this.home.update(this.root, box, {
+        sun: { dir: dir.toArray(), rgb: this.sun.color.clone().multiplyScalar(up).toArray() as [number, number, number] },
+        sky: open ? { up: [k, k, k], horizon: [k * 0.9, k * 0.9, k * 0.9], ground: [k * 0.5, k * 0.48, k * 0.45] } : { up: [k * 0.7, k * 0.82, k], horizon: [k * 1.25, k * 1.22, k * 1.15], ground: [k * 0.34, k * 0.36, k * 0.24] },
+        rooms: open ? null : shown.flatMap(({ f }) => f.rooms.map((r) => r.poly.map((q): [number, number] => [q.x, q.y]))),
+        adapt: open ? 0.6 : 0.62, target: open ? 2 : 3 - night * 1, lampPower: 0.3 + night * 0.7,
+      }, key);
+      if (this.home.ready) this.reflect();
+    };
+    clearTimeout(this.homeTimer);
+    this.homeTimer = window.setTimeout(go, this.home.box.equals(box) ? 220 : 0);
+  }
+
+  /** Takes a picture all around from the middle of the room, for its shiny things to reflect. */
+  private reflect() {
+    if (this.mode === '3d' || this.mode === 'exterior') { this.home.setRoom(NOWHERE); return; }
+    const f = store.floor, at = this.camera.position, here = f.rooms.find((r) => pointInPoly({ x: at.x, y: at.z }, r.poly)) ?? largestRoom(f);
+    if (!here) return;
+    const e = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)], bb = bboxOf(here.poly);
+    const m = this.mirror ??= (() => {
+      const t = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false });
+      return { cube: new THREE.CubeCamera(0.1, 200, t), made: null, env: null };
+    })();
+    const box = new THREE.Box3(new THREE.Vector3(bb.minX, e, bb.minY), new THREE.Vector3(bb.maxX, e + f.height, bb.maxY));
+    box.getCenter(m.cube.position);
+    this.home.setRoom(NOWHERE);
+    const items = [...this.items.values()].flatMap((g) => g.children.filter((c) => c.userData.helper && c.visible));
+    items.forEach((c) => { c.visible = false; });
+    m.cube.update(this.renderer, this.scene);
+    items.forEach((c) => { c.visible = true; });
+    m.made?.dispose();
+    m.made = this.pmrem.fromCubemap(m.cube.renderTarget.texture);
+    m.env = m.made.texture;
+    this.scene.environment = m.env; this.scene.environmentIntensity = 1; this.scene.environmentRotation.set(0, 0, 0);
+    this.home.setRoom(box);
   }
 
   // ------------------------------------------------------------ cameras
@@ -1295,10 +1370,10 @@ function paintMat(color: string) {
   return m;
 }
 
+const NOWHERE = new THREE.Box3(new THREE.Vector3(9e4, 9e4, 9e4), new THREE.Vector3(9e4, 9e4, 9e4));
 const CEILING_DEPTH = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 /** Stands in for a shape where only the material counts. */
 const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(6, 2));
-const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 let glass: THREE.MeshPhysicalMaterial | null = null;
 function glassMat() {
   if (!glass) glass = new THREE.MeshPhysicalMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0, depthWrite: false });

@@ -1,0 +1,45 @@
+// Rough prices for the furniture that is not one shop's product, so that the shopping list (shopping.ts) can add up a
+// whole home. In DKK, VAT included, for the piece at its catalogue size: from what an ordinary one costs at a large
+// chain to what a good one costs in the middle of the market. Checked against IKEA Denmark's own ranges on
+// 2026-12-24. Orders of magnitude, not quotes. A kind that is not here has no price until someone fills it in.
+
+import type { Country } from './shops';
+
+/** DKK for one euro, the rate the krone is held at. Only ever used for these rough prices, never for a shop's. */
+const KR_PER_EURO = 7.46;
+
+/** What makes a bigger one dearer: its width (a wardrobe, a sofa) or its area (a rug). */
+type Grows = 'w' | 'area';
+const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
+  sofa: [3000, 9000, 'w'], 'sofa-bed': [2700, 8000, 'w'], 'sofa-corner': [6000, 16000, 'w'], 'sofa-chaise-left': [4500, 13000, 'w'], 'sofa-chaise-right': [4500, 13000, 'w'],
+  armchair: [1300, 4500], 'coffee-table': [500, 2500], 'coffee-round': [500, 2500], rug: [1000, 3500, 'area'], 'rug-round': [600, 2200, 'area'],
+  'tv-unit': [900, 3000, 'w'], sideboard: [1300, 5000, 'w'], bookshelf: [500, 2000, 'w'], 'floor-lamp': [250, 1200], pendant: [250, 1500], plant: [200, 800],
+  projector: [3000, 9000], 'projector-ceiling': [3000, 9000], 'projector-screen': [800, 3000], 'wood-stove': [8000, 20000], radiator: [1000, 3000, 'w'],
+  'dining-table': [2000, 6000, 'w'], 'dining-round': [1500, 5000, 'w'], 'dining-wall': [1000, 3500, 'w'], chair: [350, 1200], 'dining-bench': [500, 1800, 'w'], stool: [400, 1200],
+  'kitchen-run': [10000, 25000, 'w'], 'kitchen-tall': [5000, 12000, 'w'], island: [8000, 22000, 'w'], fridge: [3500, 8000], stove: [3500, 8000], dishwasher: [3000, 6500],
+  'unit-base': [900, 2500, 'w'], 'unit-drawers': [1500, 4000, 'w'], 'unit-sink': [2000, 5500, 'w'], 'unit-oven': [6000, 14000], 'unit-dishwasher': [3500, 7500], 'unit-fridge': [3500, 7000],
+  'unit-corner': [1800, 4500], 'unit-open': [700, 2000, 'w'], 'unit-worktop': [700, 3500, 'w'], 'unit-wall': [600, 1800, 'w'], 'unit-wall-glass': [800, 2300, 'w'], 'unit-wall-open': [400, 1300, 'w'],
+  'unit-wall-corner': [1000, 2500], 'unit-hood': [1000, 5000], 'unit-larder': [2500, 6000, 'w'], 'unit-tall-oven': [6500, 15000], 'unit-tall-fridge': [6000, 13000], 'unit-hob': [2000, 6000], 'unit-microwave': [800, 3000],
+  'bed-double': [4500, 13000, 'w'], 'bed-single': [2000, 6000, 'w'], 'bunk-bed': [2000, 5500], 'bed-wall': [15000, 40000, 'w'], nightstand: [250, 1000],
+  wardrobe: [1500, 5000, 'w'], 'wardrobe-corner': [3500, 9000, 'w'], 'wardrobe-angled': [2500, 6000], dresser: [900, 3000, 'w'], desk: [800, 2500, 'w'], 'office-chair': [600, 2500],
+  toilet: [1500, 4500], vanity: [1800, 5500, 'w'], shower: [2500, 8000], bathtub: [3000, 9000],
+  washer: [3000, 6500], dryer: [3500, 7000], 'utility-counter': [4000, 9000, 'w'], 'drying-rack': [50, 300], 'shoe-rack': [200, 900, 'w'], 'coat-hooks': [100, 500], pram: [3000, 9000],
+  'bike-rack-floor': [500, 1500], 'bike-stand': [100, 300], 'bike-hook-wall': [50, 200], 'bike-rail-wall': [300, 900], 'bike-bracket-wall': [200, 700], 'bike-hoist': [200, 700], 'repair-stand': [600, 2000],
+  pegboard: [300, 900, 'w'], 'helmet-rail': [150, 500], 'wall-shelf': [100, 500, 'w'], 'charging-station': [500, 1500], 'floor-pump': [200, 600], 'gear-locker': [1000, 3000, 'w'], 'bike-shelter': [5000, 15000],
+  'balcony-bbq': [1500, 6000],
+};
+
+/** To a round number a person would say: 50s up to a thousand kroner, then hundreds; fives and tens for euros. */
+const round = (v: number, country: Country) => {
+  const step = country === 'dk' ? (v < 1000 ? 50 : 100) : v < 100 ? 5 : 10;
+  return Math.max(step, Math.round(v / step) * step);
+};
+
+/** Roughly what one costs, in the country's money; `std` is the size the table is for. */
+export function roughPrice(kind: string, size: { w: number; d: number }, std: { w: number; d: number }, country: Country): { low: number; high: number } | null {
+  const p = PRICES[kind];
+  if (!p) return null;
+  const by = p[2] === 'w' ? size.w / std.w : p[2] === 'area' ? (size.w * size.d) / (std.w * std.d) : 1;
+  const k = Math.max(0.4, Math.min(3, by || 1)) / (country === 'dk' ? 1 : KR_PER_EURO);
+  return { low: round(p[0] * k, country), high: round(p[1] * k, country) };
+}

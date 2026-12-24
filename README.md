@@ -85,6 +85,22 @@ Copenhagen figures for tradespeople, moms included, as a low–high range per un
 The Apartment analyzer shows both on the flat's case page (sent with the design's summary, `src/embed.ts`) and
 counts the middle of the renovation budget as cash at purchase.
 
+## Shopping list
+
+**🛒 Shopping list** in the Rooms tab (and in the ••• menu) lists what is in the open design, on every floor, that you
+don't have yet, with a price for each and a total. Tick *I have it* for what you own, here or in the panel of a selected
+piece; of several of the same you say how many. That belongs to the home: it counts for every variant of the case, and
+for everyone the case is shared with. *Copy list* gives it as text, with links.
+
+- **Prices** are for the country you pick per case: Denmark (DKK), Spain or Estonia (EUR). Products *From shops* have the
+  shop's own price there, with the day it was read, and a link to that country's page. They do not update by
+  themselves. Other pieces have a rough range at their size and a link that searches IKEA; click a price to fill in your
+  own. *My items* take the price from the product page when you read the link.
+- Tables and desks bring the chairs they are drawn with. The kitchen, the bathroom, radiators and pieces marked *Fixed*
+  come with the home unless you untick them. Bikes, cars, columns and stairs are left out, and so is delivery.
+- Code: `src/shopping.ts` (what is counted), `src/shopping-ui.ts`, `src/prices.ts` (rough prices per kind: add new kinds
+  here) and `buy` in `src/shops.ts` (shop prices per country).
+
 ## Photorealistic materials and light
 
 The 3D views use photo-scanned PBR materials (colour, normal and roughness maps) from
@@ -97,6 +113,7 @@ The 3D views use photo-scanned PBR materials (colour, normal and roughness maps)
 Leather, bouclé, knit, wicker, marble, brushed steel and leaves are made by `scripts/make-textures.py`. Lighting comes from a real sky (Poly Haven HDRI `kloofendal_48d_partly_cloudy_puresky`, `public/hdri/`), which is also the sky behind the house outside, plus the sun.
 
 - **While the camera or a piece moves** the 3D views draw plain frames, a little smaller when the computer cannot keep up. Walls and finishes are joined by material and kept until something about them changes. The scene is only drawn again after `invalidate()`, so call that when changing it outside `rebuild()`. **Once it stops**, `src/accumulate.ts` averages 36 pictures with the sun and sky light coming from slightly different directions: soft shadows, shade in corners and under furniture, clean edges. *Save image* saves that finished picture.
+- **Light in the rooms** (*Interior*, *Walk* and *3D*, not *Exterior*): `src/roomlight-trace.ts` works out, in a worker, how daylight and lamps spread and bounce: the home becomes 5 cm cubes, rays go out from a grid of points, and the result goes to the materials as a three.js light probe grid (`src/roomlight.ts`, which also changes a few three.js shader parts). A first version shows within about a second, the finished one some seconds after a change. A material with `userData.lamp` (see `glow`, `shade` and `opal` in `src/furn/kit.ts`) lights the room from where it stands, so new lamps need no light of their own. Shiny things reflect the room the camera is in.
 - **Walls, doors and windows** are in `src/three-walls.ts`.
 - **Furniture** is in `src/furn/`: `kit.ts` has the materials and shapes, the other files the pieces by room, and `index.ts` the table of kinds. Texture coordinates are in metres and grain runs along V. Bikes are in `src/three-bikes.ts`.
 - **The plan's furniture pictures** (`src/topview.ts`) are taken from those models, with shadows as separate pictures, and kept in the browser (IndexedDB). Raise `REV` there when models, materials or light change, or browsers keep showing the old ones. A plan being opened stays hidden until its floors and stored pictures are in place; a piece whose picture still has to be made shows a faint footprint, never the drawn symbol. The 3D view is covered in the same way until its materials have loaded.
@@ -190,8 +207,9 @@ Each variant is a project of its own, in storage and in sync (`project:<id>`), s
 
 ### Shared cases
 
-*Share* (beside the variants, or ⋯ on a case) invites someone by email. They sign in with that address, join under *My cases*, and the case with all its variants is in both accounts. Everyone in it can edit; only the owner can invite and remove people. Others' changes show within seconds while the case is open, and the faces on the button show who is in it right now.
+*Share* (beside the variants, or ⋯ on a case) invites someone by email. They sign in with that address, join (from the link in the email, or under *My cases*), and the case with all its variants is in both accounts. Everyone in it can edit; only the owner can invite and remove people. Others' changes show within seconds while the case is open, and the faces on the button show who is in it right now.
 
+- **The invitation email** links to `/#invited=<address>` (`src/join-ui.ts`): a page over the app that signs in with that address, joins and opens the case. A new visitor's untouched sample house is then not stored.
 - **One copy** (`worker/share.js`): a shared case stays in the owner's account. `/api/sync` shows it to the people who joined and sends what they save to that copy. A new variant of the case (same `caseId`) is shared by itself. A project the owner moves to another case is not shared any more. Someone who is removed or leaves gets the projects as deleted.
 - **Changes at the same time** (`src/merge.ts`) are merged per wall, opening, room and piece of furniture, value by value, against the version both started from (kept in the browser as `fp.base.<id>`). When two people change the same value, the one saved last stays. Undo only takes back your own changes.
 - **Live** (`src/live.ts`, `worker/room.js`): people who have the case open are connected through a Durable Object, one per shared case, that passes on pointers, selections and changes that are not saved yet. These are only drawn over the plan (`store.asShown`), never stored; the change itself comes with the sync, which is asked for at once. In 3D, a move shows when the piece is dropped. Without the connection, changes still show within seconds.
