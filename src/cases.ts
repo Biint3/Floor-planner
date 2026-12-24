@@ -15,7 +15,7 @@ export interface Case {
   /** What a new variant takes as its `caseId`. */
   id: string;
   name: string;
-  /** Oldest first. */
+  /** The home as it is today first, when there is one, then oldest first. */
   variants: Project[];
   /** When any of its variants was last changed (ms). */
   updated: number;
@@ -30,7 +30,7 @@ function flatKey(p: Project): string | null {
   return k && `${k.street}|${k.unit}`;
 }
 
-const older = (a: Project, b: Project) => (a.created ?? 0) - (b.created ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const older = (a: Project, b: Project) => +!!b.asIs - +!!a.asIs || (a.created ?? 0) - (b.created ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** All projects grouped into cases, the most recently changed case first. */
 export function casesOf(all: Project[]): Case[] {
@@ -76,7 +76,7 @@ function ownPart(name: string, caseName: string): string {
 export function variantLabel(p: Project, c: Case): string {
   // a flat's address may be written in two ways: that is not a label
   return p.variant?.trim() || (flatKey(p) && flatKey(p) === flatKey(c.variants[0]) ? '' : ownPart(p.name, c.name))
-    || `Variant ${Math.max(0, c.variants.findIndex((x) => x.id === p.id)) + 1}`;
+    || (p.asIs ? 'Current state' : `Variant ${Math.max(0, c.variants.filter((x) => !x.asIs).findIndex((x) => x.id === p.id)) + 1}`);
 }
 
 /** `label`, or "label 2", "label 3"… when the case has that one already. */
@@ -90,7 +90,7 @@ export function freeLabel(label: string, c: Case, except: string[] = []): string
 /** "Variant n" for the next variant. */
 export function nextLabel(c: Case): string {
   const used = new Set(c.variants.map((v) => variantLabel(v, c).toLowerCase()));
-  let n = c.variants.length + 1;
+  let n = c.variants.filter((v) => !v.asIs).length + 1;
   while (used.has(`variant ${n}`)) n++;
   return `Variant ${n}`;
 }
