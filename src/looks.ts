@@ -22,7 +22,7 @@ const CHROME = L('Chrome', 'chrome', '#d5d9dc'), BRASS = L('Brass', 'brass', '#b
 const GLOSS_WHITE = L('White', 'gloss', '#f4f3f0'), GLOSS_BLACK = L('Black', 'gloss', '#26272a');
 const MARBLE = L('Marble', 'marble', '#ebe9e5');
 const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')];
-const COLUMN = [OAK, PALE, WALNUT, BLACK_OAK, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
+const COLUMN = [OAK, WALNUT, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
 const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
 const BEDDING = [L('Olive knit', 'knit', '#5d7f3a'), L('Sand knit', 'knit', '#c9b797'), L('Terracotta knit', 'knit', '#b5603f'), L('Dusty blue knit', 'knit', '#6d8aa3'), L('Charcoal knit', 'knit', '#4a4c50')];
