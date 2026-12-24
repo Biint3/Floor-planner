@@ -337,7 +337,7 @@ export function house(s: Site, o: HouseSpec) {
 }
 
 /** A pitched roof with its ridge along x, over walls of height `y`. */
-export function gable(R: Mass, W: Mass, hw: number, hd: number, y: number, pitch: number, roof: THREE.Color, wall: THREE.Color, over = 0.45, B = W) {
+export function gable(R: Mass, W: Mass, hw: number, hd: number, y: number, pitch: number, roof: THREE.Color, wall: THREE.Color, over = 0.45, B = W, v0 = 0) {
   const t = Math.tan((pitch * Math.PI) / 180), top = y + hd * t, e = hd + over, ye = y - over * t, x = hw + over * 0.6, l = Math.hypot(e, top - ye), th = 0.14, white = C('#dedbd4');
   for (const s of [1, -1]) {
     const a: [number, number, number] = [-x * s, ye + th, e * s], b: [number, number, number] = [x * s, ye + th, e * s];
@@ -345,7 +345,7 @@ export function gable(R: Mass, W: Mass, hw: number, hd: number, y: number, pitch
     B.quad([x * s, ye - 0.03, e * s], [-x * s, ye - 0.03, e * s], [-x * s, top - 0.03, 0], [x * s, top - 0.03, 0], white); // underside
     B.quad([-x * s, ye - 0.05, e * s], [x * s, ye - 0.05, e * s], [x * s, ye + th, e * s], [-x * s, ye + th, e * s], white); // eaves board
     // gable wall, and the board along the roof's edge
-    W.tri([hw * s, y, hd * s], [hw * s, y, -hd * s], [hw * s, top, 0], wall);
+    W.tri([hw * s, y, hd * s], [hw * s, y, -hd * s], [hw * s, top, 0], wall, v0);
     for (const k of [1, -1]) {
       const p: [number, number, number] = [x * s, ye - 0.05, e * k], q: [number, number, number] = [x * s, top - 0.05, 0], q2: [number, number, number] = [x * s, top + th, 0], p2: [number, number, number] = [x * s, ye + th, e * k];
       if (s * k > 0) B.quad(p, q, q2, p2, white); else B.quad(q, p, p2, q2, white);

@@ -9,13 +9,14 @@ import { gable } from './scenery-places';
 const ZINC = '#8d959a', WHITE = '#ffffff';
 type V3 = [number, number, number];
 
-/** A gable or hip roof over walls that end at height `top`; `ground`: where the downpipes end. */
-export function pitchedRoof(bb: BBox, top: number, ground: number, pitch: number, kind: 'gable' | 'hip', cover: string, facade: THREE.Material): THREE.Group {
+/** A gable or hip roof over walls that end at height `top`; `ground`: where the downpipes end;
+ *  `wallTop`: how high up the picture of the facade the walls below stop, so that the gables carry on from there. */
+export function pitchedRoof(bb: BBox, top: number, ground: number, pitch: number, kind: 'gable' | 'hip', cover: string, facade: THREE.Material, wallTop = 0): THREE.Group {
   const out = new THREE.Group(), alongX = bb.maxX - bb.minX >= bb.maxY - bb.minY, over = 0.45, roof = C(cover);
   const hw = (alongX ? bb.maxX - bb.minX : bb.maxY - bb.minY) / 2, hd = (alongX ? bb.maxY - bb.minY : bb.maxX - bb.minX) / 2, t = Math.tan(pitch);
   const R = new Mass(), W = new Mass(), B = new Mass(), y = top - over * t, e = hd + over, th = 0.14;
   let x = hw + over * 0.6;
-  if (kind === 'gable') gable(R, W, hw, hd, top, (pitch * 180) / Math.PI, roof, C(WHITE), over, B);
+  if (kind === 'gable') gable(R, W, hw, hd, top, (pitch * 180) / Math.PI, roof, C(WHITE), over, B, wallTop);
   else {
     x = hw + over;
     const rise = e * t, r = x - e, l = Math.hypot(e, rise), board = C('#dedbd4');
@@ -45,7 +46,7 @@ export function pitchedRoof(bb: BBox, top: number, ground: number, pitch: number
 }
 
 /** The walls carried on a little above a flat roof, with a metal cap. */
-export function parapet(foot: Pt[], top: number, facade: THREE.Material): THREE.Group {
+export function parapet(foot: Pt[], top: number, facade: THREE.Material, wallTop = 0): THREE.Group {
   const out = new THREE.Group(), W = new Mass(), B = new Mass(), h = 0.3, cap = C('#4a4e52');
   const inside = signed(foot) > 0 ? 1 : -1, n = foot.length;
   // the outline moved by k metres (out is positive)
@@ -56,7 +57,7 @@ export function parapet(foot: Pt[], top: number, facade: THREE.Material): THREE.
   const o = off(0.004), c = off(0.035), q = off(-0.26);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, [a, b] = inside > 0 ? [j, i] : [i, j];
-    const s = (m: Mass, l: Pt[], k: Pt[], y0: number, y1: number, col: THREE.Color) => m.quad([l[a].x, y0, l[a].y], [l[b].x, y0, l[b].y], [k[b].x, y1, k[b].y], [k[a].x, y1, k[a].y], col);
+    const s = (m: Mass, l: Pt[], k: Pt[], y0: number, y1: number, col: THREE.Color) => m.quad([l[a].x, y0, l[a].y], [l[b].x, y0, l[b].y], [k[b].x, y1, k[b].y], [k[a].x, y1, k[a].y], col, undefined, undefined, 0, wallTop);
     s(W, o, o, top, top + h, C(WHITE)); s(B, c, c, top + h - 0.06, top + h + 0.02, cap); s(B, c, q, top + h + 0.02, top + h + 0.02, cap);
     B.quad([q[b].x, top, q[b].y], [q[a].x, top, q[a].y], [q[a].x, top + h + 0.02, q[a].y], [q[b].x, top + h + 0.02, q[b].y], cap);
   }

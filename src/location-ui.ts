@@ -20,7 +20,7 @@ export function locationPanel(): string {
 
 export function bindLocationPanel(side: HTMLElement) {
   const set = (v: Partial<HomeLocation>) => store.mutate((p) => { p.location = { ...p.location, place: placeOf(p), ...v }; });
-  side.querySelectorAll<HTMLButtonElement>('.places button').forEach((b) => { b.onclick = () => { const place = b.dataset.place as Place; if (place !== placeOf(store.project)) set({ place }); }; });
+  side.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => { b.onclick = () => { const place = b.dataset.place as Place; if (place !== placeOf(store.project)) set({ place }); }; });
   // a block that is too low for the floor picked grows with it
   side.querySelector<HTMLSelectElement>('.storey')?.addEventListener('change', (e) => { const storey = +(e.target as HTMLSelectElement).value, { storeys } = blockOf(store.project); set({ storey, storeys: Math.max(storeys, storey + store.project.floors.length) }); });
   side.querySelector<HTMLSelectElement>('.storeys')?.addEventListener('change', (e) => set({ storeys: +(e.target as HTMLSelectElement).value }));

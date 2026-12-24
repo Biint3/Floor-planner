@@ -167,7 +167,7 @@ export interface Floor {
   underlay?: Underlay;
 }
 
-export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey';
+export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey' | 'logs';
 
 /** Wood finishes the detailed 3D furniture can take. */
 /** Materials a piece can be finished in. */

@@ -27,7 +27,7 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **Tools:** on the left with their names, grouped in Draw, Add and Check (`src/toolbar-ui.ts`): select, pan, wall, room, door, window, stairs, furniture, paint, measure and set scale. *Hide names* makes the column narrow; staying on a tool shows how it works and its key. The tool in use has a bar at the bottom of the plan that says what to do next and holds its choices: inner wall, outer wall or railing and how thick, the type and width of a door, the style and width of a window, a room inside walls or by its corners (`src/tooloptions.ts`). Backspace takes back the last point; Esc drops what is being drawn, and then leaves the tool. Drawing snaps to corners, walls (and their middle) and 45° angles, lines up with other corners, and matches the length of parallel walls, with dashed guide lines showing why (`src/guides.ts`); Shift turns the helpers off. On a touch screen, slide to aim and lift to place the point. Undo/redo.
 - **3D views:**
   - *3D* is an orbiting dollhouse of one floor or all floors.
-  - *Exterior* adds a facade material (brick, render, black boards…) and a gable, hip or flat roof with eaves, gutters and a choice of covering.
+  - *Exterior* adds a facade material, picked from pictures (render, brick, black boards or a wall of stained logs), and a gable, hip or flat roof with eaves, gutters and a choice of covering.
   - **Location:** pick where the home stands: open lawn, by a lake, by a pond and a stream, in an apartment block, on a villa street, by the sea, in the forest or in the mountains. It shows in *Exterior*, *Walk* and through the windows in *Interior*. In the apartment block the home is one of the flats: the ones above, below and next door are copies of its own outline, windows and balconies, joined where it has no windows, with a stairwell at its front door. The floor is read from the address ("2. tv") and can be changed. *Turn the surroundings* turns them a quarter turn. Saved with the design (`location`, see `src/locations.ts`); the surroundings are made in `src/scenery*.ts`, in at most about 25 draw calls and 130,000 triangles.
   - *Interior* is a room-level view with ceilings and lamps.
   - *Walk* is first person (WASD + drag); walk onto stairs to change floor.
@@ -113,7 +113,7 @@ for everyone the case is shared with. *Copy list* gives it as text, with links.
 The 3D views use photo-scanned PBR materials (colour, normal and roughness maps) from
 [Poly Haven](https://polyhaven.com), all CC0. They are served from `public/tex/` and set up in `src/pbr.ts`:
 
-- **Floors:** every floor finish (listed under *Floor finishes* above). Pine, strips, herringbone, dark tiles, hexagons, mosaic, terracotta, pebbles, the mat and two of the deckings, and the wall finishes other than brick, are made by `scripts/make-finishes.py`.
+- **Floors:** every floor finish (listed under *Floor finishes* above). Pine, strips, herringbone, dark tiles, hexagons, mosaic, terracotta, pebbles, the mat and two of the deckings, and the wall finishes other than brick, are made by `scripts/make-finishes.py`, and the log wall of the facade by `scripts/make-logs.py`.
 - **Walls and outside:** painted-plaster walls, red and yellow brick, black boards, slate roof, lawn.
 - **Furniture:** oak, ash, walnut and white-oak veneers, upholstery linen, cotton bedding and wool rugs (tinted with the colour picked in the plan).
 

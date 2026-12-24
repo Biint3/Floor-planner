@@ -8,6 +8,8 @@ import * as THREE from 'three';
 export interface PbrSet {
   /** Size of one texture tile in metres. */
   size: number;
+  /** Its height in metres, if it is not square. */
+  tall?: number;
   /** Strength of the normal map. */
   normal?: number;
   /** Roughness is the map times this. */
@@ -48,6 +50,7 @@ export const PBR: Record<string, PbrSet> = {
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },
   boards: { size: 1.6 },
+  logs: { size: 4.4, tall: 2.2, gain: [1.25, 1.5, 1.9] }, // made by scripts/make-logs.py
   roof: { size: 3 },
   grass: { size: 2 },
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },
@@ -84,12 +87,12 @@ export async function pbrReady(): Promise<void> {
   while (pending) await Promise.all([...maps.values()].map((m) => m.ok));
 }
 
-function load(file: string, srgb: boolean, size: number, turn = false): { tex: THREE.Texture; ok: Promise<boolean> } {
+function load(file: string, srgb: boolean, size: number, turn = false, tall = size): { tex: THREE.Texture; ok: Promise<boolean> } {
   let done!: (v: boolean) => void;
   const ok = new Promise<boolean>((r) => (done = r));
   const tex = loader.load(`${BASE}${file}.webp`, () => done(true), undefined, () => done(false));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1 / size, 1 / size);
+  tex.repeat.set(1 / size, 1 / tall);
   if (turn) tex.rotation = Math.PI / 2;
   tex.anisotropy = 8;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
@@ -100,7 +103,7 @@ function set(key: string) {
   let m = maps.get(key);
   if (!m) {
     const s = PBR[key];
-    const c = load(`${key}_c`, true, s.size, s.turn), n = s.flat ? null : load(`${key}_n`, false, s.size, s.turn), r = load(`${key}_r`, false, s.size, s.turn);
+    const c = load(`${key}_c`, true, s.size, s.turn, s.tall), n = s.flat ? null : load(`${key}_n`, false, s.size, s.turn, s.tall), r = load(`${key}_r`, false, s.size, s.turn, s.tall);
     pending++;
     m = { c: c.tex, n: n?.tex ?? null, r: r.tex, ok: Promise.all([c.ok, n?.ok ?? true, r.ok]).then((v) => { pending--; return v.every(Boolean); }) };
     maps.set(key, m);
