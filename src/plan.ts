@@ -21,7 +21,8 @@ import {
 } from './model';
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
-import { doorLeaves, FRAME, newOpening, OpeningMove } from './openings';
+import { LEAF, openingSvg } from './openingpics';
+import { doorLeaves, newOpening, OpeningMove } from './openings';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 
@@ -29,8 +30,6 @@ import { clearances, WallMove } from './wallmove';
 const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet', 'knit', 'jute']);
 
 const SVGNS = 'http://www.w3.org/2000/svg';
-/** Thickness of a door leaf on the plan (m). */
-const LEAF = 0.045;
 const ACCENT = '#2f6fed';
 
 /** Tools that draw from point to point. */
@@ -235,7 +234,7 @@ export class PlanView {
     // Openings
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
-      if (w) out.push(this.openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
+      if (w) out.push(openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
     }
 
     // Room labels
@@ -335,43 +334,6 @@ export class PlanView {
       s += `<polygon class="wall${w.exterior ? ' ext' : ''}${w.remove ? ` remove ${w.remove}` : ''}${selected ? ' sel' : ''}" points="${p(a0, -t)} ${p(a1, -t)} ${p(a1, t)} ${p(a0, t)}"/>`;
     }
     return s;
-  }
-
-  private openingSvg(w: Wall, o: Opening, selected: boolean): string {
-    const L = wallLen(w), d = wallDir(w), t = w.thickness / 2;
-    const c = o.t * L, s0 = c - o.width / 2, s1 = c + o.width / 2, W = o.width;
-    // drawn in the wall's own frame: x along the wall, y across it
-    const frame = `transform="translate(${w.a.x} ${w.a.y}) rotate(${(Math.atan2(d.y, d.x) * 180) / Math.PI})"`;
-    const rect = (cls: string, x: number, y: number, bw: number, bh: number, rx = 0) => `<rect class="${cls}" x="${x.toFixed(4)}" y="${y.toFixed(4)}" width="${bw.toFixed(4)}" height="${bh.toFixed(4)}"${rx ? ` rx="${rx}"` : ''}/>`;
-    const line = (cls: string, x1: number, y1: number, x2: number, y2: number) => `<line class="${cls}" x1="${x1.toFixed(4)}" y1="${y1.toFixed(4)}" x2="${x2.toFixed(4)}" y2="${y2.toFixed(4)}"/>`;
-    const jambs = line('jamb', s0, -t, s0, t) + line('jamb', s1, -t, s1, t);
-    // the frame stands a little proud of the wall on both faces
-    const lip = 0.012, lining = [s0, s1 - FRAME].map((x) => rect('frame', x, -t - lip, FRAME, 2 * (t + lip), 0.006)).join('');
-    const threshold = rect('threshold', s0, -t, W, 2 * t);
-    let g = '', leaves = '';
-    if (o.kind === 'window') {
-      g = jambs + rect('glass', s0, -t * 0.35, W, t * 0.7) + line('', s0, 0, s1, 0);
-    } else if (o.kind === 'door' || o.kind === 'double') {
-      const side = o.side ?? 1;
-      g = threshold + line('sill', s0, -side * t * 0.3, s1, -side * t * 0.3) + lining;
-      for (const l of doorLeaves(w, o)) {
-        const r = l.width, y = side * t, tip = y + side * r, end = l.x + l.dir * r;
-        const arc = `M${l.x.toFixed(4)} ${tip.toFixed(4)}A${r.toFixed(4)} ${r.toFixed(4)} 0 0 ${side * l.dir > 0 ? 0 : 1} ${end.toFixed(4)} ${y.toFixed(4)}`;
-        g += `<path class="sweep" d="${arc}L${l.x.toFixed(4)} ${y.toFixed(4)}Z"/><path class="swing" d="${arc}"/>`;
-        // the leaf standing open, with a lever on both faces and its hinge at the frame
-        const lx = Math.min(l.x, l.x + l.dir * LEAF), hy = y + side * (r - 0.07), back = hy - side * 0.1;
-        for (const [face, out] of [[lx, -1], [lx + LEAF, 1]]) leaves += `<path class="lever" d="M${face.toFixed(4)} ${hy.toFixed(4)}h${out * 0.035}V${back.toFixed(4)}"/>`;
-        leaves += rect('leaf', lx, Math.min(y, tip), LEAF, r, 0.008);
-        leaves += `<circle class="hinge" cx="${l.x.toFixed(4)}" cy="${y.toFixed(4)}" r="0.016"/>`;
-      }
-    } else if (o.kind === 'slider') {
-      const p = Math.min(0.05, t * 0.7), k = 0.05;
-      g = threshold + line('sill', s0, 0, s1, 0) + lining;
-      for (const [x0, x1, y] of [[s0 + FRAME, c + 0.04, -p - 0.004], [c - 0.04, s1 - FRAME, 0.004]]) {
-        leaves += rect('pane', x0, y, x1 - x0, p) + rect('stile', x0, y, k, p) + rect('stile', x1 - k, y, k, p);
-      }
-    } else g = jambs;
-    return `<g class="opening ${o.kind}${w.exterior ? ' ext' : ''}${selected ? ' sel' : ''}"><g ${frame}>${g}</g>${leaves ? `<g class="leaves"><g ${frame}>${leaves}</g></g>` : ''}</g>`;
   }
 
   /** Bands along sloped walls: shaded where the ceiling is low, with height lines. */
@@ -604,7 +566,7 @@ export class PlanView {
       if (hit) {
         // exactly what a click would place
         const o = newOpening(store.floor, hit.w, cur, tool, 'ghost');
-        if (o) s += `<g class="ghost-opening">${this.openingSvg(hit.w, o, true)}</g>`;
+        if (o) s += `<g class="ghost-opening">${openingSvg(hit.w, o, true)}</g>`;
       }
     }
     if (tool === 'furniture' && cur) {

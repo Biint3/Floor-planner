@@ -2,13 +2,16 @@
 // from its start, y up, and z across it (+z is the side wallNormal points to).
 
 import * as THREE from 'three';
-import { bake, bar, board, chrome, disc, drum, enamel, metal, paint, rod, sub } from './furn/kit';
+import { bake, bar, blackMetal, board, disc, drum, metal, paint, rod, sub, surface, type Mat } from './furn/kit';
+import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, type Part, type Sash } from './joinery';
+import { FRAME, foldRuns } from './openings';
 import { endpointConnected, pointInPoly, wallDir, wallLen, wallNormal, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
 export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material }
 
 const white = () => paint('#f3f1ec', 0.42);
-const dark = () => paint('#34373a', 0.45);
+const finish = (o: Opening, exterior: boolean) => { const l = finishOf(o, exterior); return surface(l.mat, l.color); };
+const handleMetal = (o: Opening) => surface(handleOf(o).mat, handleOf(o).color);
 
 /** Flat rectangles gathered into one mesh, with texture coordinates in metres. */
 class Quads {
@@ -39,10 +42,7 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
   // joined ends run into the other wall, a hair short of its far face so the two never flicker
   const x0 = endpointConnected(f, w, 'a') ? -(z - 0.0012) : 0, x1 = L + (endpointConnected(f, w, 'b') ? z - 0.0012 : 0);
   const { spans, holes } = wallSolidSpans(f, w);
-  const heights = (o: Opening): [number, number] => {
-    if (o.kind === 'window') { const sill = o.sill ?? 0.9; return [sill, Math.min(H - 0.05, sill + (o.height ?? 1.2))]; }
-    return [0, o.kind === 'gap' ? Math.min(H, 2.2) : Math.min(2.1, H - 0.05)];
-  };
+  const heights = (o: Opening) => openingSpan(o, H);
 
   // both faces in one piece each, with the openings cut out: no joints to see or to leak light
   const s = new THREE.Shape();
@@ -76,9 +76,9 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
   }
   for (const h of holes) {
     const [y0, y1] = heights(h.o);
-    if (h.o.kind === 'window') windowUnit(g, h.s, h.e, y0, y1, z, outer, mats.glass);
-    else if (h.o.kind === 'slider') slider(g, h.s, h.e, y1, mats.glass);
-    else if (h.o.kind !== 'gap') door(g, h.o, h.s, h.e, y1, z, outer, openAngle, !!w.exterior);
+    if (h.o.kind === 'window') windowUnit(g, h.o, h.s, h.e, y0, y1, z, outer, mats.glass);
+    else if (h.o.kind === 'slider') slider(g, h.o, h.s, h.e, y1, mats.glass);
+    else if (h.o.kind !== 'gap') door(g, h.o, h.s, h.e, y1, z, openAngle, !!w.exterior, mats.glass);
     if (h.o.kind !== 'gap' && h.o.kind !== 'window') for (const side of [1, -1]) if (side !== outer) casing(g, h.s, h.e, y1, side, z);
   }
   out.add(bake(g));
@@ -92,64 +92,107 @@ function casing(g: THREE.Group, a: number, b: number, h: number, side: number, z
   board(g, b - a + 2 * k - 0.024, k, 0.02, m, (a + b) / 2, h - 0.012, zz, 'x', 0.004);
 }
 
-function windowUnit(g: THREE.Group, a: number, b: number, y0: number, y1: number, z: number, outer: number, glass: THREE.Material) {
-  const m = white(), W = b - a, h = y1 - y0, fw = 0.045, fd = Math.min(0.09, z * 1.4), zf = outer ? outer * (z - fd / 2 - 0.03) : 0;
+/** A framed pane in the plane of the wall, its bottom left corner at (x, y) and its middle at z. */
+function sash(g: THREE.Group, s: Sash, x: number, y: number, z: number, d: number, m: Mat, glass: THREE.Material) {
+  const { k, w, h } = s, gap = 0.0015, bar = Math.min(0.024, k * 0.75);
+  for (const e of [x + k / 2 + gap, x + w - k / 2 - gap]) board(g, k, h - 2 * gap, d, m, e, y + gap, z, 'y', 0.004);
+  for (const e of [y + gap, y + h - k - gap]) board(g, w - 2 * k, k, d, m, x + w / 2, e, z, 'x', 0.004);
+  const iw = w - 2 * k, ih = h - 2 * k;
+  for (let i = 1; i < s.cols; i++) board(g, bar, ih, d * 0.6, m, x + k + (iw * i) / s.cols, y + k, z, 'y', 0.003);
+  for (let i = 1; i < s.rows; i++) board(g, iw, bar, d * 0.6, m, x + w / 2, y + k + (ih * i) / s.rows - bar / 2, z, 'x', 0.003);
+  board(g, iw + 0.004, ih + 0.004, 0.012, glass, x + w / 2, y + k - 0.002, z).castShadow = false;
+}
+
+function windowUnit(g: THREE.Group, o: Opening, a: number, b: number, y0: number, y1: number, z: number, outer: number, glass: THREE.Material) {
+  const m = finish(o, !!outer), hm = handleMetal(o), W = b - a, h = y1 - y0, fw = frameOf(o), fd = Math.min(0.09, z * 1.4), zf = outer ? outer * (z - fd / 2 - 0.03) : 0;
   const inS = outer ? -outer : 1;
   for (const x of [a + fw / 2, b - fw / 2]) board(g, fw, h, fd, m, x, y0, zf, 'y', 0.004);
   for (const y of [y0, y1 - fw]) board(g, W - 2 * fw, fw, fd, m, (a + b) / 2, y, zf, 'x', 0.004);
-  // side-hung casements with slim frames, a handle each
-  const n = Math.max(1, Math.round(W / 0.75)), u = (W - 2 * fw) / n, k = 0.042, cd = fd * 0.72, ch = h - 2 * fw;
-  for (let i = 0; i < n; i++) {
-    const x = a + fw + u * (i + 0.5), zz = zf + inS * 0.008;
-    for (const s of [-1, 1]) board(g, k, ch - 0.006, cd, m, x + s * (u / 2 - k / 2 - 0.0015), y0 + fw + 0.003, zz, 'y', 0.004);
-    for (const y of [y0 + fw + 0.003, y1 - fw - k - 0.003]) board(g, u - 2 * k, k, cd, m, x, y, zz, 'x', 0.004);
-    const pane = board(g, u - 2 * k + 0.004, ch - 2 * k + 0.004, 0.012, glass, x, y0 + fw + k - 0.002, zz); pane.castShadow = false;
-    const hx = x + (i % 2 ? -1 : 1) * (u / 2 - k / 2), hy = y0 + h * 0.45, hz = zz + inS * cd / 2;
-    board(g, 0.024, 0.06, 0.008, metal(), hx, hy, hz + inS * 0.004, 'y', 0.003); rod(g, [hx, hy + 0.03, hz], [hx, hy + 0.03, hz + inS * 0.03], 0.006, metal()); rod(g, [hx, hy + 0.034, hz + inS * 0.03], [hx, hy - 0.07, hz + inS * 0.03], 0.0065, metal());
+  for (const s of sashes('window', designOf(o), W - 2 * fw, h - 2 * fw)) {
+    const cd = fd * (s.track ? 0.42 : 0.72), x = a + fw + s.x, y = y0 + fw + s.y, zz = zf + inS * (0.008 + s.track * cd * 0.52);
+    sash(g, s, x, y, zz, cd, m, glass);
+    if (!s.handle) continue;
+    const hx = s.handle > 0 ? x + s.w - s.k / 2 : x + s.k / 2, hy = y + s.h * 0.45, hz = zz + (inS * cd) / 2;
+    board(g, 0.024, 0.06, 0.008, hm, hx, hy, hz + inS * 0.004, 'y', 0.003); rod(g, [hx, hy + 0.03, hz], [hx, hy + 0.03, hz + inS * 0.03], 0.006, hm); rod(g, [hx, hy + 0.034, hz + inS * 0.03], [hx, hy - 0.07, hz + inS * 0.03], 0.0065, hm);
   }
   // inner sill board, and a metal one outside
-  const din = z + (outer ? outer * zf : 0) - fd / 2, zi = inS * (z + 0.03) - inS * (din + 0.03) / 2;
-  board(g, W + 0.06, 0.022, 0.035, m, (a + b) / 2, y0 - 0.02, inS * (z + 0.0175), 'x', 0.006);
-  board(g, W - 0.002, 0.008, Math.max(0.01, din), m, (a + b) / 2, y0, zi - inS * 0.015, 'x', 0.002);
+  const wm = white(), din = z + (outer ? outer * zf : 0) - fd / 2, zi = inS * (z + 0.03) - inS * (din + 0.03) / 2;
+  board(g, W + 0.06, 0.022, 0.035, wm, (a + b) / 2, y0 - 0.02, inS * (z + 0.0175), 'x', 0.006);
+  board(g, W - 0.002, 0.008, Math.max(0.01, din), wm, (a + b) / 2, y0, zi - inS * 0.015, 'x', 0.002);
   if (outer) { const o = board(g, W + 0.05, 0.006, 0.1, metal('#9aa0a5', 0.45), (a + b) / 2, y0 - 0.004, outer * (z + 0.012), 'x', 0.002); o.rotation.x = outer * 0.1; }
 }
 
-function slider(g: THREE.Group, a: number, b: number, h: number, glass: THREE.Material) {
-  const m = dark(), k = 0.055;
-  for (const x of [a + 0.02, b - 0.02]) board(g, 0.04, h, 0.12, m, x, 0, 0, 'y', 0.003);
-  board(g, b - a - 0.08, 0.04, 0.12, m, (a + b) / 2, h - 0.04, 0, 'x', 0.003); board(g, b - a - 0.08, 0.018, 0.12, metal('#8f9498', 0.4), (a + b) / 2, 0, 0, 'x', 0.003);
-  const mid = (a + b) / 2;
-  for (const [x0, x1, z] of [[a + 0.04, mid + 0.03, -0.026], [mid - 0.03, b - 0.04, 0.026]]) {
-    const y0 = 0.018, H = h - 0.04 - y0;
-    for (const x of [x0 + k / 2, x1 - k / 2]) board(g, k, H, 0.045, m, x, y0, z, 'y', 0.003);
-    for (const y of [y0, y0 + H - k]) board(g, x1 - x0 - 2 * k, k, 0.045, m, (x0 + x1) / 2, y, z, 'x', 0.003);
-    board(g, x1 - x0 - 2 * k + 0.004, H - 2 * k + 0.004, 0.012, glass, (x0 + x1) / 2, y0 + k - 0.002, z).castShadow = false;
+function slider(g: THREE.Group, o: Opening, a: number, b: number, h: number, glass: THREE.Material) {
+  const m = finish(o, true), hm = handleMetal(o), fw = frameOf(o), y0 = 0.018;
+  for (const x of [a + fw / 2, b - fw / 2]) board(g, fw, h, 0.12, m, x, 0, 0, 'y', 0.003);
+  board(g, b - a - 2 * fw, fw, 0.12, m, (a + b) / 2, h - fw, 0, 'x', 0.003); board(g, b - a - 2 * fw, y0, 0.12, metal('#8f9498', 0.4), (a + b) / 2, 0, 0, 'x', 0.003);
+  for (const s of sashes('slider', designOf(o), b - a - 2 * fw, h - fw - y0)) {
+    const x = a + fw + s.x, z = s.track * 0.026;
+    sash(g, s, x, y0, z, 0.045, m, glass);
+    if (!s.handle) continue;
+    const hx = s.handle > 0 ? x + s.w - s.k / 2 : x + s.k / 2;
+    for (const e of [-1, 1]) { rod(g, [hx, 0.95, e * 0.075], [hx, 1.2, e * 0.075], 0.008, hm); for (const y of [0.97, 1.18]) rod(g, [hx, y, e * 0.075], [hx, y, z + e * 0.02], 0.006, hm); }
   }
-  for (const s of [-1, 1]) { rod(g, [mid + 0.01, 0.95, s * 0.075], [mid + 0.01, 1.2, s * 0.075], 0.008, chrome()); for (const y of [0.97, 1.18]) rod(g, [mid + 0.01, y, s * 0.075], [mid + 0.01, y, s * 0.045], 0.006, chrome()); }
 }
 
-function door(g: THREE.Group, o: Opening, a: number, b: number, h: number, z: number, outer: number, angle: number, front: boolean) {
-  const m = white(), lm = front ? enamel('#2f3d3a', 0.45) : white(), fw = 0.035;
+const DEPTH: Record<Part['as'], number> = { frame: 0.04, field: 0.024, raised: 0.033, bar: 0.03, glass: 0.01 };
+/** A door leaf in its own frame: from the hinge along +x, its middle at z = 0. */
+function leaf(l: THREE.Object3D, design: string, w: number, h: number, m: Mat, glass: THREE.Material) {
+  for (const p of leafParts(design, w, h)) {
+    const b = board(l, p.w, p.h, DEPTH[p.as], p.as === 'glass' ? glass : m, p.x + p.w / 2, p.y, 0, p.w > p.h ? 'x' : 'y', p.as === 'glass' ? 0.001 : 0.004);
+    if (p.as === 'glass') b.castShadow = false;
+  }
+}
+/** Levers with a rose and a lock on both faces, near the edge at x. */
+function levers(l: THREE.Object3D, x: number, m: Mat) {
+  const y = 1.0;
+  for (const s of [-1, 1]) {
+    drum(l, 0.025, 0.008, m, x, y, s * 0.024, 'z', 28); bar(l, [[x, y, s * 0.024], [x, y, s * 0.062], [x - 0.02, y, s * 0.066], [x - 0.12, y, s * 0.066]], 0.0085, m, { seg: 18 });
+    drum(l, 0.022, 0.006, m, x, y - 0.085, s * 0.023, 'z', 24);
+  }
+}
+
+function door(g: THREE.Group, o: Opening, a: number, b: number, h: number, z: number, angle: number, front: boolean, glass: THREE.Material) {
+  const m = white(), lm = finish(o, front), hm = handleMetal(o), design = designOf(o), fw = FRAME;
   for (const x of [a + fw / 2, b - fw / 2]) board(g, fw, h, z * 2 + 0.004, m, x, 0, 0, 'y', 0.003);
   board(g, b - a - 2 * fw, fw, z * 2 + 0.004, m, (a + b) / 2, h - fw, 0, 'x', 0.003);
   if (front) board(g, b - a - 2 * fw, 0.016, z * 2 - 0.02, paint('#a98d68', 0.6), (a + b) / 2, 0, 0, 'x', 0.004);
-  const side = o.side ?? 1, leaves: [number, number][] = o.kind === 'double' ? [[a + fw, 1], [b - fw, -1]] : [[o.hinge === 'b' ? b - fw : a + fw, o.hinge === 'b' ? -1 : 1]];
-  const lw = (b - a - 2 * fw) / leaves.length - 0.004, lh = h - fw - 0.012, A = (angle * Math.PI) / 180;
-  void outer;
-  for (const [hx, dir] of leaves) {
-    // leaf along +x from its hinge, shown open
-    const l = sub(g, hx, 0.008, side * z, -Math.atan2(Math.sin(A) * side, Math.cos(A) * dir));
-    board(l, lw - 0.02, lh - 0.02, 0.024, lm, lw / 2, 0.01, 0, 'y', 0.002);
-    const st = Math.min(0.11, lw * 0.18), rails: [number, number][] = [[0, 0.2], [lh * 0.44, 0.13], [lh - 0.11, 0.11]];
-    for (const x of [st / 2, lw - st / 2]) board(l, st, lh, 0.04, lm, x, 0, 0, 'y', 0.004);
-    for (const [y, k] of rails) board(l, lw - 2 * st + 0.002, k, 0.039, lm, lw / 2, y, 0, 'x', 0.004);
-    // raised panels between the rails
-    for (const [y, k] of [[0.2, lh * 0.44 - 0.2], [lh * 0.44 + 0.13, lh * 0.56 - 0.24]]) board(l, lw - 2 * st - 0.07, k - 0.07, 0.033, lm, lw / 2, y + 0.035, 0, 'y', 0.006);
-    const x = lw - 0.055, y = 1.0;
-    for (const s of [-1, 1]) {
-      drum(l, 0.025, 0.008, chrome(), x, y, s * 0.024, 'z', 28); bar(l, [[x, y, s * 0.024], [x, y, s * 0.062], [x - 0.02, y, s * 0.066], [x - 0.12, y, s * 0.066]], 0.0085, chrome(), { seg: 18 });
-      drum(l, 0.022, 0.006, chrome(), x, y - 0.085, s * 0.023, 'z', 24);
+  const side = o.side ?? 1, clear = b - a - 2 * fw, lh = h - fw - 0.012, to = o.hinge === 'b' ? 1 : -1;
+  // how far the door stands open: 0 shut, 1 fully
+  const open = Math.min(1, angle / 88);
+  /** A leaf from (x, z) pointing `deg` out of the wall. */
+  const turned = (x: number, zz: number, dir: number, deg: number) => { const A = (deg * Math.PI) / 180; return sub(g, x, 0.008, zz, -Math.atan2(Math.sin(A) * side, Math.cos(A) * dir)); };
+
+  if (o.kind === 'pocket' || o.kind === 'barn') {
+    const barn = o.kind === 'barn', w = barn ? b - a + 0.08 : clear, zz = barn ? side * (z + 0.05) : 0, lhh = barn ? h + 0.03 : lh;
+    const l = sub(g, (a + b) / 2 - w / 2 + to * open * (barn ? w - 0.04 : w * 0.85), 0.008, zz);
+    leaf(l, design, w, lhh, lm, glass);
+    const hx = to < 0 ? w - 0.06 : 0.06; // on the edge that closes last
+    if (barn) {
+      const dark = blackMetal(), rail = h + 0.12, x0 = to < 0 ? a - w - 0.02 : a - 0.04, x1 = to < 0 ? b + 0.04 : b + w + 0.02;
+      board(g, x1 - x0, 0.045, 0.008, dark, (x0 + x1) / 2, rail, zz, 'x', 0.002);
+      for (let i = 0; i < 4; i++) rod(g, [x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3, rail + 0.022, side * z], [x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3, rail + 0.022, zz], 0.01, dark);
+      for (const x of [w * 0.18, w * 0.82]) { board(l, 0.045, 0.32, 0.006, dark, x, lhh - 0.16, side * 0.024, 'y', 0.002); drum(l, 0.042, 0.02, dark, x, rail + 0.075, 0, 'z', 28); }
+      const f = side * 0.062; rod(l, [hx, 0.88, f], [hx, 1.18, f], 0.009, hm); for (const y of [0.91, 1.15]) rod(l, [hx, y, side * 0.02], [hx, y, f], 0.007, hm);
+    } else for (const s of [-1, 1]) board(l, 0.03, 0.14, 0.003, hm, hx, 0.95, s * 0.0205, 'y', 0.001);
+    return;
+  }
+  if (o.kind === 'folding') {
+    const deg = 78 * open, A = (deg * Math.PI) / 180, zz = side * z * 0.4;
+    for (const r of foldRuns(a + fw, b - fw, o)) {
+      const u = r.width / 2, c = turned(r.x, zz, r.dir, deg), tx = r.x + r.dir * Math.cos(A) * u, tz = zz + side * Math.sin(A) * u;
+      leaf(c, design, u - 0.004, lh, lm, glass);
+      const e = turned(tx, tz, r.dir, -deg); leaf(e, design, u - 0.004, lh, lm, glass);
+      for (const s of [-1, 1]) drum(e, 0.016, 0.03, hm, 0.05, 1.0, s * 0.035, 'z', 20);
     }
-    for (const y of [0.2, lh - 0.25]) disc(l, 0.008, 0.09, chrome(), 0, y, -side * dir * 0.018, 14);
+    return;
+  }
+  const leaves: [number, number][] = o.kind === 'double' ? [[a + fw, 1], [b - fw, -1]] : [[o.hinge === 'b' ? b - fw : a + fw, -to]];
+  const lw = clear / leaves.length - 0.004;
+  for (const [hx, dir] of leaves) {
+    const l = turned(hx, side * z, dir, angle); // shown open
+    leaf(l, design, lw, lh, lm, glass);
+    levers(l, lw - (design === 'steel' ? 0.02 : 0.055), hm);
+    for (const y of [0.2, lh - 0.25]) disc(l, 0.008, 0.09, hm, 0, y, -side * dir * 0.018, 14);
   }
 }
