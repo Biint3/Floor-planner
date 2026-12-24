@@ -10,7 +10,7 @@ import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
-import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
+import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
@@ -1803,5 +1803,5 @@ window.addEventListener('beforeunload', () => store.save());
 // memory to spare (browsers that don't tell are left alone), and not again for every plan that is opened.
 const machine = navigator as { deviceMemory?: number; connection?: { saveData?: boolean } };
 if (!EMBED && !PHONE.matches && (machine.deviceMemory ?? 0) >= 8 && !machine.connection?.saveData && 'requestIdleCallback' in window)
-  void spritesReady().then(() => requestIdleCallback(() => { if (store.ui.view === 'plan') void getThree().ahead(store.floor); }));
+  void storedSpritesReady().then(() => new Promise((r) => setTimeout(r, 800))).then(() => requestIdleCallback(() => { if (store.ui.view === 'plan') void getThree().ahead(store.floor); }));
 (window as unknown as { fp: unknown }).fp = { store, plan, spritesIdle, pbrReady, get three() { return three; } };

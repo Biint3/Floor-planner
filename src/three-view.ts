@@ -471,7 +471,9 @@ export class ThreeView {
    *  time when the page has nothing else to do, so that 3D opens at once. Stops when 3D is opened before it is done. */
   async ahead(f: Floor) {
     const free = () => new Promise<void>((r) => requestIdleCallback(() => r())), stop = () => this.active;
-    const some = new THREE.Group(), textures = new Set<THREE.Texture>();
+    const some = new THREE.Group(), textures = new Set<THREE.Texture>(), sheet = new THREE.PlaneGeometry();
+    // the finishes of the floors and walls first: only their materials count here
+    for (const m of new Set([...f.rooms.map((r) => this.floorMaterial(r)), this.facadeMaterial(), innerMat(), glassMat()])) { const k = new THREE.Mesh(sheet, m); k.receiveShadow = true; some.add(k); }
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
