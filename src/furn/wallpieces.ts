@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 import { elevation, PLAN, type Piece } from './piece';
-import { add, bar, blackMetal, board, boxGeo, brass, drum, fabric, mirror, own, paint, picture, rng, rod, skin, slabGeo, sub, surfaceGeo, tint, wf, type Mat, type Parent } from './kit';
+import { add, bar, blackMetal, board, boxGeo, brass, drum, fabric, matKey, mirror, own, paint, picture, rng, rod, skin, slabGeo, sub, surfaceGeo, tint, wf, type Mat, type Parent } from './kit';
+import { thing } from './styling';
 
 // ---------------------------------------------------------------- pictures
 
@@ -64,6 +65,7 @@ function art(k: number, w: number, h: number): Mat {
 }
 /** A framed picture standing at the origin with its back at z = 0; `lean` tips it against a wall. */
 export function framed(g: Parent, w: number, h: number, t: number, frame: Mat, k: number, lean = 0, deep = 0.018) {
+  if (!thing(g, 'framed', 0, 0, 0, w, h, t, matKey(frame), k, lean, deep)) return;
   const c = sub(g); c.rotation.x = -lean;
   for (const s of [-1, 1]) { board(c, t, h, deep, frame, s * (w / 2 - t / 2), 0, deep / 2, 'y', 0.0015); board(c, w - 2 * t, t, deep, frame, 0, s > 0 ? h - t : 0, deep / 2, 'x', 0.0015); }
   const mat = Math.min(w, h) > 0.26 ? Math.min(0.075, Math.min(w, h) * 0.12) : 0;

@@ -6,7 +6,8 @@ import {
 } from './kit';
 import { cushionGeo } from './cloth';
 import { fluted } from './shelving';
-import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase, STYLING } from './decor';
+import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase } from './decor';
+import { thing } from './styling';
 
 /** The cord sewn into the seams of upholstery: a shade darker than its cover. */
 export const cord = (m: Mat): Mat => (m.userData.color ? paint(tint(m.userData.color, -0.35), 0.9) : m);
@@ -107,8 +108,8 @@ export function loungeChair({ g, w, d, h, col }: Piece) {
   add(back, boxGeo(iw - 0.03, bh - 0.03, 0.085, { r: 0.036, puff: [0, 0.004, 0.018], wrinkle: 0.005, scale: 7, seed: 8, step: 0.035, warp: (p) => { p.z += Math.max(0, -p.y) * 0.06; } }), m, 0, bh / 2 + 0.005, 0.02);
 }
 
-function tray(g: Parent, x: number, y: number, z: number, r: number) {
-  if (!STYLING.on) return;
+export function tray(g: Parent, x: number, y: number, z: number, r: number) {
+  if (!thing(g, 'tray', x, y, z, r)) return;
   turned(g, [[0, 0], [r, 0], [r + 0.003, 0.004], [r + 0.003, 0.018], [r - 0.002, 0.018], [r - 0.003, 0.006], [0, 0.006]], blackMetal(), x, y, z, 48);
   candle(g, x - r * 0.35, y + 0.006, z - r * 0.2, 0.09);
   candle(g, x - r * 0.05, y + 0.006, z - r * 0.5, 0.14);
@@ -207,14 +208,22 @@ function lowboard(g: Parent, w: number, d: number, y: number, h: number, body: M
     }
   }
 }
+/** Television `w` wide on its two feet. */
+export function tv(g: Parent, x: number, y: number, z: number, w: number) {
+  if (!thing(g, 'tv', x, y, z, w)) return;
+  for (const s of [-1, 1]) { const q = x + s * w * 0.36; bar(g, [[q, y + 0.003, z + 0.12], [q, y + 0.02, z], [q, y + 0.003, z - 0.1]], 0.006, blackMetal()); rod(g, [q, y + 0.01, z], [q, y + 0.08, z], 0.007, blackMetal()); }
+  screen(g, w, w * 0.565, x, y + 0.06, z, 'tv');
+}
+export function soundbar(g: Parent, x: number, y: number, z: number, w: number) {
+  if (thing(g, 'soundbar', x, y, z, w)) board(g, w, 0.055, 0.075, fabric('#2b2c2f'), x, y, z, 'x', 0.02);
+}
 export function tvUnit({ g, w, d }: Piece) {
   const m = wf('walnut'), y = 0.14, h = 0.36;
   legs(g, w, d, y, blackMetal(), { r: 0.012, r1: 0.009, inset: 0.07 });
   lowboard(g, w, d, y, h, m, 3, true);
-  const tw = Math.min(1.45, w * 0.78), th = tw * 0.565, zt = -d / 2 + 0.16;
-  for (const s of [-1, 1]) { bar(g, [[s * tw * 0.36, 0.503, zt + 0.12], [s * tw * 0.36, 0.52, zt], [s * tw * 0.36, 0.503, zt - 0.1]], 0.006, blackMetal()); rod(g, [s * tw * 0.36, 0.51, zt], [s * tw * 0.36, 0.58, zt], 0.007, blackMetal()); }
-  screen(g, tw, th, 0, 0.56, zt, 'tv');
-  board(g, Math.min(0.8, w * 0.42), 0.055, 0.075, fabric('#2b2c2f'), 0, 0.5, d / 2 - 0.1, 'x', 0.02);
+  const tw = Math.min(1.45, w * 0.78), zt = -d / 2 + 0.16;
+  tv(g, 0, 0.5, zt, tw);
+  soundbar(g, 0, 0.5, d / 2 - 0.1, Math.min(0.8, w * 0.42));
   if (w > 1.5) {
     stack(g, w / 2 - 0.17, 0.5, 0.02, 2, 6, 0.21, 0.15);
     if ((w - tw) / 2 > 0.12) shelfPlant(g, -w / 2 + 0.12, 0.5, 0.02, 0.05, 5);
@@ -254,7 +263,7 @@ export function bookshelf({ g, w, d, h }: Piece) {
   if (!PLAN.on && h < 2.3) { stack(g, -w * 0.25, h - 0.02 + 0.022, 0, 2, 8); vase(g, w * 0.28, h, 0, 0.2, ceramic('#e3ddd0')); }
 }
 export function basket(g: Parent, x: number, y: number, z: number, w: number, h: number, d: number) {
-  if (!STYLING.on) return;
+  if (!thing(g, 'basket', x, y, z, w, h, d)) return;
   loft(g, [{ y: 0.004, w: w * 0.88, d: d * 0.88 }, { y: h * 0.5, w: w * 0.97, d: d * 0.97 }, { y: h, w, d }, { y: h, w: w - 0.014, d: d - 0.014 }, { y: 0.012, w: w * 0.84, d: d * 0.84 }], wicker(), x, y, z, { n: 5, seg: 44 });
   const pts = roundRect(w - 0.006, d - 0.006, Math.min(w, d) * 0.22).getPoints(5).slice(0, -1).map((p) => [p.x + x, y + h, p.y + z]);
   bar(g, pts, 0.007, wicker(), { closed: true, seg: 60, round: 6 });
