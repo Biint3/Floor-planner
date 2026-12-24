@@ -6,6 +6,7 @@ import { skin, topOf, concrete, surface,
   plastic, rod, roundRect, slab, slabGeo, soft, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent,
 } from './kit';
 import { bowl, candle, fruit, handle, shelfPlant, twigs, vase } from './decor';
+import { breadBoard } from './food';
 import { thing } from './styling';
 
 /** Marks a chair of a table or desk so the 3D view can slide it in and out: `axis` points from
@@ -286,11 +287,7 @@ export function tall({ g, w, d, h, f, floorHeight }: Piece) {
 }
 
 /** Bread on a board. */
-export function loaf(g: Parent, x: number, y: number, z: number) {
-  if (!thing(g, 'loaf', x, y, z)) return;
-  add(g, slabGeo(roundRect(0.36, 0.22, 0.03), 0.018, 0.005), wood('oak'), x, y, z, 0, 0.18);
-  loft(g, [{ y: 0, w: 0.2, d: 0.09 }, { y: 0.03, w: 0.23, d: 0.115 }, { y: 0.06, w: 0.21, d: 0.1 }, { y: 0.08, w: 0.12, d: 0.05 }], paint('#b97b3f', 0.85), x - 0.03, y + 0.018, z, { n: 2.4 }).rotation.y = 0.2;
-}
+export function loaf(g: Parent, x: number, y: number, z: number, turn = 0.18) { if (thing(g, 'loaf', x, y, z, turn)) breadBoard(g, x, y, z, turn); }
 export const island = (p: Piece) => withColor(p.f, () => islandUnit(p));
 function islandUnit({ g, w, d, f }: Piece) {
   const front = skin(() => paint(f.color ?? '#efece5', 0.42)), bd = d - 0.3;
@@ -301,7 +298,7 @@ function islandUnit({ g, w, d, f }: Piece) {
   counter(g, w, d, 0.87, worktop(f), null);
   bowl(g, 0.16, 0.085, wood('walnut'), -w * 0.26, 0.9, -0.08); fruit(g, -w * 0.26, 0.957, -0.08, 0.12);
   vase(g, w * 0.3, 0.9, -0.12, 0.24, glass('#cfe0dc', 0.4), 1.1); twigs(g, w * 0.3, 0.98, -0.12, 0.5, 12);
-  loaf(g, w * 0.04, 0.9, 0);
+  loaf(g, w * 0.04, 0.9, 0.02, 0.18);
 }
 
 export function fridge({ g, w, d, h, floorHeight }: Piece) {

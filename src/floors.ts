@@ -8,6 +8,7 @@ import { planStyle } from './planstyle';
 export type FloorKind =
   | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
   | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'deck'
+  | 'travertine' | 'limestone'
   | 'pine' | 'pine-light' | 'strip-oak' | 'strip-dark' | 'herringbone' | 'dark-tile' | 'hex-tile' | 'terracotta'
   | 'mosaic-white' | 'mosaic-blue' | 'pebble' | 'mat' | 'hardwood-deck' | 'grey-deck';
 
@@ -25,6 +26,8 @@ export const FLOORS: FloorDef[] = [
   { kind: 'herringbone', label: 'Light herringbone', da: 'Sildeben, lys eg', color: '#c9ad8c' },
   { kind: 'white-tile', label: 'White tiles', da: 'Hvide fliser', color: '#eeeeec' },
   { kind: 'grey-tile', label: 'Grey tiles', da: 'Grå klinker', color: '#a7a49f' },
+  { kind: 'travertine', label: 'Travertine', da: 'Travertin', color: '#d6c9b6' },
+  { kind: 'limestone', label: 'Limestone', da: 'Kalksten', color: '#cfc8bb' },
   { kind: 'dark-tile', label: 'Dark tiles', da: 'Mørke klinker', color: '#4b4e52' },
   { kind: 'hex-tile', label: 'Marble hexagons', da: 'Sekskantede marmorfliser', color: '#e9e8e5' },
   { kind: 'terracotta', label: 'Terracotta tiles', da: 'Terrakottaklinker', color: '#bd9067' },
@@ -160,6 +163,8 @@ export function floorPatternDefs(): string {
     parquet('fl-parquet'),
     tiles('fl-white-tile', '#f1f1ef', 0.3, '#cfd2d4', 9, 6),
     tiles('fl-grey-tile', '#a9a6a1', 0.6, '#8a8782', 11, 10),
+    tiles('fl-travertine', '#d6c9b6', 0.6, '#b3a48e', 25, 8),
+    tiles('fl-limestone', '#cfc8bb', 1, '#a9a296', 27, 6),
     speckle('fl-terrazzo', '#e8e2d8', 0.5, 70, ['#b9a690', '#8f9aa1', '#d7b9a3', '#6f6a64', '#fff'], [0.004, 0.016], 13),
     speckle('fl-concrete', '#bab8b3', 1.2, 40, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15),
     speckle('fl-carpet', '#b4a89a', 0.2, 120, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17),

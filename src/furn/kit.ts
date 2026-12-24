@@ -79,8 +79,12 @@ export const chrome = () => metal('#e2e5e8', 0.09);
 export const brass = () => metal('#b98f4e', 0.28);
 export const blackMetal = () => cached('blackMetal', () => new THREE.MeshStandardMaterial({ color: '#232427', roughness: 0.48, metalness: 0.35 }));
 export const steel = (color = '#c6c9cc') => cached(`steel${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.36, metalness: 1 }), 'steel', { color }));
-export const ceramic = (color = '#f8f8f6') => cached(`ceramic${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, clearcoat: 0.7, clearcoatRoughness: 0.04 }));
-export const clay = (color: string) => paint(color, 0.88);
+export const ceramic = (color = '#f8f8f6') => cached(`ceramic${color}`, () => Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, clearcoat: 0.7, clearcoatRoughness: 0.04 }), { userData: { thrown: 0.6 } }));
+export const clay = (color: string) => cached(`clay${color}`, () => Object.assign(new THREE.MeshStandardMaterial({ color, roughness: 0.88 }), { userData: { thrown: 0 } }));
+/** Speckled stoneware from the wheel; `gloss` is how much of a glaze there is over it (0 is bare clay). */
+export const stoneware = (color: string, gloss = 0.4) => cached(`stone${color}${gloss}`, () => applyPbr(new THREE.MeshPhysicalMaterial({ color, roughness: 0.6, clearcoat: gloss, clearcoatRoughness: 0.12, side: THREE.DoubleSide }), 'glaze', { color, rough: gloss ? 1.05 : 1.7 }));
+/** What a small pot, cup or vase of a plain ceramic or clay is made of when it is seen from near. */
+export const thrown = (m: Mat): Mat => (m.userData.thrown === undefined ? m : stoneware('#' + (m as THREE.MeshStandardMaterial).color.getHexString(), m.userData.thrown as number));
 export const marble = () => cached('marble', () => applyPbr(new THREE.MeshPhysicalMaterial({ color: '#efeeeb', roughness: 0.22, clearcoat: 0.4, clearcoatRoughness: 0.08 }), 'marble'));
 export const concrete = () => cached('concreteTop', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#b9b7b2', roughness: 0.6 }), 'concrete'));
 export const wicker = () => cached('wicker', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#b48a52', roughness: 0.8, side: THREE.DoubleSide }), 'wicker'));
@@ -90,7 +94,15 @@ export const rubber = () => paint('#1b1c1e', 0.85);
 export const plastic = (color: string) => paint(color, 0.38);
 export const glassDark = () => cached('glassDark', () => new THREE.MeshPhysicalMaterial({ color: '#0b0c0e', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.02 }));
 /** Clear glass, seen by its tint and reflections. */
-export const glass = (color = '#dcebee', opacity = 0.2) => cached(`glass${color}${opacity}`, () => Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 }), { userData: { noShadow: true } }));
+export const glass = (color = '#dcebee', opacity = 0.2) => cached(`glass${color}${opacity}`, () => Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 }), { userData: { noShadow: true }, onBeforeCompile: edged }));
+/** Glass is clear where you look straight through it, and denser along its edges and where something is reflected. */
+function edged(s: { fragmentShader: string }) {
+  s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+	float rimGlass = pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );
+	diffuseColor.a = mix( diffuseColor.a * 0.55, min( 1.0, diffuseColor.a * 2.0 + 0.3 ), rimGlass );
+	diffuseColor.a = max( diffuseColor.a, min( 1.0, dot( totalSpecular, vec3( 0.33 ) ) ) );
+	#include <opaque_fragment>`);
+}
 export const mirror = () => metal('#eef1f3', 0.03);
 export const glow = (color = '#ffe3b4', intensity = 0.75) => cached(`glow${color}${intensity}`, () => lamp(Object.assign(new THREE.MeshStandardMaterial({ color: '#fbf1de', emissive: color, emissiveIntensity: intensity, roughness: 0.9, side: THREE.DoubleSide }), { userData: { noShadow: true } }), 1.4, 2.2));
 export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => lamp(Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22 * new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }), 3.2, 6));
@@ -119,6 +131,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'opal': return opal(color);
     case 'gloss': return twoSided(`gloss${color}`, enamel(color, 0.3));
     case 'ceramic': return ceramic(color);
+    case 'glass': return glass(color, 0.6);
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
@@ -389,6 +402,10 @@ export function tubeGeo(pts: number[][], r: number | ((t: number) => number), o:
   });
   return merge([g, ...ends]);
 }
+/** A thin stalk or stem: three-sided and open at the ends, which nobody sees. */
+export function stalk(g: Parent, pts: number[][], r: number, m: Mat, seg = 5) {
+  return add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal'), seg, r, 3), m);
+}
 function polyline(v: THREE.Vector3[]) {
   const c = new THREE.CurvePath<THREE.Vector3>();
   for (let i = 1; i < v.length; i++) c.add(new THREE.LineCurve3(v[i - 1], v[i]));
@@ -420,6 +437,22 @@ export function slabGeo(shape: THREE.Shape, h: number, bevel = 0.003, o: { grain
     uv[i * 2] = u + off; uv[i * 2 + 1] = v + off;
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/** A vessel with a real wall: `side` is its outside from the foot up to the rim, drawn as a smooth curve. */
+export function vesselGeo(side: [number, number][], wall: number, o: { seg?: number; floor?: number; smooth?: boolean } = {}): THREE.BufferGeometry {
+  const v = side.map(([r, y]) => new THREE.Vector2(r, y)), out = o.smooth === false ? v : new THREE.SplineCurve(v).getPoints(Math.min(16, v.length * 3));
+  const top = out[out.length - 1], pts: THREE.Vector2[] = [new THREE.Vector2(1e-4, out[0].y + 0.0015), new THREE.Vector2(Math.max(1e-4, out[0].x - 0.004), out[0].y + 0.0015), ...out];
+  // a round lip, then down the inside
+  for (let i = 1; i < 4; i++) { const a = (i / 4) * Math.PI; pts.push(new THREE.Vector2(top.x - wall / 2 + (Math.cos(a) * wall) / 2, top.y + (Math.sin(a) * wall) / 2)); }
+  const floor = out[0].y + (o.floor ?? wall * 1.6);
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].y > floor + wall * 0.5) pts.push(new THREE.Vector2(Math.max(1e-4, out[i].x - wall), out[i].y));
+  const last = pts[pts.length - 1];
+  pts.push(new THREE.Vector2(last.x * 0.9, floor + wall * 0.2), new THREE.Vector2(last.x * 0.7, floor), new THREE.Vector2(1e-4, floor));
+  const g = new THREE.LatheGeometry(pts, o.seg ?? 32), uv = g.getAttribute('uv') as THREE.BufferAttribute, R = Math.max(...out.map((p) => p.x));
+  let s = 0; const lens = pts.map((p, i) => (s += i ? p.distanceTo(pts[i - 1]) : 0));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * R, lens[i % pts.length]);
   return g;
 }
 

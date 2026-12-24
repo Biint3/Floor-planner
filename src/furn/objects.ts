@@ -53,7 +53,7 @@ const OPS: Record<string, Op> = {
   kettle: (g, x, y, z) => dining.kettle(g, x, y, z),
   bottle: (g, x, y, z, [r, h, m]) => dining.bottle(g, x, y, z, n(r), n(h), pick(m)),
   flacon: (g, x, y, z, [r, h, m]) => dining.flacon(g, x, y, z, n(r), n(h), pick(m)),
-  loaf: (g, x, y, z) => dining.loaf(g, x, y, z),
+  loaf: (g, x, y, z, [turn]) => dining.loaf(g, x, y, z, n(turn)),
   jar: (g, x, y, z, [r, h, c]) => dining.jar(g, x, y, z, n(r), n(h), own(String(c))),
   plates: (g, x, y, z, [r, k, c]) => dining.plates(g, x, y, z, n(r), n(k), own(String(c))),
 };
@@ -289,7 +289,7 @@ function soap(p: Piece) {
 const USUAL: Record<string, string> = {
   bowl: 'bowl 0 0 0 0.12 0.08 paint#c9bda80.88', candle: 'candle 0 0 0 0.12', mug: 'mug 0 0 0 #e9e4da 0', 'photo-frame': 'framed 0 0 -0.03 0.18 0.24 0.014 woodoak 3 0.16 0.018', 'storage-basket': 'basket 0 0 0 0.3 0.17 0.24',
   'desk-lamp': 'arm-lamp -0.05 0 -0.04', tv: 'tv 0 0 0 1.23', soundbar: 'soundbar 0 0 0 0.8', monitor: 'monitor 0 0 0', keyboard: 'keyboard 0 0 0', notebook: 'notebook 0 0 0 paint#33413d0.6',
-  kettle: 'kettle 0 0 0', plates: 'plates 0 0 0 0.12 7 #f3f1ea', jar: 'jar 0 0 0 0.05 0.17 #d9b98a', loaf: 'loaf 0 0 0',
+  kettle: 'kettle 0 0 0', plates: 'plates 0 0 0 0.12 7 #f3f1ea', jar: 'jar 0 0 0 0.05 0.17 #d9b98a', loaf: 'loaf 0 0 0 0',
 };
 export const OBJECT_BUILD: Record<string, (p: Piece) => void> = {
   ...Object.fromEntries(Object.entries(USUAL).map(([kind, style]) => [kind, (p: Piece) => {

@@ -318,7 +318,7 @@ export class Tracer {
       area = a2; wt = w2;
     }
     // white balance: most of the colour the light has on the whole is taken out, and a little warmth left in
-    const mean = (tone[0] + tone[1] + tone[2]) / 3 || 1, WARM = [1.02, 1, 0.955];
+    const mean = (tone[0] + tone[1] + tone[2]) / 3 || 1, WARM = [1.015, 1, 0.97];
     tone = all && adapt ? tone.map((t, a) => Math.max(0.6, Math.min(1.7, (mean / Math.max(1e-6, t)) ** 0.75)) * WARM[a]) : HALF;
     const out = new Float32Array(rx * ry * 7 * (rz + 2) * 4), q = new Float32Array(28);
     for (let k = 0, i = 0; k < rz; k++) for (let j = 0; j < ry; j++) for (let l = 0; l < rx; l++, i++) {
