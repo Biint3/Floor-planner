@@ -159,6 +159,15 @@ export function chairGapOf(f: { kind: string; chairGap?: number }): number {
   return Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, f.chairGap ?? CHAIR_GAP[f.kind] ?? 0.15));
 }
 
+/** The chairs a table or desk is drawn with, as many as in the drawing and the 3D model. */
+export function chairsWith(kind: string, w: number): { kind: string; n: number } | null {
+  if (!hasChairs(kind)) return null;
+  if (kind === 'desk') return { kind: 'office-chair', n: 1 };
+  if (kind === 'dining-round') return { kind: 'chair', n: w > 1.3 ? 6 : 4 };
+  const long = Math.max(1, Math.round((w - 0.2) / 0.6));
+  return { kind: 'chair', n: kind === 'dining-wall' ? long : long * 2 + (w > 1.5 ? 2 : 0) };
+}
+
 /** Chairs of a table: around it, or (`front`) only on the long side away from the wall. */
 function chairsAround(w: number, d: number, round: boolean, gap: number, front = false): string {
   const cw = 0.42, cd = 0.4;

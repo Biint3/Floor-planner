@@ -141,13 +141,13 @@ export class Store {
 
   private step(): Step { return { s: JSON.stringify(this.project), n: this.incoming.length }; }
 
-  /** An undo step without what files the design: its case's name is shared with the other variants. What others
+  /** An undo step without what files the design: its case's name and shopping list are shared with the other variants. What others
    *  changed since stays: undo only takes back what was done here. */
   private back({ s, n }: Step): Project {
-    const { name, variant, caseId } = this.project;
+    const { name, variant, caseId, shopping } = this.project;
     let p = JSON.parse(s) as Project;
     for (const { from, to } of this.incoming.slice(n)) p = mergePlans(from, p, to);
-    return { ...p, name, variant, caseId };
+    return { ...p, name, variant, caseId, shopping };
   }
 
   private forgetSteps() { this.undoStack = []; this.redoStack = []; this.incoming = []; }
@@ -304,7 +304,7 @@ export class Store {
     this.emit('projects');
   }
 
-  /** Change what files projects (name, case, variant label), the open one or others. Not an undo step: a case's
+  /** Change what files projects (name, case, variant label) or belongs to the whole case (shopping), the open one or others. Not an undo step: a case's
    *  name is shared by several projects, and undo only knows the open one. */
   refile(ids: string[], fn: (p: Project) => void) {
     if (ids.includes(this.project.id)) { fn(this.project); this.changed('meta'); this.save(); }
