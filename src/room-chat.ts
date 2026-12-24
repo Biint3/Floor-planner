@@ -67,7 +67,7 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
   const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && !isUnit(d.kind) && fits(DEF[baseKind(d.kind)]?.cat ?? d.cat))
-    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : shopItem(d.kind) ? `, a real product from ${shopItem(d.kind)!.shop}: keep its exact size` : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.against ? ', back against a wall, chairs on the front side only' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
+    .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : shopItem(d.kind) ? `, a real product from ${shopItem(d.kind)!.shop}: keep its exact size${shopItem(d.kind)!.positions ? `, which can be ${shopItem(d.kind)!.positions!.map((p) => `${p.w}×${p.d} m (${p.name.toLowerCase()})`).join(' or ')}` : ''}` : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.against ? ', back against a wall, chairs on the front side only' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
   return [
     'You are an interior designer. Furnish the room below in a floor-planning app. Reply with only one JSON object (no prose, no code fences) so the app can place the pieces.',
     '',

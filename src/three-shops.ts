@@ -2,15 +2,19 @@
 // floor centre, x = width, z = depth (back at -d/2), y up.
 
 import * as THREE from 'three';
-import { board, fabric, paint } from './furn/kit';
+import { board, fabric, paint, slab, steel } from './furn/kit';
 import { applyPbr } from './pbr';
-import { MITTZON_MODULE } from './shops';
+import { lewisLeaves, MITTZON_MODULE } from './shops';
 
 type Size = { w: number; d: number; h: number };
 
 /** IKEA's oak veneer: honey-coloured, with the grain along the width of the top. */
 let oakVeneer: THREE.Material | undefined;
 const ikeaOak = () => (oakVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#d2aa72', roughness: 0.6 }), 'veneer-light', { color: '#ffe6b8' }));
+
+/** The warmer oak of the Lewis table. */
+let warmVeneer: THREE.Material | undefined;
+const warmOak = () => (warmVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#cfa470', roughness: 0.55 }), 'veneer-light', { color: '#f6d2a4' }));
 
 /** Block with rounded edges, underside at y, grain along its width. */
 const block = (g: THREE.Group, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r = 0.002) =>
@@ -173,9 +177,61 @@ function langfjallChair(g: THREE.Group, { w, d, h }: Size) {
   g.scale.set(w / 0.68, 1, d / 0.68);
 }
 
+/**
+ * Nimara Lewis table, after its product photos and sizes: an 18 mm round top over a deep apron, on a cone of
+ * oak slats against black. Top, apron and cone are cut in two; pulled apart, the halves show flat oak inside,
+ * and the leaves lie between them on steel runners.
+ */
+function lewisTable(g: THREE.Group, { w, d, h }: Size) {
+  const oak = warmOak(), black = paint('#17171a', 0.9);
+  const t = 0.018, legH = 0.64, under = h - t, R = d / 2, half = Math.max(0, w - d) / 2, n = lewisLeaves(w, d), open = half > 0.001;
+  /** Half round on the side `s`, its straight edge at the middle or at the leaves. */
+  const halfRound = (s: number, r: number) => {
+    const o = new THREE.Shape();
+    o.absarc(s * half, 0, r, s > 0 ? -Math.PI / 2 : Math.PI / 2, s > 0 ? Math.PI / 2 : Math.PI * 1.5, false);
+    o.closePath();
+    return o;
+  };
+  const foot = R * 0.55, neck = R * 0.38, slats = 18; // slats on each half
+  for (const s of [-1, 1]) {
+    slab(g, halfRound(s, R), t, oak, under, 0.0015, { curve: 48 });
+    slab(g, halfRound(s, R * 0.84), under - legH, oak, legH, 0.001, { curve: 48 });
+    // black core of the cone, with the flat oak panel that shows when the table is open
+    const from = s > 0 ? 0 : Math.PI, inset = 0.016;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(neck - inset, foot - inset, legH - 0.004, 48, 1, false, from, Math.PI), black);
+    core.position.set(s * half, legH / 2, 0);
+    core.castShadow = core.receiveShadow = true;
+    g.add(core);
+    if (open) {
+      const p = new THREE.Shape([[-foot, 0.004], [foot, 0.004], [neck, legH], [-neck, legH]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const panel = new THREE.Mesh(new THREE.ExtrudeGeometry(p, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006).rotateY(Math.PI / 2), oak);
+      panel.position.x = s * (half + 0.006);
+      panel.castShadow = panel.receiveShadow = true;
+      g.add(panel);
+    }
+    const lean = Math.atan2(foot - neck, legH), len = legH / Math.cos(lean);
+    for (let i = 0; i < slats; i++) {
+      const a = ((i + 0.5) / slats - 0.5) * Math.PI, slat = new THREE.Group(), tilt = new THREE.Group();
+      slat.position.x = s * half;
+      slat.rotation.y = s > 0 ? -a : Math.PI - a; // its x axis points outwards
+      tilt.position.x = foot - 0.011;
+      tilt.rotation.z = lean;
+      board(tilt, 0.022, len, 0.024, oak, 0, 0, 0, 'y', 0.002);
+      slat.add(tilt);
+      g.add(slat);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const lw = (2 * half) / n;
+    board(g, lw, t, d, oak, -half + lw * (i + 0.5), under, 0, 'x', 0.0015);
+  }
+  if (open) for (const z of [-1, 1]) block(g, half * 2 + 0.1, 0.035, 0.014, steel(), 0, under - 0.045, z * R * 0.62);
+}
+
 const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
+  's-nimara-lewis-table-round-100-oak': lewisTable,
 };
 
 /** The model of a shop product, or null when `kind` is not one. */

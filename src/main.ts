@@ -854,6 +854,7 @@ function renderProps(): string {
     </div>
     ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
     ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
+    ${shop.positions ? `<div class="field"><span>Position (length in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}">${esc(p.name)} · ${Math.round(p.w * 100)}</button>`; }).join('')}</div></div>` : ''}
     <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
@@ -1053,6 +1054,7 @@ function bindProps(side: HTMLElement) {
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
     if (isStructure(fu.kind)) bindStructure(side, fu, f.height);
     q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; fu.w = s.w; fu.d = s.d; }));
+    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => store.mutate(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
