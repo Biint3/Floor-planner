@@ -16,14 +16,19 @@ function plinth(g: Parent, w: number, d: number) {
   board(g, w, 0.1, 0.018, paint('#26272a', 0.7), 0, 0, d / 2 - 0.07);
   board(g, w - 0.01, 0.1, d - 0.1, paint('#3a3b3e'), 0, 0, -0.04);
 }
-type Look = 'doors' | 'drawers' | 'sink' | 'oven' | 'dishwasher' | 'open';
+type Look = 'doors' | 'drawers' | 'sink' | 'oven' | 'dishwasher' | 'fridge' | 'open';
 const base = (look: Look) => (p: Piece) => withColor(p.f, () => {
   const { g, w, d, f } = p, front = frontOf(f), zf = d / 2 - 0.025, zc = -0.01, n = look === 'doors' || look === 'sink' ? doorsOf(w) : 1;
   plinth(g, w, d);
   if (look === 'open') { shelves(g, f, w, 0.77, d - 0.03, 0.1, zc, 3); }
-  else units(g, w, d - 0.03, 0.77, 0.1, front, zc, { n, drop: look === 'sink' ? 0.18 : 0, drawers: look === 'drawers' ? [0] : [], skip: look === 'oven' || look === 'dishwasher' ? [0] : [] });
+  else units(g, w, d - 0.03, 0.77, 0.1, front, zc, { n, drop: look === 'sink' ? 0.18 : 0, drawers: look === 'drawers' ? [0] : [], skip: look === 'oven' || look === 'dishwasher' || look === 'fridge' ? [0] : [] });
   if (look === 'oven') { oven(g, 0, 0.275, d / 2 - 0.028, w - 0.004); board(g, w - 0.004, 0.17, 0.019, front, 0, 0.102, zf - 0.0095, 'x', 0.0018); }
   if (look === 'dishwasher') { board(g, w - 0.004, 0.766, 0.019, front, 0, 0.102, zf - 0.0095, 'y', 0.0018); handle(g, w * 0.7, 0, 0.8, zf, 'x'); }
+  if (look === 'fridge') {
+    // one door, and the air grille in the plinth that tells it from a cupboard
+    door(g, w, 0.1, 0.77, front, zf, 'top', 1);
+    for (let i = 0; i < 3; i++) board(g, w * 0.72, 0.009, 0.004, steel(), 0, 0.025 + i * 0.022, d / 2 - 0.0595);
+  }
   const sw = Math.min(0.48, w - 0.1);
   counter(g, w, d, 0.87, worktop(f), look === 'sink' ? { x: 0, z: 0.015, w: sw, d: 0.37 } : null);
   if (look === 'sink') tap(g, 0, 0.9, -d / 2 + 0.075, 0.33, 0.2);
@@ -98,8 +103,8 @@ function tallUnit({ g, w, d, h, f, floorHeight }: Piece, fronts: (g: Parent, w: 
   units(g, w, d, H - 0.1, 0.1, frontOf(f), 0, { n: 1, skip: [0] });
   fronts(g, w, H, frontOf(f), d / 2);
 }
-function door(g: Parent, w: number, y: number, h: number, front: Mat, zf: number, at: 'top' | 'bottom' | 'mid') {
-  const n = doorsOf(w), u = w / n;
+function door(g: Parent, w: number, y: number, h: number, front: Mat, zf: number, at: 'top' | 'bottom' | 'mid', n = doorsOf(w)) {
+  const u = w / n;
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + u * (i + 0.5), len = at === 'mid' ? 0.34 : 0.22;
     board(g, u - 0.004, h - 0.004, 0.019, front, x, y + 0.002, zf - 0.0095, 'y', 0.0018);
@@ -133,7 +138,7 @@ function microwave({ g, w, d, h, f }: Piece) {
 }
 
 export const UNIT_BUILD: Record<string, (p: Piece) => void> = {
-  'unit-base': base('doors'), 'unit-drawers': base('drawers'), 'unit-sink': base('sink'), 'unit-oven': base('oven'), 'unit-dishwasher': base('dishwasher'), 'unit-open': base('open'),
+  'unit-base': base('doors'), 'unit-drawers': base('drawers'), 'unit-sink': base('sink'), 'unit-oven': base('oven'), 'unit-dishwasher': base('dishwasher'), 'unit-fridge': base('fridge'), 'unit-open': base('open'),
   'unit-corner': corner(false), 'unit-wall-corner': corner(true),
   'unit-worktop': ({ g, w, d }) => counter(g, w, d, 0.87, skin(marble), null),
   'unit-wall': wall('doors'), 'unit-wall-glass': wall('glass'), 'unit-wall-open': wall('open'), 'unit-hood': hood,

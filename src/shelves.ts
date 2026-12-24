@@ -29,7 +29,7 @@ export const SHELVES: Shelf[] = [
   { id: 'kitchen', label: 'Kitchen', icon: '🍳', groups: [
     ['Ready-made kitchen', ['kitchen-run', 'kitchen-tall', 'island', 'stool']],
     ['Appliances', ['fridge', 'stove', 'dishwasher', 'unit-hob', 'unit-hood', 'unit-microwave']],
-    ['Base cabinets', ['unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-corner', 'unit-open', 'unit-worktop']],
+    ['Base cabinets', ['unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop']],
     ['Wall cabinets', ['unit-wall', 'unit-wall-glass', 'unit-wall-open', 'unit-wall-corner']],
     ['Tall cabinets', ['unit-larder', 'unit-tall-oven', 'unit-tall-fridge']],
   ] },
@@ -84,7 +84,7 @@ const SYNONYMS: Record<string, string> = {
   rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
   'dining-round': 'table', 'kitchen-tall': 'cupboard', fridge: 'refrigerator freezer', stove: 'oven hob range', 'unit-hob': 'cooktop stove', 'unit-hood': 'extractor fan',
-  'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator',
+  'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator', 'unit-fridge': 'refrigerator mini fridge undercounter',
   'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
   'coat-hooks': 'coat rack hanger', pram: 'stroller baby', 'balcony-bbq': 'grill barbecue',
