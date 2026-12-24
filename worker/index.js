@@ -4,6 +4,8 @@ import { handleProxy } from './proxy.js';
 import { handleSync } from './sync.js';
 import { handleShare, sharing } from './share.js';
 
+export { CaseRoom } from './room.js';
+
 export default {
   /** @param {Request} request @param {any} env */
   async fetch(request, env) {

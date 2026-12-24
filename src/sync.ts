@@ -9,6 +9,7 @@ import { store } from './store';
 import { isMyItem, loadMyItems, myItem, showForeignItems } from './myitems';
 import { myBike, reloadMyBikes, showForeignBikes } from './bikes';
 import { clean } from './clean';
+import { agreedNow, connectLive, liveOn, startLive } from './live';
 import { mergePlans, samePlan, thin } from './merge';
 import { forgetShares, lookNow, refreshShares, shareOf, startShares } from './shares';
 import { filingStored, mergeFiling, storeFiling } from './folders';
@@ -36,7 +37,11 @@ function freshCases() {
 
 const BASE = 'fp.base.';
 const parse = (text: string | null) => { try { const p = JSON.parse(text || 'null') as Project | null; return p && Array.isArray(p.floors) ? p : null; } catch { return null; } };
+let agreed: Project | null = null;
+/** The agreed version of the open plan, read once. */
+const agreedOn = (id: string) => (agreed?.id === id ? agreed : (agreed = parse(localStorage.getItem(BASE + id))));
 function keepBase(p: Project) {
+  if (p.id === store.project.id || p.id === agreed?.id) agreed = structuredClone(p);
   try { localStorage.setItem(BASE + p.id, JSON.stringify(thin(p))); } catch { localStorage.removeItem(BASE + p.id); }
 }
 
@@ -67,7 +72,7 @@ function showForeign(): boolean {
 }
 
 /** `hold` says when the open plan must not be replaced (something is being dragged or typed). */
-export function startSync(host: HTMLElement, changed: (what: string) => void, live?: { hold: () => boolean; shares: () => void }) {
+export function startSync(host: HTMLElement, changed: (what: string) => void, live?: { hold: () => boolean; shares: () => void; draw: (plan: boolean) => void }) {
   const hold = live?.hold ?? (() => false);
   let retry = 0;
   /** Not now, but soon. */
@@ -91,7 +96,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
       },
       synced(k, text) {
         const p = k.startsWith('project:') ? parse(text) : null;
-        if (p && shareOf(p)) keepBase(p);
+        if (p && shareOf(p)) { keepBase(p); agreedNow(p.id); }
       },
       list() {
         store.flush(); // changes of the last moment count too
@@ -186,9 +191,24 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
   });
   showForeign();
   if (live) {
+    // another tab synced: its agreed version counts here too
+    addEventListener('storage', (e) => { if (agreed && e.key === BASE + agreed.id) agreed = null; });
     store.hold = hold;
-    startShares({ email: () => sync.state.email, sync: () => sync.sync(), open: () => store.project, changed: () => { tidyBases(); if (showForeign()) changed('catalog'); live.shares(); } });
+    startShares({ email: () => sync.state.email, sync: () => sync.sync(), open: () => store.project, live: liveOn, changed: () => { tidyBases(); connectLive(); if (showForeign()) changed('catalog'); live.shares(); } });
     addEventListener('focus', () => void refreshShares());
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    startLive({
+      email: () => sync.state.email, agreed: agreedOn, draw: live.draw, people: live.shares,
+      // a sync under way may have looked before the change was there, and one while something is held skips the plans
+      async fetch() {
+        for (const until = Date.now() + 60000; Date.now() < until;) {
+          while (hold() && Date.now() < until) await wait(200);
+          await sync.sync();
+          while (sync.state.busy) await wait(50);
+          if (!hold()) return;
+        }
+      },
+    });
   }
   return Object.assign(sync, { ready: sync.init() });
 }

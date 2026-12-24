@@ -1010,3 +1010,14 @@ body.embed .variants, body.embed .case-link { display: none; }
 .item-panel ~ .panel .seg { display: flex; }
 .item-panel ~ .panel .seg button { flex: 1; justify-content: center; padding: 5px 4px; }
 .fu-thumb .fu .arrow { fill: none; stroke: #222; }
+
+/* ---------------- the others in a shared case, live (live-ui.ts) */
+.live-pointers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.live-pointers > div { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; transition: transform 90ms linear; will-change: transform; }
+.live-pointers.still > div { transition: none; }
+.live-pointers svg { width: 17px; height: 19px; flex: none; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .3)); }
+.live-pointers path { fill: var(--c); stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
+.live-pointers span { margin: 13px 0 0 -3px; padding: 2px 7px; border-radius: 9px; background: var(--c); color: #fff; font: 600 11px/1.4 system-ui, sans-serif; white-space: nowrap; }
+.live-sel { pointer-events: none; }
+.live-sel > * { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.live-sel > line { stroke-width: 6; stroke-opacity: .65; }

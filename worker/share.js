@@ -4,6 +4,7 @@
 //
 //   GET  /api/share?here=<share>&open=<project>   this account's shared cases, who is in them, and its invitations;
 //                                                 `here` says which case is open on the screen right now
+//   GET  /api/share/live?id=<share>               a WebSocket to the others who have the case open (room.js)
 //   POST /api/share         { caseId, name, docs: [project ids], email }   the owner invites someone
 //   POST /api/share/answer  { id, join }          the invited account joins or declines
 //   POST /api/share/remove  { id, email }         the owner takes someone out, or someone leaves
@@ -157,6 +158,12 @@ async function makeRoom(db, email, share, now) {
   }
 }
 
+/** Closes the live connections of someone who lost the case, or of everybody. */
+async function putOut(env, id, email = null) {
+  if (!env.ROOMS) return;
+  try { await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(`https://room/out${email ? `?email=${encodeURIComponent(email)}` : ''}`); } catch (e) { console.error('room', e && e.message); }
+}
+
 /** Handles /api/share*; returns null for any other path. */
 export async function handleShare(request, env) {
   const url = new URL(request.url);
@@ -179,6 +186,16 @@ export async function handleShare(request, env) {
         .bind(now, open, here, email, now - HERE / 3, open).run();
     }
     return answer();
+  }
+  if (path === '/api/share/live' && request.method === 'GET') {
+    if (request.headers.get('upgrade') !== 'websocket') return fail(426, 'WebSocket only');
+    // a page of another site could open one too: browsers always say which site it is
+    if (request.headers.get('origin') !== url.origin) return fail(403, 'Not allowed');
+    if (!env.ROOMS) return fail(503, 'Not set up');
+    const id = url.searchParams.get('id') || '';
+    const p = await db.prepare("SELECT 1 AS yes FROM share_people WHERE share = ? AND email = ? AND state != 'invited'").bind(id, email).first();
+    if (!p) return fail(404, 'This case is not shared with you.');
+    return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(`https://room/join?email=${encodeURIComponent(email)}`, { headers: { upgrade: 'websocket' } });
   }
   if (request.method !== 'POST') return fail(404, 'Not found');
   const body = (await request.json().catch(() => null)) || {};
@@ -236,6 +253,7 @@ export async function handleShare(request, env) {
       ...(p?.state === 'in' ? await gone(db, id, now, { email: out }) : []),
       db.prepare('DELETE FROM share_people WHERE share = ? AND email = ?').bind(id, out),
     ]);
+    await putOut(env, id, out);
     return answer();
   }
   if (path === '/api/share/stop') {
@@ -246,6 +264,7 @@ export async function handleShare(request, env) {
       db.prepare('DELETE FROM share_docs WHERE share = ?').bind(id),
       db.prepare('DELETE FROM shares WHERE id = ?').bind(id),
     ]);
+    await putOut(env, id);
     return answer();
   }
   return fail(404, 'Not found');

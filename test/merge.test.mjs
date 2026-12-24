@@ -12,6 +12,7 @@ Object.assign(globalThis, {
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { mergePlans, samePlan, thin, fat } = await vite.ssrLoadModule('/src/merge.ts');
+const { planDiff, patched, isEmpty } = await vite.ssrLoadModule('/src/livepatch.ts');
 const { Store } = await vite.ssrLoadModule('/src/store.ts');
 const { clean } = await vite.ssrLoadModule('/src/clean.js');
 
@@ -105,4 +106,21 @@ test('plans from others can’t carry markup or script', () => {
   assert.equal(q.own.items[0].url, '');
   assert.equal(q.own.items[0].image, 'data:image/png;base64,AAAA');
   assert.deepEqual(clean(plan()), plan());
+});
+
+test('live: the difference drawn over the plan gives the other one’s plan, except what I am changing', () => {
+  const base = plan();
+  assert.ok(isEmpty(planDiff(base, base)));
+  const b = edit(base, (f) => {
+    f.furniture[0].x = 2; delete f.furniture[0].rot; f.furniture.splice(1, 1); f.furniture.push({ id: 'n', kind: 'chair', x: 0 });
+    f.walls[1].b.y = 4; f.rooms[0].poly[2].y = 4;
+  });
+  const d = JSON.parse(JSON.stringify(planDiff(base, b)));
+  assert.ok(samePlan(patched(base, d, new Set()), b));
+  assert.deepEqual(base, plan());
+  const mine = patched(base, d, new Set(['s']));
+  assert.equal(mine.floors[0].furniture[0].x, 1);
+  assert.equal(patched(base, d, new Set(), () => false).floors[0].furniture.length, 1);
+  const noWall = JSON.parse(JSON.stringify(planDiff(base, edit(base, (f) => { f.walls.shift(); f.openings = []; }))));
+  assert.equal(patched(base, noWall, new Set()).floors[0].openings.length, 0);
 });

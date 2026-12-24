@@ -1,0 +1,179 @@
+// The others in a shared case, live: a connection to everybody who has it open (worker/room.js), over which each says
+// where their pointer is, what they have selected and what they are changing right now. Nothing that comes in here is
+// saved or put in this browser's plan: it is only drawn over it, until the change itself arrives with the sync.
+
+import { clean } from './clean';
+import { DEF } from './furniture';
+import { isEmpty, patched, patchedIds, planDiff, type Patch } from './livepatch';
+import { same } from './merge';
+import type { Project, Pt } from './model';
+import { refreshShares, shareOf } from './shares';
+import { store, type Selection } from './store';
+
+export interface Peer {
+  id: string;
+  email: string;
+  /** The variant and floor they are looking at. */
+  project?: string;
+  floor?: string;
+  at: Pt | null;
+  sel: Selection;
+  /** Changes not saved yet, and saved ones that this browser is still fetching. */
+  patch: Patch;
+  settling: Patch[];
+}
+type Said = { k: 'at'; p: string; f: string; at: Pt | null; sel: Selection } | { k: 'edit'; p: string; saved: boolean; patch: Patch };
+
+interface Host {
+  email(): string | null;
+  /** The version of a plan the server and this browser last agreed on. */
+  agreed(id: string): Project | null;
+  /** Fetch what was saved; resolves when that is through. */
+  fetch(): Promise<void>;
+  /** Pointers or selections moved (false), or a plan looks different (true). */
+  draw(plan: boolean): void;
+  /** Someone came or went. */
+  people(): void;
+}
+let host: Host | null = null;
+let ws: WebSocket | null = null, room = '', tries = 0, retry = 0;
+const peers = new Map<string, Peer>();
+
+/** The others who are in the open case right now. */
+export const livePeers = () => [...peers.values()];
+export const liveOn = () => !!ws && ws.readyState === WebSocket.OPEN;
+
+// ------------------------------------------------------------------ what this browser says
+
+const EVERY = 60; // ms between two messages of a kind
+let pointer: Pt | null = null, said = '', sent: Patch = {}, timer = 0, savedNow = false;
+const say = (m: Said) => { if (liveOn() && ws!.bufferedAmount < 200000) ws!.send(JSON.stringify(m)); };
+
+function tell() {
+  timer = 0;
+  if (!liveOn() || !peers.size) return;
+  const p = store.project;
+  const at: Said = { k: 'at', p: p.id, f: store.floor.id, at: store.ui.view === 'plan' ? pointer : null, sel: store.ui.selection };
+  const text = JSON.stringify(at);
+  if (text !== said) { said = text; say(at); }
+  const base = host!.agreed(p.id), patch = base ? planDiff(base, p) : {};
+  if (!same(patch, sent)) { sent = structuredClone(patch); say({ k: 'edit', p: p.id, saved: savedNow, patch }); }
+  savedNow = false;
+}
+const soon = () => { if (!timer && peers.size) timer = window.setTimeout(tell, EVERY); };
+/** Say everything again, for someone who just came. */
+const again = () => { said = ''; sent = { '': {} }; soon(); };
+
+/** The pointer in the plan, in metres; null when it left. */
+export function pointAt(q: Pt | null) {
+  pointer = q && { x: +q.x.toFixed(3), y: +q.y.toFixed(3) };
+  soon();
+}
+/** A plan and the server agree on a new version. */
+export function agreedNow(id: string) {
+  if (id !== store.project.id || !peers.size) return;
+  savedNow = true;
+  soon();
+}
+
+// ------------------------------------------------------------------ what the others say
+
+const num = (x: unknown): x is number => typeof x === 'number' && isFinite(x);
+const point = (q: unknown): q is Pt => !!q && num((q as Pt).x) && num((q as Pt).y);
+/** Enough of an entry to draw it. */
+function drawable(l: string, x: Record<string, unknown>): boolean {
+  if (l === 'walls') return point(x.a) && point(x.b) && num(x.thickness);
+  if (l === 'openings') return num(x.t) && num(x.width) && typeof x.kind === 'string';
+  if (l === 'rooms') return Array.isArray(x.poly) && x.poly.length > 2 && x.poly.every(point);
+  return ['x', 'y', 'w', 'd', 'rot'].every((k) => num(x[k])) && typeof x.kind === 'string' && !!DEF[x.kind];
+}
+
+/** The plan as it looks with what the others are doing to it. */
+export function withOthers(p: Project): Project {
+  let out = p;
+  let mine: Set<string> | null = null;
+  for (const x of peers.values()) {
+    if (x.project !== p.id) continue;
+    for (const patch of [...x.settling, x.patch]) if (!isEmpty(patch)) out = patched(out, patch, mine ??= patchedIds(sent), drawable);
+  }
+  return out;
+}
+
+function heard(x: Peer, m: Said) {
+  if (m.k === 'at') {
+    const moved = x.project !== m.p;
+    if (moved) { x.patch = {}; x.settling = []; }
+    x.project = String(m.p); x.floor = String(m.f);
+    x.at = point(m.at) ? m.at : null;
+    x.sel = m.sel && typeof m.sel.id === 'string' ? m.sel : null;
+    host!.draw(moved);
+    if (moved) host!.people();
+    return;
+  }
+  if (m.k !== 'edit' || !m.patch || typeof m.patch !== 'object') return;
+  x.project = String(m.p);
+  const was = x.patch;
+  x.patch = m.patch;
+  if (m.saved) {
+    // keep drawing it until the saved version is here, so that nothing jumps back in between
+    if (!isEmpty(was)) x.settling.push(was);
+    void host!.fetch().finally(() => { if (!isEmpty(was)) x.settling = x.settling.filter((s) => s !== was); host!.draw(true); });
+  }
+  host!.draw(true);
+}
+
+function receive(text: string) {
+  if (text === 'pong') return;
+  let m: { t: string; id: string; email: string; people: { id: string; email: string }[]; m: Said };
+  try { m = clean(JSON.parse(text)); } catch { return; }
+  const add = (p: { id: string; email: string }) => peers.set(p.id, { id: p.id, email: String(p.email), at: null, sel: null, patch: {}, settling: [] });
+  if (m.t === 'people') { peers.clear(); m.people.forEach(add); again(); host!.people(); }
+  else if (m.t === 'join') { add(m); again(); host!.people(); void refreshShares(); }
+  else if (m.t === 'leave') { if (peers.delete(m.id)) { host!.draw(true); host!.people(); } }
+  else if (m.t === 'say') { const x = peers.get(m.id); if (x && m.m) heard(x, m.m); }
+}
+
+// ------------------------------------------------------------------ the connection
+
+function hangUp() {
+  clearTimeout(retry);
+  retry = 0;
+  room = '';
+  const old = ws;
+  ws = null;
+  old?.close();
+  if (peers.size) { peers.clear(); host?.draw(true); host?.people(); }
+}
+
+/** Be connected to the open case when it is shared, and to nothing otherwise. */
+export function connectLive() {
+  if (!host) return;
+  const s = host.email() && document.visibilityState === 'visible' ? shareOf(store.project) : undefined;
+  const id = s?.id ?? '';
+  if (id === room && (!id || ws || retry)) return;
+  if (id !== room) { hangUp(); tries = 0; }
+  if (!id) return;
+  room = id;
+  const c = new WebSocket(new URL(`api/share/live?id=${id}`, location.href).href.replace(/^http/, 'ws'));
+  ws = c;
+  c.onopen = () => { tries = 0; };
+  c.onmessage = (e) => { if (ws === c) receive(String(e.data)); };
+  c.onclose = (e) => {
+    if (ws !== c) return;
+    const at = room;
+    hangUp();
+    if (e.code === 4001) void refreshShares(); // taken out of the case
+    // the ordinary sync goes on meanwhile
+    room = at;
+    retry = window.setTimeout(() => { retry = 0; connectLive(); }, Math.min(60000, 1000 * 2 ** tries++));
+  };
+}
+
+export function startLive(h: Host) {
+  host = h;
+  store.on(() => { connectLive(); soon(); });
+  document.addEventListener('visibilitychange', connectLive);
+  // keeps the connection open through proxies that close quiet ones
+  setInterval(() => { if (liveOn()) ws!.send('ping'); }, 30000);
+  connectLive();
+}
