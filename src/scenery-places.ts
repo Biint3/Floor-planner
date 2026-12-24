@@ -177,7 +177,9 @@ const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
   },
 
   forest(s) {
-    const home = Math.hypot(s.hw, s.hd), clear = home + 7.5;
+    const home = Math.hypot(s.hw, s.hd), clear = home + 7.5, whole = clear + 15;
+    // so many trees behind each other are slow to draw: whole ones only in the first rows
+    s.plants = new Plants(s.r, whole, clear + 6);
     s.ground = {
       radius: 400, colors: { soil: '#5a4a34' },
       height: (x, z) => s.base + (1 - (1 - step(0, 12, s.off(x, z)))) * fbm(x, z, 26) * 0.9 + step(50, 260, Math.hypot(x, z)) * (fbm(x, z, 110, 2) + 0.6) * 20,
@@ -185,8 +187,8 @@ const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
     };
     // a gap in the trees where the outside view looks in
     const gap = (x: number, z: number) => Math.abs(Math.atan2(x, z) - 0.68) < 0.42 && Math.hypot(x, z) < 38;
-    s.scatter(150, clear, 45, (x, z) => !gap(x, z), (x, z, y) => { const k = s.r(); s.plants.add(k < 0.46 ? 'spruce' : k < 0.78 ? 'pine' : k < 0.93 ? 'birch' : 'oak', x, y, z, s.r.in(10, 18)); });
-    s.scatter(1500, 47, 230, () => true, (x, z, y) => { const k = s.r(); s.plants.add(k < 0.56 ? 'spruce' : k < 0.86 ? 'pine' : 'birch', x, y, z, s.r.in(12, 20)); });
+    s.scatter(150, clear, 45, (x, z) => !gap(x, z), (x, z, y) => { const k = s.r(); s.plants.add(k < 0.46 || (k > 0.78 && Math.hypot(x, z) > whole) ? 'spruce' : k < 0.78 ? 'pine' : k < 0.93 ? 'birch' : 'oak', x, y, z, s.r.in(10, 18)); });
+    s.scatter(1050, 47, 200, () => true, (x, z, y) => { const k = s.r(); s.plants.add(k < 0.56 ? 'spruce' : k < 0.86 ? 'pine' : 'birch', x, y, z, s.r.in(12, 20)); });
     s.scatter(70, clear - 1, 42, (x, z) => !gap(x, z), (x, z, y) => s.plants.add('bush', x, y, z, s.r.in(0.5, 1.2), '#bcd6a4'));
     s.scatter(1200, home, 34, () => true, (x, z, y) => s.plants.add('grass', x, y, z, s.r.in(0.2, 0.46), '#dcecc0'));
     s.scatter(14, clear - 2, 36, () => true, (x, z, y) => rock(s.solid, x, y, z, s.r.in(0.3, 1), s.r, '#7c7f74'));
