@@ -20,6 +20,8 @@ import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { shopItem, soldSize } from './shops';
+import { matches, placeWords, recentItems, searchText, stocked } from './shelves';
+import { initSideWidth } from './sidewidth';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
@@ -157,6 +159,7 @@ const openImportWizard = async (done: () => void) => (await import('./import/wiz
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
 $('.projects-btn').onclick = () => openCases();
 // On a phone the side panel is a sheet under the canvas: the grab bar opens and closes it
+if (!EMBED) initSideWidth($('.main'), $('.side'));
 const PHONE = window.matchMedia('(max-width: 760px)');
 const setSheet = (open: boolean) => { document.body.classList.toggle('sheet-open', open); };
 $('.sheet-grab').onclick = () => setSheet(!document.body.classList.contains('sheet-open'));
@@ -328,11 +331,12 @@ function renderSide() {
     return;
   }
   const tab: SideTab = ui.tool === 'furniture' ? 'furniture' : sel ? 'item' : 'rooms';
-  const scroll = tab === lastTab ? side.scrollTop : 0;
+  // placing an item opens its own tab: back in the furniture, the list is where it was left
+  if (lastTab === 'furniture') catScroll = side.scrollTop;
+  const scroll = tab === 'furniture' ? catScroll : tab === lastTab ? side.scrollTop : 0;
   const body = tab === 'furniture' ? renderCatalog() : tab === 'item' ? renderProps() : renderRoomsPanel();
   side.innerHTML = sideTabs(tab) + `<div class="side-body${tab !== lastTab ? ' enter' : ''}">${body}</div>`;
   lastTab = tab;
-  side.scrollTop = scroll;
   side.querySelectorAll<HTMLButtonElement>('.side-tabs button').forEach((b) => {
     b.onclick = () => {
       const t = b.dataset.tab as SideTab;
@@ -344,17 +348,16 @@ function renderSide() {
   if (tab === 'furniture') bindCatalog(side);
   else if (tab === 'item') bindProps(side);
   else bindDefaultPanel(side);
+  side.scrollTop = scroll;
 }
 
 type SideTab = 'rooms' | 'furniture' | 'item';
 let lastTab = '';
-let catFilter = 'All';
+/** The open shelf of the furniture panel ('all' = everything), the search, and how far down it was left. */
+let shelfOpen = 'all';
 let catQuery = '';
+let catScroll = 0;
 let openFloorRoom: string | null = null;
-
-const CAT_ICON: Record<string, string> = {
-  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', 'Kitchen units': '🗄', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Structure: '🏛', Other: '🚗', 'My items': '★', 'From shops': '🛒',
-};
 
 function selectionLabel(): string {
   const sel = store.ui.selection;
@@ -420,31 +423,43 @@ new MutationObserver(() => fillThumbs()).observe($('.side'), { childList: true }
 
 function renderCatalog(): string {
   const ui = store.ui;
-  const cats = ['All', 'My items', 'From shops', ...new Set(CATALOG.map((c) => c.cat).filter((c) => c !== 'My items' && c !== 'From shops'))];
   const n = modelCount();
   const mine = myBikes();
-  const item = (c: { kind: string; label: string; da: string; w: number; d: number; cat: string }, bikeId?: string, name?: string, sub?: string, color?: string) => `
-    <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${bikeId ? `data-bike="${bikeId}"` : ''}
-      data-search="${esc(`${name ?? c.label} ${c.da} ${c.cat} ${sub ?? ''}`.toLowerCase())}" style="--tint:${color ?? defaultColor(c.kind)}" title="${esc(name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
-      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, bikeId, color)}</div>
-      <span class="nm">${esc(name ?? c.label)}</span><span class="da">${esc(sub ?? c.da)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
-  const sections = cats.slice(1).map((cat) => {
-    const items = CATALOG.filter((c) => c.cat === cat);
-    let mineHtml = '';
-    if (cat === 'Bikes') {
-      mineHtml = mine.map((m) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar, cat }, m.id, m.name, m.model.replace(/\s*\(.*\)$/, ''), m.color); }).join('');
-    }
-    return `<section class="cat-sec" data-cat="${cat}"><div class="cat"><span>${CAT_ICON[cat] ?? ''} ${cat}</span><em>${items.length + (cat === 'Bikes' ? mine.length : 0)}</em></div>
-      ${cat === 'My items' ? `<div class="my-bikes-row"><span class="muted small">${items.length ? 'Your own furniture, at its real size.' : 'Add furniture from IKEA or any shop link, a 3D file or a photo.'}</span><button class="btn small primary add-my-item">＋ Add</button></div>` : ''}
-      ${cat === 'Bikes' ? `<div class="my-bikes-row"><span class="muted small">${mine.length ? 'My bikes come first, at their real size.' : 'Add your own bikes with their real sizes.'}</span><button class="btn small my-bikes">${mine.length ? 'Edit my bikes' : 'Add my bikes'}</button></div>` : ''}
-      <div class="fu-grid">${mineHtml}${items.map((c) => { const s = shopItem(c.kind); return s ? item(c, undefined, undefined, `${s.shop} · ${s.finish}`) : item(c); }).join('')}</div></section>`;
+  type Tile = { kind: string; label: string; da: string; w: number; d: number };
+  const item = (c: Tile, place: string, o: { bikeId?: string; name?: string; sub?: string; color?: string } = {}) => {
+    const s = shopItem(c.kind), sub = o.sub ?? (s ? `${s.shop} · ${s.finish}` : c.da);
+    return `
+    <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
+      data-search="${esc(searchText(c, `${o.name ?? ''} ${sub}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(o.name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
+      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}</div>
+      <span class="nm">${esc(o.name ?? c.label)}</span><span class="da">${esc(sub)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
+  };
+  const bike = (m: MyBike, place: string) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar }, place, { bikeId: m.id, name: m.name, sub: m.model.replace(/\s*\(.*\)$/, ''), color: m.color }); };
+  const recent = recentItems().flatMap((r) => {
+    const m = r.bikeId ? mine.find((b) => b.id === r.bikeId) : undefined;
+    return m ? bike(m, '') : r.bikeId || !DEF[r.kind] ? [] : item(DEF[r.kind], '');
+  });
+  const shelves = stocked();
+  const sections = shelves.map(({ shelf, groups }) => {
+    const note = shelf.id === 'mine' ? `<div class="my-bikes-row"><span class="muted small">${groups.length ? 'Your own furniture, at its real size.' : 'Add furniture from IKEA or any shop link, a 3D file or a photo.'}</span><button class="btn small primary add-my-item">＋ Add</button></div>`
+      : shelf.id === 'bikes' ? `<div class="my-bikes-row"><span class="muted small">${mine.length ? 'My bikes come first, at their real size.' : 'Add your own bikes with their real sizes.'}</span><button class="btn small my-bikes">${mine.length ? 'Edit my bikes' : 'Add my bikes'}</button></div>` : '';
+    return `<section class="cat-sec" data-shelf="${shelf.id}"><button class="cat" data-shelf="${shelf.id}" title="Show only this"><span>${shelf.icon} ${esc(shelf.label)}</span><em></em></button>${note}
+      <div class="fu-grid">${groups.map((g) => {
+        const place = placeWords(shelf, g.label);
+        return `${g.label ? `<h5>${esc(g.label)}</h5>` : ''}${shelf.id === 'bikes' && g.label === 'Bikes' ? mine.map((m) => bike(m, place)).join('') : ''}${g.items.map((c) => item(c, place)).join('')}`;
+      }).join('')}</div></section>`;
   }).join('');
   return `<div class="panel cat-panel">
-    <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
-    <div class="chips">${cats.map((c) => `<button class="chip ${c === catFilter ? 'on' : ''}" data-cat="${c}">${CAT_ICON[c] ?? ''} ${c}</button>`).join('')}</div>
-    <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall, kitchen units line up along it.</p>
-    ${sections}
-    <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
+    <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search all furniture: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
+    <div class="cat-body">
+      <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
+      <div class="cat-list">
+        <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall, kitchen units line up along it.</p>
+        ${recent.length ? `<section class="cat-recent"><div class="cat"><span>🕘 Recently used</span></div><div class="fu-grid">${recent.join('')}</div></section>` : ''}
+        ${sections}
+        <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
+      </div>
+    </div>
   </div>
   <details class="panel models-panel"><summary><b>Real 3D models</b>${n ? ` <span class="pill">${n}</span>` : ''}</summary>
     <p class="muted small">Replace the built-in shapes with real glTF/GLB models. Select the <b>GLB</b> files of a kit at once: the free Kenney <i>Furniture Kit</i> (CC0, kenney.nl) is matched by file name. Any file named after an item (e.g. <code>bike-city.glb</code>) is used for that item. Models are stored in this browser.</p>
@@ -453,34 +468,48 @@ function renderCatalog(): string {
   </details>`;
 }
 
+/** Shows the open shelf with its groups, or everything (each item once), or what the search finds on any shelf. */
 function applyCatalogFilter(side: HTMLElement) {
-  const q = catQuery.trim().toLowerCase();
-  let shown = 0;
+  const q = catQuery.trim();
+  const one = !q && shelfOpen !== 'all';
+  const seen = new Set<string>();
   side.querySelectorAll<HTMLElement>('.cat-sec').forEach((sec) => {
-    const catOk = catFilter === 'All' || sec.dataset.cat === catFilter;
+    const open = !one || sec.dataset.shelf === shelfOpen;
     let any = 0;
     sec.querySelectorAll<HTMLElement>('.fu-item').forEach((it) => {
-      const ok = catOk && (!q || q.split(/\s+/).every((w) => it.dataset.search!.includes(w)));
+      const id = `${it.dataset.kind}/${it.dataset.bike ?? ''}`;
+      const ok = open && (one || !seen.has(id)) && (!q || matches(q, it.dataset.search!, it.dataset.place!));
       it.hidden = !ok;
-      if (ok) any++;
+      if (ok) { any++; seen.add(id); }
     });
-    sec.hidden = !any && !(catOk && !q && (sec.dataset.cat === 'Bikes' || sec.dataset.cat === 'My items'));
-    shown += any;
+    sec.querySelector('.cat em')!.textContent = any ? String(any) : '';
+    // these two have a button to add your own, also while they are empty
+    sec.hidden = !any && !(open && !q && (sec.dataset.shelf === 'bikes' || sec.dataset.shelf === 'mine'));
+  });
+  side.querySelector('.cat-list')!.classList.toggle('grouped', one);
+  const recent = side.querySelector<HTMLElement>('.cat-recent');
+  if (recent) recent.hidden = !!q || one;
+  side.querySelector<HTMLElement>('.drag-hint')!.hidden = !!q || one;
+  side.querySelectorAll<HTMLElement>('.shelves button').forEach((b) => {
+    const on = !q && b.dataset.shelf === shelfOpen;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
   });
   const nr = side.querySelector<HTMLElement>('.no-results')!;
-  nr.hidden = shown > 0;
+  nr.hidden = seen.size > 0 || !q;
   nr.querySelector('span')!.textContent = catQuery;
 }
 
 function bindCatalog(side: HTMLElement) {
   applyCatalogFilter(side);
   const search = side.querySelector<HTMLInputElement>('.cat-search')!;
-  search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); };
-  side.querySelectorAll<HTMLButtonElement>('.chip').forEach((c) => {
+  search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); side.scrollTop = 0; };
+  side.querySelectorAll<HTMLButtonElement>('.shelves button, button.cat').forEach((c) => {
     c.onclick = () => {
-      catFilter = c.dataset.cat!;
-      side.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c));
+      shelfOpen = c.dataset.shelf!;
+      search.value = catQuery = '';
       applyCatalogFilter(side);
+      side.scrollTop = 0;
     };
   });
   side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {

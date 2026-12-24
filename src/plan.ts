@@ -1,3 +1,4 @@
+import { noteUsed } from './shelves';
 import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
@@ -805,6 +806,7 @@ export class PlanView {
     }
     const ws = linesUp(def.kind) ? lineUp(f, def, p, 0.9) : def.wall ? wallSnap(f, p, item.w, item.d) : null;
     if (ws) Object.assign(item, ws);
+    noteUsed(def.kind, item.bikeId);
     store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
