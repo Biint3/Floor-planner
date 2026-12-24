@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import { ball, blackMetal, rod, wf } from './furn/kit';
-import type { Floor, Pt } from './model';
-import { guardOf, SLAB, within, type Well } from './stairwells';
+import { SLAB, type Floor, type Pt } from './model';
+import { guardOf, within, type Well } from './stairwells';
 
 type Vert = number[];
 

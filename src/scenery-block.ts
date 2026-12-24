@@ -2,11 +2,10 @@
 // outline with its own windows and balconies, mirrored from one to the next as in a real block, with a stairwell where
 // its front door is. Around it a street, a park across and a courtyard behind. Same frame as scenery-places.ts.
 
-import { SLAB } from './stairwells';
 import * as THREE from 'three';
 import { isGlazed, openingSpan } from './joinery';
 import { blockOf, type Entrance, type Frame } from './locations';
-import { hiddenOpening, lerp, pointInPoly, polyArea, wallDir, type Floor, type Project, type Pt } from './model';
+import { hiddenOpening, lerp, pointInPoly, polyArea, SLAB, wallDir, type Floor, type Project, type Pt } from './model';
 import { C, dice, fbm, Mass, mix, step } from './scenery-kit';
 import { car, flat, gable, house, lamp, Site } from './scenery-places';
 

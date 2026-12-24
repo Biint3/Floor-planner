@@ -2,12 +2,9 @@
 // stored: it is worked out from the stairs, so it moves, turns, grows and goes with them.
 // The model of the opening in 3D (the hole and the railing around it) is in three-stairwells.ts.
 
-import { dist, lerp, pointInPoly, projectOnSegment, wallDir, type Floor, type Furniture, type Project, type Pt } from './model';
+import { dist, lerp, pointInPoly, projectOnSegment, SLAB, wallDir, type Floor, type Furniture, type Project, type Pt } from './model';
 import { store } from './store';
 import { flightWidth, isStairs, stairArrow, stairLayout } from './structure';
-
-/** Thickness of the floor between two storeys (m). */
-export const SLAB = 0.25;
 
 /** How high stairs on this floor climb when they have no height of their own: to the floor above, or to the ceiling of the top floor. */
 export const climb = (p: Project, i: number) => p.floors[i].height + (p.floors[i + 1] ? SLAB : 0);

@@ -91,7 +91,7 @@ export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr
 }), 'cotton', { color }));
 /** Oak stained black: dark, with the grain still showing. */
 export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
-const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
+export const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
 /** Sheet metal seen from both sides (lamp shades). */
 const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));
 
@@ -111,7 +111,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
-    case 'clay': return clay(color);
+    case 'clay': return stoneware(color, 0);
     case 'wicker': return wicker();
     case 'iron': return paint(color, 0.62);
     case 'steel': return steel();
@@ -315,6 +315,20 @@ export function turnedGeo(pts: [number, number][], seg = 32): THREE.BufferGeomet
   return g;
 }
 
+/** The same outline with a smooth curve through its points; two equal points in a row keep a corner. */
+export function smoothed(pts: [number, number][], steps = 5): [number, number][] {
+  const out: [number, number][] = [];
+  let run: [number, number][] = [];
+  const flush = () => {
+    if (run.length > 2) out.push(...new THREE.SplineCurve(run.map(([r, y]) => new THREE.Vector2(r, y))).getPoints((run.length - 1) * steps).map((p): [number, number] => [Math.max(0, p.x), p.y]));
+    else out.push(...run);
+    run = [];
+  };
+  pts.forEach((p, i) => { run.push(p); const n = pts[i + 1]; if (n && n[0] === p[0] && n[1] === p[1]) flush(); });
+  flush();
+  return out.filter((p, i) => !i || p[0] !== out[i - 1][0] || p[1] !== out[i - 1][1]);
+}
+
 export interface Ring { y: number; w: number; d: number; x?: number; z?: number; n?: number }
 /** Skin over stacked rounded-rectangle rings (n = 2 is an ellipse, 8 nearly a rectangle): basins, tubs, vases, shoes. */
 export function loftGeo(rings: Ring[], o: { n?: number; seg?: number; bottom?: boolean; top?: boolean } = {}): THREE.BufferGeometry {
@@ -462,8 +476,8 @@ export function drapeGeo(w: number, d: number, drop: { l?: number; r?: number; f
 }
 
 /** A blade-shaped leaf, base at the origin, growing along +y and arching towards +z. */
-export function leafGeo(len: number, wid: number, arch: number, cup = 0.25, wave = 0): THREE.BufferGeometry {
-  return surfaceGeo(4, 8, (u, v) => {
+export function leafGeo(len: number, wid: number, arch: number, cup = 0.25, wave = 0, nu = 4, nv = 8): THREE.BufferGeometry {
+  return surfaceGeo(nu, nv, (u, v) => {
     const a = arch * v, k = (Math.sin(Math.min(1, v * 1.02 + 0.02) * Math.PI) ** 0.75) * (1 - 0.25 * v) * wid / 2;
     const s = (u * 2 - 1) * k;
     const c = Math.abs(arch) < 1e-3 ? [v * len, 0] : [(Math.sin(a) / arch) * len, ((1 - Math.cos(a)) / arch) * len];

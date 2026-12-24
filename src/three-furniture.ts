@@ -72,7 +72,7 @@ const KEEP = 160;
 /** What a piece looks like depends on this, and on nothing else about the item. */
 export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): string {
   const it = myItem(f.kind), m = modelInfo(f.kind);
-  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, f.h, f.trim, f.stairs && JSON.stringify(f.stairs), floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
+  return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, f.bare, f.motif, f.h, f.trim, f.stairs && JSON.stringify(f.stairs), floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
 }
 
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */
@@ -93,7 +93,7 @@ export function buildModel(f: Furniture, floorHeight: number, plan = false): THR
     let g = made.get(key);
     if (g) made.delete(key);
     else {
-      g = bake(bike ? buildBike(f, floorHeight) : buildShopItem(f.kind, { w: f.w, d: f.d, h }) ?? buildBikeGear(f, floorHeight) ?? (it ? myItem3D(f, h, floorHeight) : null) ?? buildPiece(f, floorHeight));
+      g = bake(bike ? buildBike(f, floorHeight) : buildShopItem(f, { w: f.w, d: f.d, h }, floorHeight) ?? buildBikeGear(f, floorHeight) ?? (it ? myItem3D(f, h, floorHeight) : null) ?? buildPiece(f, floorHeight));
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.userData.shared = true; });
       if (made.size >= KEEP) { const [k, old] = made.entries().next().value!; made.delete(k); old.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     }
