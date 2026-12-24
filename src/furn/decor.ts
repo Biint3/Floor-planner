@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { skin,
   own,  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drapeGeo, fabric, glass, glow, leafGeo, leafMat, loft, metal, paint,
-  merge, noise, picture, pillowGeo, plastic, rng, rod, shade, stalk, stoneware, sub, surfaceGeo, thrown, tint, tubeGeo, turned, turnedGeo, vesselGeo, type Mat, type Parent,
+  merge, noise, picture, plastic, rng, rod, shade, stalk, stoneware, sub, surfaceGeo, thrown, tint, tubeGeo, turned, turnedGeo, vesselGeo, type Mat, type Parent,
 } from './kit';
+import { cushionGeo } from './cloth';
 import { fruitHeap } from './food';
 
 const SPINES = ['#a8483b', '#2f4a62', '#cfa95a', '#e4dccb', '#4d6b52', '#74525f', '#c98058', '#2a2c30', '#bdb4a2', '#7f97a3', '#eeeae0', '#8f332e', '#4c5862', '#d8c8aa'];
@@ -154,17 +155,9 @@ const cachedWax = () => paint('#f1e9d8', 0.42);
 /** Cushion standing against a back: `lean` tips it backwards. */
 export function pillow(g: Parent, w: number, h: number, t: number, m: Mat, x: number, y: number, z: number, lean = -0.25, turn = 0, seed = 1, piping = false) {
   const p = sub(g, x, y + h / 2, z); p.rotation.set(lean, turn, 0, 'YXZ');
-  add(p, pillowGeo(w, h, t, seed, 0.12), m);
-  if (piping) {
-    const pts: number[][] = [];
-    const N = 9, e = (i: number) => (i / N) * 2 - 1;
-    const edge = (u: number, v: number) => [u * w / 2 * (1 - 0.07 * (1 - v * v)), v * h / 2 * (1 - 0.07 * (1 - u * u)), 0];
-    for (let i = 0; i < N; i++) pts.push(edge(e(i), -1));
-    for (let i = 0; i < N; i++) pts.push(edge(1, e(i)));
-    for (let i = 0; i < N; i++) pts.push(edge(-e(i), 1));
-    for (let i = 0; i < N; i++) pts.push(edge(-1, -e(i)));
-    bar(p, pts, 0.0035, m, { closed: true, seg: 72, round: 5 });
-  }
+  const { geo, seam } = cushionGeo(w, h, t, seed, 0.12);
+  add(p, geo, m);
+  if (piping) bar(p, seam, 0.0035, m, { closed: true, seg: 96, round: 5 });
   return p;
 }
 
@@ -288,7 +281,20 @@ export function folded(g: Parent, w: number, d: number, h: number, m: Mat, x: nu
 }
 /** A throw laid over something of w × d at height y, with tassels on the hanging ends. */
 export function throwOver(g: Parent, w: number, d: number, y: number, x: number, z: number, m: Mat, drop: { l?: number; r?: number; f?: number; b?: number }, seed = 4) {
-  add(g, drapeGeo(w, d, drop, { fold: 0.008, r: 0.045, wrinkle: 0.003, seed, lift: 0.006, step: 0.04 }), m, x, y, z);
+  const geo = drapeGeo(w, d, drop, { fold: 0.008, r: 0.045, wrinkle: 0.003, seed, lift: 0.006, step: 0.04 }), p = geo.getAttribute('position'), r = rng(seed);
+  add(g, geo, m, x, y, z);
+  // tassels, knotted into every hanging end, bending a little as they fall
+  const row = (geo.userData.nu as number) + 1, rows = p.count / row;
+  const ends: [number | undefined, (t: number) => number][] = [[drop.l, (t) => t * (rows - 1) * row], [drop.r, (t) => t * (rows - 1) * row + row - 1], [drop.f, (t) => (rows - 1) * row + t * (row - 1)], [drop.b, (t) => t * (row - 1)]];
+  ends.forEach(([hang, at], e) => {
+    if (!hang || hang < 0.15) return;
+    const n = Math.round((e < 2 ? d : w) / 0.014), step = e < 2 ? row : 1, count = e < 2 ? rows : row;
+    for (let k = 0; k <= n; k++) {
+      const t = Math.min(count - 1.001, (k / n) * (count - 1)), i = at(0) + Math.floor(t) * step, f = t % 1, c = [0, 1, 2].map((q) => p.getComponent(i, q) * (1 - f) + p.getComponent(i + step, q) * f);
+      const len = 0.045 + r() * 0.015, dx = (r() - 0.5) * 0.014, dz = (r() - 0.5) * 0.014;
+      stalk(g, [[x + c[0], y + c[1] + 0.003, z + c[2]], [x + c[0] + dx * 0.3, y + c[1] - len * 0.5, z + c[2] + dz * 0.3], [x + c[0] + dx, y + c[1] - len, z + c[2] + dz]], 0.0018, m, 2);
+    }
+  });
 }
 
 /** A shirt, dress or coat on a hanger; faces along x, hook at the origin's height y. */

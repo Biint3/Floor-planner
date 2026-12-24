@@ -4,23 +4,30 @@ import {
   accentOr, add, skin, topOf, surface, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, drum, dyed, fabric, glass, glassDark, legs, loft, marble, metal, own, paint, picture,
   plastic, rng, rod, roundRect, slab, soft, sub, surfaceGeo, tint, turned, upholstery, wf, wicker, type Mat, type Parent,
 } from './kit';
+import { cushionGeo } from './cloth';
 import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase } from './decor';
+
+/** The cord sewn into the seams of upholstery: a shade darker than its cover. */
+export const cord = (m: Mat): Mat => (m.userData.color ? paint(tint(m.userData.color, -0.35), 0.9) : m);
 
 /** Seam cord around the top or bottom edge of a cushion. */
 export function piping(g: Parent, w: number, d: number, r: number, y: number, m: Mat, x: number, z: number) {
   const pts = roundRect(w, d, r).getPoints(6).slice(0, -1).map((p) => [p.x + x, y, p.y + z]);
-  bar(g, pts, 0.0035, m, { closed: true, seg: 64, round: 5 });
+  bar(g, pts, 0.0045, cord(m), { closed: true, seg: 64, round: 5 });
 }
 
 /** A seat cushion w × d with its cord, its middle at (x, z) and its underside at y. */
 export function seatCushion(g: Parent, w: number, d: number, m: Mat, x: number, y: number, z: number, seed: number) {
   soft(g, w - 0.008, 0.16, d, m, x, y, z, { r: 0.045, puff: [0.002, 0.026, 0.014], wrinkle: m.name === 'leather' ? 0.007 : 0.005, scale: 6, seed, step: 0.04 });
-  piping(g, w - 0.05, d - 0.045, 0.03, y + 0.151, m, x, z);
+  for (const e of [0.15, 0.012]) piping(g, w - 0.03, d - 0.016, 0.034, y + e, m, x, z);
 }
 /** A loose back cushion, a little slumped, standing on a seat at height y. */
 export function backCushion(g: Parent, w: number, m: Mat, x: number, y: number, z: number, seed: number) {
   const b = sub(g, x, y, z); b.rotation.x = -0.2;
-  add(b, boxGeo(w - 0.02, 0.43, 0.15, { r: 0.06, puff: [0.004, 0.012, 0.04], wrinkle: m.name === 'leather' ? 0.009 : 0.007, scale: 5, seed, step: 0.04, warp: (p) => { p.z += Math.max(0, -p.y) * 0.12; p.y -= 0.012 * (1 - (p.x / (w / 2)) ** 2) * (p.y > 0 ? 1 : 0); } }), m, 0, 0.21, 0);
+  // a cover filled with down: puckered at the seam, fuller below
+  const { geo, seam } = cushionGeo(w - 0.004, 0.47, 0.24, seed, 0.18, 0.62, 'back');
+  add(b, geo, m, 0, 0.215, 0.01);
+  bar(b, seam.map((p) => [p[0], p[1] + 0.215, p[2] + 0.01]), 0.0035, cord(m), { closed: true, seg: 96, round: 5 });
 }
 /** Colours of the two scatter cushions on a sofa in colour `col`; the second is also its throw's. */
 export function sofaAccents(col: string): [string, string] {

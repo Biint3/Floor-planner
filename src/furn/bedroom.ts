@@ -2,25 +2,24 @@ import * as THREE from 'three';
 import { bedWallParts, chairGapOf } from '../furniture';
 import { PLAN, type Piece } from './piece';
 import {
-  accentOr, add, skin, topOf, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, dyed, drapeGeo, drum, fabric, glow, legs, metal, paint, plastic, rod, roundRect, shellGeo, slab, slabGeo, soft, sub, tint,
+  accentOr, add, skin, topOf, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, dyed, drum, fabric, glow, legs, metal, paint, plastic, rod, roundRect, shellGeo, slab, slabGeo, soft, sub, tint,
   turned, wf, wood, type Parent,
 } from './kit';
-import { books, candle, clothesRail, folded, handle, knob, mug, pillow, print, screen, shelfPlant, stack, tableLamp, throwOver, vase } from './decor';
+import { books, candle, clothesRail, folded, handle, knob, mug, pillow, print, screen, shelfPlant, stack, tableLamp, vase } from './decor';
+import { duvet } from './cloth';
 import { tagChair } from './dining';
 
 /** Mattress, duvet, pillows and throw on a base whose top is at y; head at -z. */
 function bedding(g: Parent, w: number, d: number, y: number, col: string, double: boolean, headZ: number, rich = true) {
   const white = fabric('#f5f2eb', 'cotton'), z0 = headZ, len = d / 2 - headZ;
-  soft(g, w - 0.05, 0.21, len - 0.04, fabric('#fbfaf7', 'cotton'), 0, y, z0 + len / 2 - 0.01, { r: 0.045, puff: [0.004, 0.006, 0.004] });
-  const top = y + 0.212, dl = len * 0.7, zc = d / 2 - dl / 2 - 0.015;
-  // duvet: a thick filled layer that falls over the sides and foot in soft folds
-  add(g, drapeGeo(w - 0.015, dl - 0.01, { l: 0.2, r: 0.2, f: 0.2 }, { fold: 0.012, r: 0.07, wrinkle: 0.012, seed: 8, step: 0.045 }), white, 0, top + 0.085, zc);
-  board(g, w - 0.09, 0.05, 0.04, white, 0, top + 0.005, zc - dl / 2 + 0.05, 'x', 0.018);
-  // turned-back edge showing the lining
-  add(g, boxGeo(w + 0.012, 0.045, 0.27, { r: 0.021, puff: [0, 0.012, 0.004], wrinkle: 0.008, scale: 5, step: 0.04, seed: 9 }), fabric(tint(col, 0.72), 'cotton'), 0, top + 0.112, zc - dl / 2 + 0.13);
-  // throw in the plan colour across the foot
-  const td = len * 0.27;
-  throwOver(g, w + 0.045, td, top + 0.128, 0, d / 2 - td / 2 - 0.09, fabric(col, 'knit'), { l: 0.24, r: 0.24 }, 2);
+  soft(g, w - 0.064, 0.21, len - 0.07, fabric('#fbfaf7', 'cotton'), 0, y, z0 + len / 2 - 0.025, { r: 0.045, puff: [0.004, 0.006, 0.004] });
+  const top = y + 0.218;
+  // duvet: thick and airy, falling over the sides and the foot; its head end is turned back and shows the lining
+  const ml = len - 0.04, q = duvet(w - 0.05, ml, double), zm = z0 + ml / 2 + 0.004;
+  add(g, q.geo, white, 0, top, zm);
+  add(g, q.strip(0.015, 0.985, 0.78, 0.995, 0.03, 0.004, 9), fabric(tint(col, 0.72), 'cotton'), 0, top, zm);
+  // throw in the plan colour across the foot end
+  add(g, q.strip(0.035, 0.965, 0.27, 0.54, 0.012, 0.003, 2), fabric(col, 'knit'), 0, top, zm);
   // pillows lean on the headboard, cushions in front of them
   const pw = double ? Math.min(0.72, (w - 0.12) / 2) : w - 0.2, xs = double ? [-(w / 4), w / 4] : [0];
   xs.forEach((x, i) => {
