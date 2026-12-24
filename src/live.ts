@@ -8,6 +8,7 @@ import { isEmpty, patched, patchedIds, planDiff, type Patch } from './livepatch'
 import { same } from './merge';
 import type { Project, Pt } from './model';
 import { refreshShares, shareOf } from './shares';
+import { itemsOf, listOf, selectionOf, type Ref } from './selection';
 import { store, type Selection } from './store';
 
 export interface Peer {
@@ -99,13 +100,19 @@ export function withOthers(p: Project): Project {
   return out;
 }
 
+/** What they say is selected, as far as it can be read. */
+function selected(sel: Selection): Selection {
+  if (!sel || typeof sel !== 'object' || (sel.type === 'many' && !Array.isArray(sel.items))) return null;
+  return selectionOf(itemsOf(sel).filter((r: Ref) => r && typeof r.id === 'string' && !!listOf(store.floor, r.type)).slice(0, 500));
+}
+
 function heard(x: Peer, m: Said) {
   if (m.k === 'at') {
     const moved = x.project !== m.p;
     if (moved) { x.patch = {}; x.settling = []; }
     x.project = String(m.p); x.floor = String(m.f);
     x.at = point(m.at) ? m.at : null;
-    x.sel = m.sel && typeof m.sel.id === 'string' ? m.sel : null;
+    x.sel = selected(m.sel);
     host!.draw(moved);
     if (moved) host!.people();
     return;
