@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bake, bar, blackMetal, board, disc, drum, metal, paint, rod, sub, surface, type Mat } from './furn/kit';
 import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, type Part, type Sash } from './joinery';
 import { FRAME, foldRuns } from './openings';
+import { buildRailing } from './three-rails';
 import { endpointConnected, pointInPoly, wallDir, wallLen, wallNormal, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
 export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material }
@@ -32,6 +33,7 @@ const solid = (m: THREE.Mesh) => { m.castShadow = m.receiveShadow = true; return
 export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats: WallMaterials, openAngle: number): THREE.Group | null {
   const L = wallLen(w);
   if (L < 0.01) return null;
+  if (w.rail) return buildRailing(f, w, mats, openAngle);
   const d = wallDir(w), n = wallNormal(w), t = w.thickness, z = t / 2;
   const out = new THREE.Group();
   out.position.set(w.a.x, 0, w.a.y); out.rotation.y = -Math.atan2(d.y, d.x);

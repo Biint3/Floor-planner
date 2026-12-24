@@ -22,11 +22,12 @@ import { shopItem } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
-  uid, wallLen, wallsBBox, type Facade, type Project, type Surface, type WoodFinish } from './model';
+  uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { WallMove } from './wallmove';
+import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
@@ -693,6 +694,39 @@ function slopeBox(f: Floor, w: Wall): string {
   </div>`;
 }
 
+/** A small front view of each kind of railing, and of a full wall. */
+function railIcon(style: RailStyle | 'wall'): string {
+  const line = (d: string, w = 1.4, c = '#2a2b2e') => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none"/>`;
+  const frame = line('M4 12H56', 2.4) + line('M6 12V35M30 12V35M54 12V35', 2);
+  const xs = (from: number, to: number, step: number) => { const o: number[] = []; for (let x = from; x < to; x += step) o.push(x); return o; };
+  const body = {
+    wall: '<rect x="0" y="0" width="60" height="35" fill="#c9c4ba"/>',
+    parapet: '<rect x="0" y="14" width="60" height="21" fill="#c9c4ba"/><rect x="0" y="12" width="60" height="3" fill="#8d9093"/>',
+    bars: frame + line('M6 32H54') + line(xs(10, 54, 4).filter((x) => x !== 30).map((x) => `M${x} 12V32`).join(''), 0.9),
+    glass: '<rect x="8" y="14" width="20" height="19" fill="#a9d3e2"/><rect x="32" y="14" width="20" height="19" fill="#a9d3e2"/>' + frame,
+    rails: frame + line('M6 17H54M6 21.5H54M6 26H54M6 30.5H54', 1),
+    wood: xs(5, 54, 5).map((x) => `<rect x="${x}" y="14" width="4" height="19" fill="#b98550"/>`).join('') + line('M4 12H56', 2.8, '#8f6236'),
+  }[style];
+  return `<svg viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">${body}<path d="M0 36H60" stroke="#9aa1ad" stroke-width="1.5"/></svg>`;
+}
+
+/** Pick a railing or a full wall: for one wall, or for all outer sides of a balcony. */
+function railBox(now: Rail | 'wall' | 'open' | 'mixed', title: string, hint: string): string {
+  const rail = typeof now === 'object' ? now : null;
+  const tile = (id: RailStyle | 'wall', label: string) => { const on = rail ? rail.style === id : now === id; return `<button class="rail-look${on ? ' on' : ''}" data-rail="${id}" aria-pressed="${on}">${railIcon(id)}<span>${label}</span></button>`; };
+  return `<div class="field"><span>${title}</span><div class="looks" style="--n:3">${tile('wall', 'Full wall')}${RAIL_STYLES.map((s) => tile(s.id, s.label)).join('')}</div></div>
+    ${rail ? `<div class="grid2"><label class="field"><span>Height (m)</span><input class="p-rail-h" type="number" step="0.05" min="0.3" max="2" value="${rail.height}"></label>
+      ${rail.style === 'parapet' ? '' : `<label class="field"><span>Metal</span><select class="p-rail-c">${RAIL_COLORS.map((c) => `<option value="${c.id}" ${(rail.color ?? 'black') === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>`}</div>` : ''}
+    <p class="muted small">${hint}</p>`;
+}
+
+function bindRailBox(side: HTMLElement, now: Rail | 'wall' | 'open' | 'mixed', set: (rail: Rail | null) => void) {
+  const rail = typeof now === 'object' ? now : null;
+  side.querySelectorAll<HTMLButtonElement>('.rail-look').forEach((b) => { b.onclick = () => set(b.dataset.rail === 'wall' ? null : newRail(b.dataset.rail as RailStyle, rail)); });
+  side.querySelector<HTMLInputElement>('.p-rail-h')?.addEventListener('change', (e) => set({ ...rail!, height: Math.max(0.3, Math.min(2, +(e.target as HTMLInputElement).value || RAIL_HEIGHT)) }));
+  side.querySelector<HTMLSelectElement>('.p-rail-c')?.addEventListener('change', (e) => set({ ...rail!, color: (e.target as HTMLSelectElement).value as RailColor }));
+}
+
 function renderProps(): string {
   const f = store.floor;
   const sel = store.ui.selection!;
@@ -700,16 +734,17 @@ function renderProps(): string {
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id);
     if (!w) return '';
-    return `<div class="panel">${head('Wall')}
+    return `<div class="panel">${head(w.rail ? 'Railing' : 'Wall')}
       <div class="grid2">
         <label class="field"><span>Length (m)</span><input class="p-len" type="number" step="0.01" value="${wallLen(w).toFixed(2)}"></label>
         <label class="field"><span>Thickness (m)</span><input class="p-th" type="number" step="0.01" min="0.05" max="0.8" value="${w.thickness}"></label>
       </div>
+      ${railBox(w.rail ?? 'wall', 'Shown as', w.rail ? 'To change the whole balcony at once, select the balcony instead.' : 'For a balcony or an open stairwell, pick a railing.')}
       <label class="check"><input type="checkbox" class="p-ext" ${w.exterior ? 'checked' : ''}> Exterior wall (facade material)</label>
-      <label class="field"><span>Renovation</span><select class="p-remove"><option value="">Keep this wall</option><option value="light" ${w.remove === 'light' ? 'selected' : ''}>Take it down (partition)</option><option value="bearing" ${w.remove === 'bearing' ? 'selected' : ''}>Open it up (load-bearing, needs a beam)</option></select></label>
-      ${slopeBox(f, w)}
-      <div class="btn-row"><button class="btn small add-door">+ Door</button><button class="btn small add-window">+ Window</button></div>
-      <div class="btn-row"><button class="btn small ghost danger p-del">Delete wall</button></div>
+      ${w.rail ? '' : `<label class="field"><span>Renovation</span><select class="p-remove"><option value="">Keep this wall</option><option value="light" ${w.remove === 'light' ? 'selected' : ''}>Take it down (partition)</option><option value="bearing" ${w.remove === 'bearing' ? 'selected' : ''}>Open it up (load-bearing, needs a beam)</option></select></label>
+      ${slopeBox(f, w)}`}
+      <div class="btn-row"><button class="btn small add-door">+ ${w.rail ? 'Gate' : 'Door'}</button>${w.rail ? '' : '<button class="btn small add-window">+ Window</button>'}</div>
+      <div class="btn-row"><button class="btn small ghost danger p-del">Delete ${w.rail ? 'railing' : 'wall'}</button></div>
       <p class="muted small">Drag the wall to move it, drag its end points to reshape.</p></div>`;
   }
   if (sel.type === 'opening') {
@@ -726,6 +761,7 @@ function renderProps(): string {
       <div class="grid2"><label class="field"><span>Area</span><input disabled value="${fmtArea(polyArea(r.poly))}"></label>
       <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
       ${(() => { const low = lowArea(f, r.poly); return low > 0.05 ? `<p class="muted small">Sloped ceiling: <b>${fmtArea(low)}</b> has less than 1.5 m headroom, so <b>${fmtArea(Math.max(0, polyArea(r.poly) - low))}</b> is usable at full height.</p>` : ''; })()}
+      ${isOutdoor(r) ? railBox(railingOf(f, r), 'Railing', 'Goes on every outer side; the walls of the house stay. To change one side, select that side.') : ''}
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
       <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
       <div class="btn-row"><button class="btn small primary p-furnish" title="Furnish this room in a style you choose">✦ Furnish room…</button><button class="btn small ghost danger p-del">Delete room</button></div>
@@ -851,16 +887,17 @@ function bindProps(side: HTMLElement) {
     };
     q<HTMLInputElement>('.p-th')!.onchange = (e) => store.mutate(() => { w.thickness = Math.max(0.05, Math.min(0.8, +(e.target as HTMLInputElement).value)); });
     q<HTMLInputElement>('.p-ext')!.onchange = (e) => store.mutate(() => { w.exterior = (e.target as HTMLInputElement).checked; });
-    q<HTMLSelectElement>('.p-remove')!.onchange = (e) => store.mutate((p) => {
+    bindRailBox(side, w.rail ?? 'wall', (rail) => store.mutate(() => { if (rail) w.rail = rail; else delete w.rail; }));
+    q<HTMLSelectElement>('.p-remove')?.addEventListener('change', (e) => store.mutate((p) => {
       const v = (e.target as HTMLSelectElement).value as 'light' | 'bearing' | '';
       if (v) w.remove = v; else delete w.remove;
       // marking a wall switches its job on in the renovation budget
       if (v) { p.reno ??= { jobs: {} }; const id = v === 'light' ? 'walls' : 'bearing'; p.reno.jobs[id] = { ...(p.reno.jobs[id] ?? {}), on: true }; }
-    });
-    q<HTMLInputElement>('.p-slope')!.onchange = (e) => store.mutate(() => {
+    }));
+    q<HTMLInputElement>('.p-slope')?.addEventListener('change', (e) => store.mutate(() => {
       if ((e.target as HTMLInputElement).checked) w.slope = { side: defaultSlopeSide(f, w), ...DEFAULT_SLOPE };
       else delete w.slope;
-    });
+    }));
     q<HTMLInputElement>('.p-knee')?.addEventListener('change', (e) => store.mutate(() => { w.slope!.knee = Math.max(0, Math.min(f.height - 0.1, +(e.target as HTMLInputElement).value)); }));
     q<HTMLInputElement>('.p-pitch')?.addEventListener('change', (e) => store.mutate(() => { w.slope!.pitch = Math.max(10, Math.min(80, +(e.target as HTMLInputElement).value)); }));
     side.querySelectorAll<HTMLButtonElement>('.p-pitch-pre').forEach((b) => { b.onclick = () => store.mutate(() => { w.slope!.pitch = +b.dataset.p!; }); });
@@ -884,7 +921,7 @@ function bindProps(side: HTMLElement) {
       const o = { id: uid('o'), wallId: w.id, t: 0.5, width: Math.min(0.9, wallLen(w) - 0.1), kind: 'door' as const, hinge: 'a' as const, side: 1 as const };
       f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };
     }));
-    q('.add-window')!.addEventListener('click', () => store.mutate(() => {
+    q('.add-window')?.addEventListener('click', () => store.mutate(() => {
       const o = { id: uid('o'), wallId: w.id, t: 0.5, width: Math.min(1.2, wallLen(w) - 0.1), kind: 'window' as const, sill: 0.9, height: 1.2 };
       f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };
     }));
@@ -900,6 +937,11 @@ function bindProps(side: HTMLElement) {
     });
     q<HTMLSelectElement>('.p-type')!.onchange = (e) => store.mutate(() => { r.type = (e.target as HTMLSelectElement).value as typeof r.type; });
     side.querySelectorAll<HTMLButtonElement>('.fl').forEach((b) => b.addEventListener('click', () => store.mutate(() => { r.floor = b.dataset.floor as FloorKind; })));
+    if (isOutdoor(r)) bindRailBox(side, railingOf(f, r), (rail) => {
+      let n = 0;
+      store.mutate(() => { n = setRailing(f, r, rail); });
+      if (!n) toast('This room has no outer sides.');
+    });
     q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {

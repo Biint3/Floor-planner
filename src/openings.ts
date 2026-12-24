@@ -87,7 +87,7 @@ export class OpeningMove {
     let best: { w: Wall; c: number; gap: number } | null = null;
     for (const w of f.walls) {
       const L = wallLen(w);
-      if (L < 1e-6) continue;
+      if (L < 1e-6 || (w.rail && o.kind === 'window')) continue;
       const pr = projectOnSegment(p, w.a, w.b), own = w === from;
       const u = snap(pr.t * L + (own ? this.grab : 0), step);
       // on its own wall it can always slide, even when a plan was imported with openings on top of each other

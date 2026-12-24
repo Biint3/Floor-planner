@@ -83,6 +83,7 @@ export function apertures(f: Floor): Aperture[] {
       const probe = { x: m.x + n.x * 0.5, y: m.y + n.y * 0.5 };
       const against = f.rooms.some((x) => x !== r && x.type !== 'deck' && pointInPoly(probe, x.poly));
       const walled = f.walls.some((w) => {
+        if (w.rail) return false; // the sun comes in over a railing
         const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, L2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((m.x - w.a.x) * dx + (m.y - w.a.y) * dy) / L2));
         const along = Math.abs((dx * n.x + dy * n.y) / Math.sqrt(L2)) < 0.2; // parallel to the edge

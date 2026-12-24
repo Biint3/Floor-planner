@@ -36,7 +36,7 @@ export function defaultSlopeSide(f: Floor, w: Wall): 1 | -1 {
 export function slopeZones(f: Floor): SlopeZone[] {
   const out: SlopeZone[] = [];
   for (const w of f.walls) {
-    if (!w.slope || wallLen(w) < 0.05) continue;
+    if (!w.slope || w.rail || wallLen(w) < 0.05) continue;
     const { side, knee, pitch } = w.slope;
     const rise = Math.tan((Math.max(5, Math.min(85, pitch)) * Math.PI) / 180);
     if (knee >= f.height - 0.01) continue;

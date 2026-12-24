@@ -181,9 +181,10 @@ export function makeRoom(poly: Pt[], name: string, type: Room['type']): Room {
   return { id: uid('r'), name, type, poly };
 }
 
-/** Outline of the building (outer faces of walls), used for roofs and slabs. */
-export function footprintPolygon(f: Floor): Pt[] | null {
-  const g = rasterizeWalls(f, 0.05);
+/** Outline of the building (outer faces of walls), used for roofs and slabs. What only a railing closes in is
+ *  outside, unless `balconies` asks for it. */
+export function footprintPolygon(f: Floor, balconies = false): Pt[] | null {
+  const g = rasterizeWalls(balconies ? f : { ...f, walls: f.walls.filter((w) => !w.rail) }, 0.05);
   if (!g) return null;
   const { labels } = labelRegions(g);
   const loop = traceOuter((i, j) => labels[j * g.w + i] !== -1, g.w, g.h);

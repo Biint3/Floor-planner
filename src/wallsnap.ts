@@ -9,6 +9,7 @@ import { projectOnSegment } from './model';
 export function wallSnap(f: Floor, p: Pt, w: number, d: number, maxDist = 0.9): { x: number; y: number; rot: number } | null {
   let best: { pt: Pt; d: number; wall: Floor['walls'][number] } | null = null;
   for (const wall of f.walls) {
+    if (wall.rail) continue; // nothing hangs on a railing
     const pr = projectOnSegment(p, wall.a, wall.b);
     if (pr.d <= maxDist + wall.thickness / 2 && (!best || pr.d < best.d)) best = { pt: pr.pt, d: pr.d, wall };
   }
