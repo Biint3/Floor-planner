@@ -828,7 +828,7 @@ export class ThreeView {
         sun: { dir: dir.toArray(), rgb: this.sun.color.clone().multiplyScalar(up).toArray() as [number, number, number] },
         sky: open ? { up: [k, k, k], horizon: [k * 0.9, k * 0.9, k * 0.9], ground: [k * 0.5, k * 0.48, k * 0.45] } : { up: [k * 0.7, k * 0.82, k], horizon: [k * 1.25, k * 1.22, k * 1.15], ground: [k * 0.34, k * 0.36, k * 0.24] },
         rooms: open ? null : shown.flatMap(({ f }) => f.rooms.map((r) => r.poly.map((q): [number, number] => [q.x, q.y]))),
-        adapt: open ? 0.6 : 0.62, target: open ? 2 : 3 - night * 1, lampPower: 0.3 + night * 0.7,
+        adapt: open ? 0.6 : 0.62, target: open ? 2 : 3.7 - night * 1.4, lampPower: 0.3 + night * 0.7,
       }, key);
       if (this.home.ready) this.reflect();
     };
