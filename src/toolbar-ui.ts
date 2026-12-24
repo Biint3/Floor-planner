@@ -120,7 +120,7 @@ function content(): { title: string; step: string; options?: string; canFinish?:
       const kind = opt.wall;
       return {
         title: 'Wall', canFinish: n > 1,
-        step: n === 0 ? 'Click where the wall starts.' : n === 1 ? 'Click where it ends. Hold Shift for any angle.' : 'Click on for more walls, or double-click to finish.',
+        step: n === 0 ? 'Click where the wall starts.' : n === 1 ? 'Click where it ends. Hold Shift for any angle.' : n > 2 ? 'Click on for more walls, the first point to close a room, or double-click to finish.' : 'Click on for more walls, or double-click to finish.',
         options: seg('wall', [['inner', 'Inner wall'], ['outer', 'Outer wall'], ['rail', 'Railing']], kind)
           + (kind === 'rail' ? '' : widths('thick', [...new Set([...WALL_THICKNESS[kind], wallThickness()])].sort((a, b) => a - b), wallThickness())),
       };
