@@ -22,6 +22,7 @@ import {
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { store, type Tool } from './store';
+import { clearances, WallMove } from './wallmove';
 
 /** Finishes that cover the upholstery, not the wood or cabinet of a drawn symbol. */
 const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet', 'knit', 'jute']);
@@ -33,15 +34,17 @@ const ACCENT = '#2f6fed';
 const isDrawing = (t: Tool) => t === 'wall' || t === 'room' || t === 'measure' || t === 'calibrate';
 const newWallThickness = () => Number(localStorage.getItem('fp.wallT') || 0.12);
 
+interface Box { x: number; y: number; w: number; h: number }
+
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
   | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string }
   | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
-  | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; moved: boolean }
-  | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; moved: boolean }
-  | { kind: 'roomVertex'; roomId: string; index: number; moved: boolean }
+  | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; move: WallMove; moved: boolean }
+  | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; move: WallMove; moved: boolean }
+  | { kind: 'roomVertex'; roomId: string; index: number; orig: Pt[]; moved: boolean }
   | { kind: 'opening'; id: string; moved: boolean }
   | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean };
 
@@ -233,6 +236,7 @@ export class PlanView {
     }
 
     // Room labels
+    const tags: Box[] = [];
     for (const r of f.rooms) {
       if (r.poly.length < 3) continue;
       const c = polyCentroid(r.poly);
@@ -242,6 +246,7 @@ export class PlanView {
       // a white label behind the name and area, so they read on any floor
       const wPx = Math.max(textWidth(r.name, 650, 12), areaText ? textWidth(areaText, 400, 10) : 0) + 16;
       const hPx = areaText ? 36 : 22;
+      tags.push({ x: c.x - px(wPx / 2), y: c.y - px(15), w: px(wPx), h: px(hPx) });
       out.push(`<rect class="room-tag" x="${c.x - px(wPx / 2)}" y="${c.y - px(15)}" width="${px(wPx)}" height="${px(hPx)}" rx="${px(6)}"/>`);
       out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${fs1}" text-anchor="middle">${esc(r.name)}</text>`);
       if (areaText) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
@@ -254,11 +259,13 @@ export class PlanView {
     if (sel?.type === 'wall') {
       const w = f.walls.find((x) => x.id === sel.id);
       if (w) for (const p of [w.a, w.b]) out.push(`<circle class="handle" cx="${p.x}" cy="${p.y}" r="${px(5)}"/>`);
-      if (w) {
+      if (w && !(this.drag?.kind === 'vertex' && this.drag.moved)) {
         const m = lerp(w.a, w.b, 0.5), n = wallNormal(w);
         out.push(this.label(`${wallLen(w).toFixed(2)} m`, m.x + n.x * px(18), m.y + n.y * px(18)));
+        tags.push({ x: m.x + n.x * px(18) - px(28), y: m.y + n.y * px(18) - px(8), w: px(56), h: px(16) });
       }
     }
+    out.push(this.liveDims(f, tags));
     if (sel?.type === 'room') {
       const r = f.rooms.find((x) => x.id === sel.id);
       if (r) for (const p of r.poly) out.push(`<rect class="handle sq" x="${p.x - px(4)}" y="${p.y - px(4)}" width="${px(8)}" height="${px(8)}"/>`);
@@ -410,6 +417,51 @@ export class PlanView {
     const fs = 10.5 / this.s;
     const w = (text.length * 6.2 + 10) / this.s, h = 16 / this.s;
     return `<g class="tag"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${h / 2}"/><text x="${x}" y="${y + fs * 0.35}" font-size="${fs}" text-anchor="middle">${esc(text)}</text></g>`;
+  }
+
+  /** The dimensions that change while a wall, a wall end or a room corner is dragged, with the difference so far. */
+  private liveDims(f: Floor, tags: Box[]): string {
+    const d = this.drag;
+    if (!d || !('moved' in d) || !d.moved) return '';
+    const px = (v: number) => v / this.s;
+    const text = (now: number, before: number) => {
+      const k = Math.round((now - before) * 100) / 100;
+      return `${now.toFixed(2)} m${k ? ` (${k > 0 ? '+' : '−'}${Math.abs(k).toFixed(2)})` : ''}`;
+    };
+    let s = '';
+    if (d.kind === 'wall') {
+      const w = f.walls.find((x) => x.id === d.id);
+      if (!w) return '';
+      const dir = wallDir(w), n = wallNormal(w), shift = d.move.shift(w);
+      for (const c of clearances(f, w)) {
+        const t = text(c.d, c.d + shift * c.side);
+        const line = (k: number) => {
+          const u = c.from + (c.to - c.from) * k, v0 = w.thickness / 2, v1 = v0 + c.d;
+          const at = (v: number): Pt => ({ x: w.a.x + dir.x * u + n.x * v * c.side, y: w.a.y + dir.y * u + n.y * v * c.side });
+          return { a: at(v0), b: at(v1), m: at((v0 + v1) / 2) };
+        };
+        // beside the room names where there is space
+        const hw = px(t.length * 3.1 + 7), hh = px(10);
+        const free = (m: Pt) => !tags.some((b) => m.x + hw > b.x && m.x - hw < b.x + b.w && m.y + hh > b.y && m.y - hh < b.y + b.h);
+        const l = [0.3, 0.7, 0.18, 0.82, 0.08, 0.92].map(line).find((x) => free(x.m)) ?? line(0.3);
+        const tk = px(5);
+        s += `<g class="live-dim"><line x1="${l.a.x}" y1="${l.a.y}" x2="${l.b.x}" y2="${l.b.y}"/>${[l.a, l.b].map((p) => `<line x1="${p.x - dir.x * tk}" y1="${p.y - dir.y * tk}" x2="${p.x + dir.x * tk}" y2="${p.y + dir.y * tk}"/>`).join('')}</g>`;
+        s += this.label(t, l.m.x, l.m.y);
+        tags.push({ x: l.m.x - hw, y: l.m.y - hh, w: hw * 2, h: hh * 2 });
+      }
+    } else if (d.kind === 'vertex') {
+      for (const w of new Set(d.points.map((x) => x.w))) {
+        const m = lerp(w.a, w.b, 0.5), n = wallNormal(w), off = w.thickness / 2 + px(14);
+        s += this.label(text(wallLen(w), d.move.lengthBefore(w)), m.x + n.x * off, m.y + n.y * off);
+      }
+    } else if (d.kind === 'roomVertex') {
+      const r = f.rooms.find((x) => x.id === d.roomId), N = d.orig.length;
+      if (r) for (const i of [(d.index + N - 1) % N, d.index]) {
+        const j = (i + 1) % N, m = lerp(r.poly[i], r.poly[j], 0.5);
+        s += this.label(text(dist(r.poly[i], r.poly[j]), dist(d.orig[i], d.orig[j])), m.x, m.y);
+      }
+    }
+    return s;
   }
 
   private dimLine(a: Pt, b: Pt, offN: number, text: string): string {
@@ -776,7 +828,7 @@ export class PlanView {
           const q = w[end];
           const points = f.walls.flatMap((o) => (['a', 'b'] as const).filter((k) => dist(o[k], q) < 1e-3).map((k) => ({ w: o, end: k })));
           store.checkpoint();
-          this.drag = { kind: 'vertex', points, moved: false };
+          this.drag = { kind: 'vertex', points, move: new WallMove(f, points), moved: false };
           return;
         }
       }
@@ -798,7 +850,7 @@ export class PlanView {
       const r = f.rooms.find((x) => x.id === sel.id);
       if (r) {
         const idx = r.poly.findIndex((q) => dist(q, p) < tol);
-        if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, moved: false }; return; }
+        if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, orig: [...r.poly], moved: false }; return; }
       }
     }
     const o = this.hitOpening(p);
@@ -830,7 +882,7 @@ export class PlanView {
       }
       store.checkpoint();
       store.setUI({ selection: { type: 'wall', id: w.id } }, 'select');
-      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, moved: false };
+      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), moved: false };
       return;
     }
     const room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
@@ -907,12 +959,14 @@ export class PlanView {
           dx = snap(n.x * k, 0.01); dy = snap(n.y * k, 0.01);
           w.a = { x: d.orig.a.x + dx, y: d.orig.a.y + dy }; w.b = { x: d.orig.b.x + dx, y: d.orig.b.y + dy };
           for (const l of d.linked) l.w[l.end] = { x: l.orig.x + dx, y: l.orig.y + dy };
+          d.move.follow();
           d.moved = true; store.changed('drag'); return;
         }
         case 'vertex': {
           const moving = d.points.map((x) => x.w);
           const q = this.snapPoint(p, null, e.shiftKey, { walls: moving, fixed: d.points.map((x) => x.w[x.end === 'a' ? 'b' : 'a']) });
           for (const pt of d.points) pt.w[pt.end] = { ...q };
+          d.move.follow();
           d.moved = true; store.changed('drag'); return;
         }
         case 'roomVertex': {
