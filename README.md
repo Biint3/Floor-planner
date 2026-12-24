@@ -85,6 +85,22 @@ Copenhagen figures for tradespeople, moms included, as a low–high range per un
 The Apartment analyzer shows both on the flat's case page (sent with the design's summary, `src/embed.ts`) and
 counts the middle of the renovation budget as cash at purchase.
 
+## Shopping list
+
+**🛒 Shopping list** in the Rooms tab (and in the ••• menu) lists what is in the open design, on every floor, that you
+don't have yet, with a price for each and a total. Tick *I have it* for what you own, here or in the panel of a selected
+piece; of several of the same you say how many. That belongs to the home: it counts for every variant of the case, and
+for everyone the case is shared with. *Copy list* gives it as text, with links.
+
+- **Prices** are for the country you pick per case: Denmark (DKK), Spain or Estonia (EUR). Products *From shops* have the
+  shop's own price there, with the day it was read, and a link to that country's page. They do not update by
+  themselves. Other pieces have a rough range at their size and a link that searches IKEA; click a price to fill in your
+  own. *My items* take the price from the product page when you read the link.
+- Tables and desks bring the chairs they are drawn with. The kitchen, the bathroom, radiators and pieces marked *Fixed*
+  come with the home unless you untick them. Bikes, cars, columns and stairs are left out, and so is delivery.
+- Code: `src/shopping.ts` (what is counted), `src/shopping-ui.ts`, `src/prices.ts` (rough prices per kind: add new kinds
+  here) and `buy` in `src/shops.ts` (shop prices per country).
+
 ## Photorealistic materials and light
 
 The 3D views use photo-scanned PBR materials (colour, normal and roughness maps) from

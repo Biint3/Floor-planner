@@ -94,7 +94,9 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
     root.querySelectorAll<HTMLInputElement>('[data-cm]').forEach((i) => { const v = +i.value; if (v > 0) (it as unknown as Record<string, number>)[i.dataset.cm!] = v / 100; });
     it.wall = root.querySelector<HTMLInputElement>('.wall')!.checked || undefined;
     if (it.wall) it.z ??= 1.2;
-    it.url = root.querySelector<HTMLInputElement>('.url')!.value.trim() || undefined;
+    const url = root.querySelector<HTMLInputElement>('.url')!.value.trim() || undefined;
+    if (url !== it.url) delete it.buy; // the price was the other page's
+    it.url = url;
   };
 
   const applyDims = (d: { w?: number; d?: number; h?: number }) => { if (d.w) it.w = d.w; if (d.d) it.d = d.d; if (d.h) it.h = d.h; };
@@ -194,6 +196,8 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
       if (info.name && !likePicked) it.like = guessLike(info.name) ?? '';
       if (info.w || info.d || info.h) found.push('size');
       modelUrl = info.model;
+      it.buy = info.buy;
+      if (info.buy) found.push('price');
       if (info.model) found.push('3D model');
       status = found.length
         ? `Found ${found.join(', ')}.${info.w && info.d && info.h ? '' : ' Check the size: some values were not on the page.'}${sizeWarning()}`
