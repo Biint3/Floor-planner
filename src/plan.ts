@@ -29,10 +29,12 @@ import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { LEAF, openingSvg } from './openingpics';
 import { doorLeaves, OpeningMove, OpeningResize } from './openings';
-import { newWall, pickedOpening, wallThickness } from './tooloptions';
+import { newWall, pickedOpening, toolOptions, wallThickness } from './tooloptions';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
+import { faceBand, faceNear, paintSvg, UNPAINTED } from './paint';
+import { paintClick, paintTargets } from './paint-ui';
 
 /** Finishes that cover the upholstery, not the wood or cabinet of a drawn symbol. */
 const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet', 'knit', 'jute']);
@@ -291,7 +293,7 @@ export class PlanView {
     out.push('<g class="walls">');
     // railings first, so the walls they run into cover their ends
     for (const w of [...f.walls].sort((p, q) => Number(!!q.rail) - Number(!!p.rail))) out.push(this.wallPath(f, w, sel?.type === 'wall' && sel.id === w.id));
-    out.push('</g>');
+    out.push(paintSvg(f), '</g>');
 
     // Openings
     for (const o of f.openings) {
@@ -653,6 +655,11 @@ export class PlanView {
         if (o) s += `<g class="ghost-opening">${openingSvg(hit.w, o, true)}</g>`;
       }
     }
+    if (tool === 'paint' && cur) {
+      // what a click would paint, in its colour
+      const at = this.paintAt(cur), fill = toolOptions.paint ?? UNPAINTED;
+      s += `<g class="paint-aim">${paintTargets(at.face, at.room).map((x) => faceBand(store.floor, x, `fill="${fill}" stroke-width="${px(1.5)}"`, px(3))).join('')}</g>`;
+    }
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
@@ -681,6 +688,12 @@ export class PlanView {
       if (pr.d <= lim && (!best || pr.d < best.d)) best = { w, ...pr };
     }
     return best;
+  }
+
+  /** The side of a wall, and the room, at a point. */
+  private paintAt(p: Pt) {
+    const f = store.floor;
+    return { face: faceNear(f, p, 26 / this.s), room: f.rooms.find((r) => r.poly.length > 2 && pointInPoly(p, r.poly)) ?? null };
   }
 
   /** The pieces at a point, the one on top first. */
@@ -844,6 +857,11 @@ export class PlanView {
         const o = pickedOpening(f, hit.w, p, tool, uid('o'));
         if (!o) { toast(`No space for a ${tool} on this wall.`); return; }
         store.mutate(() => { f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id }; });
+        return;
+      }
+      case 'paint': {
+        const at = this.paintAt(p);
+        paintClick(at.face, at.room);
         return;
       }
       case 'furniture':
@@ -1065,7 +1083,7 @@ export class PlanView {
     }
     if (isDrawing(tool)) {
       this.aim(e);
-    } else if (tool === 'door' || tool === 'window' || tool === 'furniture') {
+    } else if (tool === 'door' || tool === 'window' || tool === 'furniture' || (tool === 'paint' && e.pointerType !== 'touch')) {
       this.cursor = p; this.renderOverlay();
     }
   }

@@ -5,7 +5,7 @@ import { mergePlans, thin } from './merge';
 import { sampleProject } from './sample';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
-export type Tool = 'select' | 'wall' | 'room' | 'roomfill' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'pan';
+export type Tool = 'select' | 'wall' | 'room' | 'roomfill' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'pan' | 'paint';
 
 export type Selection =
   | { type: 'wall'; id: string }
