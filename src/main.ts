@@ -31,7 +31,8 @@ import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { WallMove } from './wallmove';
 import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
-import { store, type Tool, type ViewMode } from './store';
+import { store, type ViewMode } from './store';
+import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers } from './live';
@@ -46,20 +47,6 @@ import { icon } from './icons';
 import { ask, askName, confirmBox } from './dialogs';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
-
-const TOOLS: { id: Tool; label: string; how: string; key: string; group: string }[] = [
-  { id: 'select', label: 'Select', how: 'Click to select, drag to move', key: 'V', group: '' },
-  { id: 'wall', label: 'Wall', how: 'Click points, double-click to finish · dashed lines show what it lines up with · Shift for any angle', key: 'W', group: 'Build' },
-  { id: 'room', label: 'Room outline', how: 'Click the corners of a room', key: 'R', group: 'Build' },
-  { id: 'roomfill', label: 'Room from walls', how: 'Click inside an area closed by walls', key: 'F', group: 'Build' },
-  { id: 'door', label: 'Door', how: 'Click a wall to place it', key: 'D', group: 'Build' },
-  { id: 'window', label: 'Window', how: 'Click a wall to place it', key: 'N', group: 'Build' },
-  { id: 'furniture', label: 'Furniture', how: 'Pick an item, then click where it goes', key: 'U', group: 'Fill' },
-  { id: 'measure', label: 'Measure', how: 'Click two points', key: 'M', group: 'Check' },
-  { id: 'calibrate', label: 'Calibrate scale', how: 'Click two points of a known length', key: 'K', group: 'Check' },
-];
-/** The toolbar: tools in groups, each group under a small caption. */
-const toolbarHtml = () => TOOLS.map((t, i) => `${t.group && t.group !== TOOLS[i - 1]?.group ? `<span class="tool-group">${t.group}</span>` : ''}<button data-tool="${t.id}" aria-label="${t.label} (${t.key})">${icon(t.id)}</button>`).join('');
 
 const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }, { id: 'interior', label: 'Interior' },
@@ -89,7 +76,7 @@ document.querySelector('#app')!.innerHTML = `
 </header>
 <nav class="variants" aria-label="Variants of this case"></nav>
 <main class="main">
-  <nav class="toolbar">
+  <nav class="toolbar" aria-label="Tools">
     ${toolbarHtml()}
   </nav>
   <div class="canvas-wrap">
@@ -112,12 +99,13 @@ document.querySelector('#app')!.innerHTML = `
     <div class="overlay item-bar" hidden>
       <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
     </div>
+    <div class="overlay tool-bar" hidden></div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
     <div class="overlay empty-hint" hidden>
       <h3>Start your floor plan</h3>
-      <p>Import a plan from a brochure or draw walls with the Wall tool.</p>
-      <button class="btn primary hint-import">${icon('import')} Import floor plan</button>
+      <p>Import a plan from a brochure, or draw the walls yourself.</p>
+      <button class="btn primary hint-import">${icon('import')} Import floor plan</button> <button class="btn hint-wall">${icon('wall')} Draw walls</button>
     </div>
   </div>
   <button class="sheet-grab" aria-label="Show or hide the panel"><i></i></button>
@@ -182,6 +170,7 @@ function sizeTitle() {
   titleInput.style.width = `${Math.ceil(titleMeasure.getBoundingClientRect().width) + 4}px`;
 }
 titleInput.addEventListener('input', sizeTitle);
+$('.hint-wall').onclick = () => store.setUI({ tool: 'wall' }, 'tool');
 $('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
 
 function renderFloors() {
@@ -218,19 +207,15 @@ function renderFloors() {
 
 // ------------------------------------------------------------------ toolbar
 
-const toolTip = $('.tool-tip');
-document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => {
-  b.onclick = () => store.setUI({ tool: b.dataset.tool as Tool }, 'tool');
-  // a named tooltip beside the button: what the tool is, how to use it and its key
-  const t = TOOLS.find((x) => x.id === b.dataset.tool)!;
-  b.onmouseenter = () => {
-    const r = b.getBoundingClientRect();
-    toolTip.innerHTML = `<b>${t.label}</b><span>${t.how}</span><kbd>${t.key}</kbd>`;
-    toolTip.style.left = `${r.right + 8}px`;
-    toolTip.style.top = `${r.top + r.height / 2}px`;
-    toolTip.hidden = false;
-  };
-  b.onmouseleave = () => { toolTip.hidden = true; };
+initToolbar({
+  plan,
+  shelf: () => shelfOpen,
+  openShelf: (id) => {
+    shelfOpen = id; catQuery = ''; catScroll = $('.side').scrollTop = 0;
+    // the stairs are ready to place at once
+    const kind = id === 'structure' && !isStructure(store.ui.furnitureKind) ? { furnitureKind: 'stairs', furnitureBikeId: null } : {};
+    store.setUI({ tool: 'furniture', ...kind }, 'tool');
+  },
 });
 // while the designer is open its preview is not a step of its own: Cancel undoes it
 const undo = (redo = false) => {
@@ -537,6 +522,7 @@ function bindCatalog(side: HTMLElement) {
       search.value = catQuery = '';
       applyCatalogFilter(side);
       side.scrollTop = 0;
+      renderToolBar(); // stairs are a tool of their own
     };
   });
   side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
@@ -623,12 +609,12 @@ function renderRoomsPanel(): string {
   <div class="panel">
     <h4>Original plan (underlay)</h4>
     <label class="field"><span>Opacity</span><input type="range" class="ul-op" min="0" max="1" step="0.05" value="${f.underlay.opacity}"></label>
-    <p class="muted small">Alt + drag on empty space moves the image. Use Calibrate (K) to fix the scale.</p>
+    <p class="muted small">Alt + drag on empty space moves the image. Use Set scale (K) to fix the scale.</p>
     <div class="btn-row"><button class="btn small ghost danger ul-del">Remove image</button></div>
   </div>` : ''}
   <details class="panel help">
     <summary><b>Shortcuts</b></summary>
-    <p class="muted small">V select · W walls · R room · F fill room · D door · N window · U furniture · M measure · K calibrate · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
+    <p class="muted small">V select · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
   </details>`;
 }
 
@@ -675,7 +661,7 @@ function bindDefaultPanel(side: HTMLElement) {
   side.querySelector<HTMLButtonElement>('.clear-fu')!.onclick = () => store.mutate(() => { f.furniture = f.furniture.filter((x) => isStructure(x.kind)); });
   side.querySelector<HTMLInputElement>('.floor-name')!.onchange = (e) => store.mutate(() => { f.name = (e.target as HTMLInputElement).value || f.name; }, 'meta');
   side.querySelector<HTMLInputElement>('.floor-h')!.onchange = (e) => store.mutate(() => { f.height = Math.max(2, Math.min(6, +(e.target as HTMLInputElement).value || 2.6)); });
-  side.querySelector<HTMLSelectElement>('.wall-t')!.onchange = (e) => localStorage.setItem('fp.wallT', (e.target as HTMLSelectElement).value);
+  side.querySelector<HTMLSelectElement>('.wall-t')!.onchange = (e) => { localStorage.setItem('fp.wallT', (e.target as HTMLSelectElement).value); renderToolBar(); };
   side.querySelector<HTMLButtonElement>('.do-move')!.onclick = () => {
     const dx = +side.querySelector<HTMLInputElement>('.dx')!.value || 0, dy = +side.querySelector<HTMLInputElement>('.dy')!.value || 0;
     store.mutate(() => {
@@ -1559,12 +1545,16 @@ window.addEventListener('keydown', (e) => {
   if (mod) return;
   if (store.ui.view === 'walk') return;
   if (e.key === 'Escape') {
+    // what is being drawn goes first; the tool stays for another try
+    if (plan.steps) { plan.cancelDraft(); return; }
     plan.cancelDraft();
     store.setUI({ selection: null, tool: store.ui.tool === 'select' ? 'select' : store.ui.tool }, 'select');
     if (store.ui.tool !== 'select') store.setUI({ tool: 'select' }, 'tool');
     return;
   }
+  if (e.key === 'Enter' && !plan.steps && (e.target as HTMLElement).closest?.('button, a')) return; // it presses that button
   if (e.key === 'Enter') { e.preventDefault(); plan.finishDraft(); return; } // else it also answers the name window this may open
+  if (e.key === 'Backspace' && plan.steps) { e.preventDefault(); plan.dropPoint(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && store.ui.selection) { e.preventDefault(); deleteSelection(); return; }
   const sel = store.ui.selection;
   if (sel?.type === 'furniture') {
@@ -1581,8 +1571,7 @@ window.addEventListener('keydown', (e) => {
     if (v) store.setUI({ view: v as ViewMode }, 'view');
     return;
   }
-  const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
-  if (t) store.setUI({ tool: t.id }, 'tool');
+  if (toolKey(e.key)) return;
   const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
   if (v) store.setUI({ view: v as ViewMode }, 'view');
 });
@@ -1601,7 +1590,6 @@ function syncAll(reason: string) {
   if (ui.floorIndex >= p.floors.length) ui.floorIndex = p.floors.length - 1;
   renderFloors();
   document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === ui.view));
-  document.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === ui.tool));
   document.querySelectorAll<HTMLInputElement>('[data-ui]').forEach((inp) => { inp.checked = !!(ui as unknown as Record<string, unknown>)[inp.dataset.ui!]; });
   const isPlan = ui.view === 'plan';
   document.body.dataset.view = ui.view;
@@ -1623,6 +1611,7 @@ function syncAll(reason: string) {
     else if (reason === 'select' && ui.selection) setSheet(true);
   }
   if (reason === 'tool') plan.setTool(ui.tool);
+  renderToolBar();
   if (isPlan) {
     three?.setActive(false);
     built3d = '';

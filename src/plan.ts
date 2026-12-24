@@ -27,7 +27,8 @@ import {
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { LEAF, openingSvg } from './openingpics';
-import { doorLeaves, newOpening, OpeningMove, OpeningResize } from './openings';
+import { doorLeaves, OpeningMove, OpeningResize } from './openings';
+import { newWall, pickedOpening, wallThickness } from './tooloptions';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
@@ -40,7 +41,6 @@ const ACCENT = '#2f6fed';
 
 /** Tools that draw from point to point. */
 const isDrawing = (t: Tool) => t === 'wall' || t === 'room' || t === 'measure' || t === 'calibrate';
-const newWallThickness = () => Number(localStorage.getItem('fp.wallT') || 0.12);
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -96,7 +96,13 @@ export class PlanView {
   onZoom: (() => void) | null = null;
   /** Called after every render, e.g. to place the floating item bar. */
   onRender: (() => void) | null = null;
+  /** Called when a point is drawn or taken back, or a drawing ends (toolbar-ui.ts). */
+  onStep: (() => void) | null = null;
+  /** The last distance measured with the tool in use (m). */
+  measured: number | null = null;
   get dragging() { return !!this.drag; }
+  /** How many points are drawn so far. */
+  get steps() { return this.draft.length; }
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -138,15 +144,39 @@ export class PlanView {
       bb = { minX: u.x, minY: u.y, maxX: u.x + u.pw * u.mpp, maxY: u.y + u.ph * u.mpp };
     }
     if (!bb) bb = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
-    const pad = Math.min(96, Math.max(28, Math.min(r.width, r.height) * 0.1));
+    const H = r.height - this.covered;
+    const pad = Math.min(96, Math.max(28, Math.min(r.width, H) * 0.1));
     const w = Math.max(1, bb.maxX - bb.minX), h = Math.max(1, bb.maxY - bb.minY);
-    this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (r.height - pad * 2) / h)));
+    this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (H - pad * 2) / h)));
     this.tx = r.width / 2 - ((bb.minX + bb.maxX) / 2) * this.s;
     // a little lower than centre: the layer switches float over the top of the canvas
-    this.ty = r.height / 2 + 14 - ((bb.minY + bb.maxY) / 2) * this.s;
+    this.ty = H / 2 + 14 - ((bb.minY + bb.maxY) / 2) * this.s;
     this.needsFit = false;
     this.render();
     this.onZoom?.();
+  }
+
+  /** Height at the bottom of the view that the bar of a tool covers (px). */
+  private covered = 0;
+  private moved: { from: number[]; to: string } | null = null;
+  /** Something covers the bottom of the view: a plan that is all in view and would go under it makes room,
+   *  and goes back when the cover goes, unless the view was changed since. */
+  cover(h: number) {
+    const view = () => [this.s, this.tx, this.ty];
+    if (this.moved && view().join() === this.moved.to) {
+      [this.s, this.tx, this.ty] = this.moved.from;
+      this.render(); this.onZoom?.();
+    }
+    this.moved = null;
+    const H = this.el.clientHeight, bb = floorBBox(store.floor);
+    this.covered = H - h > 240 ? h : 0;
+    if (!this.covered || !bb) return;
+    const at = (x: number, y: number) => [this.tx + x * this.s, this.ty + y * this.s];
+    const [x0, y0] = at(bb.minX, bb.minY), [x1, y1] = at(bb.maxX, bb.maxY);
+    if (x0 < 0 || y0 < 0 || x1 > this.el.clientWidth || y1 > H || y1 < H - h - 12) { this.render(); return; }
+    const from = view();
+    this.fit();
+    this.moved = { from, to: view().join() };
   }
 
   zoomBy(k: number, cx?: number, cy?: number) {
@@ -604,7 +634,7 @@ export class PlanView {
     if (isDrawing(tool) && pts.length) {
       const all = cur ? [...pts, cur] : pts;
       if (tool === 'room' && all.length > 2) s += `<polygon class="draft-fill" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}"/>`;
-      s += `<polyline class="draft${tool === 'measure' || tool === 'calibrate' ? ' measure' : ''}" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}" ${tool === 'wall' ? `stroke-width="${newWallThickness()}"` : ''}/>`;
+      s += `<polyline class="draft${tool === 'measure' || tool === 'calibrate' ? ' measure' : ''}" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}" ${tool === 'wall' ? `stroke-width="${wallThickness()}"` : ''}/>`;
       for (const p of pts) s += `<circle class="draft-pt" cx="${p.x}" cy="${p.y}" r="${px(3.5)}"/>`;
       if (cur) {
         const last = pts[pts.length - 1];
@@ -617,7 +647,7 @@ export class PlanView {
       const hit = this.nearestWall(cur, 30);
       if (hit) {
         // exactly what a click would place
-        const o = newOpening(store.floor, hit.w, cur, tool, 'ghost');
+        const o = pickedOpening(store.floor, hit.w, cur, tool, 'ghost');
         if (o) s += `<g class="ghost-opening">${openingSvg(hit.w, o, true)}</g>`;
       }
     }
@@ -684,7 +714,7 @@ export class PlanView {
     const tool = store.ui.tool;
     const draft = this.draft;
     const px = 1 / this.s;
-    const thickness = newWallThickness();
+    const thickness = wallThickness();
     const walls: Seg[] = f.walls.filter((w) => !moving.walls?.includes(w));
     if (tool === 'wall') for (let i = 1; i < draft.length; i++) walls.push({ a: draft[i - 1], b: draft[i], thickness });
     const ends = walls.flatMap((w) => [w.a, w.b]);
@@ -737,6 +767,7 @@ export class PlanView {
     // back at the first point: the outline is closed
     if ((tool === 'wall' && closes) || ((tool === 'measure' || tool === 'calibrate') && draft.length === 2)) this.finishDraft();
     this.render();
+    this.onStep?.();
   }
 
   // ------------------------------------------------------------ events
@@ -805,7 +836,7 @@ export class PlanView {
         const hit = this.nearestWall(p, 30);
         if (!hit) { toast('Click on a wall to place an opening.'); return; }
         if (hit.w.rail && tool === 'window') { toast('A railing has no windows. Pick a wall.'); return; }
-        const o = newOpening(f, hit.w, p, tool, uid('o'));
+        const o = pickedOpening(f, hit.w, p, tool, uid('o'));
         if (!o) { toast(`No space for a ${tool} on this wall.`); return; }
         store.mutate(() => { f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id }; });
         return;
@@ -1056,7 +1087,13 @@ export class PlanView {
     if (store.ui.tool === 'wall' || store.ui.tool === 'room') this.finishDraft();
   }
 
-  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.render(); }
+  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.render(); this.onStep?.(); }
+
+  /** Take back the last point of what is being drawn. */
+  dropPoint() { this.draft.pop(); this.lastPress = null; this.snapInfo = null; this.renderOverlay(); this.onStep?.(); }
+
+  /** Show the preview again, after a choice for the tool. */
+  redraw() { this.renderOverlay(); }
 
   finishDraft() {
     const tool = store.ui.tool;
@@ -1066,18 +1103,19 @@ export class PlanView {
     if (tool === 'wall' && pts.length >= 2) {
       store.mutate(() => {
         for (let i = 0; i < pts.length - 1; i++) {
-          f.walls.push({ id: uid('w'), a: pts[i], b: pts[i + 1], thickness: newWallThickness(), exterior: false });
+          f.walls.push(newWall(pts[i], pts[i + 1]));
         }
         splitAtJunctions(f);
       });
     } else if (tool === 'room' && pts.length >= 3) {
       void this.addRoom(pts);
     } else if (tool === 'measure' && pts.length === 2) {
-      toast(`Distance: ${dist(pts[0], pts[1]).toFixed(3)} m`);
+      this.measured = dist(pts[0], pts[1]);
     } else if (tool === 'calibrate' && pts.length === 2) {
       void this.calibrate(pts[0], pts[1]);
     }
     this.render();
+    this.onStep?.();
   }
 
   /** Ask for the new room's name and add it. */
@@ -1123,7 +1161,7 @@ export class PlanView {
   }
 
   setTool(t: Tool) {
-    this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false;
+    this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.measured = null;
     this.svg.dataset.tool = t;
     this.render();
   }
