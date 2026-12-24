@@ -14,14 +14,14 @@ export interface Look {
 }
 const L = (name: string, mat: Surface, color: string): Look => ({ name, mat, color });
 
-const OAK = L('Oak', 'oak', '#c69a66'), WALNUT = L('Walnut', 'walnut', '#6e4a33'), PALE = L('Pale oak', 'white-oak', '#d9c3a0'), BLACK_OAK = L('Black oak', 'black-oak', '#2f2c29');
+const OAK = L('Oak', 'oak', '#c69a66'), WALNUT = L('Walnut', 'walnut', '#6e4a33'), PALE = L('Pale oak', 'white-oak', '#d9c3a0'), BLACK_OAK = L('Black oak', 'black-oak', '#2f2c29'), TEAK = L('Teak', 'teak', '#8a4f2b');
 const WHITE = L('White', 'paint', '#f0ede6'), SAGE = L('Sage', 'paint', '#97a38c'), MIDNIGHT = L('Midnight', 'paint', '#2f3f52'), CASHMERE = L('Cashmere', 'paint', '#cdc1af');
 const COGNAC = L('Cognac leather', 'leather', '#7d4a30'), BLACK_LEATHER = L('Black leather', 'leather', '#2b2927');
 const OAT = L('Oat linen', 'linen', '#d6cab6'), GREY_WOOL = L('Grey wool', 'wool', '#8d8f92'), BOUCLE = L('Cream bouclé', 'boucle', '#ece5d8');
 const CHROME = L('Chrome', 'chrome', '#d5d9dc'), BRASS = L('Brass', 'brass', '#b98f4e'), BLACK_METAL = L('Black steel', 'black-metal', '#2a2b2e'), STEEL = L('Brushed steel', 'steel', '#c3c7ca');
 const GLOSS_WHITE = L('White', 'gloss', '#f4f3f0'), GLOSS_BLACK = L('Black', 'gloss', '#26272a');
 const MARBLE = L('Marble', 'marble', '#ebe9e5');
-const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')];
+const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')], WOODS_TEAK = [...WOODS, TEAK];
 const COLUMN = [OAK, WALNUT, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
 const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
@@ -57,17 +57,18 @@ const LOOKS: Record<string, Look[]> = {
   'sofa-bed': [L('Blue-grey wool', 'wool', '#6f7f8f'), OAT, GREY_WOOL, L('Forest velvet', 'velvet', '#35574a'), COGNAC],
   'sofa-corner': COUCH_L, 'sofa-chaise-left': COUCH_L, 'sofa-chaise-right': COUCH_L,
   armchair: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
+  'lounge-chair': [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE],
   'office-chair': [L('Charcoal wool', 'wool', '#3b3d41'), GREY_WOOL, OAT, BLACK_LEATHER, COGNAC],
   stool: [L('Black leather', 'leather', '#3b3d41'), COGNAC, GREY_WOOL, OAK, BLACK_OAK],
   rug: RUGS, 'rug-round': [L('Sand wool', 'wool', '#c7b9a3'), RUGS[1], L('Grey wool', 'wool', '#9a9b9c'), RUGS[2], RUGS[4]],
   'bed-double': BEDDING, 'bed-single': [BEDDING[3], BEDDING[0], BEDDING[1], BEDDING[2], BEDDING[4]], 'bed-wall': [BEDDING[1], BEDDING[0], BEDDING[2], BEDDING[3], BEDDING[4]],
   'bunk-bed': [L('Light ash', 'light', '#d9bd95'), OAK, WHITE, L('Dusty blue', 'paint', '#7f97a8')],
-  'coffee-table': [...WOODS.slice(0, 4), MARBLE], 'coffee-round': [...WOODS.slice(0, 4), MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE], 'dining-wall': [...WOODS, MARBLE],
+  'coffee-table': [...WOODS.slice(0, 4), TEAK, MARBLE], 'coffee-oval': [WALNUT, TEAK, OAK, BLACK_OAK, MARBLE], 'coffee-round': [...WOODS.slice(0, 4), TEAK, MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE], 'dining-wall': [...WOODS, MARBLE],
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
   column: COLUMN, 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
-  'stairs-l': WOODS, 'stairs-u': WOODS, 'stairs-spiral': [...WOODS, BLACK_METAL],
-  chair: WOODS, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS, bookshelf: WOODS, 'shoe-rack': WOODS, 'coat-hooks': WOODS, stairs: WOODS,
-  'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE],
+  'stairs-l': WOODS_TEAK, 'stairs-u': WOODS_TEAK, 'stairs-spiral': [...WOODS, BLACK_METAL],
+  chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
+  'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE, TEAK], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE, TEAK],
   dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: ROBE, 'wardrobe-corner': ROBE, 'wardrobe-angled': ROBE, vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
   'kitchen-run': KITCHEN, 'kitchen-tall': COUNTER, island: KITCHEN, 'utility-counter': COUNTER,
   'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-fridge': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
@@ -80,15 +81,15 @@ const LOOKS: Record<string, Look[]> = {
   pendant: [L('Opal glass', 'opal', '#f4f1ea'), BRASS, L('Black', 'black-metal', '#2a2b2e'), L('Sage enamel', 'gloss', '#8f9c86')], 'floor-lamp': SHADE,
   radiator: [L('White', 'paint', '#f6f5f2'), L('Anthracite', 'paint', '#3c3f43'), L('Sand', 'paint', '#cdbfa9')], 'wood-stove': [L('Cast iron', 'iron', '#26272a'), L('Grey soapstone', 'stone', '#8b8c89'), L('White', 'gloss', '#efede8')],
   plant: [L('Sand clay', 'clay', '#c9b9a2'), L('Terracotta', 'clay', '#b5694a'), L('White glaze', 'ceramic', '#f3f1ec'), L('Concrete', 'concrete', '#b5b3ae'), L('Basket', 'wicker', '#b48a52')],
-  'cube-shelf': [WHITE, OAK, WALNUT, PALE, BLACK_OAK], 'shelf-system': WOODS, 'floating-shelf': WOODS, 'picture-ledge': [L('White', 'paint', '#f3f2ee'), L('Black', 'paint', '#26272a'), OAK, WALNUT],
-  'console-table': WOODS, 'side-table': WOODS, 'tray-table': [L('Dark green', 'paint', '#2c4438'), L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a'), BRASS], trolley: [L('White', 'paint', '#f1f0ec'), L('Black', 'paint', '#26272a'), L('Sage', 'paint', '#97a38c')],
+  'cube-shelf': [WHITE, OAK, WALNUT, PALE, BLACK_OAK], 'shelf-system': WOODS_TEAK, 'floating-shelf': WOODS_TEAK, 'picture-ledge': [L('White', 'paint', '#f3f2ee'), L('Black', 'paint', '#26272a'), OAK, WALNUT],
+  'console-table': WOODS_TEAK, 'side-table': WOODS_TEAK, 'tray-table': [L('Dark green', 'paint', '#2c4438'), L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a'), BRASS], trolley: [L('White', 'paint', '#f1f0ec'), L('Black', 'paint', '#26272a'), L('Sage', 'paint', '#97a38c')],
   pouf: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
   'table-lamp': [L('Cream ceramic', 'ceramic', '#e4dccb'), L('Terracotta', 'clay', '#b5694a'), L('Sage glaze', 'ceramic', '#8f9c86'), L('Black', 'clay', '#2b2b2d'), BRASS], 'dome-lamp': PENDANTS, 'reading-lamp': [BLACK_METAL, BRASS, L('White', 'paint', '#f1f0ec')],
   'wall-lamp': [BRASS, BLACK_METAL, CHROME], 'pendant-globe': PENDANTS, 'pendant-woven': [L('Natural', 'wicker', '#b48a52'), L('Black', 'paint', '#2a2724'), L('White', 'paint', '#efece4')], 'pendant-linear': [BLACK_METAL, BRASS, L('White', 'paint', '#f1f0ec')],
   'ceiling-lamp': [BRASS, L('White', 'paint', '#f1f0ec'), BLACK_METAL, OAK], 'ceiling-spot': [L('White', 'paint', '#f1f0ec'), BLACK_METAL, BRASS], 'spot-bar': [BLACK_METAL, L('White', 'paint', '#f1f0ec'), BRASS],
   'led-strip': [L('White', 'paint', '#e9e8e4'), BLACK_METAL], 'ceiling-fan': [OAK, WALNUT, BLACK_OAK, L('White', 'paint', '#f1f0ec')],
   'wall-art': FRAME, 'gallery-wall': FRAME, 'mirror-round': RIM, 'mirror-tall': RIM, 'wall-clock': [L('White', 'paint', '#f2f0ea'), OAK, BRASS, BLACK_METAL],
-  'slat-panel': WOODS, curtains: [L('Natural linen', 'linen', '#ddd3c1'), L('White sheer', 'shade', '#faf8f3'), L('Sage linen', 'linen', '#98a28d'), L('Rust linen', 'linen', '#b0694c'), L('Grey linen', 'linen', '#8e8f8f'), L('Charcoal linen', 'linen', '#47484a')],
+  'slat-panel': WOODS_TEAK, curtains: [L('Natural linen', 'linen', '#ddd3c1'), L('White sheer', 'shade', '#faf8f3'), L('Sage linen', 'linen', '#98a28d'), L('Rust linen', 'linen', '#b0694c'), L('Grey linen', 'linen', '#8e8f8f'), L('Charcoal linen', 'linen', '#47484a')],
   'plant-palm': POTS, 'plant-strelitzia': POTS, 'plant-olive': POTS, 'plant-small': POTS, 'floor-vase': VASES, vase: VASES, 'vase-twigs': VASES,
   'fruit-bowl': [WALNUT, OAK, L('White', 'ceramic', '#f3f1ec'), MARBLE], candles: [BRASS, BLACK_METAL, CHROME], tray: [WALNUT, OAK, BLACK_OAK, MARBLE], beads: [L('Light wood', 'light', '#d9bd95'), WALNUT, L('White', 'paint', '#eeebe4')],
   sculpture: [L('Sandstone', 'clay', '#e2dacb'), L('Terracotta', 'clay', '#b5694a'), L('Black', 'clay', '#2b2b2d'), BRASS], jars: VASES, 'cutting-boards': [OAK, WALNUT, PALE],
@@ -110,7 +111,7 @@ const baseKind = (kind: string) => { const like = myItem(kind)?.like; return lik
 export const looksFor = (kind: string): Look[] => (isBike(kind) ? [] : LOOKS[baseKind(kind)] ?? []);
 
 const byFinish: Record<WoodFinish, Surface> = { oak: 'oak', light: 'light', walnut: 'walnut', 'white-oak': 'white-oak', black: 'black-oak', white: 'paint' };
-const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak']);
+const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak', 'teak']);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The finish an item has now; null for a colour of its own, from an older design or an interior style. */
@@ -127,7 +128,7 @@ export function currentLook(f: Furniture): Look | null {
 }
 
 const TEX: Partial<Record<Surface, string>> = {
-  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
+  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-walnut', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
   knit: 'knit', jute: 'wicker', marble: 'marble', steel: 'steel', concrete: 'concrete', wicker: 'wicker',
 };
 const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'glass', 'black-metal']);

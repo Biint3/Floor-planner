@@ -10,13 +10,13 @@ import { baseKind, shopItem } from './shops';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
 const SEAT: Record<string, number> = {
-  sofa: 0.45, 'sofa-bed': 0.45, 'sofa-corner': 0.45, 'sofa-chaise-left': 0.45, 'sofa-chaise-right': 0.45, armchair: 0.44, 'dining-bench': 0.45, chair: 0.45, stool: 0.73,
+  sofa: 0.45, 'sofa-bed': 0.45, 'sofa-corner': 0.45, 'sofa-chaise-left': 0.45, 'sofa-chaise-right': 0.45, armchair: 0.44, 'lounge-chair': 0.41, 'dining-bench': 0.45, chair: 0.45, stool: 0.73,
   'bed-double': 0.55, 'bed-single': 0.5, 'bed-wall': 0.55, pouf: 0.38,
 };
-const TOPS = new Set(['coffee-table', 'coffee-round', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'washer', 'dryer',
+const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'washer', 'dryer',
   'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
 /** Pieces shown with things on them, that can also be shown empty. */
-const STYLED = new Set(['coffee-table', 'coffee-round', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'bookshelf',
+const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'bookshelf',
   'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
 
 const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like && DEF[like] ? like : baseKind(kind); };

@@ -11,7 +11,8 @@ import { baseOf, hostOf, local, near, standsOn, surfacesOf, toRoom, type Board }
 export interface Sight { x: number; y: number; up: number; dx: number; dy: number; du: number }
 export interface Spot { x: number; y: number; z: number; rot: number; on: Furniture | null }
 
-const ROUND = new Set(['dining-round', 'coffee-round', 'side-table', 'tray-table', 'pouf']);
+/** Round and oval tops. */
+const ROUND = new Set(['dining-round', 'coffee-round', 'coffee-oval', 'side-table', 'tray-table', 'pouf']);
 /** How far beside a thing at the edge of a board (m) the pointer may aim and still mean it, before the floor is meant. */
 const REACH = 0.1;
 
@@ -20,7 +21,7 @@ function within(b: Board, host: Furniture, q: Pt, ex: number, ey: number): Pt | 
   const fit = (v: number, a: number, z: number, half: number) => { const m = Math.min(half, (z - a) / 2); return Math.max(a + m, Math.min(z - m, v)); };
   let p = { x: fit(q.x, b.x0, b.x1, ex / 2), y: fit(q.y, b.y0, b.y1, ey / 2) };
   if (ROUND.has(baseKind(host.kind))) {
-    const R = Math.max(0.01, Math.min(host.w, host.d) / 2 - Math.min(ex, ey) / 2), r = Math.hypot(q.x, q.y), k = r > R ? R / r : 1;
+    const k = 1 / Math.max(1, Math.hypot(q.x / Math.max(0.01, (host.w - ex) / 2), q.y / Math.max(0.01, (host.d - ey) / 2)));
     p = { x: q.x * k, y: q.y * k };
   }
   const shape = footprint(host.kind, host.w, host.d);

@@ -12,7 +12,7 @@ const KR_PER_EURO = 7.46;
 type Grows = 'w' | 'area';
 const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   sofa: [3000, 9000, 'w'], 'sofa-bed': [2700, 8000, 'w'], 'sofa-corner': [6000, 16000, 'w'], 'sofa-chaise-left': [4500, 13000, 'w'], 'sofa-chaise-right': [4500, 13000, 'w'],
-  armchair: [1300, 4500], 'coffee-table': [500, 2500], 'coffee-round': [500, 2500], rug: [1000, 3500, 'area'], 'rug-round': [600, 2200, 'area'],
+  armchair: [1300, 4500], 'coffee-table': [500, 2500], 'coffee-round': [500, 2500], 'coffee-oval': [1200, 6000], 'lounge-chair': [2000, 9000], rug: [1000, 3500, 'area'], 'rug-round': [600, 2200, 'area'],
   'tv-unit': [900, 3000, 'w'], sideboard: [1300, 5000, 'w'], bookshelf: [500, 2000, 'w'], 'floor-lamp': [250, 1200], pendant: [250, 1500], plant: [200, 800],
   projector: [3000, 9000], 'projector-ceiling': [3000, 9000], 'projector-screen': [800, 3000], 'wood-stove': [8000, 20000], radiator: [1000, 3000, 'w'],
   'dining-table': [2000, 6000, 'w'], 'dining-round': [1500, 5000, 'w'], 'dining-wall': [1000, 3500, 'w'], chair: [350, 1200], 'dining-bench': [500, 1800, 'w'], stool: [400, 1200],
