@@ -15,6 +15,7 @@ import {
 } from './model';
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
+import { pathsFrom, pushOut, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
 import { isStairs, isStructure } from './structure';
@@ -182,7 +183,14 @@ export class ThreeView {
   private walkPos = new THREE.Vector3();
   /** Height of the floor being walked on: above 0 there is no way out onto the land. */
   private walkElev = 0;
-  private colliders: { a: Pt; b: Pt; r: number }[] = [];
+  private colliders: Bar[] = [];
+  /** The stairs one can take from this floor, and where one is on them. */
+  private paths: StairPath[] = [];
+  private climbing: { path: StairPath; on: OnStairs } | null = null;
+  /** The height the eyes are moving to, while on stairs or just off them. */
+  private walkY: number | null = null;
+  /** The floor was changed by walking there: its light comes in without going dark or even first. */
+  private passing = false;
   private lastT = 0;
   private dragLook: { x: number; y: number } | null = null;
   onRoomsChanged: ((rooms: Room[]) => void) | null = null;
@@ -361,7 +369,7 @@ export class ThreeView {
     const dt = Math.min(0.05, (now - this.lastT) / 1000);
     this.lastT = now;
     // walking: move while a key is held or the view is being turned
-    if (this.mode === 'walk') { if (this.keys.size || this.dragLook) { this.stepWalk(dt); this.lastMotion = now; } } else this.controls.update();
+    if (this.mode === 'walk') { if (this.keys.size || this.dragLook || this.walkY !== null) { this.stepWalk(dt); this.lastMotion = now; } } else this.controls.update();
     if (this.held) return;
     // while something moves, draw plain frames without the costly passes; then one with ambient occlusion and
     // glow; then, as long as nothing changes, build up the picture with real soft shadows (accumulate.ts)
@@ -412,6 +420,12 @@ export class ThreeView {
       }
     }
     this.invalidate();
+  }
+
+  /** A view that is framed anew when any of this changes. */
+  private viewKey(floor: number): string {
+    const ui = store.ui, p = store.project, mode = ui.view;
+    return `${mode}|${floor}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ''}`;
   }
 
   rebuild() {
@@ -468,7 +482,7 @@ export class ThreeView {
     this.applyHour(ui.hour);
 
     if (mode === 'walk') this.buildColliders(store.floor);
-    const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ''}`;
+    const key = this.viewKey(ui.floorIndex);
     if (key !== this.framedKey) { this.frame(); this.framedKey = key; void this.unveil(key); }
     else if (moved) void this.unveil(key); // another place seen from where one stands: its materials first
   }
@@ -911,7 +925,7 @@ export class ThreeView {
         sky: open ? { up: [k, k, k], horizon: [k * 0.9, k * 0.9, k * 0.9], ground: [k * 0.5, k * 0.48, k * 0.45] } : { up: [k * 0.7, k * 0.82, k], horizon: [k * 1.25, k * 1.22, k * 1.15], ground: [k * 0.34, k * 0.36, k * 0.24] },
         rooms: open ? null : shown.flatMap(({ f }) => f.rooms.map((r) => r.poly.map((q): [number, number] => [q.x, q.y]))),
         adapt: open ? 0.6 : 0.62, target: open ? 2 : 3.7 - night * 1.4, lampPower: 0.3 + night * 0.7,
-      }, key);
+      }, key, this.passing);
       if (this.home.ready) this.reflect();
     };
     clearTimeout(this.homeTimer);
@@ -992,7 +1006,11 @@ export class ThreeView {
       const r = f.rooms.find((x) => x.type === 'entry') ?? f.rooms.find((x) => x.type === 'hall') ?? largestRoom(f);
       const c = r ? polyMiddle(r.poly) : { x: cx, y: cz };
       this.walkElev = elev;
-      this.walkPos.set(c.x, elev + EYE, c.y);
+      this.climbing = null; this.walkY = null; this.passing = false;
+      // not in the opening of stairs
+      const well = wellsIn(store.project, store.project.floors.indexOf(f)).find((w) => pointInPoly(c, w.poly));
+      const at = well ? well.poly.map((q) => ({ x: q.x + (q.x - well.stairs.x) * 0.5, y: q.y + (q.y - well.stairs.y) * 0.5 })).find((q) => f.rooms.some((k) => pointInPoly(q, k.poly))) ?? c : c;
+      this.walkPos.set(at.x, elev + EYE, at.y);
       this.yaw = 0; this.pitch = 0;
       this.applyWalkCamera();
     }
@@ -1450,25 +1468,27 @@ export class ThreeView {
   }
 
   private buildColliders(f: Floor) {
-    this.colliders = [];
-    for (const w of f.walls) {
-      const L = wallLen(w), d = wallDir(w);
-      const { spans, holes } = wallSolidSpans(f, w);
-      const segs: [number, number][] = [...spans];
-      for (const h of holes) if (h.o.kind === 'window') segs.push([h.s, h.e]);
-      for (const [s0, s1] of segs) {
-        this.colliders.push({ a: { x: w.a.x + d.x * s0, y: w.a.y + d.y * s0 }, b: { x: w.a.x + d.x * s1, y: w.a.y + d.y * s1 }, r: w.thickness / 2 });
-      }
-      void L;
-    }
-    // you can walk under and onto stairs, but not into the opening they come up through
-    for (const fu of [...f.furniture.filter((x) => !x.kind.startsWith('rug') && !isStairs(x.kind) && !standsOn(x.kind)), ...wellsIn(store.project, store.project.floors.indexOf(f)).map((w) => w.stairs)]) {
+    const at = store.project.floors.indexOf(f);
+    this.paths = pathsFrom(store.project, at);
+    // something on the stairs changed while one stands on them
+    if (this.climbing) { const path = this.paths.find((k) => k.stairs.id === this.climbing!.path.stairs.id); if (path) this.climbing.path = path; else { this.climbing = null; this.walkY = EYE + this.walkElev; } }
+    this.colliders = [...wallBars(f), ...this.paths.flatMap((k) => (k.i === at ? k.under() : k.edges()))];
+    for (const fu of f.furniture) {
+      if (fu.kind.startsWith('rug') || isStairs(fu.kind) || standsOn(fu.kind)) continue;
       const r = Math.min(fu.w, fu.d) / 2;
       const a = (fu.rot * Math.PI) / 180;
       const along = Math.max(fu.w, fu.d) / 2 - r;
       const dx = fu.w >= fu.d ? Math.cos(a) : -Math.sin(a), dy = fu.w >= fu.d ? Math.sin(a) : Math.cos(a);
       this.colliders.push({ a: { x: fu.x - dx * along, y: fu.y - dy * along }, b: { x: fu.x + dx * along, y: fu.y + dy * along }, r: r * 0.85 });
     }
+  }
+
+  /** On the way up or down, the floor one comes to becomes the open one. The camera stays where it is. */
+  private passTo(floor: number) {
+    if (floor === store.ui.floorIndex) return;
+    this.passing = true;
+    this.framedKey = this.viewKey(floor);
+    store.setUI({ floorIndex: floor, selection: null }, 'floor');
   }
 
   private stepWalk(dt: number) {
@@ -1487,23 +1507,40 @@ export class ThreeView {
       const len = Math.hypot(fwd, side);
       const nx = this.walkPos.x + ((fx * fwd + rx * side) / len) * speed;
       const nz = this.walkPos.z + ((fz * fwd + rz * side) / len) * speed;
-      const p = { x: nx, y: nz };
-      const R = 0.22;
-      for (let it = 0; it < 3; it++) {
-        for (const c of this.colliders) {
-          const pr = projectOnSegment(p, c.a, c.b);
-          const min = R + c.r;
-          if (pr.d < min) {
-            const ux = pr.d > 1e-6 ? (p.x - pr.pt.x) / pr.d : 1, uy = pr.d > 1e-6 ? (p.y - pr.pt.y) / pr.d : 0;
-            p.x = pr.pt.x + ux * min; p.y = pr.pt.y + uy * min;
-          }
-        }
-      }
-      // out of the door: up and down with the land, and no further than one can go
-      const y = this.walkElev ? EYE + this.walkElev : this.scenery.walkAt(p.x, p.y);
-      if (y !== null) { this.walkPos.x = p.x; this.walkPos.z = p.y; this.walkPos.y = y; }
+      this.walkTo({ x: nx, y: nz });
+    }
+    if (this.walkY !== null) {
+      // steps are taken smoothly
+      const d = this.walkY - this.walkPos.y;
+      this.walkPos.y += d * Math.min(1, dt * 12);
+      if (Math.abs(d) < 0.003) { this.walkPos.y = this.walkY; this.walkY = null; }
     }
     this.applyWalkCamera();
+  }
+
+  /** Goes to a spot, as far as what stands there lets one, on the floor or on stairs. */
+  private walkTo(to: Pt) {
+    const from = { x: this.walkPos.x, y: this.walkPos.z }, elev = elevations(store.project), floor = store.ui.floorIndex;
+    if (!this.climbing) for (const path of this.paths) {
+      const on = path.enter(path.i === floor ? 'bottom' : 'top', from, to);
+      if (on) { this.climbing = { path, on }; break; }
+    }
+    if (this.climbing) {
+      const { path } = this.climbing, r = path.move(this.climbing.on, to), base = elev[path.i];
+      this.walkPos.x = r.p.x; this.walkPos.z = r.p.y;
+      this.walkY = EYE + base + r.y;
+      if (r.off) { this.climbing = null; this.walkElev = elev[path.i + (r.off === 'top' ? 1 : 0)]; this.passTo(path.i + (r.off === 'top' ? 1 : 0)); return; }
+      this.climbing.on = r;
+      // half way, with some slack so that turning around there does not switch to and fro
+      if (floor === path.i ? r.y > path.height * 0.6 : r.y < path.height * 0.4) this.passTo(floor === path.i ? path.i + 1 : path.i);
+      return;
+    }
+    const p = pushOut(to, this.colliders);
+    // out of the door: up and down with the land, and no further than one can go
+    const y = this.walkElev ? EYE + this.walkElev : this.scenery.walkAt(p.x, p.y);
+    if (y === null) return;
+    this.walkPos.x = p.x; this.walkPos.z = p.y;
+    if (this.walkY === null) this.walkPos.y = y; else this.walkY = y;
   }
 
   screenshot(): string {

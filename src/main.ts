@@ -117,7 +117,7 @@ document.querySelector('#app')!.innerHTML = `
     </div>
     <div class="overlay tool-bar" hidden></div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
-    <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run</div>
+    <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run<span class="walk-stairs"> · walk onto stairs to change floor</span></div>
     <div class="overlay empty-hint" hidden>
       <h3>Start your floor plan</h3>
       <p>Import a plan from a brochure, or draw the walls yourself.</p>
@@ -1801,6 +1801,7 @@ function syncAll(reason: string) {
     chips.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => store.setUI({ interiorRoomId: b.dataset.room! }, 'interior')));
   }
   $('.walk-help').hidden = ui.view !== 'walk';
+  $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();
   else if (ui.selection?.type === 'wall') {
