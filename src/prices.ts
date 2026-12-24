@@ -27,6 +27,12 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   'bike-rack-floor': [500, 1500], 'bike-stand': [100, 300], 'bike-hook-wall': [50, 200], 'bike-rail-wall': [300, 900], 'bike-bracket-wall': [200, 700], 'bike-hoist': [200, 700], 'repair-stand': [600, 2000],
   pegboard: [300, 900, 'w'], 'helmet-rail': [150, 500], 'wall-shelf': [100, 500, 'w'], 'charging-station': [500, 1500], 'floor-pump': [200, 600], 'gear-locker': [1000, 3000, 'w'], 'bike-shelter': [5000, 15000],
   'balcony-bbq': [1500, 6000],
+  'cube-shelf': [400, 1800, 'w'], 'shelf-system': [1500, 9000, 'w'], 'floating-shelf': [80, 500, 'w'], 'picture-ledge': [70, 350, 'w'], 'console-table': [500, 2500, 'w'], 'side-table': [300, 1800], 'tray-table': [100, 600], trolley: [200, 1200], pouf: [300, 1500],
+  'table-lamp': [150, 1200], 'dome-lamp': [150, 2500], 'reading-lamp': [250, 1500], 'wall-lamp': [150, 1000], 'pendant-globe': [200, 1500], 'pendant-woven': [250, 1500], 'pendant-linear': [600, 4000, 'w'],
+  'ceiling-lamp': [150, 1000], 'ceiling-spot': [100, 400], 'spot-bar': [250, 1200, 'w'], 'led-strip': [150, 600, 'w'], 'ceiling-fan': [800, 3000],
+  'wall-art': [100, 800, 'w'], 'gallery-wall': [500, 3000, 'w'], 'mirror-round': [300, 1500, 'w'], 'mirror-tall': [400, 2000, 'w'], 'wall-clock': [80, 700], 'slat-panel': [500, 1500, 'w'], curtains: [300, 2000, 'w'],
+  'plant-palm': [250, 900], 'plant-strelitzia': [250, 900], 'plant-olive': [300, 1200], 'plant-small': [30, 200], 'floor-vase': [250, 1200], vase: [50, 500], 'vase-twigs': [100, 600],
+  'book-stack': [150, 600], 'book-row': [500, 2000, 'w'], 'fruit-bowl': [80, 500], candles: [80, 600], tray: [80, 400], beads: [50, 200], sculpture: [80, 600], jars: [150, 700], 'cutting-boards': [100, 600], cushion: [70, 500], basket: [100, 500],
 };
 
 /** To a round number a person would say: 50s up to a thousand kroner, then hundreds; fives and tens for euros. */

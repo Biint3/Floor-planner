@@ -6,6 +6,9 @@ import { skin,
   picture, pillowGeo, plastic, rng, rod, shade, sub, surfaceGeo, tint, turned, type Mat, type Parent,
 } from './kit';
 
+/** Off while a piece is built that is shown empty (`bare`): tables and shelves then come without these things. */
+export const STYLING = { on: true };
+
 const SPINES = ['#b8483a', '#2f4a62', '#d9b25c', '#e9e2d2', '#4d6b52', '#7a5566', '#d98d5f', '#23262b', '#c9c0ae', '#87a0ad', '#f3efe6', '#a33d35', '#54606b', '#e3d4b8'];
 
 /** One book standing with its spine to +z, underside at y. */
@@ -19,6 +22,7 @@ export function book(g: Parent, t: number, h: number, d: number, i: number, x: n
 }
 /** A row of books along x from x0 to x1, with a gap or a leaning one here and there. */
 export function books(g: Parent, x0: number, x1: number, y: number, z: number, maxH: number, d: number, seed: number) {
+  if (!STYLING.on) return;
   const r = rng(seed);
   let x = x0, i = Math.floor(r() * 14);
   while (x < x1 - 0.03) {
@@ -31,6 +35,7 @@ export function books(g: Parent, x0: number, x1: number, y: number, z: number, m
 }
 /** Books lying flat, one on the other. */
 export function stack(g: Parent, x: number, y: number, z: number, n = 3, seed = 1, w = 0.24, d = 0.17) {
+  if (!STYLING.on) return y;
   const r = rng(seed);
   for (let i = 0; i < n; i++) {
     const t = 0.014 + r() * 0.018, k = 1 - i * 0.08, b = sub(g, x, y, z, (r() - 0.5) * 0.4);
@@ -43,12 +48,13 @@ export function stack(g: Parent, x: number, y: number, z: number, n = 3, seed = 
   return y;
 }
 
-export const vase = (g: Parent, x: number, y: number, z: number, h: number, m: Mat = ceramic(), k = 1) => turned(g, [
+export const vase = (g: Parent, x: number, y: number, z: number, h: number, m: Mat = ceramic(), k = 1) => STYLING.on && turned(g, [
   [0, 0], [0.032 * k, 0], [0.05 * k, h * 0.12], [0.062 * k, h * 0.36], [0.05 * k, h * 0.62], [0.024 * k, h * 0.84], [0.022 * k, h * 0.93], [0.031 * k, h], [0.027 * k, h], [0.018 * k, h * 0.92], [0.018 * k, h * 0.7], [0, h * 0.68],
 ], m, x, y, z, 36);
 
 /** Bare or leafy twigs out of a vase. */
 export function twigs(g: Parent, x: number, y: number, z: number, h: number, seed = 5, leafy = true) {
+  if (!STYLING.on) return;
   const r = rng(seed);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + r(), s = h * (0.16 + r() * 0.24), hh = h * (0.7 + r() * 0.3);
@@ -64,9 +70,11 @@ export function twigs(g: Parent, x: number, y: number, z: number, h: number, see
 }
 
 export function bowl(g: Parent, r: number, h: number, m: Mat, x: number, y: number, z: number) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0.003], [r * 0.42, 0], [r * 0.46, h * 0.06], [r * 0.8, h * 0.45], [r, h], [r - 0.006, h], [r * 0.78, h * 0.5], [r * 0.4, h * 0.14], [0, h * 0.1]], m, x, y, z, 40);
 }
 export function fruit(g: Parent, x: number, y: number, z: number, r = 0.09) {
+  if (!STYLING.on) return;
   const cols = ['#c9442f', '#e0a32e', '#d8642a', '#7fa83c', '#c9442f', '#e0a32e'];
   for (let i = 0; i < 6; i++) {
     const a = i * 1.26, k = i === 5 ? 0 : 1, f = add(g, new THREE.SphereGeometry(0.036, 18, 12), paint(cols[i], 0.42), x + Math.cos(a) * r * 0.52 * k, y + (k ? 0 : 0.034), z + Math.sin(a) * r * 0.52 * k);
@@ -75,12 +83,14 @@ export function fruit(g: Parent, x: number, y: number, z: number, r = 0.09) {
   }
 }
 export function mug(g: Parent, x: number, y: number, z: number, col = '#e9e4da', a = 0.6) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [0.034, 0], [0.039, 0.006], [0.04, 0.088], [0.037, 0.088], [0.036, 0.012], [0, 0.01]], ceramic(col), x, y, z, 28);
   disc(g, 0.0355, 0.002, paint('#3b2415', 0.25), x, y + 0.07, z, 24);
   const c = Math.cos(a), s = Math.sin(a);
   bar(g, [[0.038, 0.07], [0.062, 0.066], [0.064, 0.036], [0.038, 0.022]].map(([q, h]) => [x + c * q, y + h, z + s * q]), 0.0045, ceramic(col), { seg: 14, round: 8 });
 }
 export function candle(g: Parent, x: number, y: number, z: number, h = 0.12) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [0.042, 0], [0.042, 0.006], [0.012, 0.012], [0.012, 0.03], [0.017, 0.034], [0, 0.034]], brass(), x, y, z, 28);
   disc(g, 0.011, h, paint('#f4eee0', 0.55), x, y + 0.03, z, 16);
   rod(g, [x, y + 0.03 + h, z], [x + 0.001, y + 0.042 + h, z], 0.0008, paint('#222'));
@@ -132,6 +142,7 @@ export function fig(g: Parent, w: number, h: number, seed = 7) {
 }
 /** Small trailing or bushy plant in a pot of radius r. */
 export function shelfPlant(g: Parent, x: number, y: number, z: number, r = 0.055, seed = 3, col = '#e6dfd2') {
+  if (!STYLING.on) return;
   const c = sub(g, x, y, z), q = rng(seed), y0 = pot(c, r, r * 1.7, clay(col));
   for (let i = 0; i < 26; i++) {
     const a = i * 2.4, len = r * (1.5 + q() * 1.1), up = 0.35 + (i / 26) * 1.1;
@@ -142,6 +153,7 @@ export function shelfPlant(g: Parent, x: number, y: number, z: number, r = 0.055
 
 /** Table lamp: turned base and a linen shade with its bulb. */
 export function tableLamp(g: Parent, x: number, y: number, z: number, h = 0.4, base: Mat = ceramic('#d9d2c4')) {
+  if (!STYLING.on) return;
   const bh = h * 0.55, R = h * 0.3;
   turned(g, [[0, 0], [0.055, 0], [0.06, 0.008], [0.066, bh * 0.32], [0.045, bh * 0.72], [0.014, bh * 0.92], [0.01, bh], [0, bh]], base, x, y, z, 36);
   rod(g, [x, y + bh, z], [x, y + h * 0.72, z], 0.005, brass());

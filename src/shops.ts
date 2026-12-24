@@ -7,6 +7,7 @@
 
 import type { FurnitureDef } from './furniture';
 import { robeSymbol } from './robeshape';
+import { SHOP_HOME } from './shop-home';
 
 /** The countries that prices are kept for. */
 export type Country = 'dk' | 'es' | 'ee';
@@ -34,6 +35,8 @@ export interface ShopItem extends FurnitureDef {
   pack?: number;
   /** An extendable piece: every position it can stand in, from closed to fully extended (w and d are the closed one). */
   positions?: { name: string; w: number; d: number }[];
+  /** Heights of its shelf boards above its underside, where they are not those of the piece it is `like` (surfaces.ts). */
+  boards?: number[];
   /** Finish as the shop names it. */
   finish: string;
   /** Anything worth knowing about the size, such as an adjustable height. */
@@ -127,6 +130,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     note: 'IKEA sells it with the long side on the left as you face the corner; check in its PAX planner before you count on the other way round. 201 cm high, also sold in 236 cm. Handles are sold separately.',
     symbol: (w, d) => robeSymbol(false, w, d),
   },
+  ...SHOP_HOME,
 ];
 
 const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
