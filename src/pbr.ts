@@ -61,6 +61,10 @@ export const PBR: Record<string, PbrSet> = {
 
 const BASE = `${import.meta.env.BASE_URL}tex/`;
 const loader = new THREE.TextureLoader();
+/** Decodes pictures off the page's own thread, so handing one to the graphics card takes 5 ms instead of 80. The decoded
+ *  pictures stay in memory (4 MB each), so only where there is plenty; browsers that don't tell use the plain loader. */
+const roomy = ((navigator as { deviceMemory?: number }).deviceMemory ?? 0) >= 8 && 'createImageBitmap' in globalThis;
+const bitmaps = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' });
 const maps = new Map<string, { c: THREE.Texture; n: THREE.Texture | null; r: THREE.Texture; ok: Promise<boolean> }>();
 let pending = 0;
 /** Some materials still show their plain stand-in. */
@@ -73,7 +77,13 @@ export async function pbrReady(): Promise<void> {
 function load(file: string, srgb: boolean, size: number, turn = false): { tex: THREE.Texture; ok: Promise<boolean> } {
   let done!: (v: boolean) => void;
   const ok = new Promise<boolean>((r) => (done = r));
-  const tex = loader.load(`${BASE}${file}.webp`, () => done(true), undefined, () => done(false));
+  const url = `${BASE}${file}.webp`;
+  let tex: THREE.Texture;
+  if (roomy) {
+    const t = tex = new THREE.Texture();
+    t.flipY = false; // the loader has turned it already
+    bitmaps.load(url, (b) => { t.image = b; t.needsUpdate = true; done(true); }, undefined, () => done(false));
+  } else tex = loader.load(url, () => done(true), undefined, () => done(false));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / size, 1 / size);
   if (turn) tex.rotation = Math.PI / 2;

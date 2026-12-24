@@ -37,7 +37,8 @@ import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, s
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
 import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
-import { ThreeView } from './three-view';
+import { modelAhead } from './three-furniture';
+import { SKY, ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers } from './live';
 import { livePointers } from './live-ui';
@@ -1794,4 +1795,11 @@ if (!EMBED) {
 }
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
+// 3D is usually looked at next: once the plan stands, get its pieces and sky ready while nothing else happens
+const saver = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+if (!EMBED && !saver && 'requestIdleCallback' in window) void spritesReady().then(() => {
+  if (three) return;
+  void fetch(SKY).then((r) => r.arrayBuffer()).catch(() => {});
+  modelAhead(store.floor.furniture, store.floor.height, () => !three);
+});
 (window as unknown as { fp: unknown }).fp = { store, plan, spritesIdle, pbrReady, get three() { return three; } };
