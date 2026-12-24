@@ -16,12 +16,20 @@ function likeThis(o: Opening, ext: boolean): Opening[] {
   return store.project.floors.flatMap((f) => f.openings.filter((x) => x !== o && familyOf(x.kind) === familyOf(o.kind) && !!f.walls.find((w) => w.id === x.wallId)?.exterior === ext));
 }
 /** The ways a door can open: hinge (or sliding) end and side of the wall. */
-function ways(o: Opening): { hinge: 'a' | 'b'; side: 1 | -1 }[] {
+export function ways(o: Opening): { hinge: 'a' | 'b'; side: 1 | -1 }[] {
   const all = ([1, -1] as const).flatMap((side) => (['a', 'b'] as const).map((hinge) => ({ hinge, side })));
   const wide = o.kind === 'double' || (o.kind === 'folding' && o.width - 0.08 > 1.2);
   return wide ? all.filter((x) => x.hinge === 'a') : o.kind === 'pocket' ? all.filter((x) => x.side === 1) : familyOf(o.kind) === 'leaf' ? all : [];
 }
 const isWay = (o: Opening, x: { hinge: 'a' | 'b'; side: 1 | -1 }, all: number) => (all === 2 && o.kind !== 'pocket' ? true : (o.hinge ?? 'a') === x.hinge) && (o.kind === 'pocket' || (o.side ?? 1) === x.side);
+
+/** The next way a door can open: the other end, then the other side. */
+export function nextWay(o: Opening) {
+  const all = ways(o);
+  if (all.length < 2) return;
+  const x = all[(all.findIndex((y) => isWay(o, y, all.length)) + 1) % all.length];
+  o.hinge = x.hinge; o.side = x.side;
+}
 
 export function openingPanel(f: Floor, w: Wall, o: Opening, head: (t: string) => string): string {
   const ext = !!w.exterior, t = typeOf(o.kind), fam = familyOf(o.kind), H = f.height;
