@@ -121,23 +121,29 @@ export interface Ground {
   height: (x: number, z: number) => number;
   look: (x: number, z: number, h: number, slope: number) => Spot;
   radius: number;
+  /** Up to here (m) the ground is drawn finely, for narrow streams and steep banks. */
+  fine?: number;
   colors?: { sand?: string; rock?: string; soil?: string };
 }
 
-const RINGS = 92, SPOKES = 176;
 /** Rings around the home, close together near it and wide apart far away. */
-const ringAt = (k: number, radius: number) => radius * Math.pow(k / RINGS, 2.15);
+interface Grid { rings: number; spokes: number; at: (k: number) => number }
+function gridOf({ radius, fine }: Ground): Grid {
+  if (!fine) return { rings: 92, spokes: 176, at: (k) => radius * Math.pow(k / 92, 2.15) };
+  const near = 92, rings = 118;
+  return { rings, spokes: 264, at: (k) => (k <= near ? fine * Math.pow(k / near, 1.12) : fine * Math.pow(radius / fine, (k - near) / (rings - near))) };
+}
 
 /** The grid all of the ground and water is drawn on. */
-function rings(radius: number): { x: number; z: number }[] {
+function rings({ rings, spokes, at }: Grid): { x: number; z: number }[] {
   const out = [{ x: 0, z: 0 }];
-  for (let k = 1; k <= RINGS; k++) for (let s = 0; s < SPOKES; s++) { const a = ((s + (k % 2) / 2) / SPOKES) * Math.PI * 2, r = ringAt(k, radius); out.push({ x: Math.cos(a) * r, z: Math.sin(a) * r }); }
+  for (let k = 1; k <= rings; k++) for (let s = 0; s < spokes; s++) { const a = ((s + (k % 2) / 2) / spokes) * Math.PI * 2, r = at(k); out.push({ x: Math.cos(a) * r, z: Math.sin(a) * r }); }
   return out;
 }
-function ringFaces(): number[] {
-  const ix: number[] = [], at = (k: number, s: number) => (k ? 1 + (k - 1) * SPOKES + ((s + SPOKES) % SPOKES) : 0);
-  for (let s = 0; s < SPOKES; s++) ix.push(0, at(1, s + 1), at(1, s));
-  for (let k = 1; k < RINGS; k++) for (let s = 0; s < SPOKES; s++) {
+function ringFaces({ rings, spokes }: Grid): number[] {
+  const ix: number[] = [], at = (k: number, s: number) => (k ? 1 + (k - 1) * spokes + ((s + spokes) % spokes) : 0);
+  for (let s = 0; s < spokes; s++) ix.push(0, at(1, s + 1), at(1, s));
+  for (let k = 1; k < rings; k++) for (let s = 0; s < spokes; s++) {
     // every other ring is turned by half a step
     if (k % 2) ix.push(at(k, s), at(k, s + 1), at(k + 1, s + 1), at(k, s), at(k + 1, s + 1), at(k + 1, s));
     else ix.push(at(k, s), at(k, s + 1), at(k + 1, s), at(k, s + 1), at(k + 1, s + 1), at(k + 1, s));
@@ -146,7 +152,7 @@ function ringFaces(): number[] {
 }
 
 export function groundMesh(g: Ground, shade: (x: number, z: number) => number): THREE.Mesh {
-  const at = rings(g.radius), pos = new Float32Array(at.length * 3), uv = new Float32Array(at.length * 2), col = new Float32Array(at.length * 3), splat = new Float32Array(at.length * 3);
+  const grid = gridOf(g), at = rings(grid), pos = new Float32Array(at.length * 3), uv = new Float32Array(at.length * 2), col = new Float32Array(at.length * 3), splat = new Float32Array(at.length * 3);
   at.forEach(({ x, z }, i) => {
     const h = g.height(x, z), e = 0.4 + Math.hypot(x, z) * 0.01;
     const slope = Math.hypot(g.height(x + e, z) - h, g.height(x, z + e) - h) / e, s = g.look(x, z, h, slope), k = shade(x, z);
@@ -156,7 +162,7 @@ export function groundMesh(g: Ground, shade: (x: number, z: number) => number): 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('splat', new THREE.BufferAttribute(splat, 3));
-  geo.setIndex(ringFaces()); geo.computeVertexNormals();
+  geo.setIndex(ringFaces(grid)); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, groundMaterial(g.colors ?? {}));
   m.receiveShadow = true;
   m.renderOrder = 3; // after the house and the trees, so that what they hide is not coloured in
@@ -210,13 +216,13 @@ function ripples(): THREE.DataTexture {
 
 /** Water at height `y` wherever the ground is lower, clear at the edge and dark where it is deep. */
 export function waterMesh(g: Ground, y: number, deep = '#1d4654', shallow = '#5f8d86'): THREE.Mesh {
-  const at = rings(g.radius), pos: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], d = C(deep), s = C(shallow), depth = at.map(({ x, z }) => y - g.height(x, z));
+  const grid = gridOf(g), at = rings(grid), pos: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], d = C(deep), s = C(shallow), depth = at.map(({ x, z }) => y - g.height(x, z));
   at.forEach(({ x, z }, i) => {
     const k = step(0, 2.6, depth[i]);
     pos.push(x, y, z); uv.push(x, z); nor.push(0, 1, 0);
     col.push(mix(s.r, d.r, k), mix(s.g, d.g, k), mix(s.b, d.b, k), mix(0.12, 0.97, step(-0.1, 1.1, depth[i])));
   });
-  const all = ringFaces(), ix: number[] = [];
+  const all = ringFaces(grid), ix: number[] = [];
   for (let i = 0; i < all.length; i += 3) if (Math.max(depth[all[i]], depth[all[i + 1]], depth[all[i + 2]]) > -0.05) ix.push(all[i], all[i + 1], all[i + 2]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -333,18 +339,18 @@ function limb(m: Mass, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: numbe
   m.add(g, C(color), new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), V(1, 1, 1)));
 }
 
-export type Tree = 'oak' | 'birch' | 'pine' | 'spruce' | 'bush';
+export type Tree = 'oak' | 'willow' | 'birch' | 'pine' | 'spruce' | 'bush';
 export type Tuft = 'grass' | 'reeds';
 interface Shape { leaves: THREE.BufferGeometry; wood?: THREE.BufferGeometry; /** Its height as modelled (m). */ h: number }
 
 /** A crown of leaf cards over a few balls, on a trunk with limbs. */
-function leafy(r: Dice, h: number, balls: [number, number, number, number][], cards: number, size: number, bark: string, girth: number): Shape {
+function leafy(r: Dice, h: number, balls: [number, number, number, number][], cards: number, size: number, bark: string, girth: number, light = 1): Shape {
   const c = new Cards(), w = new Mass(), mid = V(0, balls.reduce((s, b) => s + b[1], 0) / balls.length - h * 0.08, 0), top = Math.max(...balls.map((b) => b[1] + b[3])), low = Math.min(...balls.map((b) => b[1] - b[3]));
   for (let i = 0; i < cards; i++) {
     const [bx, by, bz, br] = balls[i % balls.length], d = V(r.in(-1, 1), r.in(-0.75, 1), r.in(-1, 1)).normalize(), q = r.in(0.62, 0.98);
     const o = V(bx + d.x * br * q, by + d.y * br * q * 0.85, bz + d.z * br * q);
     const face = d.clone().add(V(r.in(-0.6, 0.6), r.in(-0.3, 0.6), r.in(-0.6, 0.6))).normalize(), a = V(r.in(-1, 1), r.in(-1, 1), r.in(-1, 1)).cross(face).normalize(), b = face.clone().cross(a), s = size * r.in(0.75, 1.2);
-    c.add(Tile.Leaves, o, a.multiplyScalar(s), b.multiplyScalar(s), (p) => p.clone().sub(mid).normalize().add(V(0, 0.35, 0)), mix(0.62, 1.12, step(low, top, o.y)) * mix(0.72, 1, q));
+    c.add(Tile.Leaves, o, a.multiplyScalar(s), b.multiplyScalar(s), (p) => p.clone().sub(mid).normalize().add(V(0, 0.35, 0)), light * mix(0.62, 1.12, step(low, top, o.y)) * mix(0.72, 1, q));
   }
   if (girth) {
     const fork = V(r.in(-0.1, 0.1), Math.max(0.5, low + (top - low) * 0.28), r.in(-0.1, 0.1));
@@ -395,6 +401,7 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   else if (far) s = kind === 'spruce' ? picture(Tile.Spruce, 12, 6.6) : kind === 'pine' ? picture(Tile.Pine, 13, 9) : kind === 'birch' ? picture(Tile.Birch, 10, 7.4) : picture(Tile.Round, 8.5, 9);
   else if (kind === 'spruce') s = spruce(r);
   else if (kind === 'pine') s = leafy(r, 13, [...ring(4, 9.6, 1.5, 1.35), ...ring(3, 11.3, 0.8, 1.2), [1.7, 7.9, 0.3, 0.85]], 120, 0.85, '#7d5c48', 0.17);
+  else if (kind === 'willow') s = leafy(r, 10, [...ring(7, 3.4, 3.5, 1.9), ...ring(5, 6, 2.4, 2), ...ring(2, 7.9, 0.8, 1.7)], 330, 0.8, '#6b6252', 0.42, 1.75);
   else if (kind === 'birch') s = leafy(r, 10, [...ring(3, 4.3, 0.9, 1.15), ...ring(3, 6.2, 0.85, 1.2), ...ring(2, 7.8, 0.5, 1), [0, 9, 0, 0.75]], 150, 0.62, '#d8d5cb', 0.13);
   else s = leafy(r, 8.5, [...ring(5, 4.1, 1.95, 1.55), ...ring(4, 5.8, 1.3, 1.6), [0, 7, 0, 1.45]], 190, 0.86, '#5b4b3a', 0.24);
   for (const g of [s.leaves, s.wood]) if (g) g.userData.shared = true;
@@ -402,9 +409,9 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   return s;
 }
 
-const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', birch: '#fdf3cc', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#e4f0d2', reeds: '#ffffff' };
+const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', willow: '#e2f0ff', birch: '#fdf3cc', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#e4f0d2', reeds: '#ffffff' };
 
-const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', birch: '#d8d5cb', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
+const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', willow: '#6b6252', birch: '#d8d5cb', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
 
 /** Everything that grows, gathered by shape. */
 export class Plants {
@@ -413,9 +420,9 @@ export class Plants {
   private shadows: { x: number; z: number; r: number }[] = [];
   constructor(private r: Dice, /** Trees further away than this are pictures. */ private near = 46, /** Trees further away than this throw no shadow of their own, only the dark patch under them. */ private reach = 27) {}
 
-  /** `h`: its height (m). */
-  add(kind: Tree | Tuft, x: number, y: number, z: number, h: number, tint?: string) {
-    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && d > this.near, cast = !small && d < this.reach, v = cast ? Math.floor(this.r() * 2) : 0, key = `${kind}${far}${cast}${v}`;
+  /** `h`: its height (m). `whole`: never a picture, however far away. */
+  add(kind: Tree | Tuft, x: number, y: number, z: number, h: number, tint?: string, whole = false) {
+    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && !whole && d > this.near, cast = !small && d < this.reach, v = cast ? Math.floor(this.r() * 2) : 0, key = `${kind}${far}${cast}${v}`;
     let e = this.all.get(key);
     if (!e) this.all.set(key, (e = { s: shape(kind, far, v), near: !small && !far, cast, list: [] }));
     const k = h / e.s.h, wide = k * this.r.in(0.88, 1.14);

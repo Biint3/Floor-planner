@@ -8,12 +8,14 @@ import { frontPic, planPic } from './openingpics';
 import { paintName, plainColor } from './paint';
 import { bindPaints, paintPicker } from './paint-ui';
 import type { PlanView } from './plan';
+import { itemsOf } from './selection';
 import { store, type Tool } from './store';
 import { setWallThickness, toolOptions as opt, WALL_THICKNESS, wallThickness, type WallKind } from './tooloptions';
 
 interface Button { id: string; label: string; how: string; key: string; group: string }
 const BUTTONS: Button[] = [
-  { id: 'select', label: 'Select', how: 'Click to select, drag to move', key: 'V', group: '' },
+  { id: 'select', label: 'Select', how: 'Click to select, drag to move. Shift + click selects more', key: 'V', group: '' },
+  { id: 'area', label: 'Select area', how: 'Drag a box around things, or click them one by one. Or hold Shift with Select', key: 'B', group: '' },
   { id: 'pan', label: 'Pan', how: 'Drag to move the view, or hold Space with any tool', key: 'H', group: '' },
   { id: 'wall', label: 'Wall', how: 'Draw inner and outer walls or a railing', key: 'W', group: 'Draw' },
   { id: 'room', label: 'Room', how: 'Click inside walls, or draw the corners', key: 'R', group: 'Draw' },
@@ -148,6 +150,10 @@ function content(): { title: string; step: string; options?: string; canFinish?:
         title: 'Window', step: walls ? 'Click a wall to place it. Click again for more.' : 'Windows go on walls. Draw a wall first.',
         options: `<div class="op-tiles">${all.map((d) => tile(`data-design="${d.id}"`, d.id === now, windowPic(d.id), d.label)).join('')}</div>${widths('win-w', typeOf('window').widths, opt.windowWidth)}`,
       };
+    }
+    case 'area': {
+      const k = itemsOf(store.ui.selection).length;
+      return { title: 'Select area', step: k ? `<b class="measured">${k} selected.</b> Drag one of them to move them all, or click to add or leave out.` : 'Drag a box around everything you want, or click things one by one.' };
     }
     case 'paint':
       return {

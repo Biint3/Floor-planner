@@ -1,6 +1,7 @@
 /** Line icons on a 20 × 20 grid. */
 const ICON: Record<string, string> = {
   select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
+  area: '<path d="M3 3h11v11H3z" stroke-dasharray="2.4 2"/><path d="M10 10l7.5 2.8-3.2 1.4-1.4 3.3z" fill="currentColor" fill-opacity=".16"/>',
   wall: '<path d="M3 3.5h14v4H7V17H3z" fill="currentColor" fill-opacity=".16"/>',
   room: '<path d="M4 4h12v12H4z" fill="currentColor" fill-opacity=".12"/><path d="M4 4h.01M16 4h.01M16 16h.01M4 16h.01" stroke-width="3.4"/>',
   door: '<path d="M5.5 7a9.5 9.5 0 0 1 9 9.5h-9z" fill="currentColor" fill-opacity=".12" stroke="none"/><path d="M5.5 7a9.5 9.5 0 0 1 9 9.5" stroke-width="1.1"/><path d="M5.5 16.5V5.5M2.5 16.5h3M14.5 16.5h3" stroke-width="2"/>',

@@ -104,7 +104,7 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
     linear-gradient(to bottom, rgba(120, 112, 98, .08) 1px, transparent 1px); }
 .plan-svg[data-tool='wall'], .plan-svg[data-tool='room'], .plan-svg[data-tool='measure'], .plan-svg[data-tool='calibrate'] { cursor: crosshair; }
 .plan-svg[data-tool='door'], .plan-svg[data-tool='window'], .plan-svg[data-tool='furniture'], .plan-svg[data-tool='roomfill'] { cursor: copy; }
-.plan-svg[data-tool='paint'] { cursor: crosshair; }
+.plan-svg[data-tool='paint'], .plan-svg[data-tool='area'] { cursor: crosshair; }
 .plan-svg * { vector-effect: non-scaling-stroke; }
 .plan-svg .ghost line { stroke: #d6d8dd; stroke-opacity: 0.45; vector-effect: none; stroke-linecap: square; }
 /* Plan shadows use CSS drop-shadow(), not an SVG <filter>: the plan is drawn in metres, and Safari cuts an
@@ -203,6 +203,13 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .handle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; }
 .plan-svg .draft { fill: none; stroke: var(--accent); stroke-opacity: 0.55; vector-effect: none; stroke-linejoin: round; stroke-linecap: round; }
 .plan-svg .draft.measure { vector-effect: non-scaling-stroke; stroke-width: 1.6; stroke-dasharray: 6 4; stroke-opacity: 1; }
+.plan-svg .select-box { fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.plan-svg .fu-outline.many { stroke-dasharray: none; stroke-width: 1.8; fill: var(--accent); fill-opacity: .08; }
+.group-kinds { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.group-kinds li { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.group-kinds li span { flex: 1; }
+.group-kinds .ic { width: 17px; height: 17px; flex: none; }
+.item-bar button[hidden] { display: none; }
 .plan-svg .draft-fill { fill: var(--accent); fill-opacity: 0.08; stroke: none; }
 .plan-svg .draft-pt { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
 .plan-svg .snap { fill: none; stroke: #e5484d; stroke-width: 1.6; }
@@ -695,7 +702,7 @@ body.has-tool-bar #toast { bottom: 190px; }
 .tool-tip kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: #3a3c41; border-radius: 4px; padding: 1px 6px; }
 
 /* the paper grid only while drawing; a plain sheet otherwise */
-.plan-svg[data-tool='select'], .plan-svg[data-tool='furniture'], .plan-svg[data-tool='pan'] { background-image: none; background-color: #f4f2ee; }
+.plan-svg[data-tool='select'], .plan-svg[data-tool='area'], .plan-svg[data-tool='furniture'], .plan-svg[data-tool='pan'] { background-image: none; background-color: #f4f2ee; }
 .canvas-wrap { background: #f4f2ee; }
 body.plan-drawing .plan-svg .rooms { filter: drop-shadow(0 0.06px 0.12px rgba(42, 42, 42, .22)) saturate(.5) brightness(1.06); }
 .plan-svg .room-tag { fill: rgba(255, 255, 255, .93); stroke: rgba(0, 0, 0, .08); stroke-width: 1; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .12)); }
