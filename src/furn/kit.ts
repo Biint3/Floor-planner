@@ -39,15 +39,15 @@ export function lampsAt(night: number) { evening = night; LAMPS.forEach(shine); 
 export const tint = (c: string, k: number) => '#' + new THREE.Color(c).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getHexString();
 
 /** Woven cloth in a colour: upholstery linen, bedding cotton, wool rugs, bouclé, chunky knit. */
-export const fabric = (color: string, weave: Weave = 'linen') => cached(`fab${color}${weave}`, () => applyPbr(Object.assign(new THREE.MeshPhysicalMaterial({
+export const fabric = (color: string, weave: Weave = 'linen') => cached(`fab${color}${weave}`, () => applyPbr(worn(Object.assign(new THREE.MeshPhysicalMaterial({
   color, roughness: 0.95, side: THREE.DoubleSide,
   sheen: weave === 'cotton' ? 0.15 : 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.4),
-}), { userData: { color } }), weave, { color }));
-export const leather = (color: string) => cached(`leather${color}`, () => applyPbr(Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }), { name: 'leather' }), 'leather', { color }));
+}), { userData: { color } }), weave === 'cotton' ? 0.06 : 0.14), weave, { color }));
+export const leather = (color: string) => cached(`leather${color}`, () => applyPbr(worn(Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }), { name: 'leather' }), 0.32), 'leather', { color }));
 /** What a sofa in this colour is covered in: cognac is a leather colour, the rest is cloth. */
 export const upholstery = (color: string): Mat => (color.toLowerCase() === '#7b4a3a' ? leather('#7d4a30') : fabric(color));
 const WOOD: Record<Tone, string> = { oak: '#b98a58', light: '#d9bd95', walnut: '#6b4a34', 'white-oak': '#cdb795' };
-export const wood = (tone: Tone = 'oak') => cached(`wood${tone}`, () => applyPbr(new THREE.MeshStandardMaterial({ color: WOOD[tone], roughness: 0.6 }), `veneer-${tone}`));
+export const wood = (tone: Tone = 'oak') => cached(`wood${tone}`, () => applyPbr(worn(new THREE.MeshStandardMaterial({ color: WOOD[tone], roughness: 0.6 }), 0.16), `veneer-${tone}`));
 export const paint = (color: string, rough = 0.5) => cached(`paint${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
 /** Hard glossy lacquer or enamel (bike frames, cars, appliances). */
 export const enamel = (color: string, rough = 0.35) => cached(`enamel${color}${rough}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: rough, clearcoat: 1, clearcoatRoughness: 0.06 }));
@@ -80,6 +80,24 @@ function edged(s: { fragmentShader: string }) {
 	diffuseColor.a = max( diffuseColor.a, min( 1.0, dot( totalSpecular, vec3( 0.33 ) ) ) );
 	#include <opaque_fragment>`);
 }
+/** Handled and lived with: the colour drifts a little over the piece, darker here and lighter there, so that large plain parts
+ * don't look printed. Worked out from the place on the piece, so it never repeats. */
+function worn<T extends THREE.Material>(m: T, much: number): T {
+  m.customProgramCacheKey = () => `worn${much}`;
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorn = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+	varying vec3 vWorn;
+	float wornHash( vec3 p ) { p = fract( p * 0.3183 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+	float wornNoise( vec3 p ) {
+		vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+		return mix( mix( mix( wornHash( i ), wornHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( wornHash( i + vec3( 0, 1, 0 ) ), wornHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+			mix( mix( wornHash( i + vec3( 0, 0, 1 ) ), wornHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( wornHash( i + vec3( 0, 1, 1 ) ), wornHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+	}`).replace('#include <map_fragment>', `#include <map_fragment>
+	diffuseColor.rgb *= 1.0 + ${much.toFixed(3)} * ( wornNoise( vWorn * 5.0 + 3.0 ) * 1.2 + wornNoise( vWorn * 17.0 ) * 0.8 - 1.1 );`);
+  };
+  return m;
+}
 export const mirror = () => metal('#eef1f3', 0.03);
 export const glow = (color = '#ffe3b4', intensity = 0.75) => cached(`glow${color}${intensity}`, () => lamp(Object.assign(new THREE.MeshStandardMaterial({ color: '#fbf1de', emissive: color, emissiveIntensity: intensity, roughness: 0.9, side: THREE.DoubleSide }), { userData: { noShadow: true } }), 1.4, 2.2));
 export const shade = (color = '#f1e7d5') => cached(`shade${color}`, () => lamp(Object.assign(applyPbr(new THREE.MeshStandardMaterial({ color, emissive: '#ffcf94', emissiveIntensity: 0.22 * new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l, roughness: 0.95, side: THREE.DoubleSide }), 'linen', { color }), { userData: { noShadow: true } }), 3.2, 6));
@@ -92,7 +110,7 @@ export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr
 /** Oak stained black: dark, with the grain still showing. */
 export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
 /** Oiled teak: a warm red brown. */
-export const teak = () => cached('teak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#8a4f2b', roughness: 0.5 }), 'veneer-walnut', { exact: new THREE.Color(1.1, 0.63, 0.39), rough: 0.55 }));
+export const teak = () => cached('teak', () => applyPbr(worn(new THREE.MeshStandardMaterial({ color: '#8a4f2b', roughness: 0.5 }), 0.2), 'veneer-teak'));
 export const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
 /** Sheet metal seen from both sides (lamp shades). */
 const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));

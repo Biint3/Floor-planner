@@ -116,7 +116,7 @@ export function currentLook(f: Furniture): Look | null {
 }
 
 const TEX: Partial<Record<Surface, string>> = {
-  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-walnut', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
+  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
   knit: 'knit', jute: 'wicker', marble: 'marble', steel: 'steel', concrete: 'concrete', wicker: 'wicker',
 };
 const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'black-metal']);
