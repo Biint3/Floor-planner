@@ -24,10 +24,10 @@ export interface PbrSet {
 
 /** Keys match the files public/tex/<key>_{c,n,r}.webp. */
 export const PBR: Record<string, PbrSet> = {
-  oak: { size: 1.2, rough: 0.8, gain: [1.55, 1.95, 2.15] },
-  'light-oak': { size: 1.7, rough: 0.85, gain: [2.0, 2.4, 2.9] },
-  walnut: { size: 2, rough: 0.75, gain: [3.4, 5.2, 5.6] },
-  parquet: { size: 3.4, rough: 0.8, gain: [1.6, 1.9, 2.2] },
+  oak: { size: 1.2, rough: 0.62, gain: [1.55, 1.95, 2.15] },
+  'light-oak': { size: 1.7, rough: 0.68, gain: [2.0, 2.4, 2.9] },
+  walnut: { size: 2, rough: 0.6, gain: [3.4, 5.2, 5.6] },
+  parquet: { size: 3.4, rough: 0.6, gain: [1.6, 1.9, 2.2] },
   'white-tile': { size: 0.9, normal: 0.8, rough: 0.55 },
   'grey-tile': { size: 1.8, rough: 0.8, gain: [1.25, 1.22, 1.2] },
   terrazzo: { size: 1.4, normal: 0.4, rough: 0.6 },
@@ -55,8 +55,12 @@ export const PBR: Record<string, PbrSet> = {
   wicker: { size: 0.16, normal: 1 },
   marble: { size: 1.9, flat: true },
   steel: { size: 0.5, normal: 0.3, mean: 0.85 },
+  travertine: { size: 2.4, normal: 0.5 },
+  limestone: { size: 2, normal: 0.5 },
   cord: { size: 1, normal: 1 },
   leaf: { size: 1, normal: 0.8 },
+  food: { size: 1, normal: 0.9 },
+  glaze: { size: 0.24, normal: 0.6, mean: 0.89 },
 };
 
 const BASE = `${import.meta.env.BASE_URL}tex/`;
@@ -100,7 +104,7 @@ function set(key: string) {
  * `rotate` turns the texture 90° (planks running the other way); `repeat` sets tiles per UV
  * unit instead of the real size (for surfaces mapped 0..1); `exact` is the final multiplier of the photo.
  */
-export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
+export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Roughness, in place of the set's own. */ rough?: number; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
   const spec = PBR[key];
   if (!spec) return m;
   const s = set(key);
@@ -117,7 +121,7 @@ export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string
     if (s.n && !opts.photoOnly) m.normalMap = prep(s.n);
     m.normalScale.setScalar(spec.normal ?? 1);
     if (!opts.photoOnly) m.roughnessMap = prep(s.r);
-    m.roughness = spec.rough ?? 1;
+    m.roughness = opts.rough ?? spec.rough ?? 1;
     m.color.set(opts.color ?? '#ffffff');
     if (spec.mean) m.color.multiplyScalar(1 / spec.mean);
     if (opts.exact) m.color.copy(opts.exact);
