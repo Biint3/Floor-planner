@@ -5,7 +5,7 @@ import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
-import { placesFor, Riders, standsOn, thingsOn, withRiders } from './surfaces';
+import { placesFor, Riders, standsOn, thingsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
@@ -1507,8 +1507,14 @@ function duplicateSelection() {
   store.mutate(() => {
     if (standsOn(fu.kind)) { store.ui.selection = { type: 'furniture', id: duplicateThing(f, fu).id }; return; }
     const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3, ...nextTo(f, fu) }; // a kitchen unit goes next to the first
-    // with what stands on it
-    const places = new Riders(f, fu).places(c), on = thingsOn(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
+    // with what stands on it, and then clear of the first one, so that it stays plain what stands on which
+    const riders = new Riders(f, fu);
+    if (riders.ids.length && c.x === fu.x + 0.3) {
+      const inRoom = (p: { x: number; y: number }) => f.rooms.some((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+      const to = [[fu.w + 0.05, 0], [-fu.w - 0.05, 0], [0, fu.d + 0.05], [0, -fu.d - 0.05]].map(([x, y]) => toRoom(fu, { x, y })), at = to.find(inRoom) ?? to[0];
+      c.x = +at.x.toFixed(4); c.y = +at.y.toFixed(4);
+    }
+    const places = riders.places(c), on = thingsOn(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
     f.furniture.push(c, ...on);
     store.ui.selection = { type: 'furniture', id: c.id };
   });

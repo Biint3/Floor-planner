@@ -111,9 +111,9 @@ function placeFor(f: Floor, fu: Furniture): Place | null {
   const all = placesFor(f, fu), z = baseOf(fu), h = heightOf(fu);
   return all.find((p) => near(p.z, z)) ?? all.filter((p) => p.z <= 1.3 && p.board.room >= h).pop() ?? all.filter((p) => p.z <= 1.3).pop() ?? all[0] ?? null;
 }
-/** What a small piece stands on now, if anything. */
+/** What a small piece stands on now, if anything: of two tables pushed into each other, the one whose middle is nearer. */
 export function hostOf(f: Floor, fu: Furniture): Furniture | null {
-  return standsOn(fu.kind) ? placesFor(f, fu).find((p) => near(p.z, baseOf(fu)))?.on ?? null : null;
+  return standsOn(fu.kind) ? placesFor(f, fu).filter((p) => near(p.z, baseOf(fu))).sort((a, b) => Math.hypot(a.on.x - fu.x, a.on.y - fu.y) - Math.hypot(b.on.x - fu.x, b.on.y - fu.y))[0]?.on ?? null : null;
 }
 /** On a shelf with another one over it, so not to be seen from above. */
 export function outOfSight(f: Floor, fu: Furniture): boolean {
@@ -123,7 +123,7 @@ export function outOfSight(f: Floor, fu: Furniture): boolean {
 export function thingsOn(f: Floor, base: Furniture): Furniture[] {
   if (standsOn(base.kind)) return [];
   const zs = boardsOf(base);
-  return zs.length ? f.furniture.filter((x) => x !== base && standsOn(x.kind) && under(base, x) && zs.some((z) => near(z, baseOf(x)))) : [];
+  return zs.length ? f.furniture.filter((x) => x !== base && standsOn(x.kind) && under(base, x) && zs.some((z) => near(z, baseOf(x))) && (hostOf(f, x) ?? base) === base) : [];
 }
 /** Puts a small piece on what is under it, or on the floor. Returns what it stands on. */
 export function settle(f: Floor, fu: Furniture): Furniture | null {

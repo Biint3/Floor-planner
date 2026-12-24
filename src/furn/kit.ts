@@ -23,13 +23,15 @@ export const startGrain = (n: number) => { uvSeed = (n * 0.377) % 7; };
 export const matKey = (m: Mat): string => (m.userData.key as string | undefined) ?? 'woodoak';
 export function matFrom(key: string): Mat {
   const [, name, color, rest] = /^([a-zA-Z]+)(#[0-9a-f]{6})?(.*)$/i.exec(key) ?? [];
-  const n = parseFloat(rest);
+  const num = (usual: number) => (rest ? parseFloat(rest) : usual);
   switch (color ? name : '') {
+    case 'clay': return clay(color);
+    case 'stone': return stoneware(color, num(0.4));
     case 'ceramic': return ceramic(color);
-    case 'paint': return paint(color, n || 0.5);
-    case 'metal': return metal(color, n || 0.3);
-    case 'glass': return glass(color, n || 0.2);
-    case 'enamel': return enamel(color, n || 0.35);
+    case 'paint': return paint(color, num(0.5));
+    case 'metal': return metal(color, num(0.3));
+    case 'glass': return glass(color, num(0.2));
+    case 'enamel': return enamel(color, num(0.35));
     case 'steel': return steel(color);
     case 'dyed': return dyed(color);
     case 'leather': return leather(color);

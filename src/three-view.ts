@@ -26,7 +26,7 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
-import { baseOf, hostOf, Riders, standsOn } from './surfaces';
+import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
 import { selectShown } from './things-ui';
 import { putDown, shownAt, shownOn, tall } from './unpack';
@@ -1274,13 +1274,16 @@ export class ThreeView {
     const sel = store.ui.selection;
     const g = sel?.type === 'furniture' && this.mode !== 'walk' && this.mode !== 'exterior' ? this.items.get(sel.id) : undefined;
     if (!g || this.drag?.moved) { this.bar.hidden = true; return; }
-    const box = new THREE.Box3().setFromObject(g);
-    const top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.15, (box.min.z + box.max.z) / 2).project(this.camera);
+    const box = new THREE.Box3().setFromObject(g), fu = store.floor.furniture.find((x) => x.id === (sel as { id: string }).id);
+    // clear of what stands on it too
+    for (const o of fu ? thingsOn(store.floor, fu) : []) { const t = this.items.get(o.id); if (t) box.expandByObject(t); }
+    const top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).project(this.camera);
     if (top.z > 1) { this.bar.hidden = true; return; }
     const r = this.el.getBoundingClientRect();
     this.bar.hidden = false;
     this.bar.style.left = `${Math.max(70, Math.min(r.width - 70, ((top.x + 1) / 2) * r.width))}px`;
-    this.bar.style.top = `${Math.max(40, ((1 - top.y) / 2) * r.height)}px`;
+    // all of it above the piece, so that it never covers a small one
+    this.bar.style.top = `${Math.max(8, ((1 - top.y) / 2) * r.height - this.bar.offsetHeight - 14)}px`;
   }
 
   private bindWalk() {
