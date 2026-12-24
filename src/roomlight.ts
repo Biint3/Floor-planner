@@ -215,13 +215,14 @@ export class RoomLight {
   setRoom(b: THREE.Box3) { this.room.boundingBox.copy(b); }
   get box() { return this.light.boundingBox; }
 
-  /** Works out the light for what stands under `root` inside `box`, unless nothing has changed since the last time. */
-  update(root: THREE.Object3D, box: THREE.Box3, s: Surroundings, key: string) {
+  /** Works out the light for what stands under `root` inside `box`, unless nothing has changed since the last time.
+   *  `keep`: what is shown stays as it is until the new light is there. */
+  update(root: THREE.Object3D, box: THREE.Box3, s: Surroundings, key: string, keep = false) {
     if (key === this.key) return;
     const first = !this.light.boundingBox.equals(box);
     this.key = key;
     this.ready = false;
-    if (first) { this.even(); this.light.boundingBox.copy(box); }
+    if (first && !keep) { this.even(); this.light.boundingBox.copy(box); }
     const size = box.getSize(new THREE.Vector3());
     const h = Math.max(0.3, Math.cbrt((size.x * size.y * size.z) / POINTS));
     const res = [size.x, size.y, size.z].map((v) => Math.max(2, Math.round(v / h))) as V3;
@@ -238,6 +239,7 @@ export class RoomLight {
     this.worker.onmessage = ({ data }: MessageEvent<{ id: number; grid: Float32Array; away: Float32Array; across: [number, number]; done: boolean }>) => {
       if (data.done) this.busy = false;
       if (data.id === this.id) {
+        this.light.boundingBox.min.fromArray(job.min); this.light.boundingBox.max.fromArray(job.max);
         this.set(data.grid, job.res, data.away, data.across);
         this.ready = data.done;
         this.changed(data.done);
