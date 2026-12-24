@@ -2,11 +2,13 @@
 
 import * as THREE from 'three';
 import { DEF, defaultColor } from '../furniture';
+import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
 import * as bath from './bath';
 import * as bedroom from './bedroom';
 import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
+import { UNIT_BUILD } from './kitchen-units';
 import * as living from './living';
 import { elevation, type Piece } from './piece';
 import * as utility from './utility';
@@ -21,11 +23,12 @@ const BUILD: Record<string, (p: Piece) => void> = {
   dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, stairs: utility.stairs, car: utility.car,
+  ...UNIT_BUILD,
 };
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
 const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
-  'wardrobe', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car']);
+  'wardrobe', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 
 export { elevation };

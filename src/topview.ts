@@ -9,6 +9,7 @@ import { fittedModel, modelInfo } from './models';
 import { myItem } from './myitems';
 import { pbrReady } from './pbr';
 import { buildModel, pieceKey } from './three-furniture';
+import { isUpper } from './units';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
 const REV = import.meta.env.DEV ? `dev${Date.now()}` : '2';
@@ -34,6 +35,8 @@ export const spritesIdle = () => !busy && !queue.size;
 
 /** Photo items have no model to look at from above: they keep their picture symbol. */
 function drawable(f: Furniture): boolean {
+  // wall cabinets stay an outline, so the worktop under them can be seen
+  if (isUpper(f.kind)) return false;
   const it = myItem(f.kind);
   if (!f.kind.startsWith('c-')) return f.kind in DEF;
   return !!it && (!!(it.like && DEF[it.like]) || !!modelInfo(f.kind));

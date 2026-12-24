@@ -1,6 +1,7 @@
 // Interior styles for the auto-furnisher: each one is a designer's brief (palette, wood, how full
 // the rooms get, which signature pieces belong) that autofurnish.ts follows when it lays out rooms.
 
+import { UNIT_FRONTS } from './units';
 import type { Furniture, Surface, WoodFinish } from './model';
 
 export type Density = 'essential' | 'balanced' | 'layered';
@@ -134,7 +135,7 @@ export function dress(fu: Furniture, s: InteriorStyle): Furniture {
   else if (k === 'rug' || k === 'rug-round') wear(s.rug, 'wool');
   else if (k === 'bed-double' || k === 'bed-single' || k === 'bed-wall') { wear(s.bed, 'knit'); fu.accent = s.accent; }
   else if (k === 'stool') wear(s.stool, 'leather');
-  else if (k === 'kitchen-run' || k === 'kitchen-tall' || k === 'island' || k === 'utility-counter') wear(s.kitchen, 'paint');
+  else if (k === 'kitchen-run' || k === 'kitchen-tall' || k === 'island' || k === 'utility-counter' || UNIT_FRONTS.has(k)) wear(s.kitchen, 'paint');
   else if (k === 'wardrobe' || k === 'dresser' || k === 'sideboard') wear(s.cabinet, 'paint');
   else if (k === 'office-chair') wear(s.finish === 'black' || s.id === 'industrial' ? '#3b3d41' : s.armchair, 'wool');
   // the style's wood takes over from a finish picked by hand

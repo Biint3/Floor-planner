@@ -5,6 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
+import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
 const SEAT = new Set(['chair', 'office-chair', 'dining-bench', 'armchair', 'sofa', 'sofa-bed']);
@@ -26,7 +27,7 @@ export function coverHeight(f: Furniture): number {
   if (def?.onTop) return Math.max(3, z + h);
   if (OPEN.has(kind)) return 0.05;
   if (SEAT.has(kind)) return z + 0.45;
-  if (WORKTOP.has(kind)) return z + 0.9;
+  if (WORKTOP.has(kind) || isBase(kind)) return z + 0.9;
   // a small item of one's own (a lamp, a printer) is more likely to stand on the table than under it
   if (mine && !mine.like && f.w * f.d < 0.3) return Math.max(3, z + h);
   return z + h;
