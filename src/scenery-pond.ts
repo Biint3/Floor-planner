@@ -40,8 +40,8 @@ function shore(x: number, z: number): number {
 }
 
 export function pond(s: Site) {
-  s.plants = new Plants(s.r, 40, 26);
-  s.eye = [-1.3, 1, 3.35];
+  s.plants = new Plants(s.r, 27, 19);
+  s.eye = [-0.85, 0.8, 2.5];
   const wide = s.hw - HOME.w, deep = s.hd - HOME.d;
   const on = (v: number, half: number, more: number) => (Math.abs(v) < half + more ? (v * half) / (half + more) : v - Math.sign(v) * more);
   /** From the map to the site and back: outside the home everything moves with its walls. */
@@ -72,19 +72,19 @@ export function pond(s: Site) {
   };
   const dry = (x: number, z: number, m = 0.35) => height(x, z) > wy + m;
   const lane = (x: number, z: number) => z < -9 && Math.min(toLine(x, z, LANE), toLine(x, z, BRIDGE)) < 3.2;
-  const put = (kind: Parameters<Plants['add']>[0], x: number, z: number, h: number, tint?: string) => s.plants.add(kind, X(x), height(X(x), Z(z)), Z(z), h, tint);
+  const put = (kind: Parameters<Plants['add']>[0], x: number, z: number, h: number, tint?: string) => s.plants.add(kind, X(x), height(X(x), Z(z)), Z(z), h, tint, true);
 
   // trees that stand by themselves: the row behind the home, those over the pond, and the old willow
   put('willow', 9.5, 39.5, 14);
   for (const [x, z, h] of [[6.9, -8.8, 8], [9.2, -5.2, 9.5], [10.6, -0.6, 8], [9.9, 4.4, 9], [11.6, 8.6, 10], [13.6, 12.6, 9]] as const) put(x > 10 ? 'oak' : 'birch', x, z, h, x > 10 ? '#b9cbb4' : '#b4c49c');
-  for (const [x, z, h] of [[2.6, 23.6, 8], [5.8, 26, 10], [4.4, 30.4, 9.5], [8.6, 29.4, 11], [6.2, 34, 8.5], [14, 19, 10], [15.8, 22.6, 11], [13.4, 25.6, 9], [18, 26.4, 8], [24.4, 31.8, 5]] as const) put('oak', x, z, h, '#9fb39c');
-  for (const [x, z, h] of [[-37, 14.4, 11], [-39.6, 27.6, 13], [-37.6, 30.4, 12], [-41, 31, 10], [-28.6, 29.7, 11], [-27.4, 27.4, 8], [-31, 11.6, 9], [-30.4, 15.4, 10], [-29.8, 19.4, 8]] as const) put('spruce', x, z, h);
+  for (const [x, z, h] of [[2.6, 23.6, 8], [5.8, 26, 10], [4.4, 30.4, 9.5], [8.6, 29.4, 11], [14, 19, 10], [15.8, 22.6, 11], [18, 26.4, 8], [24.4, 31.8, 5]] as const) put('oak', x, z, h, '#9fb39c');
+  for (const [x, z, h] of [[-37, 14.4, 11], [-39.6, 27.6, 13], [-41, 31, 10], [-28.6, 29.7, 11], [-27.4, 27.4, 8], [-31, 11.6, 9], [-29.8, 19.4, 8]] as const) put('spruce', x, z, h);
   for (const [x, z, h] of [[4.6, 3.4, 1.1], [5.6, 4.6, 1.3], [4.3, 5.2, 0.8], [-15.4, 10.4, 1.5], [-14, 9.8, 1.2], [-16.4, 11.4, 1.1], [23, 4.6, 1.2], [24.6, 6.8, 1.4], [22.4, 8, 1], [28.6, 27.6, 1.6], [27.4, 29.4, 1.2], [35.4, 27, 1.8], [16.4, 35.4, 1.2]] as const) put('bush', x, z, h, h < 1.4 && x < 6 ? '#ffe9e4' : '#dbe8c6');
   for (const [x, z] of [[-8.6, 15.4], [-7.8, 16.2], [-8.9, 16.3]] as const) put('bush', x, z, 0.8, '#dce6c4');
 
   const inWoods = (x: number, z: number) => { const m = map(x, z); return wooded(...m) && !lane(...m) && dry(x, z); };
-  const tree = (x: number, z: number, y: number) => { const k = s.r(); s.plants.add(k < 0.62 ? 'spruce' : k < 0.8 ? 'pine' : 'birch', x, y, z, s.r.in(9, 17)); };
-  s.scatter(820, 12, 72, inWoods, tree);
+  const tree = (x: number, z: number, y: number) => { const k = s.r(); s.plants.add(k < 0.66 ? 'spruce' : k < 0.9 ? 'pine' : 'birch', x, y, z, s.r.in(9, 17), k < 0.9 ? undefined : '#c9d2b8'); };
+  s.scatter(700, 12, 72, inWoods, tree);
   s.scatter(1300, 72, 250, inWoods, tree);
   s.scatter(240, 24, 75, (x, z) => { const m = map(x, z); return !lawn(...m) && !wooded(...m) && !lane(...m) && dry(x, z) && noise(x, z, 14, 5) > 0.1; }, (x, z, y) => s.plants.add('bush', x, y, z, s.r.in(0.8, 2.4), '#cfe0b4'));
   s.scatter(3200, 9, 60, (x, z) => { const m = map(x, z), d = shore(...m); return d > 0.05 && d < 0.8 && noise(x, z, 6, 3) > -0.1 && !lane(...m) && !(m[0] > -5 && m[0] < 0.6 && m[1] > 25 && m[1] < 30); }, (x, z, y) => s.plants.add(s.r() < 0.3 ? 'reeds' : 'grass', x, y, z, s.r.in(0.5, 1.15), '#d8dcb0'));
