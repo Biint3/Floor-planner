@@ -459,6 +459,8 @@ body[data-view]:not([data-view='plan']) .plan-only { display: none !important; }
 .fu-item .thumb-wrap { width: 100%; border-radius: 9px; padding: 4px; margin-bottom: 3px;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tint) 22%, #fff), color-mix(in srgb, var(--tint) 9%, #faf9f7)); }
 .fu-item .fu-thumb { height: 50px; display: block; }
+.fu-item .thumb-wrap { position: relative; }
+.shop-tag { position: absolute; left: 3px; top: 3px; padding: 1px 5px; border-radius: 5px; background: var(--text); color: #fff; font-style: normal; font-size: 8.5px; font-weight: 650; line-height: 1.35; }
 .fu-item .nm { font-size: 11px; font-weight: 550; color: var(--text); text-align: center; line-height: 1.2; }
 .fu-item:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(30, 25, 15, .10); border-color: var(--line2); background: #fff; }
 .fu-item:active { cursor: grabbing; }
