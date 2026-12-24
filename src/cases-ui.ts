@@ -98,6 +98,7 @@ export function newVariant(p: Project) {
   store.save();
   const c = caseOf(p, store.listProjects());
   const v = { ...cloneProject(p.id === store.project.id ? store.project : p), id: uid('proj'), name: c.name, caseId: c.id, variant: nextLabel(c), created: Date.now(), updated: Date.now() };
+  delete v.asIs; // a copy is a plan of its own
   // from now on there is something to tell apart: the labels shown so far become the variants' own
   const bare = c.variants.filter((x) => !x.variant?.trim());
   const labels = new Map(bare.map((x) => [x.id, variantLabel(x, c)]));
@@ -170,7 +171,7 @@ async function ownCase(p: Project, c: Case) {
 
 function copyAsCase(p: Project, c: Case) {
   const q = { ...cloneProject(p), id: uid('proj'), name: `${c.name} (copy)`, created: Date.now(), updated: Date.now() };
-  delete q.caseId; delete q.variant;
+  delete q.caseId; delete q.variant; delete q.asIs;
   if (store.open(q)) { store.save(); host.fit(); }
 }
 

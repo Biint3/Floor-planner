@@ -7,7 +7,7 @@ import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, 
 import { FRAME, foldRuns } from './openings';
 import { buildRailing } from './three-rails';
 import { facesOf, flushNext, outerSide, paintOf, type Face, type Side } from './paint';
-import { endpointConnected, projectOnSegment, wallDir, wallLen, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
+import { endpointConnected, pointInPoly, projectOnSegment, wallDir, wallLen, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
 export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material; paint: (color: string) => THREE.Material }
 
@@ -113,7 +113,12 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
       quads(m).add([x, y0, p], [x, y0, q], [x, y1, q], [x, y1, p], zb - za, y1 - y0);
     }
   };
-  for (const [x, dir, s] of [[x0, -1, 0], [x1, 1, L]] as const) across(x, dir, 0, H, outer ? mats.facade : lookAt(1, s), outer ? mats.facade : lookAt(-1, s));
+  // where the house turns inwards, the end of an outside wall shows in the room at that corner
+  const endOf = (x: number, dir: Side) => {
+    const d = wallDir(w), s = x + dir * 0.03, p = { x: w.a.x + d.x * s, y: w.a.y + d.y * s }, room = f.rooms.find((r) => pointInPoly(p, r.poly));
+    return room ? look({ w, side: 1, room, s0: 0, s1: L, outside: false }) : mats.facade;
+  };
+  for (const [x, dir, s] of [[x0, -1, 0], [x1, 1, L]] as const) across(x, dir, 0, H, outer ? endOf(x, dir) : lookAt(1, s), outer ? endOf(x, dir) : lookAt(-1, s));
   quads(mats.cap).add([x0, H, z], [x1, H, z], [x1, H, -z], [x0, H, -z], x1 - x0, t);
   for (const { o, s: a, e: b } of holes) {
     const [y0, y1] = heights(o), rev = quads(mats.inner);

@@ -46,7 +46,7 @@ export const HOMEWARE: FurnitureDef[] = [
   decor({ kind: 'plant-palm', label: 'Palm', da: 'Palme', w: 1.1, d: 1.1, h: 1.8 }),
   decor({ kind: 'plant-strelitzia', label: 'Bird of paradise', da: 'Strelitzia', w: 1.0, d: 1.0, h: 1.7 }),
   decor({ kind: 'plant-olive', label: 'Olive tree', da: 'Oliventræ', w: 0.75, d: 0.75, h: 1.7 }),
-  decor({ kind: 'plant-small', label: 'Small plant', da: 'Lille plante', w: 0.26, d: 0.26, h: 0.18, onTop: true }),
+  decor({ kind: 'plant-small', label: 'Small plant', da: 'Lille plante', w: 0.2, d: 0.2, h: 0.33, onTop: true }),
   decor({ kind: 'floor-vase', label: 'Floor vase with grasses', da: 'Gulvvase med græs', w: 0.45, d: 0.45, h: 1.3 }),
   decor({ kind: 'vase', label: 'Vase', da: 'Vase', w: 0.16, d: 0.16, h: 0.25, onTop: true }),
   decor({ kind: 'vase-twigs', label: 'Vase with twigs', da: 'Vase med grene', w: 0.4, d: 0.4, h: 0.7, onTop: true }),

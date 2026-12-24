@@ -5,7 +5,8 @@ import { skin, topOf, concrete, surface,
   own,  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, metal, paint, picture,
   plastic, rod, roundRect, slab, slabGeo, soft, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent,
 } from './kit';
-import { bowl, candle, fruit, handle, shelfPlant, twigs, vase } from './decor';
+import { STYLING, bowl, candle, fruit, handle, shelfPlant, twigs, vase } from './decor';
+import { breadBoard } from './food';
 
 /** Marks a chair of a table or desk so the 3D view can slide it in and out: `axis` points from
  *  the table outwards, `along` is the distance along it. */
@@ -187,6 +188,7 @@ export function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h =
   board(g, w * 0.76, h * 0.5, 0.001, paint('#1f1712', 0.15), x, y + 0.1, zf + 0.0025);
 }
 function utensils(g: Parent, x: number, y: number, z: number) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [0.05, 0], [0.054, 0.01], [0.052, 0.15], [0.047, 0.15], [0.047, 0.02], [0, 0.02]], ceramic('#e4ddd0'), x, y, z);
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3, e = [x + Math.cos(a) * 0.055, y + 0.27 + (i % 3) * 0.025, z + Math.sin(a) * 0.055];
@@ -195,11 +197,13 @@ function utensils(g: Parent, x: number, y: number, z: number) {
   }
 }
 function boards(g: Parent, x: number, y: number, z: number) {
+  if (!STYLING.on) return;
   const a = sub(g, x, y, z); a.rotation.x = -0.12;
   add(a, slabGeo(roundRect(0.24, 0.34, 0.03), 0.018, 0.005), wood('walnut'), 0, 0.17, 0.018, Math.PI / 2);
   add(a, slabGeo(roundRect(0.3, 0.22, 0.03), 0.016, 0.005), wood('light'), 0.05, 0.11, 0.04, Math.PI / 2);
 }
 function kettle(g: Parent, x: number, y: number, z: number) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [0.078, 0], [0.08, 0.02], [0.076, 0.08], [0.058, 0.15], [0.048, 0.165], [0, 0.17]], steel(), x, y, z, 40);
   ball(g, 0.012, plastic('#1b1c1f'), x, y + 0.178, z);
   bar(g, [[x + 0.055, y + 0.15, z], [x + 0.115, y + 0.16, z], [x + 0.12, y + 0.09, z], [x + 0.078, y + 0.04, z]], 0.008, plastic('#1b1c1f'), { seg: 16 });
@@ -281,8 +285,7 @@ function islandUnit({ g, w, d, f }: Piece) {
   counter(g, w, d, 0.87, worktop(f), null);
   bowl(g, 0.16, 0.085, wood('walnut'), -w * 0.26, 0.9, -0.08); fruit(g, -w * 0.26, 0.957, -0.08, 0.12);
   vase(g, w * 0.3, 0.9, -0.12, 0.24, glass('#cfe0dc', 0.4), 1.1); twigs(g, w * 0.3, 0.98, -0.12, 0.5, 12);
-  add(g, slabGeo(roundRect(0.36, 0.22, 0.03), 0.018, 0.005), wood('oak'), w * 0.04, 0.9, 0.0, 0, 0.18);
-  loft(g, [{ y: 0, w: 0.2, d: 0.09 }, { y: 0.03, w: 0.23, d: 0.115 }, { y: 0.06, w: 0.21, d: 0.1 }, { y: 0.08, w: 0.12, d: 0.05 }], paint('#b97b3f', 0.85), w * 0.04 - 0.03, 0.918, 0, { n: 2.4 }).rotation.y = 0.2;
+  if (STYLING.on) breadBoard(g, w * 0.04, 0.9, 0.02, 0.18);
 }
 
 export function fridge({ g, w, d, h, floorHeight }: Piece) {

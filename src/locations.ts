@@ -5,7 +5,7 @@ import { bboxOf, lerp, pointInPoly, wallNormal, type Floor, type Project, type P
 import { isGlazed } from './joinery';
 import { apertures } from './sun';
 
-export type Place = 'lawn' | 'lake' | 'block' | 'garden' | 'coast' | 'forest' | 'mountains';
+export type Place = 'lawn' | 'lake' | 'pond' | 'block' | 'garden' | 'coast' | 'forest' | 'mountains';
 export interface HomeLocation {
   place: Place;
   /** Turns the surroundings by this many quarter turns from the side picked by itself. */
@@ -18,6 +18,7 @@ export interface HomeLocation {
 export const PLACES: { id: Place; label: string; hint: string }[] = [
   { id: 'lawn', label: 'Open lawn', hint: 'Grass all around, trees far away' },
   { id: 'lake', label: 'By a lake', hint: 'On a headland in a lake, with forest and hills' },
+  { id: 'pond', label: 'Pond and stream', hint: 'A lawn with a pond, a stream and a wooden bridge, in the forest' },
   { id: 'block', label: 'Apartment block', hint: 'One of the flats in a larger building in the city' },
   { id: 'garden', label: 'Villa street', hint: 'A garden with hedges on a street of houses' },
   { id: 'coast', label: 'By the sea', hint: 'In the dunes above a beach' },

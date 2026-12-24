@@ -26,10 +26,10 @@ export function groovedVase(g: Parent, R: number, h: number, m: Mat) {
   disc(g, R * 0.42, 0.004, m, 0, 0, 0, 40);
   turned(g, [[R * 0.42, h], [R * 0.4, h], [R * 0.36, h * 0.6], [0, h * 0.55]], m, 0, 0, 0, 40);
 }
-export function vasePiece(p: Piece) { bulgeVase(at(p), Math.min(p.w, p.d) / 2, p.h, skin(() => stoneware(own('#d8cbb6')))); }
+export function vasePiece(p: Piece) { bulgeVase(at(p), Math.min(p.w, p.d) / 2, p.h, skin(() => stoneware(own('#d8cbb6'), 0))); }
 export function vaseTwigs(p: Piece) {
   const g = at(p), h = p.h * 0.4, R = Math.min(0.085, Math.min(p.w, p.d) * 0.24);
-  bulgeVase(g, R, h, skin(() => stoneware(own('#e6decf'))));
+  bulgeVase(g, R, h, skin(() => stoneware(own('#e6decf'), 0)));
   twigs(g, 0, h * 0.9, 0, p.h - h * 0.9, 5); twigs(g, 0.006, h * 0.9, 0.004, (p.h - h) * 0.8, 19);
 }
 export function fruitBowl(p: Piece) {
@@ -52,7 +52,7 @@ export function trayPiece(p: Piece) {
   slab(g, roundRect(w, d, 0.03), 0.008, m, 0, 0.002);
   const pts = roundRect(w - 0.008, d - 0.008, 0.027).getPoints(6).slice(0, -1).map((q) => [q.x, 0.016, q.y]);
   bar(g, pts, 0.007, m, { closed: true, seg: 64, round: 6 });
-  candle(g, -w * 0.24, 0.008, -d * 0.12, 0.06); mug(g, w * 0.2, 0.008, d * 0.08, '#d8cdb9'); bowl(g, 0.036, 0.024, stoneware('#8c9682'), -w * 0.02, 0.008, d * 0.2);
+  candle(g, -w * 0.24, 0.008, -d * 0.12, 0.06); mug(g, w * 0.2, 0.008, d * 0.08, '#d8cdb9'); bowl(g, 0.036, 0.024, stoneware('#8c9682', 0), -w * 0.02, 0.008, d * 0.2);
 }
 
 // ---------------------------------------------------------------- books, beads and sculpture
@@ -67,13 +67,13 @@ export function beads(p: Piece) {
 }
 /** Linked arches in stone. */
 export function sculpture(p: Piece) {
-  const g = at(p), { w, d, h } = p, m = skin(() => stoneware(own('#e2dacb'))), R = w * 0.34, t = Math.min(d * 0.38, w * 0.15);
+  const g = at(p), { w, d, h } = p, m = skin(() => stoneware(own('#e2dacb'), 0)), R = w * 0.34, t = Math.min(d * 0.38, w * 0.15);
   board(g, w * 0.7, 0.03, d, m, 0, 0, 0, 'x', 0.008);
   const y = 0.03 + (h - 0.03) / 2, k = (h - 0.03) / 2 - t;
   bar(g, [...Array(24).keys()].map((i) => { const a = (i / 24) * Math.PI * 2; return [Math.cos(a) * R * (1 + 0.14 * Math.sin(2 * a)), y + Math.sin(a) * k, Math.sin(a * 2) * d * 0.09]; }), t, m, { closed: true, seg: 90, round: 16 });
 }
 export function jars(p: Piece) {
-  const g = at(p), { w, h } = p, m = skin(() => stoneware(own('#dcd2c1'))), raw = stoneware('#b08a68');
+  const g = at(p), { w, h } = p, m = skin(() => stoneware(own('#dcd2c1'), 0)), raw = stoneware('#b08a68', 0);
   const foot = (xx: number, rr: number) => turned(g, [[0, 0], [rr * 0.93, 0], [rr * 0.985, 0.004], [rr * 1.004, 0.02], [rr, 0.024]], raw, xx, 0, 0, 40);
   const x = -w / 2 + 0.065; turned(g, [[0, 0], [0.05, 0], [0.055, 0.006], [0.056, 0.14], [0.052, 0.15], [0.048, 0.15], [0.048, 0.02], [0, 0.02]], m, x, 0, 0, 40); foot(x, 0.0565);
   const r = rng(6), W = [wood('oak'), wood('light'), wood('walnut')];
@@ -114,7 +114,7 @@ export function ropeBasket(g: Parent, w: number, d: number, h: number, m: Mat, n
   for (const s of [-1, 1]) bar(g, [[s * (top.w / 2 - 0.004), h - 0.02, -0.06], [s * (top.w / 2 + 0.004), h + 0.03, -0.045], [s * (top.w / 2 + 0.004), h + 0.045, 0], [s * (top.w / 2 + 0.004), h + 0.03, 0.045], [s * (top.w / 2 - 0.004), h - 0.02, 0.06]], 0.008, m, { seg: 26, round: 7 });
 }
 
-const planter = (p: Piece, r: number, h: number) => pot(p.g, r, h, skin(() => stoneware(own('#cfc2ad'))));
+const planter = (p: Piece, r: number, h: number) => pot(p.g, r, h, skin(() => stoneware(own('#cfc2ad'), 0)));
 /** Arching fronds with narrow leaflets on both sides. */
 export function palm(p: Piece) {
   const { g, w, d, h } = p, R = Math.min(w, d) / 2, y0 = planter(p, Math.min(0.17, R * 0.4), Math.min(0.32, h * 0.2)), r = rng(17), top = h - y0;
@@ -160,11 +160,11 @@ export function olive(p: Piece) {
     }
   }
 }
-export function smallPlant(p: Piece) { const R = Math.min(p.w, p.d) * 0.25; const g = at(p); shelfPlant(g, 0, 0, 0, R, 8, own('#d9cdb8')); }
+export function smallPlant(p: Piece) { const R = Math.min(p.w, p.d) * 0.33; const g = at(p); shelfPlant(g, 0, 0, 0, R, 8, own('#d9cdb8')); }
 /** Tall jar with dried grasses. */
 export function floorVase(p: Piece) {
   const { g, w, d, h } = p, R = Math.min(0.15, Math.min(w, d) * 0.34), vh = h * 0.42, r = rng(53);
-  turned(g, smoothed([[0, 0], [R * 0.6, 0], [R * 0.6, 0], [R * 0.8, vh * 0.1], [R, vh * 0.42], [R * 0.86, vh * 0.7], [R * 0.5, vh * 0.88], [R * 0.42, vh * 0.95], [R * 0.52, vh], [R * 0.52, vh], [R * 0.44, vh], [R * 0.34, vh * 0.9], [0, vh * 0.8]]), skin(() => stoneware(own('#cdbfa9'))), 0, 0, 0, 52);
+  turned(g, smoothed([[0, 0], [R * 0.6, 0], [R * 0.6, 0], [R * 0.8, vh * 0.1], [R, vh * 0.42], [R * 0.86, vh * 0.7], [R * 0.5, vh * 0.88], [R * 0.42, vh * 0.95], [R * 0.52, vh], [R * 0.52, vh], [R * 0.44, vh], [R * 0.34, vh * 0.9], [0, vh * 0.8]]), skin(() => stoneware(own('#cdbfa9'), 0)), 0, 0, 0, 52);
   const straw = paint('#c9ae7e', 0.95), plume = fabric('#dcc7a0', 'boucle'), reach = Math.min(w, d) / 2 - 0.02;
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4, s = reach * (0.35 + r() * 0.62), y1 = h - r() * h * 0.13, P = (t: number) => [Math.cos(a) * (0.01 + s * t ** 1.8), vh * 0.85 + (y1 - vh * 0.85) * t, Math.sin(a) * (0.01 + s * t ** 1.8)];

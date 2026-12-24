@@ -24,10 +24,10 @@ export interface PbrSet {
 
 /** Keys match the files public/tex/<key>_{c,n,r}.webp. */
 export const PBR: Record<string, PbrSet> = {
-  oak: { size: 1.2, rough: 0.8, gain: [1.55, 1.95, 2.15] },
-  'light-oak': { size: 1.7, rough: 0.85, gain: [2.0, 2.4, 2.9] },
-  walnut: { size: 2, rough: 0.75, gain: [3.4, 5.2, 5.6] },
-  parquet: { size: 3.4, rough: 0.8, gain: [1.6, 1.9, 2.2] },
+  oak: { size: 1.2, rough: 0.62, gain: [1.55, 1.95, 2.15] },
+  'light-oak': { size: 1.7, rough: 0.68, gain: [2.0, 2.4, 2.9] },
+  walnut: { size: 2, rough: 0.6, gain: [3.4, 5.2, 5.6] },
+  parquet: { size: 3.4, rough: 0.6, gain: [1.6, 1.9, 2.2] },
   'white-tile': { size: 0.9, normal: 0.8, rough: 0.55 },
   'grey-tile': { size: 1.8, rough: 0.8, gain: [1.25, 1.22, 1.2] },
   terrazzo: { size: 1.4, normal: 0.4, rough: 0.6 },
@@ -35,6 +35,15 @@ export const PBR: Record<string, PbrSet> = {
   carpet: { size: 0.28, normal: 1.2, gain: [2.3, 2.3, 2.35] },
   vinyl: { size: 1.8, normal: 0.5, rough: 0.8, gain: [1.35, 1.45, 1.45] },
   deck: { size: 2, gain: [1.5, 1.6, 1.75] },
+  // floors made by scripts/make-finishes.py
+  pine: { size: 1.92, normal: 0.6, gain: [1, 1.08, 1.3] }, 'pine-light': { size: 1.92, normal: 0.6 },
+  'strip-oak': { size: 1.12, normal: 0.5 }, 'strip-dark': { size: 1.12, normal: 0.5 }, herringbone: { size: 1.8, normal: 0.6 },
+  'dark-tile': { size: 1.8, normal: 0.7 }, 'hex-tile': { size: 1.4, normal: 0.7 }, terracotta: { size: 1.2, normal: 0.8 },
+  'mosaic-white': { size: 0.6, normal: 0.8 }, 'mosaic-blue': { size: 0.6, normal: 0.8 }, pebble: { size: 0.8, normal: 0.8 },
+  mat: { size: 0.8 }, 'hardwood-deck': { size: 1.6 }, 'grey-deck': { size: 1.6 },
+  // and walls
+  'wall-tile': { size: 1.2, normal: 0.6 }, 'wall-metro': { size: 1.2, normal: 0.7 }, 'wall-grey': { size: 1.8, normal: 0.6 }, 'wall-slate': { size: 1.8, normal: 0.6 },
+  limewash: { size: 3, normal: 0.5 }, wallpaper: { size: 0.8, normal: 0.8 }, slats: { size: 0.64, normal: 1.5 },
   plaster: { size: 2, normal: 0.35 },
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },
@@ -55,8 +64,12 @@ export const PBR: Record<string, PbrSet> = {
   wicker: { size: 0.16, normal: 1 },
   marble: { size: 1.9, flat: true },
   steel: { size: 0.5, normal: 0.3, mean: 0.85 },
+  travertine: { size: 2.4, normal: 0.5 },
+  limestone: { size: 2, normal: 0.5 },
   cord: { size: 1, normal: 1 },
   leaf: { size: 1, normal: 0.8 },
+  food: { size: 1, normal: 0.9 },
+  glaze: { size: 0.24, normal: 0.6, mean: 0.89 },
 };
 
 const BASE = `${import.meta.env.BASE_URL}tex/`;
@@ -100,7 +113,7 @@ function set(key: string) {
  * `rotate` turns the texture 90° (planks running the other way); `repeat` sets tiles per UV
  * unit instead of the real size (for surfaces mapped 0..1); `exact` is the final multiplier of the photo.
  */
-export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
+export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Roughness, in place of the set's own. */ rough?: number; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
   const spec = PBR[key];
   if (!spec) return m;
   const s = set(key);
@@ -117,7 +130,7 @@ export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string
     if (s.n && !opts.photoOnly) m.normalMap = prep(s.n);
     m.normalScale.setScalar(spec.normal ?? 1);
     if (!opts.photoOnly) m.roughnessMap = prep(s.r);
-    m.roughness = spec.rough ?? 1;
+    m.roughness = opts.rough ?? spec.rough ?? 1;
     m.color.set(opts.color ?? '#ffffff');
     if (spec.mean) m.color.multiplyScalar(1 / spec.mean);
     if (opts.exact) m.color.copy(opts.exact);
