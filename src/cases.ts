@@ -3,10 +3,13 @@
 // the app and the Apartment analyzer keep reading them. What makes them one case:
 //  - `caseId`: the id of the case they belong to, which is the id of its first design (that one needs no caseId);
 //  - or the same flat's address as their name (flat.ts), which is how the analyzer finds a flat's designs.
+//  - or the shared case they are in (shares.ts): exactly its projects are one case, so a design of one's own for the
+//    same address never slips into a case other people see.
 // All variants of a case carry the case's name as their `name` and differ by their `variant` label.
 
 import { addrKey, isAddress } from './flat';
 import type { Project } from './model';
+import { shareOf, type Share } from './shares';
 
 export interface Case {
   /** What a new variant takes as its `caseId`. */
@@ -16,6 +19,8 @@ export interface Case {
   variants: Project[];
   /** When any of its variants was last changed (ms). */
   updated: number;
+  /** Other people have it too. */
+  share?: Share;
 }
 
 export const caseKey = (p: Project) => p.caseId || p.id;
@@ -32,8 +37,8 @@ export function casesOf(all: Project[]): Case[] {
   const groups: Project[][] = [];
   const at = new Map<string, Project[]>();
   for (const p of all) {
-    const flat = flatKey(p);
-    const keys = [`id:${caseKey(p)}`, ...(flat ? [`flat:${flat}`] : [])];
+    const share = shareOf(p), flat = share ? null : flatKey(p);
+    const keys = share ? [`share:${share.id}`] : [`id:${caseKey(p)}`, ...(flat ? [`flat:${flat}`] : [])];
     const found = [...new Set(keys.map((k) => at.get(k)).filter((g): g is Project[] => !!g))];
     const g = found[0] ?? [];
     if (!found.length) groups.push(g);
@@ -48,7 +53,8 @@ export function casesOf(all: Project[]): Case[] {
   }
   return groups.map((g) => {
     const variants = g.sort(older);
-    return { id: caseKey(variants[0]), name: variants[0].name, variants, updated: Math.max(...variants.map((v) => v.updated)) };
+    const share = shareOf(variants[0]);
+    return { id: share?.caseId ?? caseKey(variants[0]), ...(share ? { share } : {}), name: variants[0].name, variants, updated: Math.max(...variants.map((v) => v.updated)) };
   }).sort((a, b) => b.updated - a.updated);
 }
 

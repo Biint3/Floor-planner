@@ -16,7 +16,7 @@ import { sprite, spriteComing, spriteShadowSvg, spriteSvg, storedSpritesReady } 
 import { isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
-import { wallSnap } from './wallsnap';
+import { backToWall, wallSnap } from './wallsnap';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
@@ -600,7 +600,7 @@ export class PlanView {
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
-        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, 0.9) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
+        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, 0.9) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
         s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
@@ -804,7 +804,7 @@ export class PlanView {
       if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
       Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
     }
-    const ws = linesUp(def.kind) ? lineUp(f, def, p, 0.9) : def.wall ? wallSnap(f, p, item.w, item.d) : null;
+    const ws = linesUp(def.kind) ? lineUp(f, def, p, 0.9) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
     store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
@@ -905,8 +905,8 @@ export class PlanView {
           // walls stop the item (hold Alt to pass through)
           if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
           else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
-          // kitchen units go against the wall and each other (Shift or Alt: free)
-          const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(f, fu, fu, 0.3) : null;
+          // kitchen units go against the wall and each other, a wall-facing table against the wall (Shift or Alt: free)
+          const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
           if (row) { Object.assign(fu, row); this.blocked = null; }
           d.moved = true; store.changed('drag'); return;
         }

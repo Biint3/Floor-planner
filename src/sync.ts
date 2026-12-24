@@ -6,8 +6,11 @@ import { createSync, syncHash, type SyncState } from './sync-core';
 import { mountSyncButton } from './sync-ui';
 import type { Project } from './model';
 import { store } from './store';
-import { loadMyItems } from './myitems';
-import { reloadMyBikes } from './bikes';
+import { isMyItem, loadMyItems, myItem, showForeignItems } from './myitems';
+import { myBike, reloadMyBikes, showForeignBikes } from './bikes';
+import { clean } from './clean';
+import { mergePlans, samePlan, thin } from './merge';
+import { forgetShares, lookNow, refreshShares, shareOf, startShares } from './shares';
 import { filingStored, mergeFiling, storeFiling } from './folders';
 
 const LS_ITEMS = 'fp.myItems';
@@ -27,10 +30,52 @@ function freshCases() {
   } catch { /* no note */ }
 }
 
-export function startSync(host: HTMLElement, changed: (what: string) => void) {
+// ------------------------------------------------------------------ plans in shared cases (shares.ts)
+// Of each, the version this browser and the server last agreed on is kept, without its pictures. Changes made on both
+// sides since are then merged into one plan (merge.ts), where a plan of one's own gets a copy beside it.
+
+const BASE = 'fp.base.';
+const parse = (text: string | null) => { try { const p = JSON.parse(text || 'null') as Project | null; return p && Array.isArray(p.floors) ? p : null; } catch { return null; } };
+function keepBase(p: Project) {
+  try { localStorage.setItem(BASE + p.id, JSON.stringify(thin(p))); } catch { localStorage.removeItem(BASE + p.id); }
+}
+
+/** Note the agreed version of plans that were only now shared, and forget those no longer shared. */
+function tidyBases() {
+  const all = store.listProjects();
+  let last: Record<string, { f?: string }> = {};
+  try { last = (JSON.parse(localStorage.getItem('fp.sync.last') || 'null') as { docs?: typeof last } | null)?.docs ?? {}; } catch { /* no note */ }
+  for (const p of all) if (shareOf(p) && !localStorage.getItem(BASE + p.id) && last[`project:${p.id}`]?.f === `${p.updated}`) keepBase(p);
+  const shared = new Set(all.filter((p) => shareOf(p)).map((p) => BASE + p.id));
+  for (const k of Object.keys(localStorage)) if (k.startsWith(BASE) && !shared.has(k)) localStorage.removeItem(k);
+}
+
+/** The plan with the My items and My bikes in it that it needs to be drawn elsewhere. */
+function withOwn(p: Project): Project {
+  const fu = p.floors.flatMap((f) => f.furniture);
+  const items = [...new Set(fu.map((x) => x.kind).filter(isMyItem))].sort().map((k) => myItem(k) ?? p.own?.items?.find((i) => i.kind === k)).filter((x) => !!x);
+  const bikes = [...new Set(fu.map((x) => x.bikeId ?? ''))].sort().map((id) => myBike(id) ?? p.own?.bikes?.find((b) => b.id === id)).filter((x) => !!x);
+  const { own: _, ...rest } = p;
+  return items.length || bikes.length ? { ...rest, own: { items, bikes } } : rest;
+}
+
+/** Take over the items and bikes that came with shared plans. */
+function showForeign(): boolean {
+  const own = store.listProjects().filter((p) => p.own && shareOf(p)).map((p) => p.own!);
+  showForeignBikes(own.flatMap((o) => o.bikes ?? []));
+  return showForeignItems(own.flatMap((o) => o.items ?? []));
+}
+
+/** `hold` says when the open plan must not be replaced (something is being dragged or typed). */
+export function startSync(host: HTMLElement, changed: (what: string) => void, live?: { hold: () => boolean; shares: () => void }) {
+  const hold = live?.hold ?? (() => false);
+  let retry = 0;
+  /** Not now, but soon. */
+  const later = () => { clearTimeout(retry); retry = window.setTimeout(() => { if (hold()) later(); else void sync.sync(); }, 400); };
+  let signedIn: string | null = null;
   let update: (s: SyncState) => void = () => {};
   const fingerprint = (k: string): string | undefined => {
-    if (k.startsWith('project:')) { store.flush(); const p = store.listProjects().find((x) => x.id === k.slice(8)); return p && `${p.updated}`; }
+    if (k.startsWith('project:')) { if (hold()) return 'busy'; store.flush(); const p = store.listProjects().find((x) => x.id === k.slice(8)); return p && `${p.updated}`; }
     if (k === 'cases') { const f = filingStored(); return f ? syncHash(f) : undefined; }
     const text = k === 'settings' ? settingsText() : localStorage.getItem(k === 'myitems' ? LS_ITEMS : LS_BIKES);
     return text && text !== '[]' && text !== '{}' ? syncHash(text) : undefined;
@@ -39,6 +84,15 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
     prefix: 'fp',
     adapter: {
       print: fingerprint,
+      skip(k) {
+        if (!k.startsWith('project:') || !hold()) return false;
+        later();
+        return true;
+      },
+      synced(k, text) {
+        const p = k.startsWith('project:') ? parse(text) : null;
+        if (p && shareOf(p)) keepBase(p);
+      },
       list() {
         store.flush(); // changes of the last moment count too
         freshCases();
@@ -57,7 +111,8 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
       read(k) {
         if (k.startsWith('project:')) {
           const id = k.slice(8);
-          return JSON.stringify(store.listProjects().find((p) => p.id === id) ?? null);
+          const p = store.listProjects().find((x) => x.id === id);
+          return JSON.stringify(p && shareOf(p) ? withOwn(p) : p ?? null);
         }
         if (k === 'myitems') return localStorage.getItem(LS_ITEMS) || '[]';
         if (k === 'mybikes') return localStorage.getItem(LS_BIKES) || '[]';
@@ -67,8 +122,8 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
       },
       write(k, text) {
         if (k.startsWith('project:')) {
-          const p = JSON.parse(text) as Project | null;
-          if (p && Array.isArray(p.floors)) { store.putProject(p); return `${p.updated}`; }
+          const p = clean(parse(text));
+          if (p) { store.putProject(p); return `${p.updated}`; }
         } else if (k === 'myitems') { localStorage.setItem(LS_ITEMS, text); loadMyItems(); }
         else if (k === 'mybikes') { localStorage.setItem(LS_BIKES, text); reloadMyBikes(); }
         else if (k === 'cases') { storeFiling(text); return syncHash(text); }
@@ -85,11 +140,18 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
         else if (k === 'cases') storeFiling(null);
         else if (k === 'settings') for (const key of SETTINGS) localStorage.removeItem(key);
       },
-      // Both sides changed. A project: the newer version, with the other kept as a copy. My items and My bikes
+      // Both sides changed. A plan in a shared case: both changes in one plan. Another project: the newer version, with the other kept as a copy. My items and My bikes
       // are lists: every entry, this device's copy where both have it
       merge(k, local, remote, first) {
         if (k.startsWith('project:')) {
-          const a = JSON.parse(local) as Project | null, b = JSON.parse(remote) as Project | null;
+          const a = JSON.parse(local) as Project | null, b = clean(JSON.parse(remote) as Project | null);
+          const base = a && shareOf(a) ? parse(localStorage.getItem(BASE + a.id)) : null;
+          if (a && base && b && Array.isArray(b.floors)) {
+            const p = mergePlans(base, a, b);
+            if (samePlan(p, b)) return remote;
+            if (samePlan(p, a)) return local;
+            return JSON.stringify({ ...p, updated: Math.max(a.updated, b.updated) + 1 });
+          }
           if (!a || !b || !Array.isArray(b.floors)) return a ? local : remote;
           return store.keepBoth(a, b) === b ? remote : local;
         }
@@ -105,12 +167,28 @@ export function startSync(host: HTMLElement, changed: (what: string) => void) {
       },
     },
     onApplied(keys) {
-      changed(keys.some((k) => k === 'myitems' || k === 'mybikes') ? 'catalog' : 'projects');
+      changed(showForeign() || keys.some((k) => k === 'myitems' || k === 'mybikes') ? 'catalog' : 'projects');
     },
-    onChange: (s) => update(s),
+    onChange(s) {
+      update(s);
+      if (!live) return;
+      if (s.checked && s.configured && !s.email) forgetShares();
+      else if (s.email && s.email !== signedIn) lookNow();
+      signedIn = s.email;
+    },
   });
   update = mountSyncButton(host, sync, { appName: 'Floor planner', what: 'Your projects, My items and My bikes' });
-  addEventListener('fp:saved', () => sync.touch());
-  void sync.init();
-  return sync;
+  let soon = 0;
+  addEventListener('fp:saved', () => {
+    sync.touch();
+    // others are looking at it: don't wait
+    if (live && sync.state.email && shareOf(store.project)) { clearTimeout(soon); soon = window.setTimeout(() => void sync.sync(), 600); }
+  });
+  showForeign();
+  if (live) {
+    store.hold = hold;
+    startShares({ email: () => sync.state.email, sync: () => sync.sync(), open: () => store.project, changed: () => { tidyBases(); if (showForeign()) changed('catalog'); live.shares(); } });
+    addEventListener('focus', () => void refreshShares());
+  }
+  return Object.assign(sync, { ready: sync.init() });
 }

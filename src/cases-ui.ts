@@ -9,6 +9,8 @@ import { addFolder, ARCHIVE, deleteFolder, fileCase, folderList, folderOf, renam
 import { icon } from './icons';
 import { cloneProject, emptyProject, projectStats, uid, type Project } from './model';
 import { esc, toast } from './plan';
+import { bindInvites, initSharing, inviteCards, openCaseShare, openShare, shareButton, sharedLine } from './share-ui';
+import { stopSharing } from './shares';
 import { store } from './store';
 
 interface Host {
@@ -19,9 +21,20 @@ interface Host {
   importPlan(): void;
   /** Where the cases are stored, in a sentence. */
   where(): string;
+  account(): { configured: boolean; email: string | null };
+  signIn(): void;
+  sync(): Promise<boolean>;
 }
 let host: Host;
-export const initCases = (h: Host) => { host = h; };
+export const initCases = (h: Host) => {
+  host = h;
+  initSharing({
+    account: h.account, signIn: h.signIn, sync: h.sync, openCases,
+    show: (p) => !busy() && show(p),
+    bind: (c) => { const loose = c.variants.filter((v) => v.id !== c.id && v.caseId !== c.id); if (loose.length) store.refile(loose.map((v) => v.id), (p) => { p.caseId = c.id; }); },
+    leave: (c) => !busy() && goElsewhere(c),
+  });
+};
 
 const openCase = () => caseOf(store.project, store.listProjects());
 let title = '';
@@ -98,7 +111,7 @@ export function newVariant(p: Project) {
 const again = (c: Case) => casesOf(store.listProjects()).find((x) => x.variants.some((v) => c.variants.some((o) => o.id === v.id)));
 
 async function deleteVariant(p: Project, was: Case) {
-  if (!(await confirmBox({ title: `Delete the variant “${variantLabel(p, was)}”?`, text: `The other variants of “${was.name}” stay. This can’t be undone.`, ok: 'Delete variant', danger: true }))) return;
+  if (!(await confirmBox({ title: `Delete the variant “${variantLabel(p, was)}”?`, text: `The other variants of “${was.name}” stay. ${was.share ? 'It is deleted for everyone in this case. ' : ''}This can’t be undone.`, ok: 'Delete variant', danger: true }))) return;
   const c = again(was);
   if (!c || c.variants.length < 2 || !c.variants.some((v) => v.id === p.id)) return;
   const i = c.variants.findIndex((v) => v.id === p.id);
@@ -106,15 +119,21 @@ async function deleteVariant(p: Project, was: Case) {
   store.deleteProject(p.id);
 }
 
+/** Open another case when a variant of this one is open, because it is about to go. */
+function goElsewhere(c: Case): boolean {
+  if (!c.variants.some((v) => v.id === store.project.id)) return true;
+  const rest = casesOf(store.listProjects()).filter((x) => x.id !== c.id), where = folderOf(rest);
+  const next = rest.find((x) => where.get(x.id) !== ARCHIVE) ?? rest[0];
+  if (!show(next ? latest(next) : emptyProject())) return false;
+  store.save();
+  return true;
+}
+
 async function deleteCase(c: Case) {
   const n = c.variants.length;
-  if (!(await confirmBox({ title: `Delete “${c.name}”?`, text: `${n > 1 ? `All its ${n} variants go too. ` : ''}This can’t be undone. To only put it away, use Archive.`, ok: n > 1 ? `Delete ${n} variants` : 'Delete case', danger: true }))) return;
-  if (c.variants.some((v) => v.id === store.project.id)) {
-    const rest = casesOf(store.listProjects()).filter((x) => x.id !== c.id), where = folderOf(rest);
-    const next = rest.find((x) => where.get(x.id) !== ARCHIVE) ?? rest[0];
-    if (!show(next ? latest(next) : emptyProject())) return;
-    store.save();
-  }
+  if (!(await confirmBox({ title: `Delete “${c.name}”?`, text: `${n > 1 ? `All its ${n} variants go too. ` : ''}${c.share ? 'It also goes from the accounts of the people you share it with. ' : ''}This can’t be undone. To only put it away, use Archive.`, ok: n > 1 ? `Delete ${n} variants` : 'Delete case', danger: true }))) return;
+  if (!goElsewhere(c)) return;
+  if (c.share) try { await stopSharing(c.share.id); } catch (e) { toast(`The case was not deleted: ${e instanceof Error ? e.message : e}`, 5000); return; }
   for (const v of c.variants) store.deleteProject(v.id);
 }
 
@@ -130,13 +149,13 @@ function moveInto(ps: Project[], from: Case, to: Case) {
   }
   store.refile(ps.map((p) => p.id), (p) => { p.variant = labels.get(p.id); p.name = to.name; p.caseId = to.id; });
   fileCase(casesOf(store.listProjects()).find((c) => c.variants.some((v) => v.id === ps[0].id)) ?? to, folder);
-  toast(ps.length > 1 ? `“${from.name}” is now part of “${to.name}”.` : `“${labels.get(ps[0].id)}” is now a variant of “${to.name}”.`);
+  toast(`${ps.length > 1 ? `“${from.name}” is now part of “${to.name}”.` : `“${labels.get(ps[0].id)}” is now a variant of “${to.name}”.`}${to.share ? ' Everyone in that case sees it.' : ''}`, to.share ? 5000 : undefined);
 }
 
 function pickCase(at: HTMLElement, not: Case, run: (to: Case) => void) {
   const cases = casesOf(store.listProjects()).filter((c) => c.id !== not.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   if (!cases.length) { toast('There is no other case yet.'); return; }
-  popMenu(at, cases.map((c) => ({ label: c.name, run: () => run(c) })));
+  popMenu(at, cases.map((c) => ({ label: c.share ? `${c.name} (shared)` : c.name, run: () => run(c) })));
 }
 
 async function ownCase(p: Project, c: Case) {
@@ -158,14 +177,15 @@ function copyAsCase(p: Project, c: Case) {
 // ------------------------------------------------------------------ the variants bar
 
 export function renderVariants() {
-  const c = openCase(), { bar } = host;
+  const c = openCase(), { bar } = host, theirs = !!c.share && !c.share.mine;
   title = c.name;
   if (bar.querySelector('input')) return; // a name is being typed
   const old = bar.querySelector('.vtabs')?.scrollLeft ?? 0;
   bar.innerHTML = `<span class="vlabel">Variants</span><div class="vtabs">${c.variants.map((v) => {
     const on = v.id === store.project.id, name = esc(variantLabel(v, c));
     return `<span class="vtab${on ? ' on' : ''}" data-id="${esc(v.id)}"><button class="vname" ${on ? 'aria-current="true"' : ''} title="${on ? 'Double-click to rename' : `Switch to ${name}`}">${name}</button>${on ? `<button class="vmore" aria-label="More for ${name}" title="Rename, copy, move or delete">${icon('chevron')}</button>` : ''}</span>`;
-  }).join('')}</div><button class="vadd" title="A copy of the open variant to try something else in">${icon('plus')}<span>New variant</span></button>`;
+  }).join('')}</div><button class="vadd" title="A copy of the open variant to try something else in">${icon('plus')}<span>New variant</span></button>${shareButton(c)}`;
+  bar.querySelector<HTMLButtonElement>('.vshare')!.onclick = openCaseShare;
   const tabs = bar.querySelector<HTMLElement>('.vtabs')!, on = tabs.querySelector<HTMLElement>('.on')!;
   tabs.scrollLeft = old;
   const left = on.offsetLeft - tabs.offsetLeft;
@@ -198,8 +218,9 @@ export function renderVariants() {
       { label: 'Duplicate as a new variant', run: () => newVariant(store.project) },
       '-',
       { label: 'Copy to a new case', run: () => copyAsCase(store.project, openCase()) },
-      { label: 'Move to another case…', run: () => pickCase(more, c, (to) => moveInto([v], openCase(), to)) },
-      ...(c.variants.length > 1 ? [{ label: 'Make it a case of its own…', run: () => ownCase(v, openCase()) }, '-' as const, { label: 'Delete this variant', danger: true, run: () => deleteVariant(v, openCase()) }] : []),
+      // a case someone else shares: its variants stay with them, a copy can go anywhere
+      ...(theirs ? [] : [{ label: 'Move to another case…', run: () => pickCase(more, c, (to) => moveInto([v], openCase(), to)) }]),
+      ...(c.variants.length > 1 ? [...(theirs ? [] : [{ label: 'Make it a case of its own…', run: () => ownCase(v, openCase()) }]), '-' as const, { label: 'Delete this variant', danger: true, run: () => deleteVariant(v, openCase()) }] : []),
     ]);
   });
   bar.querySelector<HTMLButtonElement>('.vadd')!.onclick = () => newVariant(store.project);
@@ -296,6 +317,7 @@ export function openCases() {
   const caseMenu = (at: HTMLElement, c: Case, now: string) => popMenu(at, [
     { label: 'Rename', run: async () => { const n = await askName({ title: 'Rename case', label: 'Case name', value: c.name, ok: 'Rename' }); if (n) renameCase(again(c) ?? c, n); } },
     { label: 'New variant', run: () => { newVariant(latest(c)); close(); } },
+    { label: c.share ? 'Who has access…' : 'Share with others…', run: () => openShare(again(c) ?? c) },
     '-',
     { label: 'Move to a folder…', run: () => popMenu(at, [
       ...folderList().map((f) => ({ label: f.name, on: f.id === now, run: () => put(c, f.id) })),
@@ -303,9 +325,9 @@ export function openCases() {
       { label: '+ New folder…', run: () => askFolder((id) => put(c, id)) },
     ]) },
     now === ARCHIVE ? { label: 'Take out of the Archive', run: () => put(c, '') } : { label: 'Archive', run: () => put(c, ARCHIVE) },
-    { label: 'Make it a variant of another case…', run: () => pickCase(at, c, (to) => moveInto(c.variants, c, to)) },
+    ...(c.share ? [] : [{ label: 'Make it a variant of another case…', run: () => pickCase(at, c, (to) => moveInto(c.variants, c, to)) }]),
     '-',
-    { label: c.variants.length > 1 ? `Delete the case and its ${c.variants.length} variants` : 'Delete the case', danger: true, run: () => deleteCase(c) },
+    c.share && !c.share.mine ? { label: 'Leave this case…', danger: true, run: () => openShare(again(c) ?? c) } : { label: c.variants.length > 1 ? `Delete the case and its ${c.variants.length} variants` : 'Delete the case', danger: true, run: () => deleteCase(c) },
   ]);
 
   function render() {
@@ -339,18 +361,20 @@ export function openCases() {
     pane.innerHTML = `<div class="case-tools"><h3>${heading} <span class="muted">${shown.length}</span></h3>
         <label class="case-sort"><span class="muted">Sort</span><select>${SORTS.map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="seg"><button data-l="" class="${list ? '' : 'on'}" title="Pictures" aria-label="Show pictures">${icon('grid')}</button><button data-l="1" class="${list ? 'on' : ''}" title="List" aria-label="Show a list">${icon('list')}</button></div></div>
+      ${inviteCards()}
       ${shown.length ? '' : `<p class="case-none muted">${words.length ? 'No case matches that.' : folder === ARCHIVE ? 'Archive the cases you are done with: they leave the other lists and stay here.' : folder ? 'This folder is empty. Drag a case onto it, or use ⋯ and “Move to a folder”.' : 'No cases yet. Import a plan or start a new case.'}</p>`}
       <div class="case-${list ? 'rows' : 'grid'}">${shown.map((c) => {
         const p = latest(c), s = projectStats(p), open = c.variants.some((v) => v.id === store.project.id), f = where.get(c.id)!;
         return `<article class="case${open ? ' current' : ''}" data-c="${esc(c.id)}" draggable="true">
           <button class="case-pic" aria-label="Open ${esc(c.name)}">${picture(p)}</button>
           <div class="case-text"><button class="case-name" title="${esc(c.name)}">${esc(c.name)}</button>
-            <span class="muted small">${s.area.toFixed(0)} m²${s.bedrooms ? ` · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'}` : ''} · ${ago(c.updated)}</span></div>
+            <span class="muted small">${s.area.toFixed(0)} m²${s.bedrooms ? ` · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'}` : ''} · ${ago(c.updated)}</span>${c.share ? `<span class="case-shared" title="${esc(sharedLine(c))}">${icon('people')}<span>${esc(sharedLine(c))}</span></span>` : ''}</div>
           ${c.variants.length > 1 ? `<div class="case-vars" aria-label="Variants">${c.variants.map((v) => `<button data-v="${esc(v.id)}" class="${v.id === store.project.id ? 'on' : ''}">${esc(variantLabel(v, c))}</button>`).join('')}</div>` : ''}
           ${f && f !== folder || (f && words.length) ? `<span class="case-in">${icon(f === ARCHIVE ? 'archive' : 'folder')}${esc(nameOf(f))}</span>` : ''}
           <button class="icon-btn case-more" aria-label="More for ${esc(c.name)}">${icon('menu')}</button></article>`;
       }).join('')}</div>`;
     pane.scrollTop = top;
+    bindInvites(pane, close);
     pane.querySelector<HTMLSelectElement>('select')!.onchange = (e) => { setPref({ sort: (e.target as HTMLSelectElement).value as Sort }); render(); };
     pane.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => { b.onclick = () => { setPref({ list: !!b.dataset.l }); render(); }; });
     pane.querySelectorAll<HTMLElement>('.case').forEach((el) => {

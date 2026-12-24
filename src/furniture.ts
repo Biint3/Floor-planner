@@ -22,6 +22,8 @@ export interface FurnitureDef {
   cat: FurnitureCat;
   /** Hangs on a wall: placement snaps the back of the item to the nearest wall face. */
   wall?: boolean;
+  /** Stands on the floor with its back to a wall: placed or dragged near one, it turns to it and goes against it. */
+  against?: boolean;
   /** Hangs from the ceiling. */
   ceiling?: boolean;
   /** Default height of the underside above the floor (wall items). */
@@ -50,6 +52,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'plant', label: 'Plant', da: 'Plante', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
   { kind: 'dining-table', label: 'Dining table', da: 'Spisebord', w: 1.8, d: 0.9, h: 0.75, cat: 'Dining' },
   { kind: 'dining-round', label: 'Round dining', da: 'Rundt spisebord', w: 1.1, d: 1.1, h: 0.75, cat: 'Dining' },
+  { kind: 'dining-wall', label: 'Wall-facing table', da: 'Spisebord mod væg', w: 1.4, d: 0.7, h: 0.75, cat: 'Dining', against: true },
   { kind: 'chair', label: 'Chair', da: 'Stol', w: 0.45, d: 0.5, h: 0.85, cat: 'Dining' },
   { kind: 'dining-bench', label: 'Bench', da: 'Spisebænk', w: 1.4, d: 0.35, h: 0.45, cat: 'Dining' },
   { kind: 'pendant', label: 'Pendant lamp', da: 'Pendel', w: 0.5, d: 0.5, h: 0.3, cat: 'Dining', ceiling: true, z: 1.45 },
@@ -141,7 +144,7 @@ const l = (x1: number, y1: number, x2: number, y2: number) => `<line x1="${x1}" 
 const c = (x: number, y: number, rad: number, extra = '') => `<circle cx="${x}" cy="${y}" r="${rad}" ${extra}/>`;
 
 /** Tables and desks that come with their own chairs, and how far those stand out by default. */
-export const CHAIR_GAP: Record<string, number> = { 'dining-table': 0.15, 'dining-round': 0.15, desk: 0.16 };
+export const CHAIR_GAP: Record<string, number> = { 'dining-table': 0.15, 'dining-round': 0.15, 'dining-wall': 0.15, desk: 0.16 };
 /** Range of the chair distance: fully tucked in to pulled well out. */
 export const CHAIR_GAP_RANGE = { min: -0.15, max: 0.6 };
 export const hasChairs = (kind: string) => kind in CHAIR_GAP;
@@ -149,7 +152,8 @@ export function chairGapOf(f: { kind: string; chairGap?: number }): number {
   return Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, f.chairGap ?? CHAIR_GAP[f.kind] ?? 0.15));
 }
 
-function chairsAround(w: number, d: number, round: boolean, gap: number): string {
+/** Chairs of a table: around it, or (`front`) only on the long side away from the wall. */
+function chairsAround(w: number, d: number, round: boolean, gap: number, front = false): string {
   const cw = 0.42, cd = 0.4;
   let s = '';
   if (round) {
@@ -167,10 +171,10 @@ function chairsAround(w: number, d: number, round: boolean, gap: number): string
     const x = -w / 2 + (w / long) * (i + 0.5);
     // seat centre `gap` beyond the edge; the back rest is the darker strip on the outside
     const yt = -d / 2 - gap - cd / 2, yb = d / 2 + gap - cd / 2;
-    s += r(x - cw / 2, yt, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, yt + 0.02, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
+    if (!front) s += r(x - cw / 2, yt, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, yt + 0.02, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
     s += r(x - cw / 2, yb, cw, cd, 'class="m-chair"', 0.08) + r(x - cw / 2 + 0.04, yb + cd - 0.09, cw - 0.08, 0.07, 'class="m-chair-d"', 0.03);
   }
-  if (w > 1.5) {
+  if (w > 1.5 && !front) {
     s += r(-w / 2 - gap - cd / 2, -cw / 2, cd, cw, 'class="m-chair"', 0.08) + r(-w / 2 - gap - cd / 2 + 0.02, -cw / 2 + 0.04, 0.07, cw - 0.08, 'class="m-chair-d"', 0.03);
     s += r(w / 2 + gap - cd / 2, -cw / 2, cd, cw, 'class="m-chair"', 0.08) + r(w / 2 + gap + cd / 2 - 0.09, -cw / 2 + 0.04, 0.07, cw - 0.08, 'class="m-chair-d"', 0.03);
   }
@@ -232,7 +236,8 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       return s + c(0, 0, R0 * 0.12, 'class="m-leaf2"');
     }
     case 'dining-table':
-      return chairsAround(w, d, false, gap) + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
+    case 'dining-wall':
+      return chairsAround(w, d, false, gap, kind === 'dining-wall') + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
     case 'dining-round':
       return chairsAround(w, d, true, gap) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
     case 'chair':

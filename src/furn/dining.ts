@@ -43,23 +43,26 @@ export function chairAt(g: Parent, x: number, z: number, rotY: number): THREE.Gr
 }
 
 /** Table laid with a few things in the middle. */
-function centre(g: Parent, y: number, long: boolean) {
+function centre(parent: Parent, y: number, long: boolean, back = 0) {
+  const g = back ? sub(parent, 0, 0, -back) : parent;
   vase(g, long ? -0.13 : 0, y, 0, 0.21, ceramic('#dcd5c6'), 1.1); twigs(g, long ? -0.13 : 0, y + 0.17, 0, 0.4, 5);
   if (!long) return;
   bowl(g, 0.135, 0.075, wood('walnut'), 0.16, y, 0.02); fruit(g, 0.16, y + 0.052, 0.02, 0.1);
   candle(g, -0.33, y, 0.05, 0.16); candle(g, -0.4, y, -0.05, 0.11);
 }
 
-export function diningTable({ g, w, d, f }: Piece) {
+/** `front`: the table stands against a wall (its back, -z) and has chairs on the other long side only. */
+export function diningTable({ g, w, d, f }: Piece, front = false) {
   const m = wf('oak'), y = 0.722;
   // solid top: soft corners and an undercut edge
   slab(g, roundRect(w, d, Math.min(0.12, d * 0.14)), 0.028, topOf(), y, 0.009, { curve: 16 });
   for (const s of [-1, 1]) { board(g, w - 0.3, 0.07, 0.022, m, 0, y - 0.072, s * (d / 2 - 0.12)); board(g, 0.022, 0.07, d - 0.26, m, s * (w / 2 - 0.14), y - 0.072, 0, 'z'); }
   legs(g, w, d, y, m, { r: 0.031, r1: 0.017, inset: 0.115, splay: 0.09 });
   const gap = chairGapOf(f), n = Math.max(1, Math.round((w - 0.2) / 0.6));
-  for (let i = 0; i < n; i++) { const x = -w / 2 + (w / n) * (i + 0.5); chairAt(g, x, -d / 2 - gap, 0); chairAt(g, x, d / 2 + gap, Math.PI); }
-  if (w > 1.5) { chairAt(g, -w / 2 - gap, 0, Math.PI / 2); chairAt(g, w / 2 + gap, 0, -Math.PI / 2); }
-  centre(g, 0.75, w > 1.15);
+  for (let i = 0; i < n; i++) { const x = -w / 2 + (w / n) * (i + 0.5); if (!front) chairAt(g, x, -d / 2 - gap, 0); chairAt(g, x, d / 2 + gap, Math.PI); }
+  if (w > 1.5 && !front) { chairAt(g, -w / 2 - gap, 0, Math.PI / 2); chairAt(g, w / 2 + gap, 0, -Math.PI / 2); }
+  // against a wall the things stand further back, out of the way of the plates
+  centre(g, 0.75, w > 1.15, front ? Math.max(0, d / 2 - 0.2) : 0);
 }
 export function diningRound({ g, w, f }: Piece) {
   const m = wf('oak'), R = w / 2;

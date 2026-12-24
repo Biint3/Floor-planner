@@ -12,7 +12,8 @@ A browser-based floor planner with a 2D plan editor and 3D views. You can import
 - **Railings:** select a balcony or terrace and pick a *Railing* (bars, glass, horizontal rails, wood or a low wall, with its height and colour). It goes on every outer side, the walls of the house stay, and a balcony drawn without walls gets a railing around it. Select one side to change only that one: any wall can be shown as a railing, also around a stairwell. The plan draws railings thin, and in 3D the balcony is open: no roof or ceiling above it.
 - **Columns and stairs:** the *Stairs & columns* shelf has columns (square, round, octagonal, steel H) and stairs (straight, L-shaped, U-shaped, spiral). A column has a finish (woods, paint, concrete, stone, steel), usual sizes and an optional base and top; it may stand in a wall and is drawn over it. Stairs have a turning side, a landing or turning steps in the corner, closed, open or boxed-in steps, handrails, a number of steps and a width, and the panel says how steep they are. Both go up to the ceiling or to a height of their own. The plan shows the way up with an arrow and a dashed outline over what is below. They are part of the building: hiding or clearing the furniture and the interior designer leave them alone (`src/structure.ts`, `src/furn/structure.ts`).
 - **Editing furniture in 3D:** in the 3D and Interior views, click an item to select it (blue outline, properties in the side panel) and drag it across the floor to move it (5 cm steps, Shift for 1 cm; wall items snap to walls), or drag the round handles on its sides and corners to resize it (the opposite side stays put). A small toolbar above it turns it 90°, duplicates or deletes it; E, arrow keys and Delete work too. Click empty space to deselect.
-- **Chairs that belong to a table or desk:** dining tables (long and round) and desks come with their chairs, and those can stand tucked in, set at the table or pulled out as if someone is sitting there. Use the *Chairs* slider or the *Tuck in / Normal / In use* buttons in the side panel. You can also drag the orange grip on the front chairs in the plan, or, with the table selected, drag any of its chairs in 3D. The setting is saved per item (`chairGap`, metres from the table edge to the seat centre) and drawn the same in the plan and in 3D. Desks now also get their swivel chair in 3D.
+- **Chairs that belong to a table or desk:** dining tables (long, round and wall-facing) and desks come with their chairs, and those can stand tucked in, set at the table or pulled out as if someone is sitting there. Use the *Chairs* slider or the *Tuck in / Normal / In use* buttons in the side panel. You can also drag the orange grip on the front chairs in the plan, or, with the table selected, drag any of its chairs in 3D. The setting is saved per item (`chairGap`, metres from the table edge to the seat centre) and drawn the same in the plan and in 3D. Desks now also get their swivel chair in 3D.
+- **Wall-facing table:** a dining table with chairs on one long side only, for a narrow kitchen or under a window. Place or drag it near a wall and it turns its back to the wall and goes against it (`against` in the catalogue, `backToWall` in `src/wallsnap.ts`); hold Shift or Alt to leave it free.
 - **Walls are stoppers:** when you move or resize a piece of furniture, in the plan or in 3D, it stops at the wall face (outlined in red) and slides along the wall instead of going through it. Keep dragging into another room and it hops over the wall as soon as it fits there; it never hops out of the house. Door openings can be passed, windows can't; wall- and ceiling-mounted items are exempt, and an item that already sits in a wall moves freely until it is clear. Hold Alt to pass through anyway.
 - **What covers what:** the plan draws furniture by its real height (`src/stacking.ts`): chairs and stools go under table tops, rugs under everything, lamps and hung bikes on top. A selected piece can be dragged from any part of it, also where a table hides it; clicking the same spot again selects the next piece below.
 - **Editing furniture:** a small bar above the selected item turns it, duplicates it, marks it as *Fixed* or deletes it; the side panel has the same actions at the top, then colour, size and one rotation control. Drag an item to move it, drag the square handles on its corners and edges to resize it, and drag the round knob to turn it (15° steps, Shift for fine control). Each item has a finish, picked from samples in the side panel.
@@ -176,11 +177,21 @@ The Worker (`worker/index.js`) serves the built app and one small endpoint, `/ap
 
 The D1 database (`SYNC_DB`) is created by the first deploy and its tables on first use. Until steps 1–2 are done the app works as before; asking for a code shows why it could not be sent.
 
-The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, the same file as in the Apartment analyzer) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
+The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, meant to be the same file as in the Apartment analyzer; sharing hooks into it through `ext`) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
 
 ### How cases are stored
 
 Each variant is a project of its own, in storage and in sync (`project:<id>`), so older versions of the app and the Apartment analyzer keep working with them (`src/cases.ts`). All variants of a case have the case's name as their `name`; `variant` is the label, and `caseId` is the id of the case's first design (which has none itself). Designs named after the same flat's address are one case without a `caseId` too. Folders are one small document beside the projects (`src/folders.ts`, synced as `cases`), so filing a case does not count as an edit of its plans.
+
+### Shared cases
+
+*Share* (beside the variants, or ⋯ on a case) invites someone by email. They sign in with that address, join under *My cases*, and the case with all its variants is in both accounts. Everyone in it can edit; only the owner can invite and remove people. Others' changes show within seconds while the case is open, and the faces on the button show who is in it right now.
+
+- **One copy** (`worker/share.js`): a shared case stays in the owner's account. `/api/sync` shows it to the people who joined and sends what they save to that copy. A new variant of the case (same `caseId`) is shared by itself. A project the owner moves to another case is not shared any more. Someone who is removed or leaves gets the projects as deleted.
+- **Changes at the same time** (`src/merge.ts`) are merged per wall, opening, room and piece of furniture, value by value, against the version both started from (kept in the browser as `fp.base.<id>`). When two people change the same value, the one saved last stays. Undo only takes back your own changes.
+- **My items and My bikes** used in a shared plan travel inside it (`own`), so everybody sees them. Imported `.glb` files do not: the others see the built-in shape.
+- What other people write is cleaned of markup (`src/clean.js`), in the Worker and in the app.
+- The app asks the server every few seconds while a shared case is open (`src/shares.ts`), and about once a minute otherwise.
 
 ### Adding projects from a script
 
@@ -192,7 +203,7 @@ Each variant is a project of its own, in storage and in sync (`project:<id>`), s
 npm install
 npm run dev        # http://localhost:5173 (copies the OCR engine into public/ocr first)
 npm run build      # typecheck + production build into dist/
-npm test           # saving and syncing: two tabs, two devices
+npm test           # saving, syncing and sharing, and the plan's geometry
 npm run preview
 ```
 
