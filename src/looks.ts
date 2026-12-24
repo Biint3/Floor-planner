@@ -25,6 +25,7 @@ const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')];
 const COLUMN = [OAK, WALNUT, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
 const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
+const COUCH_L = [L('Light grey wool', 'wool', '#b9b7b2'), GREY_WOOL, OAT, COUCH[5], COGNAC, BLACK_LEATHER];
 const BEDDING = [L('Olive knit', 'knit', '#5d7f3a'), L('Sand knit', 'knit', '#c9b797'), L('Terracotta knit', 'knit', '#b5603f'), L('Dusty blue knit', 'knit', '#6d8aa3'), L('Charcoal knit', 'knit', '#4a4c50')];
 const RUGS = [L('Taupe wool', 'wool', '#a89a8a'), L('Natural wool', 'wool', '#ddd2bf'), L('Terracotta wool', 'wool', '#ad6a4c'), L('Navy wool', 'wool', '#3c4b63'), L('Jute', 'jute', '#b99a68')];
 const ROBE = [WHITE, CASHMERE, SAGE, OAK, WALNUT];
@@ -38,6 +39,7 @@ const RACK = [L('Galvanised', 'galvanised', '#b4b9bd'), BLACK_METAL, L('White', 
 const LOOKS: Record<string, Look[]> = {
   sofa: COUCH,
   'sofa-bed': [L('Blue-grey wool', 'wool', '#6f7f8f'), OAT, GREY_WOOL, L('Forest velvet', 'velvet', '#35574a'), COGNAC],
+  'sofa-corner': COUCH_L, 'sofa-chaise-left': COUCH_L, 'sofa-chaise-right': COUCH_L,
   armchair: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
   'office-chair': [L('Charcoal wool', 'wool', '#3b3d41'), GREY_WOOL, OAT, BLACK_LEATHER, COGNAC],
   stool: [L('Black leather', 'leather', '#3b3d41'), COGNAC, GREY_WOOL, OAK, BLACK_OAK],

@@ -1,6 +1,7 @@
 // Interior styles for the auto-furnisher: each one is a designer's brief (palette, wood, how full
 // the rooms get, which signature pieces belong) that autofurnish.ts follows when it lays out rooms.
 
+import { sofaShape } from './sofashape';
 import { UNIT_FRONTS } from './units';
 import type { Furniture, Surface, WoodFinish } from './model';
 
@@ -124,13 +125,13 @@ export const styleById = (id?: string) => STYLES.find((s) => s.id === id) ?? STY
 
 /** Pieces whose tables, legs or frames take the style's wood. */
 const WOODEN = new Set(['coffee-table', 'coffee-round', 'dining-table', 'dining-round', 'dining-wall', 'nightstand', 'desk', 'tv-unit', 'sideboard',
-  'dresser', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'bed-double', 'bed-single', 'vanity', 'sofa', 'sofa-bed', 'armchair', 'chair']);
+  'dresser', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'bed-double', 'bed-single', 'vanity', 'sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'chair']);
 
 /** Colours and wood of a piece in the given style (in place). Bikes, appliances and fixtures keep theirs. */
 export function dress(fu: Furniture, s: InteriorStyle): Furniture {
   const k = fu.kind;
   const wear = (color: string | undefined, mat: Surface) => { fu.color = color; fu.mat = color ? mat : undefined; };
-  if (k === 'sofa' || k === 'sofa-bed') { wear(s.sofa, s.covers[0]); fu.accent = s.accent; }
+  if (k === 'sofa' || k === 'sofa-bed' || sofaShape(k)) { wear(s.sofa, s.covers[0]); fu.accent = s.accent; }
   else if (k === 'armchair') wear(s.armchair, s.covers[1]);
   else if (k === 'rug' || k === 'rug-round') wear(s.rug, 'wool');
   else if (k === 'bed-double' || k === 'bed-single' || k === 'bed-wall') { wear(s.bed, 'knit'); fu.accent = s.accent; }

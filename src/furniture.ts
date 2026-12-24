@@ -8,6 +8,7 @@ import { SHOP_ITEMS, shopItem } from './shops';
 import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
 import { robeSymbol } from './robeshape';
+import { sofaShape, sofaSymbol } from './sofashape';
 
 export type FurnitureCat =
   | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Structure' | 'Other' | 'My items' | 'From shops';
@@ -36,6 +37,9 @@ export interface FurnitureDef {
 export const CATALOG: FurnitureDef[] = [
   { kind: 'sofa', label: 'Sofa', da: 'Sofa', w: 2.2, d: 0.9, h: 0.8, cat: 'Living' },
   { kind: 'sofa-bed', label: 'Sofa bed', da: 'Sovesofa', w: 2.0, d: 0.95, h: 0.85, cat: 'Living' },
+  { kind: 'sofa-corner', label: 'Corner sofa', da: 'Hjørnesofa', w: 2.6, d: 2.1, h: 0.8, cat: 'Living' },
+  { kind: 'sofa-chaise-left', label: 'Sofa, chaise on the left', da: 'Sofa med chaiselong, venstre', w: 2.5, d: 1.6, h: 0.8, cat: 'Living' },
+  { kind: 'sofa-chaise-right', label: 'Sofa, chaise on the right', da: 'Sofa med chaiselong, højre', w: 2.5, d: 1.6, h: 0.8, cat: 'Living' },
   { kind: 'armchair', label: 'Armchair', da: 'Lænestol', w: 0.8, d: 0.8, h: 0.8, cat: 'Living' },
   { kind: 'coffee-round', label: 'Round table', da: 'Sofabord, rundt', w: 0.8, d: 0.8, h: 0.42, cat: 'Living' },
   { kind: 'coffee-table', label: 'Coffee table', da: 'Sofabord', w: 1.2, d: 0.6, h: 0.42, cat: 'Living' },
@@ -110,7 +114,7 @@ export const CATALOG: FurnitureDef[] = [
 
 /** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
 const KIND_COLOR: Record<string, string> = {
-  sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
+  sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', 'sofa-corner': '#b9b7b2', 'sofa-chaise-left': '#b9b7b2', 'sofa-chaise-right': '#b9b7b2', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
   'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',
@@ -207,6 +211,10 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       s += r(x0 + aw + 0.08, y0 + 0.2, 0.32, 0.16, 'class="m-pillow"', 0.05);
       return s;
     }
+    case 'sofa-corner':
+    case 'sofa-chaise-left':
+    case 'sofa-chaise-right':
+      return sofaSymbol(sofaShape(kind)!, w, d);
     case 'armchair':
       return r(x0, y0, w, d, 'class="m-cd"', 0.14) + r(x0 + 0.04, y0 + 0.04, w - 0.08, d * 0.26, 'class="m-c"', 0.08) +
         r(x0 + 0.14, y0 + d * 0.3, w - 0.28, d * 0.62, 'class="m-cl"', 0.1);

@@ -1,11 +1,12 @@
 // Kitchen units line up: the back goes against the wall, the sides against the next unit or into the
 // corner, and away from the walls (an island) against each other. Corner wardrobes go into corners the same
-// way, and against other wardrobes.
+// way, and against other wardrobes; corner sofas only go into corners and against walls.
 
+import { goesInCorner, isCornerSofa } from './corners';
 import { DEF } from './furniture';
 import type { Floor, Furniture, Pt } from './model';
 import { isCornerUnit, isUnit } from './units';
-import { isCornerWardrobe, isWardrobe } from './wardrobes';
+import { isWardrobe } from './wardrobes';
 
 export interface Placed { x: number; y: number; rot: number }
 type Item = Pick<Furniture, 'kind' | 'w' | 'd'> & { id?: string; z?: number; rot?: number };
@@ -14,7 +15,7 @@ type Item = Pick<Furniture, 'kind' | 'w' | 'd'> & { id?: string; z?: number; rot
 const ROW = new Set(['fridge', 'stove', 'kitchen-tall']);
 const BESIDE = new Set([...ROW, 'kitchen-run', 'utility-counter', 'dishwasher', 'washer', 'dryer']);
 /** Pieces that line up by themselves when they are placed or dragged. */
-export const linesUp = (kind: string) => (isUnit(kind) && !DEF[kind]?.onTop) || ROW.has(kind) || isCornerWardrobe(kind);
+export const linesUp = (kind: string) => (isUnit(kind) && !DEF[kind]?.onTop) || ROW.has(kind) || goesInCorner(kind);
 
 const WALL_GAP = 0.005;
 /** How near an end has to be to a corner or a neighbour to close the gap (m). */
@@ -41,8 +42,8 @@ function extent(poly: Pt[], lo: number, hi: number): [number, number] | null {
 /** Where a piece held at `p` lines up, or null when nothing is within `reach` metres. */
 export function lineUp(f: Floor, it: Item, p: Pt, reach: number): Placed | null {
   const [z0, z1] = span(it), { w, d } = it;
-  const robe = isCornerWardrobe(it.kind);
-  const row = f.furniture.filter((o) => o.id !== it.id && (robe ? isWardrobe(o.kind) : BESIDE.has(o.kind) || (isUnit(o.kind) && !DEF[o.kind]?.onTop)));
+  const sofa = isCornerSofa(it.kind), cornered = goesInCorner(it.kind);
+  const row = f.furniture.filter((o) => o.id !== it.id && (sofa ? false : cornered ? isWardrobe(o.kind) : BESIDE.has(o.kind) || (isUnit(o.kind) && !DEF[o.kind]?.onTop)));
   const beside = (o: Furniture) => { const [a, b] = span(o); return a < z1 - 0.01 && b > z0 + 0.01; };
   const near = row.filter(beside), stack = row.filter((o) => !beside(o)).map((o) => box(o, o.w, o.d));
   const others = near.map((o) => box(o, o.w, o.d));
@@ -82,7 +83,7 @@ export function lineUp(f: Floor, it: Item, p: Pt, reach: number): Placed | null 
         if (Math.min(dl, dr) < PULL) s = dl <= dr ? first : last;
         else s = lines.filter((v) => v >= first && v <= last && Math.abs(v - s) < PULL).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0] ?? s;
         // a corner unit has its long side on the left
-        const corner = (robe || isCornerUnit(it.kind)) && !(loWall && s - first < 1e-6) ? 0.7 : 0;
+        const corner = (cornered || isCornerUnit(it.kind)) && !(loWall && s - first < 1e-6) ? 0.7 : 0;
         if (s > -0.001 && s < L + 0.001) {
           const v = h + d / 2 + WALL_GAP;
           offer({ x: o.x + right.x * s + n.x * v, y: o.y + right.y * s + n.y * v, rot: (Math.atan2(-n.x, n.y) * 180) / Math.PI }, corner);

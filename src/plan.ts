@@ -17,7 +17,7 @@ import { isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
-import { footprint, placeReach } from './wardrobes';
+import { footprint, placeReach } from './corners';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
