@@ -107,13 +107,14 @@ export async function underLimit(db, id, max, now) {
 
 export const canSend = (env) => !!(env.MAIL_FROM && (env.RESEND_API_KEY || env.EMAIL));
 
-export async function sendMail(env, to, subject, text) {
+/** `html` is optional: the same message with a button to press, say. */
+export async function sendMail(env, to, subject, text, html) {
   const app = env.APP_NAME || 'the app';
   if (env.RESEND_API_KEY) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [to], subject, text }),
+      body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [to], subject, text, ...(html ? { html } : {}) }),
     });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
@@ -123,7 +124,7 @@ export async function sendMail(env, to, subject, text) {
     }
     return;
   }
-  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: app }, to, subject, text });
+  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: app }, to, subject, text, ...(html ? { html } : {}) });
 }
 
 function sendCode(env, email, code, origin) {

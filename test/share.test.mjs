@@ -170,3 +170,14 @@ test('a large plan is stored in pieces and comes back whole', async () => {
   await anna.put(plan('big', { note: 'y' }), (await anna.list()).big.u);
   assert.equal((await anna.get('big')).j.note, 'y');
 });
+
+test('the invitation email leads to joining, with the invited address filled in', async () => {
+  const ann = await signIn('ann+plans@example.com');
+  await ann.put({ id: 'proj_mail', name: 'Mail house', savedAt: 1 });
+  assert.equal((await ann.call('share', { method: 'POST', body: { doc: 'project:proj_mail', email: "o'neil+x@example.com" } })).status, 200);
+  const m = mails.at(-1), link = /https:\S+/.exec(m.text)[0];
+  assert.equal(m.to, "o'neil+x@example.com");
+  assert.equal(decodeURIComponent(/^https:\/\/app\.example\/#invited=(.*)$/.exec(link)[1]), "o'neil+x@example.com");
+  assert.ok(m.html.includes('href="https://app.example/#invited=o&#39;neil%2Bx%40example.com"'));
+  assert.ok(!m.text.includes('Mail house') && !m.html.includes('Mail house'));
+});

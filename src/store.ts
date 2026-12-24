@@ -180,10 +180,13 @@ export class Store {
   /** The open project is as stored: nothing to save. */
   private inStorage(p: Project) { this.dirty = false; this.known = true; this.savedAt = p.updated; }
 
+  /** Don't store the sample a new visitor starts with as long as they changed nothing in it (join-ui.ts). */
+  skipUntouched = false;
+
   /** Store the open project, if it has changes. A tab without changes never writes: its copy may be older than
    *  the one another tab or a sync has stored, or the project may have been deleted there. */
   save() {
-    if (this.readOnly || (!this.dirty && this.known)) return;
+    if (this.readOnly || (!this.dirty && (this.known || this.skipUntouched))) return;
     clearTimeout(this.saveTimer);
     try {
       const all = this.listProjects();
