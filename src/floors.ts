@@ -138,15 +138,26 @@ export function floorFill(kind: FloorKind): string {
 }
 
 const photos = new Set<FloorKind>();
-/** Adds the pattern `ph-<kind>`: the drawn one until the photo (the same as in 3D, in the same tone) is there. */
+const arriving = new Set<Promise<void>>();
+/** Every floor photo asked for so far is in place (or could not be loaded). */
+export async function floorsReady() { while (arriving.size) await Promise.all(arriving); }
+
+/** Adds the pattern `ph-<kind>`: a plain colour until the photo (the same as in 3D, in the same tone) is there, and the
+ *  drawn pattern when it cannot be loaded. */
 function photoFloor(kind: FloorKind) {
   const drawn = document.getElementById(`fl-${kind}`);
   if (photos.has(kind) || !drawn) return;
   photos.add(kind);
   const p = drawn.cloneNode(true) as SVGPatternElement, set = PBR[kind];
   p.id = `ph-${kind}`;
+  p.innerHTML = `<rect width="100%" height="100%" fill="${FLOOR[kind].color}"/>`;
   drawn.after(p);
+  let settle!: () => void;
+  const wait = new Promise<void>((r) => (settle = r));
+  arriving.add(wait);
+  const done = () => { arriving.delete(wait); settle(); };
   const img = new Image();
+  img.onerror = () => { p.innerHTML = drawn.innerHTML; done(); };
   img.onload = () => {
     const n = Math.min(768, img.width), c = document.createElement('canvas'); c.width = c.height = n;
     const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -163,12 +174,16 @@ function photoFloor(kind: FloorKind) {
       for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] = (mean[k] + (d[i + k] - mean[k]) * 0.68) * 0.93 + 25;
       g.putImageData(px, 0, 0);
     }
-    c.toBlob((b) => {
-      if (!b) return;
+    c.toBlob(async (b) => {
+      if (!b) { p.innerHTML = drawn.innerHTML; done(); return; }
+      const url = URL.createObjectURL(b), pic = new Image();
+      pic.src = url;
+      await pic.decode().catch(() => {});
       const s = set.size;
       p.setAttribute('width', String(s)); p.setAttribute('height', String(s)); p.removeAttribute('patternTransform');
       // a hair larger than the tile, so no seam shows between tiles
-      p.innerHTML = `<image href="${URL.createObjectURL(b)}" width="${s * 1.002}" height="${s * 1.002}" preserveAspectRatio="none"/>`;
+      p.innerHTML = `<image href="${url}" width="${s * 1.002}" height="${s * 1.002}" preserveAspectRatio="none"/>`;
+      done();
     }, 'image/webp', 0.88);
   };
   img.src = `${import.meta.env.BASE_URL}tex/${kind}_c.webp`;

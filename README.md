@@ -92,7 +92,7 @@ Leather, bouclé, knit, wicker, marble, brushed steel and leaves are made by `sc
 - **While the camera moves** the 3D views draw plain frames. **Once it stops**, `src/accumulate.ts` averages 36 pictures with the sun and sky light coming from slightly different directions: soft shadows, shade in corners and under furniture, clean edges. *Save image* saves that finished picture.
 - **Walls, doors and windows** are in `src/three-walls.ts`.
 - **Furniture** is in `src/furn/`: `kit.ts` has the materials and shapes, the other files the pieces by room, and `index.ts` the table of kinds. Texture coordinates are in metres and grain runs along V. Bikes are in `src/three-bikes.ts`.
-- **The plan's furniture pictures** (`src/topview.ts`) are taken from those models, with shadows as separate pictures, and kept in the browser (IndexedDB). Raise `REV` there when models, materials or light change, or browsers keep showing the old ones.
+- **The plan's furniture pictures** (`src/topview.ts`) are taken from those models, with shadows as separate pictures, and kept in the browser (IndexedDB). Raise `REV` there when models, materials or light change, or browsers keep showing the old ones. A plan being opened stays hidden until its floors and stored pictures are in place; a piece whose picture still has to be made shows a faint footprint, never the drawn symbol. The 3D view is covered in the same way until its materials have loaded.
 - `npm run dev` and `/dev/gallery.html?v=3d` (or `v=top`) shows every piece at once; `&k=sofa,desk` picks some, `&looks` shows each of their finishes.
 
 ## Importing a brochure plan

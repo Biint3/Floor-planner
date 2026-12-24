@@ -43,19 +43,27 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
+let known = false, knownDone!: () => void;
+/** Which kinds have a custom model has been read (or the store does not answer): what is drawn before that may change. */
+export const modelsRead = new Promise<void>((r) => { knownDone = () => { known = true; r(); }; });
+/** Custom models are still being read, so the scene shows built-in ones in their place. */
+export const modelsBusy = () => !known || loading.size > 0;
+
 /** Read which kinds have a custom model. Call once at start-up. */
 export async function initModels(changed: () => void) {
   onChange = changed;
+  setTimeout(knownDone, 1500);
   try {
     const keys = (await tx('readonly', (s) => s.getAllKeys())) as string[];
     for (const k of keys) {
       const rec = (await tx('readonly', (s) => s.get(k))) as ModelRec | undefined;
       if (rec) meta.set(k, { name: rec.name, yaw: rec.yaw });
     }
-    if (meta.size) onChange();
   } catch (e) {
     console.warn('3D model store unavailable', e);
   }
+  knownDone();
+  if (meta.size) onChange();
 }
 
 export const modelInfo = (kind: string) => meta.get(kind);

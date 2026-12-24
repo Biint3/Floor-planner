@@ -5,12 +5,12 @@ import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
-import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
+import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
-import { onSprites, sprite, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
+import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
@@ -401,10 +401,12 @@ const thumbSeen = new IntersectionObserver((es) => {
 }, { rootMargin: '120px' });
 function fillThumbs() {
   document.querySelectorAll<SVGSVGElement>('.fu-thumb[data-photo]').forEach((t) => {
-    if (!t.hasAttribute('data-seen')) { thumbSeen.observe(t); return; }
     const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string; mat?: Surface };
-    const s = sprite({ id: '', x: 0, y: 0, rot: 0, ...o }, { small: true });
-    if (!s) return;
+    // a picture that is already there goes in at once; others are asked for when they come into view
+    const f = { id: '', x: 0, y: 0, rot: 0, ...o }, seen = t.hasAttribute('data-seen');
+    const s = sprite(f, { small: true, peek: !seen });
+    if (!s && !spriteComing(f, { small: true })) { thumbSeen.unobserve(t); t.removeAttribute('data-photo'); return; }
+    if (!s) { if (!seen) thumbSeen.observe(t); return; }
     thumbSeen.unobserve(t);
     t.removeAttribute('data-photo');
     const { x, y, w, h } = s.box, p = Math.max(w, h) * 0.05;
@@ -1397,7 +1399,7 @@ function openSettings() {
 }
 
 async function exportPlanPng() {
-  if (planStyle() === 'photo') { plan.render(); await spritesReady(); plan.render(); }
+  if (planStyle() === 'photo') { plan.render(); await Promise.all([floorsReady(), spritesReady()]); plan.render(); }
   const svg = plan.svg.cloneNode(true) as SVGSVGElement;
   const r = plan.svg.getBoundingClientRect();
   svg.setAttribute('width', String(r.width)); svg.setAttribute('height', String(r.height));
