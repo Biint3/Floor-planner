@@ -439,11 +439,11 @@ function renderCatalog(): string {
   const mine = myBikes();
   type Tile = { kind: string; label: string; da: string; w: number; d: number };
   const item = (c: Tile, place: string, o: { bikeId?: string; name?: string; sub?: string; color?: string } = {}) => {
-    const s = shopItem(c.kind), sub = o.sub ?? (s ? `${s.shop} · ${s.finish}` : c.da);
+    const s = shopItem(c.kind), sub = o.sub ?? (s ? s.finish : c.da);
     return `
     <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
-      data-search="${esc(searchText(c, `${o.name ?? ''} ${sub}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(o.name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
-      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}</div>
+      data-search="${esc(searchText(c, `${o.name ?? ''} ${sub} ${s?.shop ?? ''}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(o.name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
+      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}${s ? `<i class="shop-tag">${esc(s.shop)}</i>` : ''}</div>
       <span class="nm">${esc(o.name ?? c.label)}</span><span class="da">${esc(sub)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
   };
   const bike = (m: MyBike, place: string) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar }, place, { bikeId: m.id, name: m.name, sub: m.model.replace(/\s*\(.*\)$/, ''), color: m.color }); };

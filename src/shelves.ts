@@ -2,13 +2,14 @@
 // finding things: an item can stand on several shelves (a washer in the bathroom and with the laundry), and
 // its `cat` in furniture.ts still decides its colours and where the designer uses it.
 //
+// A shop product stands with the built-in piece it is `like` (shops.ts), ahead of it.
 // A new item needs no entry here: it shows up on the shelf of its category (HOME). List it under a group to
 // place it exactly, and add SYNONYMS when people look for it under another name.
 
 import { CATALOG, type FurnitureCat, type FurnitureDef } from './furniture';
 import { isBike } from './bikes';
 import { isMyItem } from './myitems';
-import { baseKind, shopItem } from './shops';
+import { baseKind, SHOP_ITEMS, shopItem } from './shops';
 import { isStairs, isStructure } from './structure';
 
 export interface Shelf { id: string; label: string; icon: string; groups: [label: string, kinds: string[]][] }
@@ -35,6 +36,7 @@ export const SHELVES: Shelf[] = [
   { id: 'bedroom', label: 'Bedroom', icon: '🛏', groups: [
     ['Beds', ['bed-double', 'bed-single', 'bunk-bed', 'bed-wall']],
     ['Wardrobes & drawers', ['wardrobe', 'dresser', 'nightstand']],
+    ['Desk & chair', ['desk', 'office-chair']],
   ] },
   { id: 'office', label: 'Office', icon: '💻', groups: [
     ['Desks', ['desk']],
@@ -105,13 +107,18 @@ export function stocked(): { shelf: Shelf; groups: { label: string; items: Furni
     else if (isMyItem(d.kind)) {
       put('mine', '', d);
       if (d.cat !== 'My items' && HOME[d.cat]) put(HOME[d.cat][0], 'My items', d);
-    } else if (shopItem(d.kind)) {
-      // a shop's desk stands with the desks as well
-      const like = baseKind(d.kind);
-      for (const s of SHELVES) for (const [label, kinds] of s.groups) if (kinds.includes(like)) put(s.id, label, d);
-      put('shops', shopItem(d.kind)!.shop, d);
-    } else put(...(HOME[d.cat] ?? HOME.Other), d);
+    } else if (!shopItem(d.kind)) put(...(HOME[d.cat] ?? HOME.Other), d);
   }
+  // real products stand first in every group that has the piece they are like (a shop's desk with the desks),
+  // and on the shelf of their shop
+  const shopFirst = (g: { items: FurnitureDef[] }, d: FurnitureDef) => {
+    const n = g.items.findIndex((x) => !shopItem(x.kind));
+    g.items.splice(n < 0 ? g.items.length : n, 0, d);
+  };
+  for (const d of SHOP_ITEMS) {
+    for (const groups of at.values()) for (const g of groups) if (g.items.some((x) => x.kind === d.like)) shopFirst(g, d);
+  }
+  for (const d of SHOP_ITEMS) put('shops', d.shop, d);
   return SHELVES.map((shelf) => ({ shelf, groups: at.get(shelf.id)!.filter((g) => g.items.length) }));
 }
 
