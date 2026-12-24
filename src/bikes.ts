@@ -214,7 +214,11 @@ export function showMyBikes(list: MyBike[]) { mine = list; }
 /** Forget the cached list so it is read again (after sync brought a new one). */
 export function reloadMyBikes() { mine = null; }
 
-export const myBike = (id?: string) => (id ? myBikes().find((b) => b.id === id) : undefined);
+/** Other people's bikes in the plans of a shared case. */
+let foreign: MyBike[] = [];
+export function showForeignBikes(list: MyBike[]) { foreign = list; }
+
+export const myBike = (id?: string) => (id ? myBikes().find((b) => b.id === id) ?? foreign.find((b) => b.id === id) : undefined);
 
 /** The spec to draw and measure a bike item with: its base type, sized to the user's bike if linked. */
 export function specFor(kind: string, bikeId?: string): BikeSpec {
