@@ -16,6 +16,8 @@ import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady, facesFront } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
+import { SLAB } from './model';
+import { wellsIn } from './stairwells';
 import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
@@ -912,9 +914,9 @@ function renderProps(): string {
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? f.height : def.h)).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
-    ${isStructure(fu.kind) ? structureRows(fu, f.height) : ''}
+    ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
     ${cornered ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : isCornerSofa(fu.kind) ? ' Each side can be as long as you like; seats are about 75 cm.' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
     ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
@@ -951,17 +953,24 @@ function structureTypeRow(fu: Furniture): string {
   return `<div class="field"><span>Type</span><div class="type-row">${(column ? COLUMN_TYPES : STAIR_TYPES).map(([k, n]) => `<button class="p-st-kind${k === fu.kind ? ' on' : ''}" data-kind="${k}" aria-pressed="${k === fu.kind}">${pic(k)}${n}</button>`).join('')}</div></div>`;
 }
 
+/** The floor above the one shown. */
+const floorAbove = () => store.project.floors[store.ui.floorIndex + 1];
+/** How high a column or stairs go when they have no height of their own. */
+const reachOf = (fu: Furniture, f: Floor) => (isStairs(fu.kind) && floorAbove() ? f.height + SLAB : f.height);
+
 /** The options of a column or stairs. */
 function structureRows(fu: Furniture, floorHeight: number): string {
   const seg = (label: string, key: string, now: string, opts: [string, string][]) => `<div class="field"><span>${label}</span><div class="seg p-st" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${v === now ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
-  const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">To the ceiling</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
+  const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">${isStairs(fu.kind) && floorAbove() ? 'To the floor above' : 'To the ceiling'}</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
   if (isColumn(fu.kind)) {
     const size = (v: number) => Math.abs(fu.w - v) < 0.002 && Math.abs(fu.d - v) < 0.002;
     return `${reach}<div class="field"><span>Usual sizes (cm)</span><div class="btn-row">${[0.1, 0.15, 0.2, 0.25, 0.3, 0.4].map((v) => `<button class="btn small p-col-size${size(v) ? ' on' : ''}" data-v="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>
       <label class="check"><input type="checkbox" class="p-trim" ${fu.trim ? 'checked' : ''}> ${fu.kind === 'column-steel' ? 'Foot and top plates' : 'With a base and a top'}</label>`;
   }
   const o = fu.stairs ?? {}, spiral = fu.kind === 'stairs-spiral', a = stairFacts(fu, floorHeight), rail = railSide(fu);
-  return `${reach}
+  const up = wellsIn(store.project, store.ui.floorIndex + 1).some((w) => w.stairs.id === fu.id) ? `<div class="field"><span>Comes up on ${esc(floorAbove().name)}</span><div class="btn-row"><button class="btn small p-st-up">Show it there</button></div></div>
+    <label class="check"><input type="checkbox" class="p-guard" ${o.guard === false ? '' : 'checked'}> Railing around the opening upstairs</label>` : '';
+  return `${reach}${up}
     ${turns(fu.kind) ? seg('Turns, going up', 'turn', o.turn ?? 'right', [['left', '↰ Left'], ['right', '↱ Right']]) : ''}
     ${hasCorner(fu.kind) ? seg('Corner', 'corner', o.corner ?? 'landing', [['landing', 'Landing'], ['winders', 'Turning steps']]) : ''}
     ${seg('Steps', 'under', o.under ?? 'closed', [['closed', 'Closed'], ['open', 'Open'], ['solid', 'Boxed in']])}
@@ -995,6 +1004,8 @@ function bindStructure(side: HTMLElement, fu: Furniture, floorHeight: number) {
   num('.p-st-steps', STEPS.min, STEPS.max, (v) => set({ steps: Math.round(v) }));
   num('.p-st-flight', 0.4, 3, (v) => set({ flight: v }));
   side.querySelector('.p-trim')?.addEventListener('change', (e) => store.mutate(() => { if ((e.target as HTMLInputElement).checked) fu.trim = true; else delete fu.trim; }));
+  side.querySelector('.p-st-up')?.addEventListener('click', () => store.setUI({ floorIndex: store.ui.floorIndex + 1, selection: null }, 'floor'));
+  side.querySelector('.p-guard')?.addEventListener('change', (e) => store.mutate(() => { const { guard: _g, ...rest } = fu.stairs ?? {}; fu.stairs = (e.target as HTMLInputElement).checked ? rest : { ...rest, guard: false }; }));
   side.querySelector('.p-runner')?.addEventListener('change', (e) => store.mutate(() => set({ runner: (e.target as HTMLInputElement).checked })));
 }
 
@@ -1130,7 +1141,7 @@ function bindProps(side: HTMLElement) {
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => withRiders(f, fu, () => { fu.rot = +(e.target as HTMLInputElement).value % 360; }));
     q('.p-rotl')!.addEventListener('click', () => turnBy(fu, -90));
     q('.p-rotr')!.addEventListener('click', () => turnBy(fu, 90));
-    if (isStructure(fu.kind)) bindStructure(side, fu, f.height);
+    if (isStructure(fu.kind)) bindStructure(side, fu, reachOf(fu, f));
     else q<HTMLInputElement>('.p-fh')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (v >= 0.2) fu.h = Math.min(8, v); }); });
     side.querySelectorAll<HTMLButtonElement>('.p-stand').forEach((b) => b.addEventListener('click', () => store.mutate(() => {
       if (b.dataset.z) fu.z = +b.dataset.z; else fu.z = 0;

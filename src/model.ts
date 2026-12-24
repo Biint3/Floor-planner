@@ -133,6 +133,8 @@ export interface StairOpts {
   flight?: number;
   /** Carpet on the steps. */
   runner?: boolean;
+  /** No railing around their opening in the floor above (stairwells.ts). */
+  guard?: false;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';
@@ -150,6 +152,9 @@ export interface Underlay {
   opacity: number;
   visible: boolean;
 }
+
+/** Thickness of the floor between two storeys (m). */
+export const SLAB = 0.25;
 
 export interface Floor {
   id: string;

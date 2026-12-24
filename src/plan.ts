@@ -13,6 +13,7 @@ import { ensureSharedDefs, floorFill, floorOf, floorsReady } from './floors';
 import { planStyle } from './planstyle';
 import { coverHeight, OVERHEAD, stacked } from './stacking';
 import { sprite, spriteComing, spriteShadowSvg, spriteSvg, storedSpritesReady } from './topview';
+import { wellsOf, wellSvg, type Well } from './stairwells';
 import { isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
@@ -262,6 +263,12 @@ export class PlanView {
     const photo = planStyle() === 'photo';
     // soft shade where the floor meets the walls
     if (photo) out.push(this.wallShade(f));
+
+    // Stairs that come up from the floor below
+    for (const w of wellsOf(f)) {
+      const k = w.stairs, pic = photo ? sprite(k) : null;
+      out.push(wellSvg(f, w, pic ? spriteSvg(pic, k.w, k.d) : photo && spriteComing(k) ? '' : symbol2D(k.kind, k.w, k.d, k.mount, k.bikeId, k.chairGap, k)));
+    }
 
     // Furniture; columns go over the walls they may stand in, and what stairs pass over keeps their outline
     const late: string[] = [];
@@ -994,7 +1001,14 @@ export class PlanView {
       this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), before: copyWalls(f), moved: false };
       return;
     }
-    const room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
+    const well = this.wellAt(p), room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
+    if (well) {
+      // the drawing is made again on the first press, so the browser does not see a double click here
+      const now = performance.now(), again = this.lastWell?.id === well.stairs.id && now - this.lastWell.at < 500;
+      this.lastWell = again ? null : { id: well.stairs.id, at: now };
+      if (again) { store.setUI({ floorIndex: store.ui.floorIndex - 1, selection: { type: 'furniture', id: well.stairs.id } }, 'floor'); return; }
+      toast(`These stairs stand on “${well.from.name}”. Double-click to go to them.`);
+    }
     if (room) { store.setUI({ selection: { type: 'room', id: room.id } }, 'select'); }
     else if (e.altKey && f.underlay) {
       store.checkpoint();
@@ -1203,6 +1217,14 @@ export class PlanView {
       if (d.kind === 'vertex' || d.kind === 'wall' || (d.kind === 'group' && d.move.hasWalls)) this.closeRooms(d.before);
       store.changed('project');
     }
+  }
+
+  /** The opening last pressed, and when (ms). */
+  private lastWell: { id: string; at: number } | null = null;
+
+  /** The opening of stairs from the floor below at a point, unless something stands over it. */
+  private wellAt(p: Pt): Well | undefined {
+    return this.furnitureAt(p).length ? undefined : wellsOf(store.floor).find((w) => pointInPoly(p, w.poly));
   }
 
   private onDbl(_e: MouseEvent) {

@@ -5,11 +5,10 @@
 import * as THREE from 'three';
 import { isGlazed, openingSpan } from './joinery';
 import { blockOf, type Entrance, type Frame } from './locations';
-import { hiddenOpening, lerp, pointInPoly, polyArea, wallDir, type Floor, type Project, type Pt } from './model';
+import { hiddenOpening, lerp, pointInPoly, polyArea, SLAB, wallDir, type Floor, type Project, type Pt } from './model';
 import { C, dice, fbm, Mass, mix, step } from './scenery-kit';
 import { car, flat, gable, house, lamp, Site } from './scenery-places';
 
-const SLAB = 0.25;
 interface Hole { s0: number; s1: number; y0: number; y1: number; glass: boolean }
 /** One stretch of outside wall, from a to b with the outside on the right of a → b seen from above... `n` points out. */
 interface Edge { a: Pt; b: Pt; n: Pt; len: number; holes: Hole[] }
