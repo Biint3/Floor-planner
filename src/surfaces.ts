@@ -1,7 +1,7 @@
 // What small things stand on: the heights of table tops, seats and shelf boards, and keeping what stands on a
 // piece with it when that is moved or turned.
 
-import { DEF } from './furniture';
+import { bedWallParts, DEF } from './furniture';
 import { footprint } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
@@ -17,9 +17,7 @@ const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 
   'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
 /** Pieces shown with things on them, that can also be shown empty. */
 const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'bookshelf',
-  'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley']);
-/** Of those, the ones with room on top even when their shelves are full. */
-const CASES = new Set(['bookshelf', 'cube-shelf']);
+  'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
 
 const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like && DEF[like] ? like : baseKind(kind); };
 export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
@@ -27,19 +25,18 @@ export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
 export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
-export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'bare'>): number[] {
+export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z'>): number[] {
   const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, own = shopItem(f.kind)?.boards;
-  const inside = f.bare || !CASES.has(kind);
-  if (own) return inside ? own.map((v) => +(z + v).toFixed(3)) : [h];
+  if (own) return own.map((v) => +(z + v).toFixed(3));
   const up = (list: number[]) => list.map((v) => +v.toFixed(3));
   switch (kind) {
     case 'bookshelf': {
       const t = 0.022, rows = Math.max(2, Math.round((h - 0.1) / 0.36)), rh = (h - 0.07 - t) / rows;
-      return up([...(inside ? [...Array(rows).keys()].map((i) => 0.05 + t + i * rh) : []), h]);
+      return up([...[...Array(rows).keys()].map((i) => 0.05 + t + i * rh), h]);
     }
     case 'cube-shelf': {
       const T = 0.038, rows = Math.max(1, Math.round((h - 0.04) / 0.36));
-      return up([...(inside ? [...Array(rows).keys()].map((j) => T + ((h - 2 * T) / rows) * j + (j ? 0.008 : 0)) : []), h]);
+      return up([...[...Array(rows).keys()].map((j) => T + ((h - 2 * T) / rows) * j + (j ? 0.008 : 0)), h]);
     }
     case 'shelf-system': {
       const n = Math.max(2, Math.round((h - 0.6) / 0.34) + 1);
@@ -50,31 +47,87 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'bare'>): numbe
     case 'picture-ledge': return up([z + 0.014]);
     case 'wall-shelf': return up([z + 0.025]);
     case 'unit-worktop': return up([z + h]);
+    case 'tray-table': return up([h - 0.026]);
+    case 'coffee-table': return up([0.166, h]);
+    case 'nightstand': return up([0.168, h]);
+    case 'unit-open': return up([0.118, 0.118 + 0.77 / 3, 0.118 + 1.54 / 3, h]);
+    case 'unit-wall-open': case 'unit-wall-glass': return up([z + 0.018, z + h / 2 + 0.018, z + h]);
+    case 'bed-wall': return [SEAT[kind], ...NICHE];
   }
   if (kind in SEAT) return [SEAT[kind]];
   return TOPS.has(kind) ? up([z + h]) : [];
 }
+/** Bed wall: the top of the bedside table and the shelves over it. */
+const NICHE = [0.68, 1, 1.38, 1.76];
 
-const local = (b: Furniture, p: Pt): Pt => {
+/** A board things can stand on: where it is in the piece (its own frame, back at -y) and how high a thing fits there. */
+export interface Board { z: number; x0: number; x1: number; y0: number; y1: number; room: number }
+export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): Board[] {
+  const kind = kindOf(f.kind), zs = boardsOf(f), h = f.h ?? DEF[f.kind]?.h ?? 0, X = f.w / 2, Y = f.d / 2;
+  const roomAt = (i: number) => (i + 1 < zs.length ? zs[i + 1] - zs[i] - 0.024 : Infinity);
+  if (kind === 'bed-wall') {
+    const { sw, nw, bw } = bedWallParts(f.w), n = X - sw;
+    return [{ z: zs[0], x0: -bw / 2, x1: bw / 2, y0: -Y, y1: Y, room: Infinity },
+      ...[-1, 1].flatMap((s) => NICHE.map((z, i) => ({ z, x0: s < 0 ? -n : n - nw, x1: s < 0 ? -n + nw : n, y0: -Y, y1: -Y + (i ? 0.31 : 0.42), room: (NICHE[i + 1] ?? 2.2) - z - 0.02 })))].sort((a, b) => a.z - b.z);
+  }
+  // bookcases have uprights between their compartments
+  const bays = kind === 'bookshelf' ? Math.max(1, Math.round(f.w / 0.95)) : kind === 'cube-shelf' ? Math.max(1, Math.round((f.w - 0.04) / 0.36)) : 1, side = kind === 'cube-shelf' ? 0.038 : 0.022;
+  return zs.flatMap((z, i): Board[] => {
+    const top = i === zs.length - 1, room = kind === 'nightstand' && !top ? (h - 0.15) * 0.58 - 0.045 : roomAt(i);
+    if (top || bays === 1) return [{ z, x0: -X, x1: X, y0: -Y, y1: Y, room }];
+    const w = (f.w - 2 * side) / bays;
+    return [...Array(bays).keys()].map((b) => ({ z, x0: b ? -X + side + w * b : -X, x1: b < bays - 1 ? -X + side + w * (b + 1) : X, y0: -Y, y1: Y, room }));
+  });
+}
+
+/** A point in the room as the piece sees it, and back. */
+export const local = (b: Pick<Furniture, 'x' | 'y' | 'rot'>, p: Pt): Pt => {
   const a = (-b.rot * Math.PI) / 180, dx = p.x - b.x, dy = p.y - b.y;
   return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
+};
+export const toRoom = (b: Pick<Furniture, 'x' | 'y' | 'rot'>, q: Pt): Pt => {
+  const a = (b.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: b.x + q.x * c - q.y * s, y: b.y + q.x * s + q.y * c };
 };
 function under(b: Furniture, p: Pt): boolean {
   const q = local(b, p), shape = footprint(b.kind, b.w, b.d);
   return Math.abs(q.x) <= b.w / 2 + 0.001 && Math.abs(q.y) <= b.d / 2 + 0.001 && (!shape || pointInPoly(q, shape));
 }
-const near = (a: number, b: number) => Math.abs(a - b) < 0.012;
+export const near = (a: number, b: number) => Math.abs(a - b) < 0.022;
 
-export interface Place { z: number; on: Furniture }
+export const heightOf = (fu: Pick<Furniture, 'kind' | 'h'>) => fu.h ?? DEF[fu.kind]?.h ?? 0;
+export const baseOf = (fu: Pick<Furniture, 'kind' | 'z'>) => fu.z ?? DEF[fu.kind]?.z ?? 0;
+
+export interface Place { z: number; on: Furniture; board: Board }
 /** Where a small piece can stand at the point it is at: every board under or over that point, from low to high. */
 export function placesFor(f: Floor, fu: Furniture): Place[] {
-  return f.furniture.filter((b) => b !== fu && b.id !== fu.id && !standsOn(b.kind) && under(b, fu))
-    .flatMap((b) => boardsOf(b).map((z) => ({ z, on: b }))).sort((a, b) => a.z - b.z);
+  return f.furniture.filter((b) => b !== fu && b.id !== fu.id && !standsOn(b.kind) && under(b, fu)).flatMap((b) => {
+    const q = local(b, fu);
+    return surfacesOf(b).filter((s) => q.x >= s.x0 - 0.001 && q.x <= s.x1 + 0.001 && q.y >= s.y0 - 0.001 && q.y <= s.y1 + 0.001).map((board) => ({ z: board.z, on: b, board }));
+  }).filter((p, i, all) => all.findIndex((q) => q.z === p.z && q.on === p.on) === i).sort((a, b) => a.z - b.z);
 }
-/** The one it goes to by itself: where it is when that is one of them, else the highest up to chest height. */
+/** Something else stands at that place already. */
+const taken = (f: Floor, fu: Furniture, z: number) => f.furniture.some((o) => o !== fu && o.id !== fu.id && standsOn(o.kind) && near(baseOf(o), z) && Math.hypot(o.x - fu.x, o.y - fu.y) < (Math.min(o.w, o.d) + Math.min(fu.w, fu.d)) / 2 - 0.01);
+/** The one it goes to by itself: where it is when that is one of them, else the highest up to chest height it fits on,
+ *  a free one first. */
 function placeFor(f: Floor, fu: Furniture): Place | null {
-  const all = placesFor(f, fu), z = fu.z ?? DEF[fu.kind]?.z ?? 0;
-  return all.find((p) => near(p.z, z)) ?? all.filter((p) => p.z <= 1.3).pop() ?? all[0] ?? null;
+  const all = placesFor(f, fu), z = baseOf(fu), h = heightOf(fu);
+  const fits = all.filter((p) => p.board.room >= h), low = fits.filter((p) => p.z <= 1.3), free = (l: Place[]) => l.filter((p) => !taken(f, fu, p.z)).pop();
+  return all.find((p) => near(p.z, z)) ?? free(low) ?? free(fits) ?? low.pop() ?? all.filter((p) => p.z <= 1.3).pop() ?? all[0] ?? null;
+}
+/** What a small piece stands on now, if anything: of two tables pushed into each other, the one whose middle is nearer. */
+export function hostOf(f: Floor, fu: Furniture): Furniture | null {
+  return standsOn(fu.kind) ? placesFor(f, fu).filter((p) => near(p.z, baseOf(fu))).sort((a, b) => Math.hypot(a.on.x - fu.x, a.on.y - fu.y) - Math.hypot(b.on.x - fu.x, b.on.y - fu.y))[0]?.on ?? null : null;
+}
+/** On a shelf with another one over it, so not to be seen from above. */
+export function outOfSight(f: Floor, fu: Furniture): boolean {
+  return standsOn(fu.kind) && placesFor(f, fu).some((p) => near(p.z, baseOf(fu)) && p.board.room !== Infinity);
+}
+/** The small pieces that stand on or in another one. */
+export function thingsOn(f: Floor, base: Furniture): Furniture[] {
+  if (standsOn(base.kind)) return [];
+  const zs = boardsOf(base);
+  return zs.length ? f.furniture.filter((x) => x !== base && standsOn(x.kind) && under(base, x) && zs.some((z) => near(z, baseOf(x))) && (hostOf(f, x) ?? base) === base) : [];
 }
 /** Puts a small piece on what is under it, or on the floor. Returns what it stands on. */
 export function settle(f: Floor, fu: Furniture): Furniture | null {
@@ -83,31 +136,58 @@ export function settle(f: Floor, fu: Furniture): Furniture | null {
   if (p) fu.z = p.z; else delete fu.z;
   return p?.on ?? null;
 }
-/** The same once it is let go there: a table shown with things of its own is cleared for it. */
-export function putDown(f: Floor, fu: Furniture) {
-  const on = settle(f, fu);
-  if (on && on.bare === undefined && fu.kind !== 'projector' && canBeBare(on.kind) && !CASES.has(kindOf(on.kind))) on.bare = true;
+
+/** A free spot for a thing on a piece: on `prefer` when that board has one, else on the best other board. */
+export function freeSpot(f: Floor, base: Furniture, thing: { w: number; d: number; h: number }, prefer?: number): { x: number; y: number; z: number } | null {
+  const shape = footprint(base.kind, base.w, base.d), there = thingsOn(f, base).map((o) => {
+    // its reach along the sides of the piece, also when it is turned
+    const q = local(base, o), a = ((o.rot - base.rot) * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    return { ...q, z: baseOf(o), w: o.w * c + o.d * s, d: o.w * s + o.d * c };
+  });
+  // comfortable heights first: table tops and shelves between knee and eye
+  const like = (z: number) => (prefer !== undefined && near(z, prefer) ? 0 : 1 + Math.abs(z - 0.95));
+  let crowded: { x: number; y: number; z: number; over: number } | null = null;
+  for (const b of surfacesOf(base).filter((s) => s.room >= thing.h).sort((p, q) => like(p.z) - like(q.z))) {
+    const mx = Math.min(thing.w / 2 + 0.03, (b.x1 - b.x0) / 2), my = Math.min(thing.d / 2 + 0.01, (b.y1 - b.y0) / 2), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    const spots: Pt[] = [];
+    for (let x = b.x0 + mx; x <= b.x1 - mx + 1e-6; x += 0.04) for (let y = b.y0 + my; y <= b.y1 - my + 1e-6; y += 0.04) spots.push({ x, y });
+    spots.push({ x: cx, y: cy });
+    const off = (p: Pt) => Math.abs(p.x - cx) + 2 * Math.abs(p.y - cy);
+    for (const p of spots.sort((m, n) => off(m) - off(n))) {
+      if (shape && !pointInPoly(p, shape)) continue;
+      let over = 0;
+      for (const o of there) if (near(o.z, b.z)) over += Math.max(0, (o.w + thing.w) / 2 + 0.01 - Math.abs(o.x - p.x)) * Math.max(0, (o.d + thing.d) / 2 + 0.01 - Math.abs(o.y - p.y));
+      if (!over || !crowded || over < crowded.over) crowded = { ...toRoom(base, p), z: b.z, over };
+      if (!over) return { x: +crowded.x.toFixed(4), y: +crowded.y.toFixed(4), z: b.z };
+    }
+  }
+  // no room left anywhere: where it covers the least
+  return crowded && { x: +crowded.x.toFixed(4), y: +crowded.y.toFixed(4), z: crowded.z };
 }
 
 /** The small pieces that stand on another one: they keep their place on it while that moves and turns. */
 export class Riders {
   private list: { fu: Furniture; at: Pt; turn: number }[];
+  private size: { w: number; d: number };
   constructor(f: Floor, private base: Furniture) {
-    const zs = standsOn(base.kind) ? [] : boardsOf(base);
-    this.list = f.furniture.filter((x) => x !== base && standsOn(x.kind) && zs.some((z) => near(z, x.z ?? DEF[x.kind].z ?? 0)) && under(base, x))
-      .map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
+    this.size = { w: base.w, d: base.d };
+    this.list = thingsOn(f, base).map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
   }
   get ids() { return this.list.map((r) => r.fu.id); }
-  /** Their places when the piece they are on is at `b`. */
-  places(b: Pick<Furniture, 'x' | 'y' | 'rot'> = this.base) {
+  /** Their places when the piece they are on is at `b`; on a piece that has grown or shrunk they spread out with it. */
+  places(b: Pick<Furniture, 'x' | 'y' | 'rot'> & { w?: number; d?: number } = this.base) {
+    const kx = (b.w ?? this.size.w) / this.size.w, ky = (b.d ?? this.size.d) / this.size.d;
     const a = (b.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-    return this.list.map((r) => ({ id: r.fu.id, x: +(b.x + r.at.x * c - r.at.y * s).toFixed(4), y: +(b.y + r.at.x * s + r.at.y * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 }));
+    return this.list.map((r) => ({ id: r.fu.id, x: +(b.x + r.at.x * kx * c - r.at.y * ky * s).toFixed(4), y: +(b.y + r.at.x * kx * s + r.at.y * ky * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 }));
   }
   follow() { this.places().forEach((p, i) => { const { fu } = this.list[i]; fu.x = p.x; fu.y = p.y; fu.rot = p.rot; }); }
-  /** What it stood on is gone: down to whatever is there now. */
-  drop(f: Floor) { for (const r of this.list) settle(f, r.fu); }
+  /** What it stood on is gone: down to whatever is there now. What the piece only was shown with goes with it. */
+  drop(f: Floor) {
+    f.furniture = f.furniture.filter((x) => !x.style || !this.list.some((r) => r.fu === x));
+    for (const r of this.list) if (!r.fu.style) settle(f, r.fu);
+  }
 }
-/** Moves or turns a piece together with what stands on it. */
+/** Moves, turns or resizes a piece together with what stands on it. */
 export function withRiders(f: Floor, fu: Furniture, change: () => void) {
   const r = new Riders(f, fu);
   change();

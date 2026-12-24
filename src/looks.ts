@@ -42,6 +42,17 @@ const VASES = [L('Sand clay', 'clay', '#d8cbb6'), L('White glaze', 'ceramic', '#
 
 /** The first one is how the piece looks when nothing is picked. */
 const LOOKS: Record<string, Look[]> = {
+  bowl: [L('Sand', 'clay', '#c9bda8'), ...VASES.slice(1, 5), BRASS], candle: [], mug: [L('Cream', 'ceramic', '#e9e4da'), L('Sage', 'ceramic', '#8f9c86'), L('Terracotta', 'ceramic', '#b5694a'), L('Blue', 'ceramic', '#5c7288'), L('Black', 'ceramic', '#2b2b2d')],
+  'photo-frame': [OAK, L('Black', 'paint', '#26272a'), L('White', 'paint', '#f4f3f0'), WALNUT, BRASS], 'storage-basket': [], 'storage-box': [L('Natural linen', 'linen', '#c9bda8'), GREY_WOOL, L('Sage linen', 'linen', '#97a38c'), L('Charcoal linen', 'linen', '#3f4145')],
+  magazines: [], 'table-clock': [WALNUT, OAK, L('White', 'paint', '#f0ede6'), BRASS, BLACK_METAL], globe: [BRASS, CHROME, BLACK_METAL], teddy: [L('Honey', 'boucle', '#b98a5c'), L('Cream', 'boucle', '#ece5d8'), L('Grey', 'boucle', '#8d8f92'), L('Dark brown', 'boucle', '#5a3d2a')],
+  cactus: [L('Terracotta', 'clay', '#b5694a'), L('Sand clay', 'clay', '#cfc2ad'), L('White glaze', 'ceramic', '#f3f1ec'), L('Black', 'clay', '#2b2b2d')], 'plant-trailing': [L('Cream glaze', 'ceramic', '#ece6da'), L('Terracotta', 'clay', '#b5694a'), L('Concrete', 'concrete', '#b5b3ae'), L('Black', 'clay', '#2b2b2d')],
+  towels: [L('Sand', 'boucle', '#d8cdb9'), L('White', 'boucle', '#f4f2ec'), L('Sage', 'boucle', '#97a38c'), L('Dusty blue', 'boucle', '#7f97a8'), L('Terracotta', 'boucle', '#b5603f')],
+  'desk-lamp': [], tv: [], soundbar: [], keyboard: [], monitor: [], kettle: [], carafe: [], jar: [], loaf: [],
+  speaker: [WALNUT, OAK, L('Black', 'paint', '#26272a'), L('White', 'paint', '#f0ede6')], 'record-player': [WALNUT, OAK, L('Black', 'paint', '#26272a'), L('White', 'paint', '#f0ede6')], laptop: [L('Silver', 'steel', '#c3c6ca'), L('Space grey', 'steel', '#6b6e72')],
+  notebook: [L('Dark green', 'paint', '#33413d'), L('Terracotta', 'paint', '#b5603f'), L('Navy', 'paint', '#2f3f52'), COGNAC], 'coffee-maker': [L('Black', 'paint', '#232427'), STEEL, L('Cream', 'gloss', '#eadfc3')],
+  toaster: [STEEL, L('Black', 'gloss', '#26272a'), L('Cream', 'gloss', '#eadfc3'), L('Sage', 'gloss', '#8f9c86')], teapot: [L('Blue glaze', 'ceramic', '#4d6670'), L('White glaze', 'ceramic', '#f3f1ec'), L('Black', 'clay', '#2b2b2d'), L('Terracotta', 'clay', '#b5694a')],
+  bottle: [L('Green glass', 'glass', '#46603f'), L('Clear glass', 'glass', '#dcebee'), L('Amber glass', 'glass', '#7a4a22')], soap: [L('Amber glass', 'glass', '#7a4a22'), L('White', 'ceramic', '#f3f1ec'), L('Black', 'paint', '#26272a')],
+  plates: [L('White', 'ceramic', '#f3f1ea'), L('Sage', 'ceramic', '#8f9c86'), L('Blue', 'ceramic', '#6f8b92'), L('Sand', 'ceramic', '#d8cbb6')],
   sofa: COUCH,
   'sofa-bed': [L('Blue-grey wool', 'wool', '#6f7f8f'), OAT, GREY_WOOL, L('Forest velvet', 'velvet', '#35574a'), COGNAC],
   'sofa-corner': COUCH_L, 'sofa-chaise-left': COUCH_L, 'sofa-chaise-right': COUCH_L,
@@ -105,6 +116,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The finish an item has now; null for a colour of its own, from an older design or an interior style. */
 export function currentLook(f: Furniture): Look | null {
+  if (f.style && !f.color) return null; // in the colours it had on the piece it came from
   const all = looksFor(f.kind);
   // cognac was leather on sofas before finishes had a material
   if (f.color && !f.mat && same(f.color, '#7b4a3a') && /^sofa/.test(baseKind(f.kind))) return COGNAC;
@@ -119,7 +131,7 @@ const TEX: Partial<Record<Surface, string>> = {
   oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
   knit: 'knit', jute: 'wicker', marble: 'marble', steel: 'steel', concrete: 'concrete', wicker: 'wicker',
 };
-const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'black-metal']);
+const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'glass', 'black-metal']);
 /** CSS background of a sample of the finish. */
 export function sampleCss(l: { mat?: Surface; color: string }): string {
   const layers: string[] = [], blend: string[] = [];

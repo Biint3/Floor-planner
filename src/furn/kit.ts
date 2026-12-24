@@ -14,8 +14,33 @@ import { applyPbr } from '../pbr';
 const cache = new Map<string, THREE.Material>();
 function cached<T extends THREE.Material>(key: string, make: () => T): T {
   let m = cache.get(key) as T | undefined;
-  if (!m) { m = make(); cache.set(key, m); }
+  if (!m) { m = make(); m.userData.key = key; cache.set(key, m); }
   return m;
+}
+/** A name for a material, to write it down and find it again with matFrom. */
+/** Starts the grain of the wood (and the folds of cloth) from a fixed point, so a piece looks the same each time it is built. */
+export const startGrain = (n: number) => { uvSeed = (n * 0.377) % 7; };
+export const matKey = (m: Mat): string => (m.userData.key as string | undefined) ?? 'woodoak';
+export function matFrom(key: string): Mat {
+  const [, name, color, rest] = /^([a-zA-Z]+)(#[0-9a-f]{6})?(.*)$/i.exec(key) ?? [];
+  const num = (usual: number) => (rest ? parseFloat(rest) : usual);
+  switch (color ? name : '') {
+    case 'clay': return clay(color);
+    case 'stone': return stoneware(color, num(0.4));
+    case 'ceramic': return ceramic(color);
+    case 'paint': return paint(color, num(0.5));
+    case 'metal': return metal(color, num(0.3));
+    case 'glass': return glass(color, num(0.2));
+    case 'enamel': return enamel(color, num(0.35));
+    case 'steel': return steel(color);
+    case 'dyed': return dyed(color);
+    case 'leather': return leather(color);
+  }
+  if (key === 'blackMetal') return blackMetal();
+  if (key === 'blackOak') return blackOak();
+  if (key === 'marble') return marble();
+  const tone = key.replace(/^wood/, '') as Tone;
+  return wood(tone in WOOD ? tone : 'oak');
 }
 
 export type Weave = 'linen' | 'cotton' | 'wool' | 'boucle' | 'knit';
@@ -129,6 +154,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'opal': return opal(color);
     case 'gloss': return twoSided(`gloss${color}`, enamel(color, 0.3));
     case 'ceramic': return ceramic(color);
+    case 'glass': return glass(color, 0.6);
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));

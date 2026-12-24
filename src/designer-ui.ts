@@ -9,6 +9,7 @@ import { pointInPoly, type Floor, type Furniture, type Room, type RoomType } fro
 import { esc, toast } from './plan';
 import { buildRoomPrompt, fixupPrompt, parseRoomReply, type ChatRedesign } from './room-chat';
 import { store } from './store';
+import { hostOf } from './surfaces';
 import { DENSITY, dress, STYLES, styleById, type Density } from './styles';
 
 type Scope = 'room' | 'floor' | 'house';
@@ -99,7 +100,8 @@ export function openDesigner(start: { roomId?: string } = {}) {
           continue;
         }
         if (!furnishable(r)) { untyped.push(r.name); continue; }
-        const mine = f.furniture.filter((fu) => inRoom(fu, r) && !keepOnRefurnish(fu));
+        // what stands on a piece that stays, stays there too
+        const mine = f.furniture.filter((fu) => { const on = hostOf(f, fu); return inRoom(fu, r) && !keepOnRefurnish(fu) && !(on && keepOnRefurnish(on)); });
         if (mode === 'empty' && mine.length) continue;
         f.furniture = f.furniture.filter((fu) => !mine.includes(fu));
         if (chat && r === room) {
