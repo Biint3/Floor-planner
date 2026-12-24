@@ -8,10 +8,10 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } f
 const CHAIR_GRIP = 0.14;
 /** …and a little to the side, so it stays clear of the middle resize handle when tucked in. */
 const chairGripX = (fu: { w: number }) => -Math.min(0.18, fu.w * 0.2);
-import { ensureSharedDefs, floorFill, floorOf } from './floors';
+import { ensureSharedDefs, floorFill, floorOf, floorsReady } from './floors';
 import { planStyle } from './planstyle';
 import { coverHeight, OVERHEAD, stacked } from './stacking';
-import { sprite, spriteShadowSvg, spriteSvg } from './topview';
+import { sprite, spriteComing, spriteShadowSvg, spriteSvg, storedSpritesReady } from './topview';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { wallSnap } from './wallsnap';
@@ -86,6 +86,8 @@ export class PlanView {
   private touchDrawing = false;
   private spaceDown = false;
   private needsFit = true;
+  /** The design, floor and style last shown: when it changes, the new one appears once its pictures are in place. */
+  private shown = '';
   onZoom: (() => void) | null = null;
   /** Called after every render, e.g. to place the floating item bar. */
   onRender: (() => void) | null = null;
@@ -155,6 +157,14 @@ export class PlanView {
 
   // ------------------------------------------------------------ render
 
+  /** Keeps a newly opened plan out of sight for the moment it takes to fetch its floor and furniture pictures, so it is
+   *  not seen being put together. Pictures that still have to be made come in afterwards. */
+  private async unveil(key: string) {
+    this.el.classList.add('opening');
+    await Promise.race([Promise.all([floorsReady(), storedSpritesReady()]), new Promise((r) => setTimeout(r, 1500))]);
+    if (this.shown === key) this.el.classList.remove('opening');
+  }
+
   render() {
     const f = store.floor;
     const { s } = this;
@@ -210,11 +220,12 @@ export class PlanView {
           for (const k of ordered) { const p = pics.get(k.id); if (p && !isRug(k)) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
           out.push('</g>');
         }
-        const pic = pics.get(fu.id);
+        const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(fu);
+        const box = (c: string) => `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${pic ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
+        out.push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
         if (fu.fixed && isSel && !isBike(fu.kind)) {
@@ -284,6 +295,11 @@ export class PlanView {
 
     this.gMain.innerHTML = out.join('');
     this.renderOverlay();
+    const key = `${store.project.id}|${f.id}|${photo}`;
+    if (key !== this.shown) {
+      this.shown = key;
+      if (photo) void this.unveil(key); else this.el.classList.remove('opening');
+    }
     this.onRender?.();
   }
 

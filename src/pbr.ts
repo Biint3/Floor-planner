@@ -63,6 +63,8 @@ const BASE = `${import.meta.env.BASE_URL}tex/`;
 const loader = new THREE.TextureLoader();
 const maps = new Map<string, { c: THREE.Texture; n: THREE.Texture | null; r: THREE.Texture; ok: Promise<boolean> }>();
 let pending = 0;
+/** Some materials still show their plain stand-in. */
+export const pbrBusy = () => pending > 0;
 /** Calls back once every set asked for so far has loaded (or failed), so a still picture has its materials. */
 export async function pbrReady(): Promise<void> {
   while (pending) await Promise.all([...maps.values()].map((m) => m.ok));

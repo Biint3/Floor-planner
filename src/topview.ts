@@ -1,11 +1,12 @@
 // Photo-like top views for the plan: each piece's 3D model is rendered straight from above under soft
 // light, once per look, and kept as a picture (in memory and in IndexedDB). The plan and the catalogue
-// show the drawn symbol until the picture is ready, and where the browser has no WebGL.
+// leave a piece's place empty until its picture is ready; the drawn symbol is for pieces that get no picture
+// (and for browsers without WebGL).
 
 import * as THREE from 'three';
 import { DEF } from './furniture';
 import type { Furniture } from './model';
-import { fittedModel, modelInfo } from './models';
+import { fittedModel, modelInfo, modelsRead } from './models';
 import { myItem } from './myitems';
 import { pbrReady } from './pbr';
 import { buildModel, pieceKey } from './three-furniture';
@@ -26,6 +27,9 @@ const last = new Map<string, Sprite>();
 interface Job { key: string; f: Furniture; quarter: number; small: boolean }
 const queue = new Map<string, Job>();
 const failed = new Set<string>();
+/** Looked for in the browser's storage: what is not `ready` by then has to be made. */
+const missing = new Set<string>();
+let modelsKnown = false;
 let listener: (() => void) | null = null, busy = false, dead = false, nextId = 1;
 
 /** Called when new pictures are ready. */
@@ -42,13 +46,25 @@ function drawable(f: Furniture): boolean {
   return !!it && (!!(it.like && DEF[it.like]) || !!modelInfo(f.kind));
 }
 
-/** The picture of an item turned by `f.rot`, or null (and it is queued) when there is none yet. */
-export function sprite(f: Furniture, o: { small?: boolean } = {}): Sprite | null {
-  if (dead || !drawable(f)) return null;
-  const quarter = (((Math.round(f.rot / 90) % 4) + 4) % 4), key = `${pieceKey(f, 0, true)}|${quarter}${o.small ? '|s' : ''}`;
+const quarterOf = (f: Furniture) => ((Math.round(f.rot / 90) % 4) + 4) % 4;
+const keyOf = (f: Furniture, small?: boolean) => `${pieceKey(f, 0, true)}|${quarterOf(f)}${small ? '|s' : ''}`;
+
+// which pieces have a 3D file of their own is read at start-up: no pictures are asked for before that
+void modelsRead.then(() => { modelsKnown = true; listener?.(); });
+
+/** The picture of this item is on its way: leave its place empty rather than draw the symbol first. */
+export function spriteComing(f: Furniture, o: { small?: boolean } = {}): boolean {
+  if (dead || !drawable(f)) return false;
+  return !modelsKnown || !failed.has(keyOf(f, o.small));
+}
+
+/** The picture of an item turned by `f.rot`, or null (and it is queued, unless `peek`) when there is none yet. */
+export function sprite(f: Furniture, o: { small?: boolean; peek?: boolean } = {}): Sprite | null {
+  if (dead || !modelsKnown || !drawable(f)) return null;
+  const quarter = quarterOf(f), key = keyOf(f, o.small);
   const s = ready.get(key), who = o.small ? key : f.id;
   if (s) { last.set(who, s); queue.delete(who); return s; }
-  if (!failed.has(key)) { queue.set(who, { key, f: { ...f }, quarter, small: !!o.small }); void run(); }
+  if (!failed.has(key) && !o.peek) { queue.set(who, { key, f: { ...f }, quarter, small: !!o.small }); void run(); }
   return last.get(who) ?? null;
 }
 
@@ -60,18 +76,26 @@ const use = (id: string, s: Sprite, w: number, d: number) => {
 export const spriteSvg = (s: Sprite, w: number, d: number) => use(`sp${s.id}`, s, w, d);
 export const spriteShadowSvg = (s: Sprite, w: number, d: number) => use(`sh${s.id}`, s, w, d);
 
-function register(job: Job, p: Pic) {
+async function register(job: Job, p: Pic) {
   const s: Sprite = { id: nextId++, box: p.box, sbox: p.sbox, w: job.f.w, d: job.f.d };
   const defs = document.querySelector('#shared-defs defs');
   if (!defs) return;
-  for (const [id, b, blob] of [['sp', p.box, p.img], ['sh', p.sbox, p.shadow]] as const) {
+  // decoded first, so the picture is there in the same frame as the piece
+  const urls = await Promise.all([p.img, p.shadow].map(async (b) => { const i = new Image(); i.src = URL.createObjectURL(b); await i.decode().catch(() => {}); return i.src; }));
+  for (const [id, b, href] of [['sp', p.box, urls[0]], ['sh', p.sbox, urls[1]]] as const) {
     const i = document.createElementNS('http://www.w3.org/2000/svg', 'image');
     i.id = id + s.id;
-    for (const [k, v] of Object.entries({ href: URL.createObjectURL(blob), x: b.x, y: b.y, width: b.w, height: b.h, preserveAspectRatio: 'none' })) i.setAttribute(k, String(v));
+    for (const [k, v] of Object.entries({ href, x: b.x, y: b.y, width: b.w, height: b.h, preserveAspectRatio: 'none' })) i.setAttribute(k, String(v));
     defs.append(i);
   }
   ready.set(job.key, s);
 }
+
+/** Queued pictures that have not been looked for in the browser's storage yet, one job per picture. */
+const unchecked = () => [...new Map([...queue.values()].filter((j) => !ready.has(j.key) && !missing.has(j.key)).map((j) => [j.key, j])).values()];
+
+/** Every picture kept from an earlier visit is in place; the ones left have to be made. */
+export async function storedSpritesReady() { await modelsRead; while (unchecked().length) await new Promise((r) => setTimeout(r, 10)); }
 
 async function run() {
   if (busy) return;
@@ -80,21 +104,27 @@ async function run() {
   let shown = performance.now();
   try {
     while (queue.size) {
-      // the plan first, then the catalogue
+      // everything kept from earlier visits at once, so a known plan appears whole
+      const look = unchecked();
+      if (look.length) {
+        await Promise.all(look.map(async (job) => { const p = await load(job.key).catch(() => null); missing.add(job.key); if (p) await register(job, p); }));
+        listener?.(); shown = performance.now();
+        continue;
+      }
+      // then make the missing ones: the plan first, then the catalogue
       const [who, job] = [...queue].find(([, j]) => !j.small) ?? queue.entries().next().value!;
       queue.delete(who);
       if (ready.has(job.key)) continue;
-      const stored = await load(job.key);
       try {
-        const pic = stored ?? await studio.shoot(job);
-        if (pic) { register(job, pic); if (!stored) void save(job.key, pic); } else failed.add(job.key);
+        const pic = await studio.shoot(job);
+        if (pic) { await register(job, pic); void save(job.key, pic); } else failed.add(job.key);
       } catch (e) {
         console.warn('No top view for', job.f.kind, e);
         failed.add(job.key);
         if (!studio.works) { dead = true; queue.clear(); }
       }
       if (performance.now() - shown > 250 || !queue.size) { listener?.(); shown = performance.now(); }
-      if (!stored) await new Promise((r) => setTimeout(r));
+      await new Promise((r) => setTimeout(r));
     }
   } finally { busy = false; studio.rest(); listener?.(); }
 }

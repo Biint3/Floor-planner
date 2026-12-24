@@ -23,7 +23,8 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
-import { applyPbr } from './pbr';
+import { applyPbr, pbrBusy } from './pbr';
+import { modelsBusy } from './models';
 import { buildWall } from './three-walls';
 import { Accumulator } from './accumulate';
 
@@ -129,6 +130,8 @@ export class ThreeView {
   /** Builds up the photo-like picture while nothing moves. */
   private photo: Accumulator;
   /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
+  private skyBusy = true;
+  private veil = document.createElement('div');
   private sky: { env: THREE.Texture; bg: THREE.Texture } | null = null;
   private bounds: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
   private maxElev = 3;
@@ -176,8 +179,9 @@ export class ThreeView {
     new HDRLoader().load(`${import.meta.env.BASE_URL}hdri/sky_1k.hdr`, (hdr) => {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       this.sky = { env: pmrem.fromEquirectangular(hdr).texture, bg: hdr };
+      this.skyBusy = false;
       this.applyHour(store.ui.hour);
-    });
+    }, undefined, () => { this.skyBusy = false; });
     // Ambient occlusion: contact shadows where furniture meets floors and walls (4× MSAA for clean edges)
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -235,6 +239,10 @@ export class ThreeView {
     this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.bar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => this.onItemAction?.(b.dataset.a as 'left'); });
     el.append(this.bar);
+    this.veil.className = 'three-veil';
+    this.veil.hidden = true;
+    this.veil.innerHTML = '<span role="status">Preparing the 3D view…</span>';
+    el.append(this.veil);
     this.bindEdit();
     // any pointer or key input may change what is shown (selection, dragging, handles)
     const canvas = this.renderer.domElement;
@@ -351,7 +359,21 @@ export class ThreeView {
 
     if (mode === 'walk') this.buildColliders(store.floor);
     const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}`;
-    if (key !== this.framedKey) { this.frame(); this.framedKey = key; }
+    if (key !== this.framedKey) { this.frame(); this.framedKey = key; void this.unveil(key); }
+  }
+
+  /** Covers a newly opened view while its materials, sky and 3D files arrive, so it is not seen in plain colours first. */
+  private async unveil(key: string) {
+    const busy = () => pbrBusy() || this.skyBusy || modelsBusy();
+    this.veil.hidden = !busy();
+    if (this.veil.hidden) return;
+    const t = performance.now(), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    while (busy() && performance.now() - t < 12000) await wait(40);
+    if (this.framedKey !== key) return; // another view was opened meanwhile, and looks after the cover itself
+    this.invalidate(true);
+    // two frames, so the finished picture is on screen before the cover goes
+    await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(1000)]);
+    if (this.framedKey === key) this.veil.hidden = true;
   }
 
   private buildFloor(f: Floor, e: number, mode: ViewMode, isTop: boolean, editable = false): THREE.Group {
