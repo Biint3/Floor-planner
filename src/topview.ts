@@ -13,7 +13,7 @@ import { buildModel, pieceKey } from './three-furniture';
 import { isUpper } from './units';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
-const REV = import.meta.env.DEV ? `dev${Date.now()}` : '3';
+const REV = import.meta.env.DEV ? `dev${Date.now()}` : '4';
 const SAMPLES = 16;
 const H = 2.5;
 

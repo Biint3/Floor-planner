@@ -840,7 +840,7 @@ function renderProps(): string {
     </div>
     ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
     ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
-    ${shop.positions ? `<div class="field"><span>Position (length in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}">${esc(p.name)} · ${Math.round(p.w * 100)}</button>`; }).join('')}</div></div>` : ''}
+    ${shop.positions ? `<div class="field"><span>Position (length in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span>${esc(p.name)}<br>${Math.round(p.w * 100)}</span></button>`; }).join('')}</div></div>` : ''}
     <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}

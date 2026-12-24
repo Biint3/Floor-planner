@@ -830,6 +830,8 @@ body.sizing-side { cursor: col-resize; user-select: none; }
 .case-link:hover { color: var(--text); }
 .case-link .ic { width: 15px; height: 15px; }
 .menu-pop a { text-decoration: none; color: inherit; font-size: 13px; }
+.seg.p-position button { flex: 1 1 0; min-width: 0; padding-inline: 4px; justify-content: center; text-align: center; white-space: normal; }
+.seg.p-position { display: flex; }
 .modal .btn-row a.btn, .shop-row a.btn { text-decoration: none; color: inherit; }
 body.embed .variants, body.embed .case-link { display: none; }
 /* changes that could not be stored (main.ts) */

@@ -12,9 +12,15 @@ type Size = { w: number; d: number; h: number };
 let oakVeneer: THREE.Material | undefined;
 const ikeaOak = () => (oakVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#d2aa72', roughness: 0.6 }), 'veneer-light', { color: '#ffe6b8' }));
 
-/** The warmer oak of the Lewis table. */
-let warmVeneer: THREE.Material | undefined;
-const warmOak = () => (warmVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#cfa470', roughness: 0.55 }), 'veneer-light', { color: '#f6d2a4' }));
+/** The Lewis table's two oaks, matched to its photos: a light natural top, and darker, redder slats. */
+const lewisOaks = new Map<string, THREE.Material>();
+function lewisOak(part: 'top' | 'slats') {
+  let m = lewisOaks.get(part);
+  // multipliers of the grain photo
+  const [color, r, g, b] = part === 'top' ? ['#d3ac84', 1.5, 1.38, 1.16] as const : ['#b08055', 1.08, 0.78, 0.52] as const;
+  if (!m) lewisOaks.set(part, m = applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), 'veneer-light', { exact: new THREE.Color(r, g, b) }));
+  return m;
+}
 
 /** Block with rounded edges, underside at y, grain along its width. */
 const block = (g: THREE.Group, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r = 0.002) =>
@@ -183,7 +189,7 @@ function langfjallChair(g: THREE.Group, { w, d, h }: Size) {
  * and the leaves lie between them on steel runners.
  */
 function lewisTable(g: THREE.Group, { w, d, h }: Size) {
-  const oak = warmOak(), black = paint('#17171a', 0.9);
+  const oak = lewisOak('top'), slatOak = lewisOak('slats'), black = paint('#17171a', 0.9);
   const t = 0.018, legH = 0.64, under = h - t, R = d / 2, half = Math.max(0, w - d) / 2, n = lewisLeaves(w, d), open = half > 0.001;
   /** Half round on the side `s`, its straight edge at the middle or at the leaves. */
   const halfRound = (s: number, r: number) => {
@@ -216,7 +222,7 @@ function lewisTable(g: THREE.Group, { w, d, h }: Size) {
       slat.rotation.y = s > 0 ? -a : Math.PI - a; // its x axis points outwards
       tilt.position.x = foot - 0.011;
       tilt.rotation.z = lean;
-      board(tilt, 0.022, len, 0.024, oak, 0, 0, 0, 'y', 0.002);
+      board(tilt, 0.022, len, 0.024, slatOak, 0, 0, 0, 'y', 0.002);
       slat.add(tilt);
       g.add(slat);
     }

@@ -9,7 +9,7 @@ import type { Furniture } from '../src/model';
 
 const q = new URLSearchParams(location.search), top = q.get('v') === 'top', want = q.get('k')?.split(','), S = +(q.get('s') ?? 300), cols = +(q.get('c') ?? 5);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-r.setSize(S, S); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+r.setSize(S, S); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
 const sc = new THREE.Scene(); sc.background = new THREE.Color('#e9e6e0');
 sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture; sc.environmentIntensity = 0.55;
 const sun = new THREE.DirectionalLight('#fff3e0', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01; sc.add(sun, sun.target);
