@@ -145,9 +145,9 @@ export function stairFacts(f: Stair, floorHeight: number): { steps: number; rise
 const n3 = (v: number) => +v.toFixed(3);
 const pts = (p: Pt[]) => p.map((q) => `${n3(q.x)},${n3(q.y)}`).join(' ');
 
-/** The line up the stairs, with an arrow at the top end. */
-export function stairArrow(f: Stair): string {
-  const w = stairLayout(f).walk, e = w[w.length - 1], b = w[w.length - 2], a = Math.atan2(e.y - b.y, e.x - b.x), k = Math.min(0.13, Math.min(f.w, f.d) * 0.16);
+/** The line up the stairs, with an arrow at the top end; `down`: as seen from the floor above. */
+export function stairArrow(f: Stair, down = false): string {
+  const l = stairLayout(f).walk, w = down ? [...l].reverse() : l, e = w[w.length - 1], b = w[w.length - 2], a = Math.atan2(e.y - b.y, e.x - b.x), k = Math.min(0.13, Math.min(f.w, f.d) * 0.16);
   const tip = (s: number) => P(e.x - Math.cos(a + s) * k, e.y - Math.sin(a + s) * k);
   return `<polyline points="${pts(w)}" class="arrow"/><polyline points="${pts([tip(0.55), e, tip(-0.55)])}" class="arrow"/><circle cx="${n3(w[0].x)}" cy="${n3(w[0].y)}" r="0.03" class="arrow"/>`;
 }
