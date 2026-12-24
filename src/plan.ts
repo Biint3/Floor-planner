@@ -1194,6 +1194,7 @@ export class PlanView {
       if (put) putDown(store.floor, put);
       // a wall pulled up to another one can close a room too
       if (d.kind === 'vertex' || d.kind === 'wall' || (d.kind === 'group' && d.move.hasWalls)) this.closeRooms(d.before);
+      if (d.kind === 'group') d.move.drop();
       store.changed('project');
     }
   }
@@ -1242,7 +1243,7 @@ export class PlanView {
     const f = store.floor, move = new GroupMove(f, itemsOf(store.ui.selection));
     if (!move.canMove) return;
     const before = copyWalls(f);
-    store.mutate(() => { move.to({ x: dx, y: dy }, true); if (move.hasWalls) this.closeRooms(before); });
+    store.mutate(() => { move.to({ x: dx, y: dy }, true); move.drop(); if (move.hasWalls) this.closeRooms(before); });
   }
 
   /** Add the rooms that the walls close in now and did not `before`. */

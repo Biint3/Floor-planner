@@ -13,6 +13,8 @@ interface Drag {
   id: string; part: Part; orig: Opening; move?: OpeningMove; resize?: OpeningResize;
   /** The upright plane along the wall that the pointer is followed on, and the height it was picked up at. */
   plane: THREE.Plane; y: number;
+  /** Its height above the floor when it was picked up; it comes to another wall at that height. */
+  sill: number;
   /** It was pulled up or down far enough to mean it. */
   lifted: boolean; moved: boolean;
 }
@@ -88,7 +90,10 @@ export class OpeningEdit {
       const g = new THREE.Group();
       const outer = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 12), ring), inner = new THREE.Mesh(new THREE.SphereGeometry(0.046, 20, 12), dot);
       outer.renderOrder = 11; inner.renderOrder = 12;
-      g.add(outer, inner); g.position.set(x, y, 0); g.userData.part = part;
+      // easier to hit than it looks
+      const reach = new THREE.Mesh(new THREE.SphereGeometry(Math.min(0.16, o.width * 0.2), 10, 8), ring);
+      reach.visible = false;
+      g.add(outer, inner, reach); g.position.set(x, y, 0); g.userData.part = part;
       this.outline.add(g);
     };
     handle('a', c - k / 2, m); handle('b', c + k / 2, m); handle('top', c, y1 + 0.02);
@@ -127,7 +132,7 @@ export class OpeningEdit {
     if (!p) return false;
     const at = { x: p.x, y: p.z };
     this.drag = {
-      id, part, orig: structuredClone(o), plane, y: p.y, lifted: false, moved: false,
+      id, part, orig: structuredClone(o), plane, y: p.y, sill: openingSpan(o, f.height)[0], lifted: false, moved: false,
       move: part === 'move' ? new OpeningMove(f, o, at) : undefined,
       resize: part === 'a' || part === 'b' ? new OpeningResize(f, o, part, at) : undefined,
     };
@@ -163,11 +168,11 @@ export class OpeningEdit {
     const at = other && (other.object.userData.face as { wall: string }).wall !== w.id ? other.point : p;
     if (!at) return;
     d.move!.to({ x: at.x, y: at.z }, 0.4, step);
-    if (o.wallId !== w.id) d.plane = this.planeOf(f.walls.find((x) => x.id === o.wallId)!);
+    if (o.wallId !== w.id) { d.plane = this.planeOf(f.walls.find((x) => x.id === o.wallId)!); d.y = at.y; d.lifted = false; if (o.kind === 'window') o.sill = d.sill; }
     if (o.kind !== 'window') return;
     const dy = at.y - d.y, [y0, y1] = openingSpan(d.orig, f.height);
     d.lifted ||= Math.abs(dy) > LIFT;
-    if (d.lifted) o.sill = +Math.max(0, Math.min(f.height - 0.05 - (y1 - y0), snap(y0 + dy, step))).toFixed(3);
+    if (d.lifted) o.sill = +Math.max(0, Math.min(f.height - 0.05 - (y1 - y0), snap(d.sill + dy, step))).toFixed(3);
   }
 
   /** Let go. True when it was moved. */

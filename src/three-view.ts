@@ -1321,7 +1321,7 @@ export class ThreeView {
     const r = this.el.getBoundingClientRect();
     this.bar.hidden = false;
     this.bar.style.left = `${Math.max(70, Math.min(r.width - 70, ((top.x + 1) / 2) * r.width))}px`;
-    this.bar.style.top = `${Math.max(40, ((1 - top.y) / 2) * r.height)}px`;
+    this.bar.style.top = `${Math.max(48, ((1 - top.y) / 2) * r.height)}px`;
   }
 
   private bindWalk() {

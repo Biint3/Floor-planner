@@ -88,6 +88,21 @@ test('a floor alone stays between its walls', () => {
   assert.equal(new GroupMove(plan(), refs('room', 'one')).canMove, false);
 });
 
+test('what stands on a piece goes along, and stays when the piece is deleted', () => {
+  const f = plan();
+  f.furniture.push({ id: 'vase', kind: 'vase', x: 1.1, y: 1, w: 0.12, d: 0.12, rot: 0 });
+  const vase = by(f, 'furniture', 'vase'), two = refs('furniture', 'a', 'b');
+  new GroupMove(f, refs('furniture', 'vase')).drop();
+  assert.ok(vase.z > 0.3, 'on the nightstand');
+  const z = vase.z, m = new GroupMove(f, two);
+  m.to({ x: 0.5, y: 1 }); m.drop();
+  close(vase.x, 1.6); close(vase.y, 2); assert.equal(vase.z, z);
+  turnGroup(f, two, true);
+  close(vase.x - by(f, 'furniture', 'a').x, 0); close(vase.y - by(f, 'furniture', 'a').y, 0.1);
+  deleteGroup(f, two);
+  assert.ok(f.furniture.includes(vase)); assert.ok(!vase.z);
+});
+
 test('turning, copying and deleting', () => {
   const f = plan(), two = refs('furniture', 'a', 'b');
   turnGroup(f, two, true);

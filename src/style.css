@@ -723,6 +723,8 @@ body.plan-drawing .plan-svg .rooms { filter: drop-shadow(0 0.06px 0.12px rgba(42
 body[data-view='interior'] .layers { top: 56px; }
 
 .item-bar { position: absolute; z-index: 4; transform: translateX(-50%); border-radius: 11px; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); }
+/* in 3D it stands on the point it is given, clear of the handles below it */
+#three .item-bar { transform: translate(-50%, calc(-100% - 6px)); }
 .item-bar button { border: 0; background: transparent; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; font-size: 15px; color: #33353a; }
 .item-bar button:hover { background: var(--chip); }
 .item-bar button.on { background: var(--accent-soft); color: var(--accent); }
