@@ -54,7 +54,13 @@ export class Mass {
     this.u.push(u0, v0, u0 + w, v0, u0 + w, v0 + h, u0, v0 + h);
     if (flip > 0) this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); else this.i.push(k, k + 2, k + 1, k, k + 3, k + 2);
   }
-  tri(a: V3, b: V3, c: V3, color: THREE.Color) { this.quad(a, b, c, c, color); }
+  /** A triangle, its texture level with the side from a to b, which is at height `v0` of the picture. */
+  tri(a: V3, b: V3, c: V3, color: THREE.Color, v0 = 0) {
+    this.quad(a, b, c, c, color);
+    const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const u = (ac[0] * (b[0] - a[0]) + ac[1] * (b[1] - a[1]) + ac[2] * (b[2] - a[2])) / w, v = v0 + Math.sqrt(Math.max(0, ac[0] ** 2 + ac[1] ** 2 + ac[2] ** 2 - u * u));
+    this.u.splice(-8, 8, 0, v0, w, v0, u, v, u, v);
+  }
   /** A box from corner to corner; `bottom` draws its underside too. */
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: THREE.Color, bottom = false) {
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], color);

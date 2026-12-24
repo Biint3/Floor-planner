@@ -23,7 +23,7 @@ import { bake, lampsAt } from './furn/kit';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
-import { boardTexture, brickTexture, floorTexture } from './textures';
+import { boardTexture, logTexture, brickTexture, floorTexture } from './textures';
 import { slopeZones } from './slopes';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
@@ -796,6 +796,7 @@ export class ThreeView {
       case 'redbrick': return texMat('brick-red', brickTexture('red'), 0.95, 'brick-red');
       case 'yellowbrick': return texMat('brick-yellow', brickTexture('yellow'), 0.95, 'brick-yellow');
       case 'blackwood': return texMat('boards', boardTexture(), 0.85, 'boards');
+      case 'logs': return texMat('logs', logTexture(), 0.65, 'logs');
       case 'grey': return texMat('render-grey', null, 0.95, 'plaster', '#9fa3a6');
       default: return texMat('render-white', null, 0.95, 'plaster', '#f4f2ee');
     }
@@ -811,8 +812,8 @@ export class ThreeView {
       const isTop = i === p.floors.length - 1;
       const bb = bboxOf(foot);
       const rectangular = polyArea(foot) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) > 0.88;
-      if (isTop && p.roof !== 'flat' && rectangular) this.root.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade));
-      else if (isTop) this.root.add(parapet(foot, top, facade));
+      if (isTop && p.roof !== 'flat' && rectangular) this.root.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade, f.height));
+      else if (isTop) this.root.add(parapet(foot, top, facade, f.height));
       else {
         // where the storey above is smaller
         const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: SLAB - 0.002, bevelEnabled: false });

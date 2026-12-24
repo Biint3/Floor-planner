@@ -114,6 +114,21 @@ export function boardTexture() {
   }, 2));
 }
 
+/** Wide stained logs with a dark joint between them, 28 cm each. */
+export function logTexture() {
+  return cached('logs', () => canvasTex(512, (g, s) => {
+    const r = rand(29), n = 8, h = s / n;
+    for (let i = 0; i < n; i++) {
+      const y = i * h;
+      g.fillStyle = shade('#a96b40', (r() - 0.5) * 16); g.fillRect(0, y, s, h);
+      g.fillStyle = 'rgba(80,45,28,.7)'; g.fillRect(0, y + h * (0.25 + r() * 0.15), s, h * 0.28);
+      for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(70,38,22,${0.08 + r() * 0.12})`; g.fillRect(0, y + r() * h * 0.8, s, 1); }
+      g.fillStyle = '#9c5426'; g.fillRect(0, y + h * 0.81, s, h * 0.07);
+      g.fillStyle = '#4c3524'; g.fillRect(0, y + h * 0.88, s, h * 0.12);
+    }
+  }, 2.2));
+}
+
 export function grassTexture() {
   return cached('grass', () => canvasTex(256, (g, s) => {
     const r = rand(17);

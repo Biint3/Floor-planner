@@ -59,6 +59,7 @@ import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, 
 import { icon } from './icons';
 import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingBox, shoppingRow } from './shopping-ui';
 import { ask, askName, confirmBox } from './dialogs';
+import { FACADES } from './facades';
 import { bindLocationPanel, locationPanel } from './location-ui';
 import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
@@ -1409,7 +1410,6 @@ function renderViewPanel(): string {
   const p = store.project;
   const view = store.ui.view;
   const s = projectStats(p);
-  const facades: [Facade, string][] = [['white', 'White render'], ['redbrick', 'Red brick'], ['yellowbrick', 'Yellow brick'], ['blackwood', 'Black wood'], ['grey', 'Grey render']];
   const h = store.ui.hour;
   const times: [string, number][] = [['Morning', 8], ['Midday', 13], ['Evening', 19]];
   const house = `<div class="panel">
@@ -1418,7 +1418,7 @@ function renderViewPanel(): string {
   </div>`;
   const exterior = `<div class="panel">
     <h4>Exterior</h4>
-    <label class="field"><span>Facade</span><select class="facade">${facades.map(([k, l]) => `<option value="${k}" ${p.facade === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="places facades" role="group" aria-label="Facade">${FACADES.map((x) => `<button data-facade="${x.id}" class="${p.facade === x.id ? 'on' : ''}" aria-pressed="${p.facade === x.id}"><img src="${import.meta.env.BASE_URL}facades/${x.id}.webp" width="480" height="300" alt="" decoding="async"><span>${x.label}</span></button>`).join('')}</div>
     <div class="grid2">
       <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${p.roofPitch}"></label>
@@ -1447,7 +1447,7 @@ function renderViewPanel(): string {
 
 function bindViewPanel(side: HTMLElement) {
   bindLocationPanel(side);
-  side.querySelector<HTMLSelectElement>('.facade')?.addEventListener('change', (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; }));
+  side.querySelectorAll<HTMLButtonElement>('[data-facade]').forEach((b) => { b.onclick = () => { const facade = b.dataset.facade as Facade; if (facade !== store.project.facade) store.mutate((p) => { p.facade = facade; }); }; });
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); }));
