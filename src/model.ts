@@ -99,8 +99,30 @@ export interface Furniture {
   /** Part of the home as drawn on the imported plan (kitchen units, toilet, built-in wardrobes):
    *  the interior designer keeps it where it is and furnishes around it. */
   fixed?: boolean;
+  /** Columns and stairs: how high they go (m). Unset: up to the ceiling. */
+  h?: number;
+  /** Columns: with a base and a top. */
+  trim?: boolean;
+  stairs?: StairOpts;
   /** Projector screen: pulled down (true, the default) or rolled up into its case. */
   down?: boolean;
+}
+
+/** How stairs are made (see structure.ts); what is unset gets the usual for its kind. */
+export interface StairOpts {
+  /** The way it turns, going up. */
+  turn?: 'left' | 'right';
+  /** Corner of L- and U-shaped stairs: a flat landing, or wedge-shaped steps. */
+  corner?: 'landing' | 'winders';
+  /** Closed risers, only treads, or boxed in down to the floor. */
+  under?: 'closed' | 'open' | 'solid';
+  /** Side of the handrail, going up. */
+  rail?: 'none' | 'left' | 'right' | 'both';
+  steps?: number;
+  /** Width of the flights of L- and U-shaped stairs (m). */
+  flight?: number;
+  /** Carpet on the steps. */
+  runner?: boolean;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';

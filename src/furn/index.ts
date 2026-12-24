@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { DEF, defaultColor } from '../furniture';
+import { isStairs, STRUCTURE } from '../structure';
 import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
 import * as bath from './bath';
@@ -11,6 +12,7 @@ import { boxGeo, paint, setStyle } from './kit';
 import { UNIT_BUILD } from './kitchen-units';
 import * as living from './living';
 import { elevation, type Piece } from './piece';
+import * as structure from './structure';
 import * as utility from './utility';
 
 const BUILD: Record<string, (p: Piece) => void> = {
@@ -22,7 +24,8 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
   dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
-  'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, stairs: utility.stairs, car: utility.car,
+  'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
+  ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : structure.column])),
   ...UNIT_BUILD,
 };
 

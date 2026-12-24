@@ -12,6 +12,7 @@ import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
+import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { wallSnap } from './wallsnap';
@@ -22,7 +23,7 @@ import { shopItem, soldSize } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
-  uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
+  uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type StairOpts, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
@@ -266,7 +267,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) => {
 const itemBar = $('.item-bar');
 function placeItemBar() {
   const sel = store.ui.selection;
-  const fu = sel?.type === 'furniture' && store.ui.view === 'plan' && store.ui.showFurniture && !store.readOnly ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
+  const fu = sel?.type === 'furniture' && store.ui.view === 'plan' && !store.readOnly ? store.floor.furniture.find((x) => x.id === sel.id && (store.ui.showFurniture || isStructure(x.kind))) : undefined;
   if (!fu || plan.dragging) { itemBar.hidden = true; return; }
   // the item's bounding box on screen, turned with the item
   const a = (fu.rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
@@ -352,7 +353,7 @@ let catQuery = '';
 let openFloorRoom: string | null = null;
 
 const CAT_ICON: Record<string, string> = {
-  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', 'Kitchen units': '🗄', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Other: '🚗', 'My items': '★', 'From shops': '🛒',
+  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', 'Kitchen units': '🗄', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Structure: '🏛', Other: '🚗', 'My items': '★', 'From shops': '🛒',
 };
 
 function selectionLabel(): string {
@@ -386,12 +387,12 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
   const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own }))}"` : '';
-  return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
+  return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId, undefined, { ...own, kind, w, d } as Furniture)}</g></svg>`;
 }
 
 /** Swaps the drawn thumbnails that are on screen for pictures of the furniture, as they come into view. */
@@ -542,7 +543,7 @@ function renderRoomsPanel(): string {
     <div class="btn-row">
       <button class="btn small detect-rooms" ${f.walls.length ? '' : 'disabled'}>Detect rooms</button>
       <button class="btn small primary furnish-all" ${rooms.length ? '' : 'disabled'} title="Furnish every room in a style you choose (Nordic, Cozy, Modern…)">✦ Furnish &amp; style…</button>
-      <button class="btn small ghost clear-fu" ${f.furniture.length ? '' : 'disabled'}>Clear furniture</button>
+      <button class="btn small ghost clear-fu" ${f.furniture.some((x) => !isStructure(x.kind)) ? '' : 'disabled'}>Clear furniture</button>
     </div>
   </div>
   ${renderBikeCheck()}
@@ -615,7 +616,7 @@ function bindDefaultPanel(side: HTMLElement) {
     toast(`Found ${polys.length} enclosed areas. Name them to set their type.`);
   };
   side.querySelector<HTMLButtonElement>('.furnish-all')!.onclick = () => openDesigner();
-  side.querySelector<HTMLButtonElement>('.clear-fu')!.onclick = () => store.mutate(() => { f.furniture = []; });
+  side.querySelector<HTMLButtonElement>('.clear-fu')!.onclick = () => store.mutate(() => { f.furniture = f.furniture.filter((x) => isStructure(x.kind)); });
   side.querySelector<HTMLInputElement>('.floor-name')!.onchange = (e) => store.mutate(() => { f.name = (e.target as HTMLInputElement).value || f.name; }, 'meta');
   side.querySelector<HTMLInputElement>('.floor-h')!.onchange = (e) => store.mutate(() => { f.height = Math.max(2, Math.min(6, +(e.target as HTMLInputElement).value || 2.6)); });
   side.querySelector<HTMLSelectElement>('.wall-t')!.onchange = (e) => localStorage.setItem('fp.wallT', (e.target as HTMLSelectElement).value);
@@ -786,7 +787,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -803,12 +804,14 @@ function renderProps(): string {
   </div>
   <div class="panel">
     ${extra}
+    ${isStructure(fu.kind) ? structureTypeRow(fu) : ''}
     ${colorRow}
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>Width</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>Depth</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input ro"><small>Height</small><input disabled value="${def?.h ? def.h.toFixed(2) : '–'}"><i>m</i></label>
+      <label class="unit-input${isStructure(fu.kind) ? '' : ' ro'}"><small>Height</small>${isStructure(fu.kind) ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? f.height).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
+    ${isStructure(fu.kind) ? structureRows(fu, f.height) : ''}
     ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
     <div class="field"><span>Rotation</span><div class="rot-row">
       <label class="unit-input"><input class="p-rot" type="number" step="15" value="${fu.rot}"><i>°</i></label>
@@ -816,7 +819,7 @@ function renderProps(): string {
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
-    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine) · walls stop it; drag on into the next room and it hops over. Alt ignores walls.</p>
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
     <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Upload a .glb to use a real model for every item of this type.'}</p>
@@ -824,6 +827,60 @@ function renderProps(): string {
     ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
     ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
   </details>`;
+}
+
+/** Pictures of the kinds of column or stairs, to switch between them. */
+function structureTypeRow(fu: Furniture): string {
+  const column = isColumn(fu.kind), s = column ? 0.2 : 2, p = s * 0.62;
+  const pic = (kind: string) => `<svg viewBox="${-p} ${-p} ${2 * p} ${2 * p}" class="fu-thumb"><g class="fu" style="--c:#8b8e92">${structureSymbol({ kind, w: kind === 'stairs' ? 0.9 : s, d: s, stairs: { turn: fu.stairs?.turn, corner: fu.stairs?.corner } })}</g></svg>`;
+  return `<div class="field"><span>Type</span><div class="type-row">${(column ? COLUMN_TYPES : STAIR_TYPES).map(([k, n]) => `<button class="p-st-kind${k === fu.kind ? ' on' : ''}" data-kind="${k}" aria-pressed="${k === fu.kind}">${pic(k)}${n}</button>`).join('')}</div></div>`;
+}
+
+/** The options of a column or stairs. */
+function structureRows(fu: Furniture, floorHeight: number): string {
+  const seg = (label: string, key: string, now: string, opts: [string, string][]) => `<div class="field"><span>${label}</span><div class="seg p-st" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${v === now ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">To the ceiling</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
+  if (isColumn(fu.kind)) {
+    const size = (v: number) => Math.abs(fu.w - v) < 0.002 && Math.abs(fu.d - v) < 0.002;
+    return `${reach}<div class="field"><span>Usual sizes (cm)</span><div class="btn-row">${[0.1, 0.15, 0.2, 0.25, 0.3, 0.4].map((v) => `<button class="btn small p-col-size${size(v) ? ' on' : ''}" data-v="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>
+      <label class="check"><input type="checkbox" class="p-trim" ${fu.trim ? 'checked' : ''}> ${fu.kind === 'column-steel' ? 'Foot and top plates' : 'With a base and a top'}</label>`;
+  }
+  const o = fu.stairs ?? {}, spiral = fu.kind === 'stairs-spiral', a = stairFacts(fu, floorHeight), rail = railSide(fu);
+  return `${reach}
+    ${turns(fu.kind) ? seg('Turns, going up', 'turn', o.turn ?? 'right', [['left', '↰ Left'], ['right', '↱ Right']]) : ''}
+    ${hasCorner(fu.kind) ? seg('Corner', 'corner', o.corner ?? 'landing', [['landing', 'Landing'], ['winders', 'Turning steps']]) : ''}
+    ${seg('Steps', 'under', o.under ?? 'closed', [['closed', 'Closed'], ['open', 'Open'], ['solid', 'Boxed in']])}
+    ${seg('Handrail, going up', 'rail', spiral ? (rail === 'none' ? 'none' : 'both') : rail, spiral ? [['none', 'None'], ['both', 'Outside']] : [['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']])}
+    <div class="field"><span>Measures</span><div class="grid3">
+      <label class="unit-input"><small>Steps</small><input class="p-st-steps" type="number" step="1" min="${STEPS.min}" max="${STEPS.max}" value="${a.steps}"></label>
+      ${hasCorner(fu.kind) ? `<label class="unit-input"><small>Flight</small><input class="p-st-flight" type="number" step="0.05" min="0.4" value="${+flightWidth(fu).toFixed(2)}"><i>m</i></label>` : ''}
+    </div></div>
+    <p class="muted small">Each step is ${(a.rise * 100).toFixed(1)} cm high and ${(a.going * 100).toFixed(1)} cm deep: ${a.words} (${Math.round(a.angle)}°).</p>
+    <label class="check"><input type="checkbox" class="p-runner" ${o.runner ?? (fu.kind === 'stairs' && (o.under ?? 'closed') === 'closed') ? 'checked' : ''} ${spiral ? 'disabled' : ''}> Carpet on the steps</label>`;
+}
+
+function bindStructure(side: HTMLElement, fu: Furniture, floorHeight: number) {
+  const all = (s: string, fn: (b: HTMLElement) => void) => side.querySelectorAll<HTMLElement>(s).forEach((b) => b.addEventListener('click', () => store.mutate(() => fn(b))));
+  const num = (s: string, lo: number, hi: number, fn: (v: number) => void) => side.querySelector<HTMLInputElement>(s)?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (Number.isFinite(v)) fn(Math.max(lo, Math.min(hi, v))); }); });
+  // always a new object: a copy of the item may share the old one
+  const set = (o: Partial<StairOpts>) => { fu.stairs = { ...fu.stairs, ...o }; };
+  all('.p-st-kind', (b) => {
+    const kind = b.dataset.kind!, from = DEF[fu.kind], to = DEF[kind];
+    if (kind === fu.kind) return;
+    // stairs take the usual size of their new shape, and so does a column that still had the usual one
+    if (isStairs(kind) || (fu.w === from.w && fu.d === from.d)) { fu.w = to.w; fu.d = to.d; }
+    if (isStairs(kind)) { const { flight: _f, steps: _s, rail, ...rest } = fu.stairs ?? {}; fu.stairs = rail === 'none' ? { ...rest, rail } : rest; }
+    fu.kind = kind;
+    if (fu.color && !looksFor(kind).some((l) => l.color === fu.color && l.mat === fu.mat)) { delete fu.color; delete fu.mat; }
+  });
+  all('.p-st button', (b) => set({ [b.parentElement!.dataset.key!]: b.dataset.v }));
+  all('.p-st-full button', (b) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= isColumn(fu.kind) ? Math.max(0.2, +(floorHeight - 0.2).toFixed(2)) : floorHeight; });
+  all('.p-col-size', (b) => { fu.w = fu.d = +b.dataset.v!; });
+  num('.p-fh', 0.2, 8, (v) => { if (Math.abs(v - floorHeight) < 0.001) delete fu.h; else fu.h = v; });
+  num('.p-st-steps', STEPS.min, STEPS.max, (v) => set({ steps: Math.round(v) }));
+  num('.p-st-flight', 0.4, 3, (v) => set({ flight: v }));
+  side.querySelector('.p-trim')?.addEventListener('change', (e) => store.mutate(() => { if ((e.target as HTMLInputElement).checked) fu.trim = true; else delete fu.trim; }));
+  side.querySelector('.p-runner')?.addEventListener('change', (e) => store.mutate(() => set({ runner: (e.target as HTMLInputElement).checked })));
 }
 
 /** How far the chairs of a table or desk stand out, as words. */
@@ -938,6 +995,7 @@ function bindProps(side: HTMLElement) {
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
     q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
+    if (isStructure(fu.kind)) bindStructure(side, fu, f.height);
     q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; fu.w = s.w; fu.d = s.d; }));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));

@@ -1,0 +1,84 @@
+// 3D models of the structural elements: columns and stairs (steps and outlines from ../structure.ts).
+
+import * as THREE from 'three';
+import type { Pt } from '../model';
+import { hSection, octagon, railSide, stairLayout } from '../structure';
+import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, rod, roundRect, skin, slab, wf, wood, type Mat } from './kit';
+import type { Piece } from './piece';
+
+const shape = (p: Pt[]) => new THREE.Shape(p.map((q) => new THREE.Vector2(q.x, q.y)));
+
+export function column({ g, f, w, d, floorHeight }: Piece) {
+  // a hair taller than the walls, so the top of one that stands in a wall shows
+  const H = (f.h ?? floorHeight) + (f.h ? 0 : 0.003), steel = f.kind === 'column-steel';
+  const m = skin(() => (steel ? blackMetal() : wood('oak')));
+  const outline = (k: number): THREE.Shape => {
+    const a = w + k, b = d + k;
+    return f.kind === 'column-round' ? new THREE.Shape(new THREE.EllipseCurve(0, 0, a / 2, b / 2, 0, Math.PI * 2, false, 0).getPoints(48))
+      : f.kind === 'column-oct' ? shape(octagon(a, b)) : roundRect(a, b, 0.004);
+  };
+  if (steel) slab(g, shape(hSection(w, d)), H, m, 0, 0.001);
+  else if (f.kind === 'column') add(g, boxGeo(w, H, d, { r: 0.004, grain: 'y' }), m, 0, H / 2, 0);
+  else slab(g, outline(0), H, m, 0, 0.003);
+  if (!f.trim) return;
+  if (steel) { for (const y of [0, H - 0.015]) slab(g, roundRect(w + 0.08, d + 0.08, 0.004), 0.015, m, y, 0.001); return; }
+  const k = Math.min(0.14, Math.max(0.05, Math.min(w, d) * 0.4));
+  slab(g, outline(k), 0.1, m, 0, 0.004); slab(g, outline(k * 0.5), 0.05, m, 0.1, 0.004);
+  slab(g, outline(k), 0.06, m, H - 0.06, 0.004); slab(g, outline(k * 0.5), 0.05, m, H - 0.11, 0.004);
+}
+
+/** The board along the side of a flight from a to b (x, y, z), cut upright at both ends and flat on the floor. */
+function string(g: Piece['g'], a: number[], b: number[], t: number, h: number, m: Mat) {
+  const L = Math.hypot(b[0] - a[0], b[2] - a[2]), k = (b[1] - a[1]) / L, top = b[1] - 0.034, at = (y: number) => Math.min(L, Math.max(0, (y - a[1]) / k));
+  if (!(L > 0.02 && k > 0)) return;
+  const low = (s: number) => Math.max(0, a[1] + k * s - h / 2), high = (s: number) => Math.min(top, a[1] + k * s + h / 2);
+  const line = [0, at(h / 2), at(top - h / 2), L].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 1e-4);
+  const side = new THREE.Shape([...line.map((v) => new THREE.Vector2(v, low(v))), ...line.reverse().map((v) => new THREE.Vector2(v, high(v)))]);
+  const geo = new THREE.ExtrudeGeometry(side, { depth: t, bevelEnabled: false });
+  geo.translate(0, 0, -t / 2);
+  add(g, geo, m, a[0], 0, a[2], 0, -Math.atan2(b[2] - a[2], b[0] - a[0]));
+}
+
+export function stairs({ g, f, floorHeight }: Piece) {
+  const H = f.h ?? floorHeight, { steps, flights } = stairLayout(f, floorHeight), n = steps.length, rise = H / n;
+  const tread = wf('oak'), white = paint('#f1eee8', 0.5), pm = blackMetal(), under = f.stairs?.under ?? 'closed', spiral = f.kind === 'stairs-spiral';
+  const runner = f.stairs?.runner ?? (f.kind === 'stairs' && under === 'closed');
+  steps.forEach((s, i) => {
+    const y = rise * (i + 1), t = s.kind === 'step' ? 0.034 : 0.045, [a, b] = s.front;
+    const len = Math.hypot(b.x - a.x, b.y - a.y), turn = -Math.atan2(b.y - a.y, b.x - a.x);
+    slab(g, shape(s.poly), t, tread, y - t, 0.005, { grain: Math.abs(Math.sin(turn)) > 0.7 ? 'z' : 'x' });
+    if (under === 'solid') slab(g, shape(s.poly), y - t, white, 0, 0);
+    else if (under === 'closed') add(g, boxGeo(len, rise - t + 0.004, 0.014, { r: 0.002, grain: 'x' }), white, (a.x + b.x) / 2, y - t - (rise - t) / 2, (a.y + b.y) / 2, 0, turn);
+    if (runner && s.kind === 'step') {
+      const c = s.poly.reduce((q, p) => ({ x: q.x + p.x / 4, y: q.y + p.y / 4 }), { x: 0, y: 0 }), deep = Math.hypot(s.poly[2].x - b.x, s.poly[2].y - b.y);
+      const r = board(g, len * 0.62, 0.007, deep - 0.02, fabric('#8f8a7f', 'wool'), c.x, y, c.y, 'x', 0.003);
+      r.rotation.y = turn;
+    }
+  });
+  // the boards that carry the treads
+  if (under !== 'solid') for (const q of flights) {
+    const L = Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y) || 1, nx = -(q.b.y - q.a.y) / L, nz = (q.b.x - q.a.x) / L, k = q.to - q.from + 1;
+    const y0 = rise * q.from, y1 = rise * (q.from + k), h = Math.min(0.3, 0.12 + rise);
+    for (const s of [-1, 1]) {
+      const o = s * (q.width / 2 - 0.014);
+      string(g, [q.a.x + nx * o, y0, q.a.y + nz * o], [q.b.x + nx * o, y1, q.b.y + nz * o], 0.028, h, under === 'open' ? tread : white);
+    }
+  }
+  if (spiral) disc(g, 0.055, H + 0.95, pm, 0, 0, 0, 28);
+  // balusters on every step, and the handrail over them
+  const side = railSide(f);
+  for (const k of ['l', 'r'] as const) {
+    if (side === 'none' || (!spiral && side !== 'both' && side !== (k === 'l' ? 'left' : 'right'))) continue;
+    const top: number[][] = [];
+    steps.forEach((s, i) => {
+      const c = s.poly.reduce((q, p) => ({ x: q.x + p.x / s.poly.length, y: q.y + p.y / s.poly.length }), { x: 0, y: 0 });
+      for (const p of s[k]) {
+        // a little in from the edge
+        const D = Math.hypot(c.x - p.x, c.y - p.y) || 1, x = p.x + ((c.x - p.x) / D) * 0.02, z = p.y + ((c.y - p.y) / D) * 0.02, y = rise * (i + 1);
+        rod(g, [x, y, z], [x, y + 0.87, z], 0.0075, pm);
+        top.push([x, y + 0.87, z]);
+      }
+    });
+    for (let i = 1; i < top.length; i++) { rod(g, top[i - 1], top[i], 0.022, tread); if (i > 1) ball(g, 0.022, tread, ...(top[i - 1] as [number, number, number])); }
+  }
+}

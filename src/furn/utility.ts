@@ -129,23 +129,6 @@ export function bbq({ g, w, d, h, col }: Piece) {
   }
 }
 
-export function stairs({ g, w, d, floorHeight: H }: Piece) {
-  const n = Math.max(3, Math.round(H / 0.18)), run = d / n, rise = H / n, tread = wf('oak'), white = paint('#f1eee8', 0.5), top = PLAN.on ? n : n;
-  for (let i = 0; i < top; i++) {
-    const z = d / 2 - run * (i + 0.5), y = rise * (i + 1);
-    board(g, w - 0.05, 0.034, run + 0.03, tread, 0, y - 0.034, z + 0.012, 'x', 0.007);
-    board(g, w - 0.06, rise - 0.03, 0.014, white, 0, y - rise, z + run / 2 - 0.012);
-    board(g, w * 0.62, 0.007, run - 0.02, fabric('#8f8a7f', 'wool'), 0, y, z + 0.012, 'x', 0.003);
-  }
-  // strings on both sides, balusters and handrail on the open side
-  const ang = Math.atan2(H, d), L = Math.hypot(H, d);
-  for (const s of [-1, 1]) add(g, boxGeo(0.028, 0.3, L, { r: 0.004, grain: 'z' }), white, s * (w / 2 - 0.014), H / 2 + 0.0, 0, ang);
-  const x = w / 2 - 0.02, post = Math.max(1, Math.floor(n / 1)), pm = blackMetal();
-  for (let i = 0; i < post; i++) { const z = d / 2 - run * (i + 0.5), y = rise * (i + 1); rod(g, [x, y, z], [x, y + 0.86, z], 0.0075, pm); }
-  const y0 = rise + 0.87, y1 = H + 0.87;
-  bar(g, [[x, y0, d / 2 - run / 2 + 0.05], [x, (y0 + y1) / 2, 0], [x, y1, -d / 2 + run / 2]], 0.022, tread, { seg: 4, round: 12, straight: true });
-}
-
 export function car({ g, w, d, h, col }: Piece) {
   // front towards +z; body lofted from cross-sections along its length
   const body = enamel(col, 0.3), gl = glass0(), L = d, k = L / 4.5, H = h, X = w / 2;

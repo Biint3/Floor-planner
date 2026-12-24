@@ -7,6 +7,7 @@
 // keeping its handlebars (half their width) clear of every obstacle.
 
 import { isBike, specFor } from './bikes';
+import { isStairs } from './structure';
 import { ceilingAt, slopeZones } from './slopes';
 import { DEF } from './furniture';
 import { pointInPoly, type Floor, type Furniture, type Pt } from './model';
@@ -211,11 +212,11 @@ function run(floor: Floor, bikes: Furniture[], viaStairs: boolean): Map<string, 
   const goal = new Uint8Array(n);
   for (let i = 0; i < g.nx; i++) { goal[i] = 1; goal[(g.ny - 1) * g.nx + i] = 1; }
   for (let j = 0; j < g.ny; j++) { goal[j * g.nx] = 1; goal[j * g.nx + g.nx - 1] = 1; }
-  if (viaStairs) for (const f of floor.furniture) if (f.kind === 'stairs') g.fill(footprintPoly(f), (k) => { goal[k] = 1; });
+  if (viaStairs) for (const f of floor.furniture) if (isStairs(f.kind)) g.fill(footprintPoly(f), (k) => { goal[k] = 1; });
 
   const search = (b: Furniture, r: number) => {
     const blocked = walls.slice();
-    for (const f of floorItems) if (f !== b && f.kind !== 'stairs') for (const k of cells.get(f.id)!) blocked[k] = 1;
+    for (const f of floorItems) if (f !== b && !isStairs(f.kind)) for (const k of cells.get(f.id)!) blocked[k] = 1;
     const dist = distanceField(g, blocked);
     // a zone around the bike where it may be closer than r to things (taking it off the hook, turning it)
     const zone = new Uint8Array(n);

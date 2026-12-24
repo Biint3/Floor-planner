@@ -5,6 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
+import { isStairs } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
@@ -12,7 +13,7 @@ const SEAT = new Set(['chair', 'office-chair', 'dining-bench', 'armchair', 'sofa
 /** Worktops and what is built in under them stay in the order they were placed, so a dishwasher drawn on a counter shows. */
 const WORKTOP = new Set(['kitchen-run', 'island', 'stove', 'dishwasher', 'vanity', 'washer', 'dryer', 'utility-counter']);
 /** Things stand inside or under these: they never hide them. */
-const OPEN = new Set(['stairs', 'bike-shelter', 'shower']);
+const OPEN = new Set(['bike-shelter', 'shower']);
 
 /** Cover height of what hangs from the ceiling. */
 export const OVERHEAD = 10;
@@ -25,7 +26,7 @@ export function coverHeight(f: Furniture): number {
   if (def?.ceiling || DEF[kind]?.ceiling || f.mount === 'ceiling') return OVERHEAD;
   if (isBike(f.kind)) return (f.z ?? defaultBikeZ(f.mount ?? 'floor')) + 1;
   if (def?.onTop) return Math.max(3, z + h);
-  if (OPEN.has(kind)) return 0.05;
+  if (OPEN.has(kind) || isStairs(kind)) return 0.05;
   if (SEAT.has(kind)) return z + 0.45;
   if (WORKTOP.has(kind) || isBase(kind)) return z + 0.9;
   // a small item of one's own (a lamp, a printer) is more likely to stand on the table than under it

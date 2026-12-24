@@ -5,6 +5,7 @@
 
 import { DEF } from './furniture';
 import { isBike } from './bikes';
+import { isStructure } from './structure';
 import { pointInPoly, wallLen, wallNormal, type Floor, type Furniture, type Pt, type Wall } from './model';
 
 export interface SlopeZone {
@@ -78,7 +79,7 @@ function samples(fu: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>): Pt[] {
 /** Top of an item above the floor, or null for items the ceiling does not limit. */
 export function itemTop(fu: Furniture): number | null {
   const def = DEF[fu.kind];
-  if (!def || def.ceiling || fu.kind.startsWith('rug') || isBike(fu.kind) || fu.kind === 'stairs') return null;
+  if (!def || def.ceiling || fu.kind.startsWith('rug') || isBike(fu.kind) || isStructure(fu.kind)) return null;
   const z = def.wall ? fu.z ?? def.z ?? 0 : 0;
   return z + def.h;
 }
