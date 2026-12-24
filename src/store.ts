@@ -3,15 +3,18 @@ import { EMBED, embedId, SHARED } from './embed';
 import { caseKey } from './cases';
 import { mergePlans, thin } from './merge';
 import { sampleProject } from './sample';
+import { itemsOf, selectionOf, stillThere, type Ref } from './selection';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
-export type Tool = 'select' | 'wall' | 'room' | 'roomfill' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'pan' | 'paint';
+export type Tool = 'select' | 'wall' | 'room' | 'roomfill' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'pan' | 'paint' | 'area';
 
 export type Selection =
   | { type: 'wall'; id: string }
   | { type: 'opening'; id: string }
   | { type: 'room'; id: string }
   | { type: 'furniture'; id: string }
+  /** Several at once (selection.ts). */
+  | { type: 'many'; id: ''; items: Ref[] }
   | null;
 
 export interface UIState {
@@ -275,10 +278,7 @@ export class Store {
     this.project = p;
     // stay on the same floor, with the same thing selected, if they are still there
     this.ui.floorIndex = Math.max(0, p.floors.findIndex((f) => f.id === floor));
-    if (sel) {
-      const f = this.floor, list = { wall: f.walls, opening: f.openings, room: f.rooms, furniture: f.furniture }[sel.type];
-      if (!(list as { id: string }[]).some((x) => x.id === sel.id)) this.ui.selection = null;
-    }
+    if (sel) this.ui.selection = selectionOf(stillThere(this.floor, itemsOf(sel)));
     this.inStorage(p);
   }
 

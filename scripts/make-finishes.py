@@ -232,6 +232,13 @@ def matting():
     save('mat', rgb('#3b3a39')[None, None] * (1 + a * 0.16 + fnoise(rng, 2, 1, 12) * 0.02)[..., None], blur(a, 0.8) * 0.35, 0.97 * np.ones((N, N)))
 
 
+def lino():
+    """Dark grey-brown linoleum in one piece: soft clouds and a fine speckle."""
+    rng = np.random.default_rng(57)
+    cloud, fine = fnoise(rng, 2.2, 2, 60), fnoise(rng, 0.8, 80, 420)
+    save('lino', rgb('#786c63')[None, None] * (1 + cloud * 0.05 + fine * 0.025)[..., None], blur(fine, 1) * 0.05, 0.5 + np.clip(cloud, -2, 2) * 0.04)
+
+
 # ------------------------------------------------------------------ walls
 
 def limewash():
@@ -284,9 +291,10 @@ ALL = {
     'mosaic-white': lambda: tiles('mosaic-white', 12, 12, '#dedddb', '#bdbab4', 23, gap=5, vary=0.025, mottle=0.008, rough=0.35),
     'mosaic-blue': lambda: tiles('mosaic-blue', 24, 24, '#33587f', '#8b9aa8', 25, gap=4, vary=0.09, mottle=0.02, rough=0.3),
     'terracotta': lambda: tiles('terracotta', 8, 8, '#bf9064', '#a89a87', 27, gap=6, vary=0.05, mottle=0.04, scale=(3, 160), rough=0.6),
-    'hex-tile': hexagons, 'pebble': pebbles, 'mat': matting,
+    'hex-tile': hexagons, 'pebble': pebbles, 'mat': matting, 'lino': lino,
     # walls: 15 cm squares, 20 × 10 cm brick bond, 60 × 30 cm, 60 × 60 cm slate
     'wall-tile': lambda: tiles('wall-tile', 8, 8, '#eff1f1', '#cfd0ce', 33, gap=3, vary=0.007, mottle=0.004, pillow=0.35, rough=0.14, k=1.6),
+    'wall-tile-dark': lambda: tiles('wall-tile-dark', 8, 8, '#eff1f1', '#5b5a58', 37, gap=4, vary=0.007, mottle=0.004, pillow=0.35, rough=0.14, k=1.6),
     'wall-metro': lambda: tiles('wall-metro', 6, 12, '#f1f1ef', '#d6d5d1', 35, gap=4, bond=0.5, vary=0.007, mottle=0.004, pillow=0.6, rough=0.16, k=1.8),
     'wall-grey': lambda: tiles('wall-grey', 3, 6, '#bdb7ae', '#a29d95', 39, gap=3, bond=0.5, vary=0.015, mottle=0.03, scale=(2, 120), rough=0.5),
     'wall-slate': lambda: tiles('wall-slate', 3, 3, '#5a5650', '#3c3a37', 45, gap=3, vary=0.06, mottle=0.11, scale=(2, 200), rough=0.5),

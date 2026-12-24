@@ -34,6 +34,8 @@ import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { LEAF, openingSvg } from './openingpics';
 import { doorLeaves, OpeningMove, OpeningResize } from './openings';
 import { newWall, pickedOpening, toolOptions, wallThickness } from './tooloptions';
+import { GroupMove } from './groupmove';
+import { hasRef, inBox, itemsOf, selectionOf, toggled, type Ref } from './selection';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
@@ -62,7 +64,11 @@ type Drag =
   | { kind: 'roomVertex'; roomId: string; index: number; orig: Pt[]; moved: boolean }
   | { kind: 'openingEnd'; id: string; start: Pt; resize: OpeningResize; moved: boolean }
   | { kind: 'opening'; id: string; start: Pt; move: OpeningMove; moved: boolean }
-  | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean };
+  | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean }
+  /** Several things together. `hit` is what was pressed; a click on it leaves it alone selected, or takes it out. */
+  | { kind: 'group'; start: Pt; hit: Ref; move: GroupMove; before: Wall[]; click: 'only' | 'toggle'; moved: boolean }
+  /** A box drawn to select what is in it, on top of `base`. A click (`to` is still null) adds or takes out `hit`. */
+  | { kind: 'box'; start: Pt; to: Pt | null; hit: Ref | null; base: Ref[]; items: Ref[] };
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 let measureFont = '';
@@ -226,6 +232,9 @@ export class PlanView {
     this.renderUnderlay(f);
     const px = (v: number) => v / s; // screen px → world
     const sel = store.ui.selection;
+    // what a box being drawn takes in shows as selected right away
+    const picked = this.drag?.kind === 'box' ? this.drag.items : itemsOf(sel);
+    const chosen = new Set(picked.map((r) => r.id));
     const out: string[] = [];
 
     // Ghost of the floor below (helps aligning upper floors)
@@ -244,8 +253,7 @@ export class PlanView {
       out.push(`<polygon class="room" points="${pts}" fill="${floorFill(floorOf(r))}" data-room="${r.id}"/>`);
     }
     out.push('</g>');
-    const selRoom = sel?.type === 'room' ? f.rooms.find((r) => r.id === sel.id) : undefined;
-    if (selRoom) out.push(`<polygon class="room-sel" points="${selRoom.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`);
+    for (const selRoom of f.rooms) if (chosen.has(selRoom.id)) out.push(`<polygon class="room-sel" points="${selRoom.poly.map((p) => `${p.x},${p.y}`).join(' ')}"/>`);
 
     // Sloped ceilings
     const zones = slopeZones(f);
@@ -273,7 +281,7 @@ export class PlanView {
         const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(fu);
         const shape = footprint(fu.kind, fu.w, fu.d);
         const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
-        const isSel = sel?.type === 'furniture' && sel.id === fu.id;
+        const isSel = chosen.has(fu.id);
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
         (isColumn(fu.kind) ? late : out).push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap, fu)}</g>`);
@@ -296,13 +304,13 @@ export class PlanView {
     // Walls
     out.push('<g class="walls">');
     // railings first, so the walls they run into cover their ends
-    for (const w of [...f.walls].sort((p, q) => Number(!!q.rail) - Number(!!p.rail))) out.push(this.wallPath(f, w, sel?.type === 'wall' && sel.id === w.id));
+    for (const w of [...f.walls].sort((p, q) => Number(!!q.rail) - Number(!!p.rail))) out.push(this.wallPath(f, w, chosen.has(w.id)));
     out.push(paintSvg(f), '</g>');
 
     // Openings
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
-      if (w && !hiddenOpening(w, o)) out.push(openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
+      if (w && !hiddenOpening(w, o)) out.push(openingSvg(w, o, chosen.has(o.id)));
     }
 
     out.push(...late);
@@ -327,7 +335,10 @@ export class PlanView {
     // Dimensions
     if (store.ui.showDimensions) out.push(this.dimensions(f));
 
-    // Selection handles
+    // Selection handles; several things only get an outline each
+    if (picked.length > 1 || this.drag?.kind === 'box') {
+      for (const fu of f.furniture) if (chosen.has(fu.id)) out.push(`<rect class="fu-outline many" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})"/>`);
+    }
     if (sel?.type === 'wall') {
       const w = f.walls.find((x) => x.id === sel.id);
       if (w) for (const p of [w.a, w.b]) out.push(`<circle class="handle" cx="${p.x}" cy="${p.y}" r="${px(5)}"/>`);
@@ -639,6 +650,10 @@ export class PlanView {
     const cur = this.cursor;
     const info = this.drag?.kind === 'vertex' || this.drag?.kind === 'roomVertex' || (isDrawing(tool) && cur) ? this.snapInfo : null;
     if (info) s += this.guideLines(info);
+    if (this.drag?.kind === 'box' && this.drag.to) {
+      const { start: a, to: b } = this.drag;
+      s += `<rect class="select-box" x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(a.x - b.x)}" height="${Math.abs(a.y - b.y)}"/>`;
+    }
     if (isDrawing(tool) && pts.length) {
       const all = cur ? [...pts, cur] : pts;
       if (tool === 'room' && all.length > 2) s += `<polygon class="draft-fill" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}"/>`;
@@ -811,7 +826,9 @@ export class PlanView {
     svg.addEventListener('pointerdown', (e) => this.onDown(e));
     svg.addEventListener('pointermove', (e) => this.onMove(e));
     svg.addEventListener('pointerup', (e) => this.onUp(e));
-    svg.addEventListener('pointercancel', () => { if (this.touchDrawing) { this.touchDrawing = false; this.cursor = null; this.renderOverlay(); } });
+    svg.addEventListener('pointercancel', () => { this.dropBox(); if (this.touchDrawing) { this.touchDrawing = false; this.cursor = null; this.renderOverlay(); } });
+    // on a Mac, Ctrl + click also asks for the menu
+    svg.addEventListener('contextmenu', (e) => { if (e.ctrlKey && !store.readOnly) e.preventDefault(); });
     svg.addEventListener('dblclick', (e) => this.onDbl(e));
     // drag & drop from the furniture catalogue
     svg.addEventListener('dragover', (e) => {
@@ -840,7 +857,8 @@ export class PlanView {
     }
     const f = store.floor;
     switch (tool) {
-      case 'select': return this.selectDown(p, e);
+      case 'select':
+      case 'area': return this.selectDown(p, e);
       case 'wall':
       case 'room':
       case 'measure':
@@ -943,6 +961,7 @@ export class PlanView {
         if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, orig: [...r.poly], moved: false }; return; }
       }
     }
+    if (this.severalDown(p, e)) return;
     const o = this.furnitureAt(p).some((k) => isColumn(k.kind)) ? null : this.hitOpening(p);
     if (o) {
       store.checkpoint();
@@ -983,6 +1002,46 @@ export class PlanView {
       return;
     } else store.setUI({ selection: null }, 'select');
     this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
+  }
+
+  /** What a click at a point selects; of pieces on top of each other, one that is in `prefer`. */
+  private refAt(p: Pt, prefer: Ref[] = []): Ref | null {
+    const pile = this.furnitureAt(p), o = pile.some((k) => isColumn(k.kind)) ? null : this.hitOpening(p);
+    if (o) return { type: 'opening', id: o.id };
+    const refs = pile.map((k): Ref => ({ type: 'furniture', id: k.id })), at = Math.max(0, refs.findIndex((r) => hasRef(prefer, r)));
+    if (refs[at] && !(pile[at].kind.startsWith('rug') && this.nearestWall(p, 4))) return refs[at];
+    const w = this.nearestWall(p, 3)?.w;
+    if (w) return { type: 'wall', id: w.id };
+    const room = [...store.floor.rooms].reverse().find((r) => pointInPoly(p, r.poly));
+    return room ? { type: 'room', id: room.id } : null;
+  }
+
+  /** Shift, Ctrl or ⌘ + click adds to the selection or takes out of it, and draws a box when dragged; the Select area
+   *  tool does the same without a key. Pressing on one of several selected things moves them all. */
+  private severalDown(p: Pt, e: PointerEvent): boolean {
+    const items = itemsOf(store.ui.selection), area = store.ui.tool === 'area', add = area || e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!add && items.length < 2) return false;
+    const held = this.refAt(p, items);
+    // with a key or the tool, the floor of a selected room is a place to start a box
+    if (held && hasRef(items, held) && !(add && held.type === 'room')) {
+      const move = new GroupMove(store.floor, items);
+      if (move.canMove) {
+        store.checkpoint();
+        this.drag = { kind: 'group', start: p, hit: held, move, before: copyWalls(store.floor), click: add ? 'toggle' : 'only', moved: false };
+        return true;
+      }
+    }
+    if (!add) return false;
+    this.drag = { kind: 'box', start: p, to: null, hit: this.refAt(p), base: items, items };
+    return true;
+  }
+
+  /** Stop drawing a box, and select nothing new. */
+  private dropBox(): boolean {
+    if (this.drag?.kind !== 'box') return false;
+    this.drag = null;
+    this.render();
+    return true;
   }
 
   private onMove(e: PointerEvent) {
@@ -1083,6 +1142,23 @@ export class PlanView {
           d.move.to(p, 14 / this.s, e.shiftKey ? 0.01 : 0.05);
           d.moved = true; store.changed('drag'); return;
         }
+        case 'group': {
+          if (!d.moved && dist(p, d.start) < 3 / this.s) return;
+          // walls move by the centimetre, furniture in the same steps as a single piece
+          const step = d.move.hasWalls ? 0.01 : e.shiftKey ? 0.001 : 0.05, o = d.move.from(d.hit.id) ?? { x: 0, y: 0 };
+          const by = d.move.hasWalls ? { x: snap(p.x - d.start.x, step), y: snap(p.y - d.start.y, step) } : { x: snap(o.x + p.x - d.start.x, step) - o.x, y: snap(o.y + p.y - d.start.y, step) - o.y };
+          this.blocked = d.move.to(by, e.altKey);
+          d.moved = true; store.changed('drag'); return;
+        }
+        case 'box': {
+          if (!d.to && dist(p, d.start) < 4 / this.s) return;
+          d.to = p;
+          const items = [...d.base, ...inBox(f, d.start, p, store.ui.showFurniture).filter((r) => !hasRef(d.base, r))];
+          const same = items.length === d.items.length && items.every((r) => hasRef(d.items, r));
+          d.items = items;
+          if (same) this.renderOverlay(); else this.render();
+          return;
+        }
         case 'underlay': {
           if (!f.underlay) return;
           f.underlay.x = d.orig.x + p.x - d.start.x; f.underlay.y = d.orig.y + p.y - d.start.y;
@@ -1108,9 +1184,15 @@ export class PlanView {
     this.drag = null;
     if (d?.kind === 'vertex' || d?.kind === 'roomVertex') { this.snapInfo = null; this.renderOverlay(); }
     if (this.blocked) { this.blocked = null; this.render(); }
+    if (d?.kind === 'box') {
+      const items = d.to ? d.items : d.hit ? toggled(d.base, d.hit) : d.base;
+      store.setUI({ selection: selectionOf(items) }, 'select');
+      return;
+    }
     if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
       // nothing changed – drop the checkpoint we created
       store.undoDiscard();
+      if (d.kind === 'group') store.setUI({ selection: selectionOf(d.click === 'only' ? [d.hit] : toggled(itemsOf(store.ui.selection), d.hit)) }, 'select');
       const held = d.kind === 'furniture' && d.shown !== undefined && d.shown >= 0 && !store.readOnly && store.floor.furniture.find((x) => x.id === d.id);
       if (held) selectShown(held, (d as { shown: number }).shown); // a second click on something that stands on it takes that
       else if (d.kind === 'furniture' && d.next) store.setUI({ selection: { type: 'furniture', id: d.next } }, 'select');
@@ -1118,7 +1200,7 @@ export class PlanView {
       const put = d.kind === 'furniture' && store.floor.furniture.find((x) => x.id === d.id);
       if (put) putDown(store.floor, put);
       // a wall pulled up to another one can close a room too
-      if (d.kind === 'vertex' || d.kind === 'wall') this.closeRooms(d.before);
+      if (d.kind === 'vertex' || d.kind === 'wall' || (d.kind === 'group' && d.move.hasWalls)) this.closeRooms(d.before);
       store.changed('project');
     }
   }
@@ -1127,7 +1209,7 @@ export class PlanView {
     if (store.ui.tool === 'wall' || store.ui.tool === 'room') this.finishDraft();
   }
 
-  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.render(); this.onStep?.(); }
+  cancelDraft() { this.dropBox(); this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.render(); this.onStep?.(); }
 
   /** Take back the last point of what is being drawn. */
   dropPoint() { this.draft.pop(); this.lastPress = null; this.snapInfo = null; this.renderOverlay(); this.onStep?.(); }
@@ -1160,6 +1242,14 @@ export class PlanView {
     }
     this.render();
     this.onStep?.();
+  }
+
+  /** Move everything that is selected by a step. */
+  nudge(dx: number, dy: number) {
+    const f = store.floor, move = new GroupMove(f, itemsOf(store.ui.selection));
+    if (!move.canMove) return;
+    const before = copyWalls(f);
+    store.mutate(() => { move.to({ x: dx, y: dy }, true); if (move.hasWalls) this.closeRooms(before); });
   }
 
   /** Add the rooms that the walls close in now and did not `before`. */

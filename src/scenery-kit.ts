@@ -420,9 +420,9 @@ export class Plants {
   private shadows: { x: number; z: number; r: number }[] = [];
   constructor(private r: Dice, /** Trees further away than this are pictures. */ private near = 46, /** Trees further away than this throw no shadow of their own, only the dark patch under them. */ private reach = 27) {}
 
-  /** `h`: its height (m). */
-  add(kind: Tree | Tuft, x: number, y: number, z: number, h: number, tint?: string) {
-    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && kind !== 'willow' && d > this.near, cast = !small && d < this.reach, v = cast ? Math.floor(this.r() * 2) : 0, key = `${kind}${far}${cast}${v}`;
+  /** `h`: its height (m). `whole`: never a picture, however far away. */
+  add(kind: Tree | Tuft, x: number, y: number, z: number, h: number, tint?: string, whole = false) {
+    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && !whole && d > this.near, cast = !small && d < this.reach, v = cast ? Math.floor(this.r() * 2) : 0, key = `${kind}${far}${cast}${v}`;
     let e = this.all.get(key);
     if (!e) this.all.set(key, (e = { s: shape(kind, far, v), near: !small && !far, cast, list: [] }));
     const k = h / e.s.h, wide = k * this.r.in(0.88, 1.14);
