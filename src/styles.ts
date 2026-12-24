@@ -123,7 +123,7 @@ export const DENSITY: { id: Density; name: string; hint: string }[] = [
 export const styleById = (id?: string) => STYLES.find((s) => s.id === id) ?? STYLES[0];
 
 /** Pieces whose tables, legs or frames take the style's wood. */
-const WOODEN = new Set(['coffee-table', 'coffee-round', 'dining-table', 'dining-round', 'nightstand', 'desk', 'tv-unit', 'sideboard',
+const WOODEN = new Set(['coffee-table', 'coffee-round', 'dining-table', 'dining-round', 'dining-wall', 'nightstand', 'desk', 'tv-unit', 'sideboard',
   'dresser', 'wardrobe', 'bed-double', 'bed-single', 'vanity', 'sofa', 'sofa-bed', 'armchair', 'chair']);
 
 /** Colours and wood of a piece in the given style (in place). Bikes, appliances and fixtures keep theirs. */

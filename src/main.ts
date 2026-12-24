@@ -776,7 +776,7 @@ function renderProps(): string {
     const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
     extra += `<label class="field"><span>${zLabel[fu.kind] ?? 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
-  const wallish = def?.wall || (bike && isWallMount(fu.mount));
+  const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
   const shop = shopItem(fu.kind);
   const sold = shop && soldSize(shop, fu.w, fu.d), resized = shop && !sold;

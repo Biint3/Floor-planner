@@ -43,7 +43,7 @@ const LOOKS: Record<string, Look[]> = {
   rug: RUGS, 'rug-round': [L('Sand wool', 'wool', '#c7b9a3'), RUGS[1], L('Grey wool', 'wool', '#9a9b9c'), RUGS[2], RUGS[4]],
   'bed-double': BEDDING, 'bed-single': [BEDDING[3], BEDDING[0], BEDDING[1], BEDDING[2], BEDDING[4]], 'bed-wall': [BEDDING[1], BEDDING[0], BEDDING[2], BEDDING[3], BEDDING[4]],
   'bunk-bed': [L('Light ash', 'light', '#d9bd95'), OAK, WHITE, L('Dusty blue', 'paint', '#7f97a8')],
-  'coffee-table': [...WOODS.slice(0, 4), MARBLE], 'coffee-round': [...WOODS.slice(0, 4), MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE],
+  'coffee-table': [...WOODS.slice(0, 4), MARBLE], 'coffee-round': [...WOODS.slice(0, 4), MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE], 'dining-wall': [...WOODS, MARBLE],
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
   column: COLUMN, 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
   'stairs-l': WOODS, 'stairs-u': WOODS, 'stairs-spiral': [...WOODS, BLACK_METAL],

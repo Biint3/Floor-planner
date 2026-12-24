@@ -15,7 +15,7 @@ const under = (below, above) => {
 };
 
 test('seats go under tables, desks and islands', () => {
-  for (const table of ['desk', 'dining-table', 'dining-round', 's-ikea-mittzon-desk-120x60-oak-white']) {
+  for (const table of ['desk', 'dining-table', 'dining-round', 'dining-wall', 's-ikea-mittzon-desk-120x60-oak-white']) {
     for (const seat of ['chair', 'office-chair', 'dining-bench', 'armchair', 's-ikea-langfjall-chair-beige-white']) under(item(seat), item(table));
   }
   under(item('stool'), item('island'));

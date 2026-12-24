@@ -22,7 +22,7 @@ import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } f
 import { slopeZones } from './slopes';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
-import { wallSnap } from './wallsnap';
+import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
@@ -811,10 +811,13 @@ export class ThreeView {
         if (s) { x = s.x; y = s.y; rot = s.rot; }
       } else if (!e.altKey) {
         // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
-        const last = (d.g.userData.to as { x: number; y: number } | undefined) ?? d.start;
+        const now = d.g.userData.to as { x: number; y: number; rot: number } | undefined, last = now ?? d.start;
+        if (now) rot = now.rot; // a wall may have turned it on the way
         const box = { x: last.x, y: last.y, w: fu.w, d: fu.d, rot };
         if (d.free) d.free = d.stop.stuck(box);
         if (!d.free) { const r = d.stop.move(box, last, { x, y }); x = r.x; y = r.y; blocked = r.blocked; }
+        const back = DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
+        if (back) { x = back.x; y = back.y; rot = back.rot; blocked = false; d.free = false; }
       }
       this.showStop(d, fu, blocked);
       d.g.position.set(x, d.g.position.y, y);
