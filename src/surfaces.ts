@@ -115,6 +115,10 @@ function placeFor(f: Floor, fu: Furniture): Place | null {
 export function hostOf(f: Floor, fu: Furniture): Furniture | null {
   return standsOn(fu.kind) ? placesFor(f, fu).find((p) => near(p.z, baseOf(fu)))?.on ?? null : null;
 }
+/** On a shelf with another one over it, so not to be seen from above. */
+export function outOfSight(f: Floor, fu: Furniture): boolean {
+  return standsOn(fu.kind) && placesFor(f, fu).some((p) => near(p.z, baseOf(fu)) && p.board.room !== Infinity);
+}
 /** The small pieces that stand on or in another one. */
 export function thingsOn(f: Floor, base: Furniture): Furniture[] {
   if (standsOn(base.kind)) return [];
