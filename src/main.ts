@@ -1799,6 +1799,8 @@ function syncAll(reason: string) {
     const cur = ui.interiorRoomId ?? [...rooms].sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0]?.id;
     chips.innerHTML = rooms.map((r) => `<button data-room="${r.id}" class="${r.id === cur ? 'on' : ''}">${esc(r.name)}</button>`).join('');
     chips.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => store.setUI({ interiorRoomId: b.dataset.room! }, 'interior')));
+    const on = chips.querySelector<HTMLElement>('.on');
+    if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; // on a phone they are one row to swipe through
   }
   $('.walk-help').hidden = ui.view !== 'walk';
   $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);

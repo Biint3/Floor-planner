@@ -815,8 +815,10 @@ body.sizing-side { cursor: col-resize; user-select: none; }
   body:not(.embed) .layers { top: 10px; right: 10px; }
   body:not(.embed) .layers .toggle.plan-only { display: none; }
   body:not(.embed) .layers .toggle { padding: 4px 7px; white-space: nowrap; }
-  body:not(.embed)[data-view='interior'] .layers { top: 54px; }
-  body:not(.embed) .room-chips { top: 10px; left: auto; right: 10px; transform: none; max-width: 60%; justify-content: flex-end; }
+  /* one row of rooms under the floors and the switches, to swipe through */
+  body:not(.embed) .room-chips { top: 50px; left: 0; right: 0; transform: none; max-width: none; padding: 2px 10px; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  body:not(.embed) .room-chips::-webkit-scrollbar { display: none; }
+  body:not(.embed) .room-chips button { flex: none; white-space: nowrap; }
   body:not(.embed) .north { display: none; }
   body:not(.embed) .scalebar { left: 10px; bottom: 18px; }
   body:not(.embed) .zoom.overlay { right: 10px; bottom: 18px; }
