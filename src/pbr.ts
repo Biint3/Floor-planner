@@ -53,6 +53,7 @@ export const PBR: Record<string, PbrSet> = {
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },
   'veneer-light': { size: 1, turn: true, normal: 0.5, rough: 0.75, gain: [1.5, 1.65, 1.75] },
   'veneer-walnut': { size: 1.8, normal: 0.5, rough: 0.65, gain: [0.75, 0.68, 0.62] },
+  'veneer-teak': { size: 1.8, normal: 0.7, rough: 0.62 },
   'veneer-white-oak': { size: 0.5, normal: 0.5, rough: 0.75, gain: [2.1, 2.5, 2.8] },
   linen: { size: 0.45, normal: 1.6, mean: 0.75 },
   cotton: { size: 0.26, normal: 0.8, mean: 0.79 },

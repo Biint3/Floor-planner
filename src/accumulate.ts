@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import type { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TexturePass } from 'three/examples/jsm/postprocessing/TexturePass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GradedOutput } from './grade';
 
 const halton = (i: number, b: number) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 
@@ -44,7 +44,7 @@ export class Accumulator {
     this.post.setPixelRatio(1);
     this.post.addPass(new TexturePass(this.mean.texture));
     this.post.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.14, 0.45, 1.6));
-    this.post.addPass(new OutputPass());
+    this.post.addPass(new GradedOutput());
   }
 
   /** Hands most of the even light over to the sky light, which casts shadows. Call after setting the hour. */

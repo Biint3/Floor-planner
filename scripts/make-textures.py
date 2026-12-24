@@ -5,7 +5,7 @@
 
 Writes public/tex/<key>_{c,n,r}.webp: leather, boucle, chunky knit, wicker, Carrara marble,
 brushed steel, a woven paper-cord seat, a leaf, floors of travertine and limestone, the skins of
-fruit and bread, and speckled stoneware. All but the seat and the leaf tile seamlessly.
+fruit and bread, speckled stoneware, and teak. All but the seat and the leaf tile seamlessly.
 """
 import math
 import os
@@ -385,7 +385,23 @@ def glaze():
     save('glaze', c, normal(ring * 0.1 + cloud * 0.12 + speck * 0.12 + fine * 0.01, 0.9), 0.5 + cloud * 0.05 + speck * 0.15 + ring * 0.02)
 
 
-for fn in (leather, boucle, knit, wicker, marble, steel, cord, leaf, travertine, limestone, food, glaze):
+def veneer_teak():
+    """Oiled teak from the figure of the walnut veneer photo: far more contrast, dark streaks along the grain and open pores."""
+    n = 1024
+    photo = np.asarray(Image.open(os.path.join(OUT, 'veneer-walnut_c.webp')).convert('RGB').resize((n, n))).astype(float) / 255
+    lum = photo.mean(2)
+    figure = (lum - blur(lum, 60)) / lum.std()
+    streak = fnoise(n, 1.3, 3, 260, sy=45)
+    fine = fnoise(n, 0.7, 60, 500, sy=30)
+    pore = np.clip(fnoise(n, 0.4, 120, 512, sy=22) - 1.9, 0, 1)
+    v = np.clip(0.52 + figure * 0.1 + streak * 0.085 + fine * 0.035 - pore * 0.3, 0, 1)[..., None]
+    dark, mid, light = rgb('#4a2816'), rgb('#8f5530'), rgb('#bd8250')
+    c = np.where(v < 0.5, dark + (mid - dark) * v * 2, mid + (light - mid) * (v - 0.5) * 2)
+    h = figure * 0.2 + streak * 0.15 + fine * 0.2 - pore * 1.5
+    save('veneer-teak', c, normal(h, 0.5), 0.6 - 0.12 * v[..., 0] + pore * 0.2)
+
+
+for fn in (leather, veneer_teak, boucle, knit, wicker, marble, steel, cord, leaf, travertine, limestone, food, glaze):
     if len(sys.argv) > 1 and fn.__name__ not in sys.argv[1:]:
         continue
     fn()

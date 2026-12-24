@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import { GradedOutput, photoLook } from './grade';
 import { DEFAULT_LAT, isSummerTime, planDir, solarHourOf, sunAt } from './sun';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -256,10 +256,10 @@ export class ThreeView {
     // a soft glow around lamps, LED strips and bright window light
     this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new GradedOutput());
     this.quick = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.quick.addPass(new RenderPass(this.scene, this.camera));
-    this.quick.addPass(new OutputPass());
+    this.quick.addPass(new GradedOutput());
 
     this.photo = new Accumulator(this.renderer, this.scene, this.camera, this.sun);
 
@@ -826,6 +826,7 @@ export class ThreeView {
     this.photo.shade = mode === 'exterior' ? null : this.ao;
     this.photo.light(this.hemi, mode !== 'exterior');
     if (mode !== 'exterior') this.lightRooms(dir, el, day, night, glow);
+    photoLook.value = mode === 'interior' || mode === 'walk' ? 1 : 0;
     this.renderer.toneMappingExposure = mode === 'exterior' ? 0.95 - night * 0.3 : mode === '3d' ? 1 : 1.12;
   }
 
