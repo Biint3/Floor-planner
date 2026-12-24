@@ -3,6 +3,7 @@
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
 import { homeSymbol, HOMEWARE, isHomeware } from './homeware';
+import { isObject, objectSymbol, OBJECTS } from './objects';
 import type { BikeMount, Furniture } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { SHOP_ITEMS, shopItem } from './shops';
@@ -71,6 +72,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'stool', label: 'Bar stool', da: 'Barstol', w: 0.4, d: 0.4, h: 0.7, cat: 'Kitchen' },
   ...UNITS,
   ...HOMEWARE,
+  ...OBJECTS,
   { kind: 'bed-double', label: 'Double bed', da: 'Dobbeltseng', w: 1.6, d: 2.0, h: 0.55, cat: 'Bedroom' },
   { kind: 'bed-single', label: 'Single bed', da: 'Enkeltseng', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
   { kind: 'bunk-bed', label: 'Bunk bed', da: 'Køjeseng', w: 0.98, d: 2.08, h: 1.6, cat: 'Bedroom' },
@@ -209,6 +211,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
   if (isHomeware(kind)) return homeSymbol(kind, w, d);
+  if (isObject(kind)) return objectSymbol(kind, w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;
     return like && DEF[like] && !isMyItem(like) ? symbol2D(like, w, d).replace(/\bm-(?:cab|wood-l|wood-d|wood|appl)\b/g, 'm-c') : myItemSymbol(kind, w, d);

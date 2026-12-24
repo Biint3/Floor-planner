@@ -17,6 +17,7 @@ import { UNIT_BUILD } from './kitchen-units';
 import { sofaL } from './corner-sofa';
 import * as lights from './lights';
 import * as living from './living';
+import { OBJECT_BUILD, styled } from './objects';
 import { elevation, type Piece } from './piece';
 import * as shelving from './shelving';
 import * as structure from './structure';
@@ -41,6 +42,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'fruit-bowl': acc.fruitBowl, candles: acc.candles, tray: acc.trayPiece, beads: acc.beads, sculpture: acc.sculpture, jars: acc.jars, 'cutting-boards': acc.cuttingBoards, cushion: acc.cushion, basket: acc.basketPiece,
   ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : structure.column])),
   ...UNIT_BUILD,
+  ...OBJECT_BUILD,
 };
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
@@ -57,7 +59,7 @@ export function buildPiece(f: Furniture, floorHeight: number): THREE.Group {
   setStyle(f.finish, f.accent, pickFor(f), look, !OWN_COLOR.has(f.kind) || f.kind === 'bunk-bed');
   STYLING.on = !f.bare;
   try {
-    const make = BUILD[f.kind];
+    const make = f.style ? styled : BUILD[f.kind];
     if (make) make({ g, f, w: f.w, d: f.d, h, col: f.color ?? defaultColor(f.kind), floorHeight });
     else {
       const m = new THREE.Mesh(boxGeo(f.w, h, f.d, { r: 0.01 }), paint('#8b8e92', 0.6));

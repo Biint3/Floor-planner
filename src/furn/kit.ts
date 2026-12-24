@@ -14,8 +14,29 @@ import { applyPbr } from '../pbr';
 const cache = new Map<string, THREE.Material>();
 function cached<T extends THREE.Material>(key: string, make: () => T): T {
   let m = cache.get(key) as T | undefined;
-  if (!m) { m = make(); cache.set(key, m); }
+  if (!m) { m = make(); m.userData.key = key; cache.set(key, m); }
   return m;
+}
+/** A name for a material, to write it down and find it again with matFrom. */
+export const matKey = (m: Mat): string => (m.userData.key as string | undefined) ?? 'woodoak';
+export function matFrom(key: string): Mat {
+  const [, name, color, rest] = /^([a-zA-Z]+)(#[0-9a-f]{6})?(.*)$/i.exec(key) ?? [];
+  const n = parseFloat(rest);
+  switch (color ? name : '') {
+    case 'ceramic': return ceramic(color);
+    case 'paint': return paint(color, n || 0.5);
+    case 'metal': return metal(color, n || 0.3);
+    case 'glass': return glass(color, n || 0.2);
+    case 'enamel': return enamel(color, n || 0.35);
+    case 'steel': return steel(color);
+    case 'dyed': return dyed(color);
+    case 'leather': return leather(color);
+  }
+  if (key === 'blackMetal') return blackMetal();
+  if (key === 'blackOak') return blackOak();
+  if (key === 'marble') return marble();
+  const tone = key.replace(/^wood/, '') as Tone;
+  return wood(tone in WOOD ? tone : 'oak');
 }
 
 export type Weave = 'linen' | 'cotton' | 'wool' | 'boucle' | 'knit';

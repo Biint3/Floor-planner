@@ -112,6 +112,8 @@ export interface Furniture {
   down?: boolean;
   /** Tables and shelves: without the lamps, books and vases they are shown with, so there is room for one's own. */
   bare?: boolean;
+  /** A small thing that was drawn on a table or shelf before it became an object of its own: how it is drawn (furn/objects.ts). */
+  style?: string;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
 }

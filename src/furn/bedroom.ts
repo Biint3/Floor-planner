@@ -3,9 +3,10 @@ import { bedWallParts, chairGapOf } from '../furniture';
 import { PLAN, type Piece } from './piece';
 import {
   accentOr, add, skin, topOf, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, disc, dyed, drapeGeo, drum, fabric, glow, legs, metal, paint, plastic, rod, roundRect, shellGeo, slab, slabGeo, soft, sub, tint,
-  turned, wf, wood, type Parent,
+  matKey, turned, wf, wood, type Mat, type Parent,
 } from './kit';
 import { books, candle, clothesRail, folded, handle, knob, mug, pillow, print, screen, shelfPlant, stack, tableLamp, throwOver, vase } from './decor';
+import { thing } from './styling';
 import { tagChair } from './dining';
 
 /** Mattress, duvet, pillows and throw on a base whose top is at y; head at -z. */
@@ -116,6 +117,10 @@ export function wardrobe({ g, w, d, h, f, floorHeight }: Piece) {
   [['#e8e1d2', '#5c7288'], ['#b0563f', '#8a9a86']].forEach((r, a) => r.forEach((c, b) => folded(g, Math.min(0.24, bay * 0.46) - 0.01, d * 0.36, 0.17 - b * 0.03, fabric(c, 'knit'), x1 + bay * (a ? 0.74 : 0.27), H - 0.4, (b ? 1 : -1) * d * 0.2 - 0.02, 4)));
 }
 
+/** Small oval brass tray. */
+export function salver(g: Parent, x: number, y: number, z: number) {
+  if (thing(g, 'salver', x, y, z)) add(g, slabGeo(roundRect(0.26, 0.16, 0.08), 0.012, 0.004), brass(), x, y, z);
+}
 export function dresser({ g, w, d, h, f }: Piece) {
   const m = skin(() => (f.color ? dyed(f.color) : wf('oak'))), y0 = 0.14, bh = h - y0, rows = Math.max(2, Math.round(bh / 0.24)), cols = w > 0.95 ? 2 : 1;
   legs(g, w, d, y0, wf(f.color ? 'oak' : 'oak'), { r: 0.02, r1: 0.013, inset: 0.07, splay: 0.1 });
@@ -132,7 +137,7 @@ export function dresser({ g, w, d, h, f }: Piece) {
     }
   }
   tableLamp(g, -w * 0.32, h, -d * 0.05, 0.36, clay('#c08a68'));
-  const tr = add(g, slabGeo(roundRect(0.26, 0.16, 0.08), 0.012, 0.004), brass(), w * 0.16, h, d * 0.12); void tr;
+  salver(g, w * 0.16, h, d * 0.12);
   candle(g, w * 0.11, h + 0.012, d * 0.12, 0.07); vase(g, w * 0.21, h + 0.012, d * 0.1, 0.13, ceramic('#51666f'), 0.8);
   shelfPlant(g, w * 0.36, h, -d * 0.1, 0.06, 9);
   stack(g, -w * 0.02, h, -d * 0.12, 2, 14, 0.22, 0.16);
@@ -174,18 +179,12 @@ export function desk({ g, w, d, f }: Piece) {
   rod(g, [-w / 2 + 0.07, y - 0.03, -d / 2 + 0.05], [w / 2 - 0.07, y - 0.03, -d / 2 + 0.05], 0.012, ml);
   if (w > 1.15) { board(g, 0.36, 0.1, d - 0.16, m, w / 2 - 0.28, y - 0.102, 0, 'x', 0.003); board(g, 0.355, 0.092, 0.016, m, w / 2 - 0.28, y - 0.098, d / 2 - 0.074); knob(g, w / 2 - 0.28, y - 0.052, d / 2 - 0.066); }
   const Y = y + 0.026, zs = -d / 2 + 0.16;
-  slab(g, roundRect(0.24, 0.17, 0.03), 0.007, metal('#c3c6ca', 0.3), Y, 0.002).position.z = zs;
-  rod(g, [0, Y, zs - 0.03], [0, Y + 0.22, zs - 0.03], 0.013, metal('#c3c6ca', 0.3));
-  screen(g, 0.62, 0.355, 0, Y + 0.12, zs, 'desk');
-  // keyboard with its keys, mouse, mat
-  board(g, 0.72, 0.0025, 0.3, fabric('#8b8578', 'wool'), 0.06, Y, 0.09, 'x', 0.001);
-  add(g, boxGeo(0.36, 0.01, 0.115, { r: 0.004 }), metal('#d5d7da', 0.4), 0, Y + 0.0075, 0.09);
-  for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) { if (r === 4 && c > 3 && c < 9) { if (c === 4) board(g, 0.115, 0.004, 0.017, plastic('#fafafa'), -0.018, Y + 0.012, 0.09 + 0.042, 'x', 0.001); continue; } board(g, 0.0205, 0.004, 0.017, plastic('#fafafa'), -0.162 + c * 0.0249, Y + 0.012, 0.048 + r * 0.021, 'x', 0.001); }
-  const ms = ball(g, 0.03, plastic('#fafafa'), 0.27, Y + 0.004, 0.1); ms.scale.set(0.95, 0.62, 1.75);
+  monitor(g, 0, Y, zs);
+  keyboard(g, 0.06, Y, 0.09);
   mug(g, -0.29, Y, 0.02, '#c98f6a', 2.6);
   if (w > 1.1) {
     lampArm(g, -w / 2 + 0.13, Y, -d / 2 + 0.13);
-    const nb = sub(g, w / 2 - 0.16, Y, 0.06, -0.12); board(nb, 0.15, 0.013, 0.21, paint('#33413d', 0.6), 0, 0, 0, 'x', 0.003); rod(nb, [0.02, 0.018, -0.07], [0.035, 0.018, 0.07], 0.004, brass());
+    notebook(sub(g, w / 2 - 0.16, Y, 0.06, -0.12), 0, 0, 0);
     shelfPlant(g, w / 2 - 0.13, Y, -d / 2 + 0.13, 0.05, 2);
   }
   const c = new THREE.Group(); taskChair(c, 0.6, '#3b3d41');
@@ -193,8 +192,32 @@ export function desk({ g, w, d, f }: Piece) {
   tagChair(c, 0, c.position.z, Math.PI);
   g.add(c);
 }
+export function monitor(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'monitor', x, y, z)) return;
+  const m = metal('#c3c6ca', 0.3);
+  slab(g, roundRect(0.24, 0.17, 0.03), 0.007, m, y, 0.002).position.set(x, y, z);
+  rod(g, [x, y, z - 0.03], [x, y + 0.22, z - 0.03], 0.013, m);
+  screen(g, 0.62, 0.355, x, y + 0.12, z, 'desk');
+}
+/** Keyboard with its keys and a mouse on a felt mat. */
+export function keyboard(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'keyboard', x, y, z)) return;
+  const k = x - 0.06, key = plastic('#fafafa');
+  board(g, 0.72, 0.0025, 0.3, fabric('#8b8578', 'wool'), x, y, z, 'x', 0.001);
+  add(g, boxGeo(0.36, 0.01, 0.115, { r: 0.004 }), metal('#d5d7da', 0.4), k, y + 0.0075, z);
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) {
+    if (r === 4 && c > 3 && c < 9) { if (c === 4) board(g, 0.115, 0.004, 0.017, key, k - 0.018, y + 0.012, z + 0.042, 'x', 0.001); continue; }
+    board(g, 0.0205, 0.004, 0.017, key, k - 0.162 + c * 0.0249, y + 0.012, z - 0.042 + r * 0.021, 'x', 0.001);
+  }
+  ball(g, 0.03, key, k + 0.27, y + 0.004, z + 0.01).scale.set(0.95, 0.62, 1.75);
+}
+export function notebook(g: Parent, x: number, y: number, z: number, m: Mat = paint('#33413d', 0.6)) {
+  if (!thing(g, 'notebook', x, y, z, matKey(m))) return;
+  board(g, 0.15, 0.013, 0.21, m, x, y, z, 'x', 0.003); rod(g, [x + 0.02, y + 0.018, z - 0.07], [x + 0.035, y + 0.018, z + 0.07], 0.004, brass());
+}
 /** Jointed desk lamp. */
-function lampArm(g: Parent, x: number, y: number, z: number) {
+export function lampArm(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'arm-lamp', x, y, z)) return;
   const m = blackMetal();
   disc(g, 0.07, 0.014, m, x, y, z, 36);
   rod(g, [x, y + 0.01, z], [x - 0.03, y + 0.26, z - 0.02], 0.005, m); ball(g, 0.01, brass(), x - 0.03, y + 0.26, z - 0.02);

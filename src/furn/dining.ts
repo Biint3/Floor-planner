@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { chairGapOf } from '../furniture';
 import { elevation, PLAN, type Piece } from './piece';
 import { skin, topOf, concrete, surface,
-  own,  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, metal, paint, picture,
+  own,  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, matKey, metal, paint, picture,
   plastic, rod, roundRect, slab, slabGeo, soft, steel, sub, surfaceGeo, tint, turned, wf, wood, type Mat, type Parent,
 } from './kit';
 import { bowl, candle, fruit, handle, shelfPlant, twigs, vase } from './decor';
+import { thing } from './styling';
 
 /** Marks a chair of a table or desk so the 3D view can slide it in and out: `axis` points from
  *  the table outwards, `along` is the distance along it. */
@@ -186,7 +187,8 @@ export function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h =
   handle(g, w * 0.82, x, y + h - 0.14, zf + 0.004, 'x', steel());
   board(g, w * 0.76, h * 0.5, 0.001, paint('#1f1712', 0.15), x, y + 0.1, zf + 0.0025);
 }
-function utensils(g: Parent, x: number, y: number, z: number) {
+export function utensils(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'utensils', x, y, z)) return;
   turned(g, [[0, 0], [0.05, 0], [0.054, 0.01], [0.052, 0.15], [0.047, 0.15], [0.047, 0.02], [0, 0.02]], ceramic('#e4ddd0'), x, y, z);
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3, e = [x + Math.cos(a) * 0.055, y + 0.27 + (i % 3) * 0.025, z + Math.sin(a) * 0.055];
@@ -194,12 +196,14 @@ function utensils(g: Parent, x: number, y: number, z: number) {
     const s = ball(g, 0.022, i % 2 ? wood('light') : steel(), e[0], e[1], e[2]); s.scale.set(0.9, 1.4, 0.3); s.rotation.y = a;
   }
 }
-function boards(g: Parent, x: number, y: number, z: number) {
+export function boards(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'boards', x, y, z)) return;
   const a = sub(g, x, y, z); a.rotation.x = -0.12;
   add(a, slabGeo(roundRect(0.24, 0.34, 0.03), 0.018, 0.005), wood('walnut'), 0, 0.17, 0.018, Math.PI / 2);
   add(a, slabGeo(roundRect(0.3, 0.22, 0.03), 0.016, 0.005), wood('light'), 0.05, 0.11, 0.04, Math.PI / 2);
 }
-function kettle(g: Parent, x: number, y: number, z: number) {
+export function kettle(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'kettle', x, y, z)) return;
   turned(g, [[0, 0], [0.078, 0], [0.08, 0.02], [0.076, 0.08], [0.058, 0.15], [0.048, 0.165], [0, 0.17]], steel(), x, y, z, 40);
   ball(g, 0.012, plastic('#1b1c1f'), x, y + 0.178, z);
   bar(g, [[x + 0.055, y + 0.15, z], [x + 0.115, y + 0.16, z], [x + 0.12, y + 0.09, z], [x + 0.078, y + 0.04, z]], 0.008, plastic('#1b1c1f'), { seg: 16 });
@@ -232,12 +236,12 @@ function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
     const mid = (sx + hx) / 2;
     if (hx - sx > 0.85) boards(g, mid, 0.9, -d / 2 + 0.05);
     if (w / 2 - hx > 0.42) { utensils(g, w / 2 - 0.1, 0.9, -d / 2 + 0.11); }
-    if (w / 2 - hx > 0.55) turned(g, [[0, 0], [0.034, 0], [0.034, 0.15], [0.012, 0.19], [0.012, 0.235], [0.015, 0.235], [0.015, 0.25], [0, 0.25]], glass('#7d8f3a', 0.62), w / 2 - 0.21, 0.9, -d / 2 + 0.1, 24);
-    if (sx + w / 2 > 0.42) { turned(g, [[0, 0], [0.03, 0], [0.03, 0.12], [0.01, 0.135], [0.01, 0.16], [0, 0.16]], ceramic('#c9b79c'), sx - 0.29, 0.9, -d / 2 + 0.09, 24); }
+    if (w / 2 - hx > 0.55) bottle(g, w / 2 - 0.21, 0.9, -d / 2 + 0.1, 0.034, 0.25, glass('#7d8f3a', 0.62));
+    if (sx + w / 2 > 0.42) flacon(g, sx - 0.29, 0.9, -d / 2 + 0.09, 0.03, 0.16, ceramic('#c9b79c'));
     if (w > 2) kettle(g, hx - 0.14, 0.907, hz - 0.115);
   } else if (utility) {
-    turned(g, [[0, 0], [0.04, 0], [0.042, 0.2], [0.02, 0.24], [0.02, 0.27], [0, 0.27]], plastic('#5f8fb0'), w / 2 - 0.13, 0.9, -d / 2 + 0.12, 24);
-    turned(g, [[0, 0], [0.034, 0], [0.036, 0.16], [0.014, 0.19], [0.014, 0.22], [0, 0.22]], plastic('#e9e4d6'), w / 2 - 0.23, 0.9, -d / 2 + 0.11, 24);
+    flacon(g, w / 2 - 0.13, 0.9, -d / 2 + 0.12, 0.041, 0.27, plastic('#5f8fb0'));
+    flacon(g, w / 2 - 0.23, 0.9, -d / 2 + 0.11, 0.035, 0.22, plastic('#e9e4d6'));
   } else shelfPlant(g, 0, 0.9, -d / 2 + 0.13, 0.05, 6);
   // splashback, wall units and hood
   if (floorHeight > 2.3 && !PLAN.on && !utility) {
@@ -249,11 +253,21 @@ function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
   }
 }
 
+/** Slim bottle of oil or wine. */
+export function bottle(g: Parent, x: number, y: number, z: number, r: number, h: number, m: Mat) {
+  if (thing(g, 'bottle', x, y, z, r, h, matKey(m))) turned(g, [[0, 0], [r, 0], [r, h * 0.6], [r * 0.35, h * 0.76], [r * 0.35, h * 0.94], [r * 0.44, h * 0.94], [r * 0.44, h], [0, h]], m, x, y, z, 24);
+}
+/** Bottle of soap or detergent. */
+export function flacon(g: Parent, x: number, y: number, z: number, r: number, h: number, m: Mat) {
+  if (thing(g, 'flacon', x, y, z, r, h, matKey(m))) turned(g, [[0, 0], [r * 0.97, 0], [r, h * 0.74], [r * 0.4, h * 0.87], [r * 0.4, h], [0, h]], m, x, y, z, 24);
+}
+
 export const jar = (g: Parent, x: number, y: number, z: number, r: number, h: number, fill: string) => {
+  if (!thing(g, 'jar', x, y, z, r, h, fill)) return;
   turned(g, [[0, 0.003], [r - 0.004, 0.003], [r - 0.004, h * 0.72], [0, h * 0.74]], paint(fill, 0.9), x, y, z, 24);
   turned(g, [[0, 0], [r, 0], [r, h * 0.9], [r * 0.9, h * 0.93]], glass(), x, y, z, 24); disc(g, r * 0.95, h * 0.09, wood('light'), x, y + h * 0.92, z, 24);
 };
-export const plates = (g: Parent, x: number, y: number, z: number, r: number, n: number, c: string) => { for (let i = 0; i < n; i++) turned(g, [[0, 0.004], [r * 0.55, 0], [r, 0.014], [r - 0.002, 0.018], [r * 0.6, 0.007], [0, 0.007]], ceramic(c), x, y + i * 0.0085, z, 40); };
+export const plates = (g: Parent, x: number, y: number, z: number, r: number, n: number, c: string) => { if (thing(g, 'plates', x, y, z, r, n, c)) for (let i = 0; i < n; i++) turned(g, [[0, 0.004], [r * 0.55, 0], [r, 0.014], [r - 0.002, 0.018], [r * 0.6, 0.007], [0, 0.007]], ceramic(c), x, y + i * 0.0085, z, 40); };
 
 export const kitchenTall = (p: Piece) => withColor(p.f, () => tall(p));
 export function tall({ g, w, d, h, f, floorHeight }: Piece) {
@@ -271,6 +285,12 @@ export function tall({ g, w, d, h, f, floorHeight }: Piece) {
   }
 }
 
+/** Bread on a board. */
+export function loaf(g: Parent, x: number, y: number, z: number) {
+  if (!thing(g, 'loaf', x, y, z)) return;
+  add(g, slabGeo(roundRect(0.36, 0.22, 0.03), 0.018, 0.005), wood('oak'), x, y, z, 0, 0.18);
+  loft(g, [{ y: 0, w: 0.2, d: 0.09 }, { y: 0.03, w: 0.23, d: 0.115 }, { y: 0.06, w: 0.21, d: 0.1 }, { y: 0.08, w: 0.12, d: 0.05 }], paint('#b97b3f', 0.85), x - 0.03, y + 0.018, z, { n: 2.4 }).rotation.y = 0.2;
+}
 export const island = (p: Piece) => withColor(p.f, () => islandUnit(p));
 function islandUnit({ g, w, d, f }: Piece) {
   const front = skin(() => paint(f.color ?? '#efece5', 0.42)), bd = d - 0.3;
@@ -281,8 +301,7 @@ function islandUnit({ g, w, d, f }: Piece) {
   counter(g, w, d, 0.87, worktop(f), null);
   bowl(g, 0.16, 0.085, wood('walnut'), -w * 0.26, 0.9, -0.08); fruit(g, -w * 0.26, 0.957, -0.08, 0.12);
   vase(g, w * 0.3, 0.9, -0.12, 0.24, glass('#cfe0dc', 0.4), 1.1); twigs(g, w * 0.3, 0.98, -0.12, 0.5, 12);
-  add(g, slabGeo(roundRect(0.36, 0.22, 0.03), 0.018, 0.005), wood('oak'), w * 0.04, 0.9, 0.0, 0, 0.18);
-  loft(g, [{ y: 0, w: 0.2, d: 0.09 }, { y: 0.03, w: 0.23, d: 0.115 }, { y: 0.06, w: 0.21, d: 0.1 }, { y: 0.08, w: 0.12, d: 0.05 }], paint('#b97b3f', 0.85), w * 0.04 - 0.03, 0.918, 0, { n: 2.4 }).rotation.y = 0.2;
+  loaf(g, w * 0.04, 0.9, 0);
 }
 
 export function fridge({ g, w, d, h, floorHeight }: Piece) {
