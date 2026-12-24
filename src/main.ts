@@ -18,7 +18,7 @@ import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
-import { shopItem } from './shops';
+import { shopItem, soldSize } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
@@ -776,7 +776,7 @@ function renderProps(): string {
   const wallish = def?.wall || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
   const shop = shopItem(fu.kind);
-  const resized = shop && (Math.abs(fu.w - shop.w) > 0.001 || Math.abs(fu.d - shop.d) > 0.001);
+  const sold = shop && soldSize(shop, fu.w, fu.d), resized = shop && !sold;
   const colorRow = bike || shop ? '' : finishRow(fu);
   const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: fu.x, y: fu.y }, r.poly));
   const canFix = !bike && !KEEP_KINDS.has(fu.kind);
@@ -795,7 +795,7 @@ function renderProps(): string {
     </div>
     ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
     ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
-    <div class="btn-row shop-row"><a class="btn small" href="${esc(shop.url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
+    <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
     ${(() => { const hr = headroom(f, fu); return hr ? `<div class="headroom-warn"><b>Too tall for the sloped ceiling.</b> It is ${hr.top.toFixed(2)} m high, the ceiling above it is only ${hr.ceiling.toFixed(2)} m. Move it away from the low wall or pick a lower piece.</div>` : ''; })()}
   </div>

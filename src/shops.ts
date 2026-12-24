@@ -9,6 +9,8 @@ import type { FurnitureDef } from './furniture';
 export interface ShopItem extends FurnitureDef {
   shop: string;
   url: string;
+  /** Other sizes the shop sells it in, each with its own page; w and d are the standard one. */
+  sizes?: { w: number; d: number; url: string }[];
   /** Finish as the shop names it. */
   finish: string;
   /** Anything worth knowing about the size, such as an adjustable height. */
@@ -26,9 +28,15 @@ export const MITTZON_MODULE = 0.12;
 
 export const SHOP_ITEMS: ShopItem[] = [
   {
+    // the kind says 120x60, its first standard size: saved designs refer to it
     kind: 's-ikea-mittzon-desk-120x60-oak-white', shop: 'IKEA', label: 'MITTZON desk', da: 'Skrivebord', finish: 'Oak veneer, white',
-    url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s09525862/',
-    w: 1.2, d: 0.6, h: 0.75, cat: 'From shops', like: 'desk', color: '#dcb684',
+    url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s99528130/',
+    sizes: [
+      { w: 1.4, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s39528053/' },
+      { w: 1.2, d: 0.8, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s29526097/' },
+      { w: 1.2, d: 0.6, url: 'https://www.ikea.com/dk/da/p/mittzon-skrivebord-egetraesfiner-hvid-s09525862/' },
+    ],
+    w: 1.4, d: 0.8, h: 0.75, cat: 'From shops', like: 'desk', color: '#dcb684',
     note: 'The height is set between 65 and 85 cm when you assemble it; it is shown at 75 cm.',
     symbol: (w, d) => {
       const m = Math.min(MITTZON_MODULE, d / 3);
@@ -59,5 +67,8 @@ export const SHOP_ITEMS: ShopItem[] = [
 
 const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
 export const shopItem = (kind: string) => BY_KIND.get(kind);
+/** The size of the product that a placed piece has, with its page; undefined when it is not sold in that size. */
+export const soldSize = (item: ShopItem, w: number, d: number) =>
+  [item, ...(item.sizes ?? [])].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
 /** The built-in piece an item counts as: a shop's desk is a desk. */
 export const baseKind = (kind: string) => BY_KIND.get(kind)?.like ?? kind;

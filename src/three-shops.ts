@@ -29,7 +29,8 @@ function slot(g: THREE.Group, w: number, d: number, m: THREE.Material, x: number
 
 /**
  * IKEA MITTZON desk, after its product photos and size drawing: a 2 cm veneered top with a white plug-in
- * module behind it, a felt cable tray below, and height-adjustable T-legs on 56 cm feet, 100 cm apart.
+ * module behind it, a felt cable tray below, and height-adjustable T-legs, 20 cm less apart than the top is
+ * wide, on feet of 72 cm (80 cm deep desk) or 56 cm (60 cm deep).
  */
 function mittzonDesk(g: THREE.Group, { w, d, h }: Size) {
   const white = paint('#f1f1ef', 0.45), shade = paint('#d3d6da', 0.6), felt = paint('#b9b7b1', 0.95), black = paint('#1b1c1e', 0.8);
@@ -43,11 +44,11 @@ function mittzonDesk(g: THREE.Group, { w, d, h }: Size) {
   const tw = w - 0.06, tz = back + 0.07;
   block(g, tw, 0.004, 0.1, felt, 0, under - 0.09, tz);
   for (const z of [-0.05, 0.05]) block(g, tw, 0.088, 0.004, felt, 0, under - 0.09, tz + z);
-  const lz = -0.03, split = 0.47;
+  const lz = -0.03, split = 0.47, foot = 0.08 + d * 0.8;
   for (const s of [-1, 1]) {
     const x = s * (w / 2 - 0.06);
-    block(g, 0.07, 0.025, d - 0.04, white, x, 0.012, 0, 0.004); // foot
-    for (const z of [-1, 1]) block(g, 0.034, 0.012, 0.034, black, x, 0, z * (d / 2 - 0.05), 0.005);
+    block(g, 0.07, 0.025, foot, white, x, 0.012, 0, 0.004); // foot
+    for (const z of [-1, 1]) block(g, 0.034, 0.012, 0.034, black, x, 0, z * (foot / 2 - 0.03), 0.005);
     block(g, 0.062, split - 0.037, 0.062, white, x, 0.037, lz, 0.004); // outer leg
     block(g, 0.054, under - split, 0.054, white, x, split, lz, 0.004); // inner leg, pulled out to set the height
     for (let i = 0; i < 12; i++) block(g, 0.002, 0.005, 0.005, shade, x - s * 0.031, 0.13 + i * 0.024, lz); // height holes
