@@ -124,6 +124,8 @@ export interface Ground {
   /** Up to here (m) the ground is drawn finely, for narrow streams and steep banks. */
   fine?: number;
   colors?: { sand?: string; rock?: string; soil?: string };
+  /** High mountains: ledges and gullies in the rock and the snow, seen from far away. */
+  crags?: boolean;
 }
 
 /** Rings around the home, close together near it and wide apart far away. */
@@ -163,16 +165,16 @@ export function groundMesh(g: Ground, shade: (x: number, z: number) => number): 
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('splat', new THREE.BufferAttribute(splat, 3));
   geo.setIndex(ringFaces(grid)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, groundMaterial(g.colors ?? {}));
+  const m = new THREE.Mesh(geo, groundMaterial(g.colors ?? {}, !!g.crags));
   m.receiveShadow = true;
   m.renderOrder = 3; // after the house and the trees, so that what they hide is not coloured in
   return m;
 }
 
 /** Grass that does not repeat visibly, going over into sand, rock and bare soil where the ground says so. */
-function groundMaterial(c: NonNullable<Ground['colors']>) {
+function groundMaterial(c: NonNullable<Ground['colors']>, crags: boolean) {
   const sand = c.sand ?? '#cdb98f', rock = c.rock ?? '#85827b', soil = c.soil ?? '#5d4c38';
-  return once(`ground${sand}${rock}${soil}`, () => {
+  return once(`ground${sand}${rock}${soil}${crags}`, () => {
     const m = applyPbr(new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, vertexColors: true, envMapIntensity: 0.7 }), 'grass', { photoOnly: true });
     m.onBeforeCompile = (s) => {
       for (const [k, v] of [['uSand', sand], ['uRock', rock], ['uSoil', soil]]) s.uniforms[k] = { value: new THREE.Color(v) };
@@ -184,12 +186,19 @@ function groundMaterial(c: NonNullable<Ground['colors']>) {
           float lu = dot(gr, vec3(0.3, 0.55, 0.15));
           gr = mix(gr, lu * vec3(1.0, 1.02, 0.52), 0.45) * vec3(0.62, 0.72, 0.62);
           float gn = lu / 0.21;
-          gr = mix(gr, uSand * mix(1.0, gn, 0.22), smoothstep(0.0, 1.0, vSplat.x + (gn - 1.0) * 0.35 * vSplat.x * (1.0 - vSplat.x) * 4.0));
-          gr = mix(gr, uSoil * mix(1.0, gn, 0.6), clamp(vSplat.z, 0.0, 1.0));
-          gr = mix(gr, uRock * mix(1.0, gn, 0.55), clamp(vSplat.y, 0.0, 1.0));
+          vec3 sp = vSplat;
+          ${crags ? `
+          float c1 = dot(texture2D(map, vMapUv * vec2(0.021, 0.013)).rgb, vec3(1.4, 2.6, 0.7)), c2 = dot(texture2D(map, vMapUv * 0.083 + 0.2).rgb, vec3(1.4, 2.6, 0.7));
+          float cr = clamp(c1 * 0.6 + c2 * 0.4, 0.3, 1.8), high = clamp(sp.x + sp.y, 0.0, 1.0);
+          sp.x = high * smoothstep(0.32, 0.6, sp.x + (cr - 1.0) * 0.75);
+          sp.y = high * (1.0 - sp.x);
+          float shade = mix(1.0, mix(0.45, 1.3, clamp(cr - 0.4, 0.0, 1.2)), sp.y);` : 'const float shade = 1.0;'}
+          gr = mix(gr, uSand * mix(1.0, gn, 0.22), smoothstep(0.0, 1.0, sp.x + (gn - 1.0) * 0.35 * sp.x * (1.0 - sp.x) * 4.0));
+          gr = mix(gr, uSoil * mix(1.0, gn, 0.6), clamp(sp.z, 0.0, 1.0));
+          gr = mix(gr, uRock * shade * mix(1.0, gn, 0.55), clamp(sp.y, 0.0, 1.0));
           diffuseColor.rgb *= gr;`);
     };
-    m.customProgramCacheKey = () => 'ground';
+    m.customProgramCacheKey = () => `ground${crags}`;
     return m;
   });
 }
@@ -262,7 +271,7 @@ function foliageSheet(): THREE.DataTexture {
       const x = 8 + i * 7, len = (1 - i / 38) * 96 + 10;
       for (const s of [-1, 1]) {
         const ex = x + len * 0.62, ey = 128 + s * len;
-        for (let k = 0; k < 13; k++) { const t = k / 13, px = mix(x, ex, t), py = mix(128, ey, t); both((c) => { c.lineWidth = 3.4; c.moveTo(px, py); c.lineTo(px + 13, py + s * r.in(-3, 9)); c.moveTo(px, py); c.lineTo(px + r.in(-7, 1), py + s * 11); }, tone(112, 17, 15 + t * 13), true); }
+        for (let k = 0; k < 12; k++) { const t = k / 12, px = mix(x, ex, t), py = mix(128, ey, t); if (r() < 0.12 + t * 0.2) continue; both((c) => { c.lineWidth = 2.7; c.moveTo(px, py); c.lineTo(px + r.in(9, 16), py + s * r.in(-3, 9)); c.moveTo(px, py); c.lineTo(px + r.in(-7, 1), py + s * r.in(8, 14)); }, tone(104, 18, 17 + t * 20 + (x / 256) * 6), true); }
       }
     }
   });
@@ -292,7 +301,7 @@ function foliageSheet(): THREE.DataTexture {
       if (head && i % 2) leaf(ex, ey + 12, 15, 4.5, Math.PI / 2 + lean * 0.004, tone(33, 32, 40));
     }
   };
-  tile(Tile.Blades, '#4f6638', () => blades(80, 92, 25, 27, 4.6, 230, false));
+  tile(Tile.Blades, '#6d8446', () => blades(130, 84, 27, 38, 2.6, 250, false));
   tile(Tile.Reeds, '#93905a', () => blades(44, 58, 24, 42, 4, 200, true));
 
   const w = TS * 4, h = TS * 2, c = col.getImageData(0, 0, w, h).data, a = alp.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
@@ -395,7 +404,7 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   if (s) return s;
   const r = dice(101 + v * 17 + kind.length);
   const ring = (n: number, y: number, q: number, br: number): [number, number, number, number][] => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283 + r.in(-0.3, 0.3) + v; return [Math.cos(a) * q, y + r.in(-0.4, 0.4), Math.sin(a) * q, br * r.in(0.85, 1.15)]; });
-  if (kind === 'grass') s = tuft(Tile.Blades, 0.42, 0.55);
+  if (kind === 'grass') s = tuft(Tile.Blades, 0.42, 0.85);
   else if (kind === 'reeds') s = tuft(Tile.Reeds, 1.5, 1.1);
   else if (kind === 'bush') s = far ? leafy(r, 1.2, [[0, 0.6, 0, 0.6]], 7, 0.55, '#4b3e30', 0) : leafy(r, 1.2, [[0, 0.62, 0, 0.6], [0.2, 0.4, 0.1, 0.5], [-0.2, 0.42, -0.1, 0.5]], 26, 0.36, '#4b3e30', 0);
   else if (far) s = kind === 'spruce' ? picture(Tile.Spruce, 12, 6.6) : kind === 'pine' ? picture(Tile.Pine, 13, 9) : kind === 'birch' ? picture(Tile.Birch, 10, 7.4) : picture(Tile.Round, 8.5, 9);
@@ -409,7 +418,7 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   return s;
 }
 
-const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', willow: '#e2f0ff', birch: '#fdf3cc', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#e4f0d2', reeds: '#ffffff' };
+const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', willow: '#e2f0ff', birch: '#fdf3cc', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#adbd92', reeds: '#ffffff' };
 
 const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', willow: '#6b6252', birch: '#d8d5cb', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
 

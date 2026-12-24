@@ -90,7 +90,7 @@ const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
       look: (x, z, h, slope) => {
         const above = h - wy, edge = 1 - step(0.12, 0.6, above + noise(x, z, 4) * 0.15), d = Math.hypot(x, z);
         const wood = step(60, 110, d) * step(1.5, 4, above);
-        return { tint: wood ? greens(mix(1, 0.52, wood), mix(1, 0.62, wood), mix(1, 0.6, wood)) : meadow(x, z, 0.98), sand: edge, rock: step(0.75, 1.15, slope) * step(20, 40, h), soil: wood * 0.3 };
+        return { tint: wood ? greens(mix(1, 0.52, wood), mix(1, 0.62, wood), mix(1, 0.6, wood)) : meadow(x, z, 0.98), sand: edge * (1 - step(110, 170, d)), rock: step(0.75, 1.15, slope) * step(20, 40, h), soil: wood * 0.3 };
       },
     };
     const dry = (x: number, z: number, m = 0.9) => s.ground.height(x, z) > wy + m;
@@ -209,7 +209,7 @@ const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
     // the peaks stand behind the home and to its left; the valley opens to the front
     const wall = (x: number, z: number) => step(-0.55, 0.75, (-z * 0.86 - x * 0.5) / Math.max(1, Math.hypot(x, z)));
     s.ground = {
-      radius: 560, colors: { rock: '#86888b', sand: '#eef2f6', soil: '#5a4c38' },
+      radius: 560, crags: true, colors: { rock: '#86888b', sand: '#eef2f6', soil: '#5a4c38' },
       height: (x, z) => {
         const d = Math.hypot(x, z), w = wall(x, z), pad = step(0, 14, s.off(x, z));
         return s.base + pad * (fbm(x, z, 30) * 0.8 + (-z * 0.04 - x * 0.01) * step(6, 40, s.off(x, z))) + step(90, 440, d) * (0.14 + w * 0.86) * (ridges(x, z, 190, 3) * 112 + fbm(x, z, 90) * 12) - step(60, 300, d) * (1 - w) * 24;
