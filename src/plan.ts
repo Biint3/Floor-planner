@@ -25,6 +25,9 @@ import {
   hiddenOpening, projectOnSegment, snap, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
   type Floor, type Furniture, type Opening, type Pt, type Room, type Surface, type Wall,
 } from './model';
+import { outOfSight, Riders, settle, standsOn, withRiders } from './surfaces';
+import { selectShown } from './things-ui';
+import { putDown, shownAt } from './unpack';
 import { roomsFromWalls } from './autorooms';
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
@@ -50,8 +53,8 @@ interface Box { x: number; y: number; w: number; h: number }
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
-  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string }
-  | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
+  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string; shown?: number; riders?: Riders }
+  | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop; riders?: Riders }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
   | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; move: WallMove; before: Wall[]; moved: boolean }
@@ -255,7 +258,7 @@ export class PlanView {
     // Furniture; columns go over the walls they may stand in, and what stairs pass over keeps their outline
     const late: string[] = [];
     {
-      const ordered = stacked(f.furniture).filter((k) => store.ui.showFurniture || isStructure(k.kind)), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
+      const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
       const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(fu)] as const) : []);
       let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
@@ -701,6 +704,7 @@ export class PlanView {
   private furnitureAt(p: Pt): Furniture[] {
     return stacked(store.floor.furniture).reverse().filter((fu) => {
       if (!store.ui.showFurniture && !isStructure(fu.kind)) return false;
+      if (standsOn(fu.kind) && !(store.ui.selection?.type === 'furniture' && store.ui.selection.id === fu.id) && outOfSight(store.floor, fu)) return false;
       const a = (-fu.rot * Math.PI) / 180;
       const dx = p.x - fu.x, dy = p.y - fu.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -876,7 +880,7 @@ export class PlanView {
     const f = store.floor;
     const def = DEF[kind];
     if (!def) return;
-    const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, 0.05), y: snap(p.y, 0.05), w: def.w, d: def.d, rot: 0 };
+    const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, def.onTop ? 0.01 : 0.05), y: snap(p.y, def.onTop ? 0.01 : 0.05), w: def.w, d: def.d, rot: 0 };
     if (isBike(def.kind)) {
       const mb = myBike(bikeId);
       item.mount = 'floor';
@@ -886,7 +890,7 @@ export class PlanView {
     const ws = linesUp(def.kind) ? lineUp(f, def, p, placeReach(def)) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
-    store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
+    store.mutate(() => { f.furniture.push(item); putDown(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
   private selectDown(p: Pt, e: PointerEvent) {
@@ -953,7 +957,7 @@ export class PlanView {
     if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) {
       store.checkpoint();
       store.setUI({ selection: { type: 'furniture', id: fu.id } }, 'select');
-      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false, next: cur >= 0 && pile.length > 1 ? pile[(cur + 1) % pile.length].id : undefined };
+      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false, shown: cur >= 0 ? shownAt(fu, f.height, p) : -1, next: cur >= 0 && pile.length > 1 ? pile[(cur + 1) % pile.length].id : undefined };
       return;
     }
     const hw = this.nearestWall(p, 3);
@@ -993,13 +997,15 @@ export class PlanView {
         case 'furniture': {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
-          const to = { x: snap(p.x - d.off.x, e.shiftKey ? 0.001 : 0.05), y: snap(p.y - d.off.y, e.shiftKey ? 0.001 : 0.05) };
+          d.riders ??= new Riders(f, fu);
+          const step = e.shiftKey ? 0.001 : standsOn(fu.kind) ? 0.01 : 0.05, to = { x: snap(p.x - d.off.x, step), y: snap(p.y - d.off.y, step) };
           // walls stop the item (hold Alt to pass through)
           if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
           else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
           // kitchen units go against the wall and each other, a wall-facing table against the wall (Shift or Alt: free)
           const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
           if (row) { Object.assign(fu, row); this.blocked = null; }
+          d.riders.follow(); settle(f, fu);
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuResize': {
@@ -1019,8 +1025,10 @@ export class PlanView {
             const r = (d.stop ??= new WallStop(f)).resize({ x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot }, next);
             next = r.box; if (r.blocked) this.blocked = fu.id;
           }
+          d.riders ??= new Riders(f, fu);
           fu.w = +next.w.toFixed(3); fu.d = +next.d.toFixed(3);
           fu.x = +next.x.toFixed(4); fu.y = +next.y.toFixed(4);
+          d.riders.follow();
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuChairs': {
@@ -1035,7 +1043,7 @@ export class PlanView {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
           const deg = (Math.atan2(p.x - fu.x, -(p.y - fu.y)) * 180) / Math.PI;
-          fu.rot = ((Math.round(deg / (e.shiftKey ? 1 : 15)) * (e.shiftKey ? 1 : 15)) + 360) % 360;
+          withRiders(f, fu, () => { fu.rot = ((Math.round(deg / (e.shiftKey ? 1 : 15)) * (e.shiftKey ? 1 : 15)) + 360) % 360; });
           d.moved = true; store.changed('drag'); return;
         }
         case 'wall': {
@@ -1103,8 +1111,12 @@ export class PlanView {
     if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
       // nothing changed – drop the checkpoint we created
       store.undoDiscard();
-      if (d.kind === 'furniture' && d.next) store.setUI({ selection: { type: 'furniture', id: d.next } }, 'select');
+      const held = d.kind === 'furniture' && d.shown !== undefined && d.shown >= 0 && !store.readOnly && store.floor.furniture.find((x) => x.id === d.id);
+      if (held) selectShown(held, (d as { shown: number }).shown); // a second click on something that stands on it takes that
+      else if (d.kind === 'furniture' && d.next) store.setUI({ selection: { type: 'furniture', id: d.next } }, 'select');
     } else if (d && d.kind !== 'pan') {
+      const put = d.kind === 'furniture' && store.floor.furniture.find((x) => x.id === d.id);
+      if (put) putDown(store.floor, put);
       // a wall pulled up to another one can close a room too
       if (d.kind === 'vertex' || d.kind === 'wall') this.closeRooms(d.before);
       store.changed('project');

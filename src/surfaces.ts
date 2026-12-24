@@ -164,20 +164,26 @@ export function freeSpot(f: Floor, base: Furniture, thing: { w: number; d: numbe
 /** The small pieces that stand on another one: they keep their place on it while that moves and turns. */
 export class Riders {
   private list: { fu: Furniture; at: Pt; turn: number }[];
+  private size: { w: number; d: number };
   constructor(f: Floor, private base: Furniture) {
+    this.size = { w: base.w, d: base.d };
     this.list = thingsOn(f, base).map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
   }
   get ids() { return this.list.map((r) => r.fu.id); }
-  /** Their places when the piece they are on is at `b`. */
-  places(b: Pick<Furniture, 'x' | 'y' | 'rot'> = this.base) {
+  /** Their places when the piece they are on is at `b`; on a piece that has grown or shrunk they spread out with it. */
+  places(b: Pick<Furniture, 'x' | 'y' | 'rot'> & { w?: number; d?: number } = this.base) {
+    const kx = (b.w ?? this.size.w) / this.size.w, ky = (b.d ?? this.size.d) / this.size.d;
     const a = (b.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-    return this.list.map((r) => ({ id: r.fu.id, x: +(b.x + r.at.x * c - r.at.y * s).toFixed(4), y: +(b.y + r.at.x * s + r.at.y * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 }));
+    return this.list.map((r) => ({ id: r.fu.id, x: +(b.x + r.at.x * kx * c - r.at.y * ky * s).toFixed(4), y: +(b.y + r.at.x * kx * s + r.at.y * ky * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 }));
   }
   follow() { this.places().forEach((p, i) => { const { fu } = this.list[i]; fu.x = p.x; fu.y = p.y; fu.rot = p.rot; }); }
-  /** What it stood on is gone: down to whatever is there now. */
-  drop(f: Floor) { for (const r of this.list) settle(f, r.fu); }
+  /** What it stood on is gone: down to whatever is there now. What the piece only was shown with goes with it. */
+  drop(f: Floor) {
+    f.furniture = f.furniture.filter((x) => !x.style || !this.list.some((r) => r.fu === x));
+    for (const r of this.list) if (!r.fu.style) settle(f, r.fu);
+  }
 }
-/** Moves or turns a piece together with what stands on it. */
+/** Moves, turns or resizes a piece together with what stands on it. */
 export function withRiders(f: Floor, fu: Furniture, change: () => void) {
   const r = new Riders(f, fu);
   change();

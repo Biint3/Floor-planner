@@ -4,13 +4,17 @@ import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
+import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
+import { placesFor, Riders, standsOn, thingsOn, withRiders } from './surfaces';
+import { bindThings, thingsPanel } from './things-ui';
+import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
-import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady } from './topview';
+import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady, facesFront } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
@@ -139,7 +143,7 @@ const getThree = () => {
       if (!fu) return;
       if (a === 'del') deleteSelection();
       else if (a === 'dup') duplicateSelection();
-      else store.mutate(() => { fu.rot = (((fu.rot + (a === 'right' ? 90 : -90)) % 360) + 360) % 360; });
+      else turnBy(fu, a === 'right' ? 90 : -90);
     };
   }
   return three;
@@ -316,7 +320,7 @@ itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
     if (a === 'del') deleteSelection();
     else if (a === 'dup') duplicateSelection();
     else if (a === 'fix') store.mutate(() => { if (fu.fixed) delete fu.fixed; else fu.fixed = true; });
-    else store.mutate(() => { fu.rot = (((fu.rot + (a === 'right' ? 90 : -90)) % 360) + 360) % 360; });
+    else turnBy(fu, a === 'right' ? 90 : -90);
   };
 });
 
@@ -410,11 +414,11 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down' | 'style'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
-  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own }))}"` : '';
+  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own, front: facesFront(kind) }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId, undefined, { ...own, kind, w, d } as Furniture)}</g></svg>`;
 }
 
@@ -425,11 +429,11 @@ const thumbSeen = new IntersectionObserver((es) => {
 }, { rootMargin: '120px' });
 function fillThumbs() {
   document.querySelectorAll<SVGSVGElement>('.fu-thumb[data-photo]').forEach((t) => {
-    const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string; mat?: Surface };
+    const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string; mat?: Surface; front?: boolean };
     // a picture that is already there goes in at once; others are asked for when they come into view
-    const f = { id: '', x: 0, y: 0, rot: 0, ...o }, seen = t.hasAttribute('data-seen');
-    const s = sprite(f, { small: true, peek: !seen });
-    if (!s && !spriteComing(f, { small: true })) { thumbSeen.unobserve(t); t.removeAttribute('data-photo'); return; }
+    const { front, ...look } = o, f = { id: '', x: 0, y: 0, rot: 0, ...look }, seen = t.hasAttribute('data-seen');
+    const s = sprite(f, { small: true, front, peek: !seen });
+    if (!s && !spriteComing(f, { small: true, front })) { thumbSeen.unobserve(t); t.removeAttribute('data-photo'); return; }
     if (!s) { if (!seen) thumbSeen.observe(t); return; }
     thumbSeen.unobserve(t);
     t.removeAttribute('data-photo');
@@ -809,6 +813,7 @@ function renderProps(): string {
   const def = DEF[fu.kind];
   const bike = BIKE[fu.kind];
   const model = modelInfo(fu.kind);
+  const flush = !!def?.ceiling && def.z === undefined && fu.z === undefined;
   let extra = '';
   if (bike) {
     const mount = fu.mount ?? 'floor';
@@ -827,9 +832,14 @@ function renderProps(): string {
       const down = fu.down !== false;
       extra += `<div class="field"><span>Screen</span><div class="seg p-screen"><button data-down="1" class="${down ? 'on' : ''}">▼ Pulled down</button><button data-down="0" class="${down ? '' : 'on'}">▲ Rolled up</button></div></div>`;
     }
+    if (isCurtain(fu.kind)) extra += `<div class="field"><span>Curtains</span><div class="seg p-screen"><button data-down="0" class="${fu.down ? '' : 'on'}">Open</button><button data-down="1" class="${fu.down ? 'on' : ''}">Drawn</button></div></div>`;
+    if (standsOn(fu.kind)) extra += standRow(f, fu);
     const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
-    extra += `<label class="field"><span>${zLabel[fu.kind] ?? 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
+    if (flush) extra += '<p class="muted small">It sits against the ceiling.</p>';
+    else extra += `<label class="field"><span>${zLabel[fu.kind] ?? (def.ceiling ? 'Bottom above floor (m)' : 'Height above floor (m)')}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
+  if (hasMotif(fu.kind) || shopItem(fu.kind)?.like === 'wall-art') extra += `<label class="field"><span>Picture</span><select class="p-motif">${MOTIFS.map((m, i) => `<option value="${i}" ${i === (fu.motif ?? 0) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`;
+  const tall = isStructure(fu.kind) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
@@ -842,7 +852,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down, style: fu.style })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -866,7 +876,7 @@ function renderProps(): string {
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${isStructure(fu.kind) ? '' : ' ro'}"><small>Height</small>${isStructure(fu.kind) ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? f.height).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? f.height : def.h)).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, f.height) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
@@ -880,12 +890,22 @@ function renderProps(): string {
     ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
     <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
+  ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
     <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Upload a .glb to use a real model for every item of this type.'}</p>
     <div class="btn-row"><label class="btn small file-btn">${model ? 'Replace' : 'Upload'} .glb<input type="file" class="p-glb" accept=".glb,.gltf" hidden></label>
     ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
     ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
   </details>`;
+}
+
+/** What a small piece stands on: every top or shelf at its place, and the floor. */
+function standRow(f: Floor, fu: Furniture): string {
+  const at = fu.z ?? DEF[fu.kind].z ?? 0, places = placesFor(f, fu), n = new Map<string, number>();
+  for (const p of places) n.set(p.on.id, (n.get(p.on.id) ?? 0) + 1);
+  const name = (p: (typeof places)[number]) => `${p.on.name ?? DEF[p.on.kind]?.label ?? 'Piece'}${n.get(p.on.id)! > 1 ? `, ${Math.round(p.z * 100)} cm` : ''}`;
+  const button = (z: number, label: string) => `<button class="btn small p-stand${Math.abs(z - at) < 0.012 ? ' on' : ''}" data-z="${z}">${esc(label)}</button>`;
+  return `<div class="field"><span>Stands on</span><div class="btn-row">${button(0, 'Floor')}${places.map((p) => button(p.z, name(p))).join('')}</div></div>`;
 }
 
 /** Pictures of the kinds of column or stairs, to switch between them. */
@@ -1052,17 +1072,29 @@ function bindProps(side: HTMLElement) {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
     bindShoppingRow(side, fu);
     const cornered = goesInCorner(fu.kind); // its corner stays in the corner of the room
-    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
-    side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => store.mutate(() => setWidth(f, fu, +b.dataset.w!))));
-    q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
+    // what stands on it, and on the kitchen units that make room, goes along
+    const sized = (change: () => void) => store.mutate(() => {
+      const on = (isUnit(fu.kind) ? f.furniture : [fu]).map((x) => new Riders(f, x));
+      change();
+      for (const r of on) r.follow();
+    });
+    q<HTMLInputElement>('.p-fw')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
+    side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => sized(() => setWidth(f, fu, +b.dataset.w!))));
+    q<HTMLInputElement>('.p-fd')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-chaise button').forEach((b) => (b.onclick = () => store.mutate(() => { fu.kind = b.dataset.kind!; })));
-    q('.p-swap')?.addEventListener('click', () => store.mutate(() => resizeInCorner(fu, fu.d, fu.w)));
-    q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
-    q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
-    q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
+    q('.p-swap')?.addEventListener('click', () => sized(() => resizeInCorner(fu, fu.d, fu.w)));
+    q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => withRiders(f, fu, () => { fu.rot = +(e.target as HTMLInputElement).value % 360; }));
+    q('.p-rotl')!.addEventListener('click', () => turnBy(fu, -90));
+    q('.p-rotr')!.addEventListener('click', () => turnBy(fu, 90));
     if (isStructure(fu.kind)) bindStructure(side, fu, f.height);
-    q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
-    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => store.mutate(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
+    else q<HTMLInputElement>('.p-fh')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (v >= 0.2) fu.h = Math.min(8, v); }); });
+    side.querySelectorAll<HTMLButtonElement>('.p-stand').forEach((b) => b.addEventListener('click', () => store.mutate(() => {
+      if (b.dataset.z) fu.z = +b.dataset.z; else fu.z = 0;
+    })));
+    bindThings(side, fu.id);
+    q<HTMLSelectElement>('.p-motif')?.addEventListener('change', (e) => store.mutate(() => { fu.motif = +(e.target as HTMLSelectElement).value; }));
+    q('.p-shop-size')?.addEventListener('click', () => sized(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
+    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => sized(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
@@ -1093,7 +1125,7 @@ function bindProps(side: HTMLElement) {
     const rr = q<HTMLInputElement>('.p-rot-range');
     if (rr) {
       rr.onpointerdown = () => store.checkpoint();
-      rr.oninput = () => { fu.rot = +rr.value; plan.render(); };
+      rr.oninput = () => { withRiders(f, fu, () => { fu.rot = +rr.value; }); plan.render(); };
       rr.onchange = () => store.changed('project');
     }
     const remount = (mount: BikeMount) => {
@@ -1397,9 +1429,18 @@ function deleteSelection() {
     if (sel.type === 'wall') { f.walls = f.walls.filter((w) => w.id !== sel.id); f.openings = f.openings.filter((o) => o.wallId !== sel.id); }
     if (sel.type === 'opening') f.openings = f.openings.filter((o) => o.id !== sel.id);
     if (sel.type === 'room') f.rooms = f.rooms.filter((r) => r.id !== sel.id);
-    if (sel.type === 'furniture') f.furniture = f.furniture.filter((x) => x.id !== sel.id);
+    if (sel.type === 'furniture') {
+      const gone = f.furniture.find((x) => x.id === sel.id), riders = gone && new Riders(f, gone);
+      f.furniture = f.furniture.filter((x) => x.id !== sel.id);
+      riders?.drop(f);
+    }
     store.ui.selection = null;
   });
+}
+
+/** Turns a piece, with what stands on it. */
+function turnBy(fu: Furniture, by: number) {
+  store.mutate(() => withRiders(store.floor, fu, () => { fu.rot = (((fu.rot + by) % 360) + 360) % 360; }));
 }
 
 function duplicateSelection() {
@@ -1409,8 +1450,11 @@ function duplicateSelection() {
   const fu = f.furniture.find((x) => x.id === sel.id);
   if (!fu) return;
   store.mutate(() => {
+    if (standsOn(fu.kind)) { store.ui.selection = { type: 'furniture', id: duplicateThing(f, fu).id }; return; }
     const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3, ...nextTo(f, fu) }; // a kitchen unit goes next to the first
-    f.furniture.push(c);
+    // with what stands on it
+    const places = new Riders(f, fu).places(c), on = thingsOn(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
+    f.furniture.push(c, ...on);
     store.ui.selection = { type: 'furniture', id: c.id };
   });
 }
@@ -1593,10 +1637,10 @@ window.addEventListener('keydown', (e) => {
   if (sel?.type === 'furniture') {
     const fu = store.floor.furniture.find((x) => x.id === sel.id);
     if (fu) {
-      if (e.key.toLowerCase() === 'e') { store.mutate(() => { fu.rot = (fu.rot + (e.shiftKey ? -90 : 90)) % 360; }); return; }
-      const step = e.shiftKey ? 0.25 : 0.05;
+      if (e.key.toLowerCase() === 'e') { turnBy(fu, e.shiftKey ? -90 : 90); return; }
+      const step = (e.shiftKey ? 0.25 : 0.05) * (standsOn(fu.kind) ? 0.2 : 1);
       const mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-      if (mv[e.key]) { e.preventDefault(); store.mutate(() => { fu.x += mv[e.key][0]; fu.y += mv[e.key][1]; }); return; }
+      if (mv[e.key]) { e.preventDefault(); store.mutate(() => { withRiders(store.floor, fu, () => { fu.x += mv[e.key][0]; fu.y += mv[e.key][1]; }); putDown(store.floor, fu); }); return; }
     }
   }
   if (store.ui.view !== 'plan') {

@@ -6,7 +6,7 @@ import type { Floor, Furniture } from './model';
 import { uid } from './model';
 import { baseKind, shopItem } from './shops';
 import { store } from './store';
-import { boardsOf, freeSpot, settle, standsOn, thingsOn } from './surfaces';
+import { boardsOf, canBeBare, freeSpot, settle, standsOn, thingsOn } from './surfaces';
 import { shownOn, tall, unpack } from './unpack';
 
 /** What goes well on which piece; everything else is under "All small objects". */
@@ -25,14 +25,11 @@ function ideas(kind: string): string[] {
 }
 
 const findOn = (id: string) => store.floor.furniture.find((x) => x.id === id);
-/** Turns what the piece is shown with into objects, as part of a change that is being made. */
-function real(f: Floor, base: Furniture) { return unpack(f, base); }
-
 /** Selects one of the things a piece is drawn with: from then on they are all objects. Nothing looks different, so it
  *  is not a step of its own for undo. */
 export function selectShown(base: Furniture, i: number) {
   if (store.readOnly) return;
-  const o = real(store.floor, base)[i];
+  const o = unpack(store.floor, base)[i];
   if (!o) return;
   store.ui.selection = { type: 'furniture', id: o.id };
   store.changed();
@@ -43,7 +40,7 @@ export function addThing(baseId: string, kind: string) {
   const f = store.floor, base = findOn(baseId), def = DEF[kind];
   if (!base || !def) return;
   store.mutate(() => {
-    real(f, base);
+    unpack(f, base);
     const fu: Furniture = { id: uid('f'), kind, x: base.x, y: base.y, w: def.w, d: def.d, rot: base.rot };
     const at = freeSpot(f, base, { w: def.w, d: def.d, h: tall(fu) });
     f.furniture.push(fu);
@@ -63,7 +60,7 @@ export function thingsPanel(f: Floor, fu: Furniture, thumb: Thumb): string {
   const best = ideas(fu.kind), rest = CATALOG.filter((d) => d.onTop && !shopItem(d.kind) && !d.kind.startsWith('unit-') && !d.kind.startsWith('c-') && !best.includes(d.kind)).map((d) => d.kind);
   return `<div class="panel things-panel">
     <h4>On it${list.length ? ` <span class="muted">${list.length}</span>` : ''}</h4>
-    ${list.length ? `<ul class="things">${list.join('')}</ul>${list.length > 1 ? '<div class="btn-row"><button class="btn small ghost things-clear">Remove all</button></div>' : ''}` : '<p class="muted small">Nothing yet.</p>'}
+    ${list.length ? `<ul class="things">${list.join('')}</ul>${list.length > 1 ? '<div class="btn-row"><button class="btn small ghost things-clear">Remove all</button></div>' : ''}` : '<p class="muted small">Nothing yet.</p>'}${fu.bare && !there.length && canBeBare(fu.kind) ? '<div class="btn-row"><button class="btn small ghost things-usual">Put the usual things on it</button></div>' : ''}
     <div class="field"><span>Add</span><div class="things-add">${best.map(add).join('')}</div></div>
     <details class="things-more"><summary>All small objects</summary><div class="things-add">${rest.map(add).join('')}</div></details>
     <p class="muted small">In 3D: click the furniture, then the object on it. Drag it along, or to another shelf. Delete removes it.</p>
@@ -72,7 +69,6 @@ export function thingsPanel(f: Floor, fu: Furniture, thumb: Thumb): string {
 
 export function bindThings(root: HTMLElement, baseId: string) {
   const base = () => findOn(baseId);
-  const which = (b: HTMLElement, made: Furniture[]) => (b.dataset.id !== undefined ? b.dataset.id : made[Number(b.dataset.i)]?.id);
   root.querySelectorAll<HTMLButtonElement>('.thing').forEach((b) => {
     b.onclick = () => {
       if (b.dataset.id !== undefined) store.setUI({ selection: { type: 'furniture', id: b.dataset.id } }, 'select');
@@ -83,11 +79,12 @@ export function bindThings(root: HTMLElement, baseId: string) {
     b.onclick = () => store.mutate(() => {
       const p = base(), f = store.floor;
       if (!p) return;
-      const id = which(b, b.dataset.i !== undefined ? real(f, p) : []);
+      const id = b.dataset.id ?? unpack(f, p)[Number(b.dataset.i)]?.id;
       f.furniture = f.furniture.filter((x) => x.id !== id);
     });
   });
   root.querySelectorAll<HTMLButtonElement>('.thing-add').forEach((b) => { b.onclick = () => addThing(baseId, b.dataset.kind!); });
+  root.querySelector<HTMLButtonElement>('.things-usual')?.addEventListener('click', () => store.mutate(() => { delete base()?.bare; }));
   const clear = root.querySelector<HTMLButtonElement>('.things-clear');
   if (clear) clear.onclick = () => store.mutate(() => {
     const p = base(), f = store.floor;

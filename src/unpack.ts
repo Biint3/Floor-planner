@@ -5,7 +5,7 @@
 import { DEF } from './furniture';
 import type { Floor, Furniture } from './model';
 import { uid } from './model';
-import { boardsOf, canBeBare, heightOf, local, settle, toRoom } from './surfaces';
+import { baseOf, boardsOf, canBeBare, freeSpot, heightOf, hostOf, local, settle, toRoom } from './surfaces';
 import { styleSize } from './furn/objects';
 import { thingsIn } from './three-furniture';
 
@@ -37,14 +37,27 @@ export function unpack(f: Floor, fu: Furniture): Furniture[] {
 /** How high a small thing is, as it is drawn. */
 export const tall = (o: Pick<Furniture, 'kind' | 'h' | 'style'>) => (o.style ? styleSize(o.style).h : heightOf(o));
 
-/** Which of the things a piece is drawn with is at a point (`up` from the floor): its place in the list of shownOn. */
-export function shownAt(fu: Furniture, floorHeight: number, p: { x: number; y: number; up: number }): number {
+/** Which of the things a piece is drawn with is at a point (`up` from the floor; without it, seen from above): its place
+ *  in the list of shownOn, or -1. */
+export function shownAt(fu: Furniture, floorHeight: number, p: { x: number; y: number; up?: number }): number {
+  const top = Math.max(...boardsOf(fu));
   let best = -1, size = Infinity;
   (shownOn(fu, floorHeight) ?? []).forEach((o, i) => {
     const h = tall(o), q = local(o, p), v = o.w * o.d * h;
-    if (Math.abs(q.x) < o.w / 2 + 0.012 && Math.abs(q.y) < o.d / 2 + 0.012 && p.up > o.z! + 0.003 && p.up < o.z! + h + 0.012 && v < size) { best = i; size = v; }
+    if (Math.abs(q.x) < o.w / 2 + 0.012 && Math.abs(q.y) < o.d / 2 + 0.012 && (p.up === undefined ? o.z! > top - 0.03 : p.up > o.z! + 0.003 && p.up < o.z! + h + 0.012) && v < size) { best = i; size = v; }
   });
   return best;
+}
+
+/** A second one of a small thing, in a free place on the same piece, or beside it. */
+export function duplicateThing(f: Floor, fu: Furniture): Furniture {
+  const on = hostOf(f, fu), c: Furniture = { ...fu, id: uid('f'), x: fu.x + fu.w, y: fu.y };
+  if (on) unpack(f, on);
+  const at = on && freeSpot(f, on, { w: fu.w, d: fu.d, h: tall(fu) }, baseOf(fu));
+  if (at) Object.assign(c, at);
+  f.furniture.push(c);
+  if (!at) putDown(f, c);
+  return c;
 }
 
 /** A small thing is let go: it stands on what is there, and what that was shown with can be moved from then on. */

@@ -26,6 +26,10 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
+import { baseOf, hostOf, Riders, standsOn } from './surfaces';
+import { aimAt } from './arrange';
+import { selectShown } from './things-ui';
+import { putDown, shownAt, shownOn, tall } from './unpack';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
@@ -70,7 +74,9 @@ function meterBox(w: number, h: number, d: number, u0 = 0, v0 = 0): THREE.BoxGeo
 }
 
 /** Outline around an item in its own frame: blue when selected (with resize handles), red when a wall stops it. */
-function selectionBox(g: THREE.Group, fu: { w: number; d: number }, color = '#2f6fed', handles = true): THREE.Object3D {
+function selectionBox(g: THREE.Group, fu: { kind?: string; w: number; d: number }, color = '#2f6fed', handles = true): THREE.Object3D {
+  // a thing on a table gets a close frame, and no handles that would hide it
+  const small = !!fu.kind && standsOn(fu.kind), room = small ? 0.016 : 0.06;
   g.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
   const box = new THREE.Box3();
@@ -79,17 +85,17 @@ function selectionBox(g: THREE.Group, fu: { w: number; d: number }, color = '#2f
     const b = new THREE.Box3().setFromObject(o); b.applyMatrix4(inv); box.union(b);
   });
   const h = box.isEmpty() ? 0.8 : box.max.y, y0 = box.isEmpty() ? 0 : Math.max(0, box.min.y);
-  const w = fu.w + 0.06, d = fu.d + 0.06;
+  const w = fu.w + room, d = fu.d + room, up = small ? 0.012 : 0.04;
   const grp = new THREE.Group();
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h - y0 + 0.04, d)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
-  edges.position.y = y0 + (h - y0 + 0.04) / 2;
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h - y0 + up, d)), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
+  edges.position.y = y0 + (h - y0 + up) / 2;
   edges.renderOrder = 10;
   edges.raycast = () => {}; // never catches clicks meant for the item (lines get a 1 m pick tolerance)
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false }));
-  pad.rotation.x = -Math.PI / 2; pad.position.y = y0 + 0.012;
+  pad.rotation.x = -Math.PI / 2; pad.position.y = y0 + (small ? 0.004 : 0.012);
   pad.raycast = () => {};
   grp.add(edges, pad);
-  if (handles) {
+  if (handles && !small) {
     // grab points on the footprint's sides and corners, as in the plan
     const ring = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
     const dot = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
@@ -188,13 +194,17 @@ export class ThreeView {
     /** set when a resize handle was grabbed */
     handle?: { hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number } };
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
+    /** what stands on it and moves along */
+    riders: Riders; lift?: number;
+    /** a small thing: where it was taken hold of, from the middle of its underside, and how high it is */
+    grab?: { x: number; y: number; up: number; tall: number };
     /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
     chairs?: { axis: THREE.Vector3; grab: THREE.Vector3; gap0: number; gap: number };
     /** the pointer that holds it and where that is now, and how to put the piece back */
     at: PointerEvent; undo: () => void;
   } | null = null;
   /** Where the pointer went down, and the item under it: letting go there without moving is a click. */
-  private down: { x: number; y: number; id: string | null; slack: number } | null = null;
+  private down: { x: number; y: number; id: string | null; shown?: number; slack: number } | null = null;
   /** A held item is being let go in favour of the camera: this press is for the camera alone. */
   private toCamera = false;
   private bar: HTMLDivElement;
@@ -229,6 +239,7 @@ export class ThreeView {
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = new GTAOPass(this.scene, this.camera, 512, 512);
+    this.ao.normalMaterial.side = THREE.DoubleSide; // lamp shades and leaves are one sheet thick
     // at half size: soft shade needs no more, and at full size it took three times as long as the rest of the frame
     const aoSize = this.ao.setSize.bind(this.ao);
     this.ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -403,6 +414,7 @@ export class ThreeView {
     this.items.clear();
     this.faces = [];
     this.aim = null;
+    this.over = null;
     this.drag = null;
     this.roomLights = [];
     const elev = elevations(p);
@@ -948,6 +960,41 @@ export class ThreeView {
     return null;
   }
 
+  /** What a click at a screen point is about. The things on a piece of furniture come second: the first click takes the
+   *  piece, and once that (or something on it) is selected the next one takes the thing under the pointer. `shown` is
+   *  the number of one the piece is only drawn with. */
+  private target(cx: number, cy: number): { id: string; g: THREE.Group; point: THREE.Vector3; chair?: THREE.Object3D; shown: number; whole?: boolean } | null {
+    const hit = this.pick(cx, cy), f = store.floor, sel = store.ui.selection?.type === 'furniture' ? store.ui.selection.id : null;
+    const fu = hit && f.furniture.find((x) => x.id === hit.id);
+    if (!hit || !fu) return null;
+    const near = sel ? f.furniture.find((x) => x.id === sel) : undefined, at = near && standsOn(near.kind) ? hostOf(f, near)?.id : sel;
+    if (standsOn(fu.kind)) {
+      const on = hostOf(f, fu), g = on && this.items.get(on.id);
+      return !on || !g || sel === fu.id || at === on.id ? { ...hit, shown: -1 } : { ...hit, id: on.id, g, chair: undefined, shown: -1, whole: true };
+    }
+    const elev = this.elev();
+    return { ...hit, shown: at === fu.id && !store.readOnly ? shownAt(fu, f.height, { x: hit.point.x, y: hit.point.z, up: hit.point.y - elev }) : -1 };
+  }
+  private elev() { return elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)]; }
+
+  /** The frame around the thing a click would take. */
+  private over: { key: string; o: THREE.Object3D } | null = null;
+  private showOver(t: { id: string; shown: number } | null) {
+    const f = store.floor, sel = store.ui.selection, fu = t && f.furniture.find((x) => x.id === t.id);
+    const it = !fu || (sel?.type === 'furniture' && sel.id === fu.id && t.shown < 0) ? null : t.shown >= 0 ? shownOn(fu, f.height)?.[t.shown] : standsOn(fu.kind) ? fu : null;
+    const key = it ? `${t!.id}|${t!.shown}` : '';
+    if (key === (this.over?.key ?? '')) return;
+    if (this.over) { this.over.o.removeFromParent(); disposeTree(this.over.o); this.over = null; }
+    if (it) {
+      const h = tall(it) + 0.012, o = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 0.016, h, it.d + 0.016)), new THREE.LineBasicMaterial({ color: '#2f6fed', depthTest: false, transparent: true, opacity: 0.55 }));
+      o.position.set(it.x, this.elev() + baseOf(it) + h / 2, it.y); o.rotation.y = (-it.rot * Math.PI) / 180;
+      o.renderOrder = 10; o.raycast = () => {};
+      this.root.add(o);
+      this.over = { key, o };
+    }
+    this.invalidate();
+  }
+
   /** A resize handle of the selected item under a screen point. */
   private pickHandle(cx: number, cy: number): { hx: number; hy: number } | null {
     const sel = store.ui.selection;
@@ -986,24 +1033,30 @@ export class ThreeView {
       if (store.ui.tool === 'paint') { this.down = { x: e.clientX, y: e.clientY, id: null, slack: e.pointerType === 'touch' ? 10 : 4 }; this.aimPaint(null); return; }
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
-      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined } : this.pick(e.clientX, e.clientY);
+      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined, point: null, shown: -1 } : this.target(e.clientX, e.clientY);
       // a finger is less steady than a mouse
-      this.down = { x: e.clientX, y: e.clientY, id: hit?.id ?? null, slack: e.pointerType === 'touch' ? 10 : 4 };
+      this.down = { x: e.clientX, y: e.clientY, id: hit?.id ?? null, shown: hit?.shown ?? -1, slack: e.pointerType === 'touch' ? 10 : 4 };
+      this.showOver(null);
+      // the selected piece is taken hold of by the things on it too
+      const by = hit && sel?.type === 'furniture' && sel.id !== hit.id ? store.floor.furniture.find((x) => x.id === hit.id) : undefined;
+      if (hit && by && standsOn(by.kind) && hostOf(store.floor, by)?.id === (sel as { id: string }).id) { hit.id = (sel as { id: string }).id; hit.g = this.items.get(hit.id) ?? hit.g; hit.chair = undefined; }
       if (!hit || sel?.type !== 'furniture' || sel.id !== hit.id) return;
       const fu = store.floor.furniture.find((x) => x.id === hit.id);
       if (!fu) return;
       // drag on the floor plane of this floor, keeping the grab offset
-      const elev = elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)];
+      const elev = this.elev();
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -elev);
       const p = this.floorPoint(e.clientX, e.clientY, plane);
       if (!p) return;
       const stop = new WallStop(store.floor);
       const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
+      const riders = new Riders(store.floor, fu), along = (handle ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
       this.drag = {
-        at: e, undo: () => { g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
+        riders, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
         stop, free: !wallsStop(fu) || stop.stuck(fu),
+        grab: standsOn(fu.kind) && hit.point ? { x: hit.point.x - fu.x, y: hit.point.z - fu.y, up: hit.point.y - elev - baseOf(fu), tall: tall(fu) } : undefined,
       };
       // a chair of the already selected table or desk: slide the chairs in or out instead
       if (!handle && hit.chair && hasChairs(fu.kind)) {
@@ -1025,7 +1078,8 @@ export class ThreeView {
       }
       if (!d) {
         if (!e.buttons) {
-          const over = this.pickHandle(e.clientX, e.clientY) ? null : this.pick(e.clientX, e.clientY)?.id;
+          const t = this.pickHandle(e.clientX, e.clientY) ? null : this.target(e.clientX, e.clientY), over = t === null && this.pickHandle(e.clientX, e.clientY) ? null : t?.id;
+          this.showOver(t);
           canvas.style.cursor = over === null ? 'nwse-resize' : !over ? '' : over === store.ui.selection?.id && !store.readOnly ? 'move' : 'pointer';
         }
         return;
@@ -1048,6 +1102,17 @@ export class ThreeView {
         return;
       }
       canvas.style.cursor = 'grabbing';
+      if (d.grab) {
+        // a small thing goes where the pointer aims: along its shelf, to another one, to another piece or the floor
+        const { origin: o, direction: v } = this.ray.ray, elev = this.elev();
+        const s = aimAt(store.floor, fu, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, d.grab, d.grab.tall);
+        if (!s) return;
+        d.lift ??= d.g.position.y;
+        d.g.position.set(s.x, d.lift + s.z - baseOf(fu), s.y);
+        d.g.rotation.y = (-s.rot * Math.PI) / 180;
+        d.g.userData.to = { x: s.x, y: s.y, rot: s.rot, z: s.z };
+        return;
+      }
       const step = e.shiftKey ? 0.01 : 0.05;
       let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
       let blocked = false;
@@ -1070,6 +1135,11 @@ export class ThreeView {
       d.g.position.set(x, d.g.position.y, y);
       d.g.rotation.y = (-rot * Math.PI) / 180;
       d.g.userData.to = { x, y, rot };
+      // what stands on it comes along
+      for (const r of d.riders.places({ x, y, rot })) {
+        const o = this.items.get(r.id);
+        if (o) { o.position.x = r.x; o.position.z = r.y; o.rotation.y = (-r.rot * Math.PI) / 180; }
+      }
     });
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
@@ -1086,7 +1156,7 @@ export class ThreeView {
       if (d) {
         this.drag = null;
         if (d.moved) this.invalidate(true);
-        const to = d.g.userData.to as { x: number; y: number; rot: number; w?: number; d?: number } | undefined;
+        const to = d.g.userData.to as { x: number; y: number; rot: number; z?: number; w?: number; d?: number } | undefined;
         if (d.moved && d.chairs) {
           const gap = +d.chairs.gap.toFixed(2);
           store.mutate(() => { const fu = store.floor.furniture.find((x) => x.id === d.id); if (fu) fu.chairGap = gap; });
@@ -1096,16 +1166,21 @@ export class ThreeView {
             if (fu) {
               fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
               if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
+              if (to.z !== undefined) fu.z = to.z;
+              d.riders.follow(); putDown(store.floor, fu);
             }
             store.ui.selection = { type: 'furniture', id: d.id };
           });
         }
+      } else if (click && at.id && (at.shown ?? -1) >= 0) {
+        const on = store.floor.furniture.find((x) => x.id === at.id);
+        if (on) selectShown(on, at.shown!);
       } else if (click && at.id) store.setUI({ selection: { type: 'furniture', id: at.id } }, 'select');
       else if (click && store.ui.selection) store.setUI({ selection: null }, 'select');
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('pointerleave', () => this.aimPaint(null));
+    canvas.addEventListener('pointerleave', () => { this.aimPaint(null); this.showOver(null); });
   }
 
   /** The side of a wall under a screen point, or the room whose floor is there. Furniture does not get in the way. */
@@ -1256,7 +1331,7 @@ export class ThreeView {
       void L;
     }
     for (const fu of f.furniture) {
-      if (fu.kind.startsWith('rug') || isStairs(fu.kind)) continue;
+      if (fu.kind.startsWith('rug') || isStairs(fu.kind) || standsOn(fu.kind)) continue;
       const r = Math.min(fu.w, fu.d) / 2;
       const a = (fu.rot * Math.PI) / 180;
       const along = Math.max(fu.w, fu.d) / 2 - r;

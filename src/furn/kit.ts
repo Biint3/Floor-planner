@@ -135,7 +135,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
-    case 'clay': return clay(color);
+    case 'clay': return stoneware(color, 0);
     case 'wicker': return wicker();
     case 'iron': return paint(color, 0.62);
     case 'steel': return steel();
