@@ -1,18 +1,26 @@
 // Moving, turning, copying and deleting several selected things together.
 
 import { WallStop, wallsStop } from './collide';
-import { dist, uid, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Opening, type Pt, type Wall } from './model';
+import { dist, pointInPoly, uid, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Opening, type Pt, type Wall } from './model';
 import { freeSpans } from './openings';
 import { boundsOf, wallsAround, type Ref } from './selection';
+import { Riders, standsOn } from './surfaces';
+import { putDown } from './unpack';
 import { WallMove } from './wallmove';
 
 const near = (p: Pt, q: Pt) => dist(p, q) < 1e-3;
+
+const idsOf = (items: Ref[], t: Ref['type']) => new Set(items.filter((r) => r.type === t).map((r) => r.id));
+/** What stands on the pieces of a group and is not in it itself. */
+function ridersOf(f: Floor, pieces: Set<string>): Set<string> {
+  return new Set(f.furniture.filter((x) => pieces.has(x.id)).flatMap((x) => new Riders(f, x).ids).filter((id) => !pieces.has(id)));
+}
 
 /** Create it before the move, then call `to` with the distance from the start, as often as needed. Furniture keeps its
  *  arrangement and walls stop it, unless walls move too. Walls take the corners they share, their doors and windows and
  *  the floors along. Doors and windows on a wall that stays slide along it. */
 export class GroupMove {
-  private readonly furniture: { fu: Furniture; x: number; y: number }[];
+  private readonly furniture: { fu: Furniture; x: number; y: number; rides: boolean }[];
   private readonly ends: { w: Wall; end: 'a' | 'b'; orig: Pt }[] = [];
   private readonly walls: WallMove | null = null;
   private readonly rooms: { r: Floor['rooms'][number]; poly: Pt[] }[] = [];
@@ -23,9 +31,8 @@ export class GroupMove {
   private now: Pt = { x: 0, y: 0 };
 
   constructor(private f: Floor, items: Ref[]) {
-    const of = (t: Ref['type']) => new Set(items.filter((r) => r.type === t).map((r) => r.id));
-    const fus = of('furniture'), ws = of('wall'), os = of('opening'), rs = of('room');
-    this.furniture = f.furniture.filter((x) => fus.has(x.id)).map((fu) => ({ fu, x: fu.x, y: fu.y }));
+    const fus = idsOf(items, 'furniture'), ws = idsOf(items, 'wall'), os = idsOf(items, 'opening'), rs = idsOf(items, 'room'), on = ridersOf(f, fus);
+    this.furniture = f.furniture.filter((x) => fus.has(x.id) || on.has(x.id)).map((fu) => ({ fu, x: fu.x, y: fu.y, rides: on.has(fu.id) }));
     const walls = f.walls.filter((w) => ws.has(w.id));
     if (walls.length) {
       const corners = walls.flatMap((w) => [w.a, w.b]);
@@ -74,12 +81,15 @@ export class GroupMove {
     return blocked;
   }
 
+  /** Let go: small things stand on what is under them now. */
+  drop() { for (const k of this.furniture) if (!k.rides && standsOn(k.fu.kind)) putDown(this.f, k.fu); }
+
   /** As far as walls let all of the furniture go together: along a wall when it is in the way, and over it once
    *  everything fits on the other side. */
   private held(by: Pt): { d: Pt; blocked: string | null } {
     const stop = (this.stop ??= new WallStop(this.f));
     const put = (k: { fu: Furniture; x: number; y: number }, d: Pt) => ({ ...k.fu, x: k.x + d.x, y: k.y + d.y });
-    const solid = this.furniture.filter((k) => wallsStop(k.fu) && !stop.stuck(put(k, this.now)));
+    const solid = this.furniture.filter((k) => !k.rides && wallsStop(k.fu) && !stop.stuck(put(k, this.now)));
     const tries: { d: Pt; id: string }[] = [];
     for (const k of solid) {
       const r = stop.move(k.fu, put(k, this.now), put(k, by));
@@ -94,31 +104,43 @@ export class GroupMove {
 
 /** Turn the furniture a quarter around the middle of the group. */
 export function turnGroup(f: Floor, items: Ref[], right: boolean) {
-  const pieces = items.filter((r) => r.type === 'furniture'), b = boundsOf(f, pieces);
+  const ids = idsOf(items, 'furniture'), b = boundsOf(f, items.filter((r) => r.type === 'furniture')), on = ridersOf(f, ids);
   if (!b) return;
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, k = right ? 1 : -1;
-  for (const r of pieces) {
-    const fu = f.furniture.find((x) => x.id === r.id);
-    if (!fu) continue;
+  for (const fu of f.furniture) {
+    if (!ids.has(fu.id) && !on.has(fu.id)) continue;
     const dx = fu.x - cx, dy = fu.y - cy;
     fu.x = +(cx - k * dy).toFixed(4); fu.y = +(cy + k * dx).toFixed(4);
     fu.rot = (((fu.rot + k * 90) % 360) + 360) % 360;
   }
 }
 
-/** Copies of the furniture, a little beside it; returns them. */
+/** Copies of the furniture with what stands on it, a little beside it; returns the copies of the pieces themselves. */
 export function copyGroup(f: Floor, items: Ref[]): Ref[] {
-  const made = f.furniture.filter((x) => items.some((r) => r.type === 'furniture' && r.id === x.id)).map((fu) => ({ ...structuredClone(fu), id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3 }));
-  f.furniture.push(...made);
-  return made.map((x) => ({ type: 'furniture', id: x.id }));
+  const ids = idsOf(items, 'furniture'), on = ridersOf(f, ids), b = boundsOf(f, items.filter((r) => r.type === 'furniture'));
+  if (!b) return [];
+  const from = f.furniture.filter((x) => ids.has(x.id) || on.has(x.id));
+  let by: Pt = { x: 0.3, y: 0.3 };
+  if (on.size) {
+    // clear of the first ones, so that it stays plain what stands on which
+    const w = b.x1 - b.x0 + 0.05, d = b.y1 - b.y0 + 0.05, inRoom = (p: Pt) => f.rooms.some((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+    const ways = [{ x: w, y: 0 }, { x: -w, y: 0 }, { x: 0, y: d }, { x: 0, y: -d }];
+    by = ways.find((v) => from.every((x) => inRoom({ x: x.x + v.x, y: x.y + v.y }))) ?? ways[0];
+  }
+  const made = from.map((fu) => ({ fu: { ...structuredClone(fu), id: uid('f'), x: +(fu.x + by.x).toFixed(4), y: +(fu.y + by.y).toFixed(4) }, rides: on.has(fu.id) }));
+  f.furniture.push(...made.map((k) => k.fu));
+  const own = made.filter((k) => !k.rides).map((k) => k.fu);
+  for (const x of own) if (standsOn(x.kind)) putDown(f, x);
+  return own.map((x) => ({ type: 'furniture', id: x.id }));
 }
 
 /** Delete it, with the doors and windows of its walls. */
 export function deleteGroup(f: Floor, items: Ref[]) {
-  const gone = (t: Ref['type']) => { const s = new Set(items.filter((r) => r.type === t).map((r) => r.id)); return (id: string) => s.has(id); };
-  const wall = gone('wall'), opening = gone('opening'), room = gone('room'), piece = gone('furniture');
-  f.walls = f.walls.filter((w) => !wall(w.id));
-  f.openings = f.openings.filter((o) => !opening(o.id) && !wall(o.wallId));
-  f.rooms = f.rooms.filter((r) => !room(r.id));
-  f.furniture = f.furniture.filter((x) => !piece(x.id));
+  const wall = idsOf(items, 'wall'), opening = idsOf(items, 'opening'), room = idsOf(items, 'room'), piece = idsOf(items, 'furniture');
+  const riders = f.furniture.filter((x) => piece.has(x.id)).map((x) => new Riders(f, x)), left = ridersOf(f, piece);
+  f.walls = f.walls.filter((w) => !wall.has(w.id));
+  f.openings = f.openings.filter((o) => !opening.has(o.id) && !wall.has(o.wallId));
+  f.rooms = f.rooms.filter((r) => !room.has(r.id));
+  f.furniture = f.furniture.filter((x) => !piece.has(x.id));
+  if (left.size) for (const r of riders) r.drop(f);
 }

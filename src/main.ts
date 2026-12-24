@@ -12,7 +12,7 @@ import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, has
 import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
-import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
+import { nextWay, bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady, facesFront } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
@@ -143,6 +143,8 @@ const getThree = () => {
     three = new ThreeView($('#three'));
     three.onItemAction = (a) => {
       const sel = store.ui.selection;
+      const door = sel?.type === 'opening' ? store.floor.openings.find((x) => x.id === sel.id) : undefined;
+      if (door) { if (a === 'del') deleteSelection(); else if (a === 'flip') store.mutate(() => nextWay(door)); return; }
       const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
       if (!fu) return;
       if (a === 'del') deleteSelection();
@@ -370,8 +372,8 @@ function renderSide() {
   const sel = ui.selection;
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
-    const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
+    const item = ui.view !== 'walk' && (sel?.type === 'furniture' ? f.furniture : sel?.type === 'opening' && ui.view !== 'exterior' ? f.openings : []).some((x) => x.id === sel!.id);
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;

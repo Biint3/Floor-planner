@@ -37,6 +37,8 @@ import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
 import { faceAt, finishOf, UNPAINTED, type Face } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
+import { OpeningEdit } from './three-openings';
+import { familyOf } from './joinery';
 import { toolOptions } from './tooloptions';
 import { Accumulator } from './accumulate';
 import { Scenery } from './scenery';
@@ -186,6 +188,10 @@ export class ThreeView {
   onRoomsChanged: ((rooms: Room[]) => void) | null = null;
   // furniture editing
   private items = new Map<string, THREE.Group>();
+  /** Doors and windows (three-openings.ts), and the walls of the current floor, to draw again while one is dragged. */
+  private openings = new OpeningEdit();
+  private edited: { e: number; mode: ViewMode; shell: Shell; g: THREE.Group } | null = null;
+  private redraw = 0;
   /** The sides of the walls of the current floor, and the paint shown on them while aiming. */
   private faces: THREE.Mesh[] = [];
   private aim: { key: string; g: THREE.Group } | null = null;
@@ -205,12 +211,14 @@ export class ThreeView {
     at: PointerEvent; undo: () => void;
   } | null = null;
   /** Where the pointer went down, and the item under it: letting go there without moving is a click. */
-  private down: { x: number; y: number; id: string | null; shown?: number; slack: number } | null = null;
+  private down: { x: number; y: number; id: string | null; shown?: number; slack: number; opening?: string | null } | null = null;
   /** A held item is being let go in favour of the camera: this press is for the camera alone. */
   private toCamera = false;
+  /** The pointer that holds a door or window. */
+  private held3d: PointerEvent | null = null;
   private bar: HTMLDivElement;
-  /** Rotate, duplicate or delete the selected item (wired up by the app). */
-  onItemAction: ((action: 'left' | 'right' | 'dup' | 'del') => void) | null = null;
+  /** Rotate, duplicate or delete the selected item, or change the way a door opens (wired up by the app). */
+  onItemAction: ((action: 'left' | 'right' | 'dup' | 'del' | 'flip') => void) | null = null;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -296,6 +304,7 @@ export class ThreeView {
       `<button data-a="left" title="Turn left (Shift+E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>` +
       `<button data-a="right" title="Turn right (E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>` +
       `<button data-a="dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>` +
+      `<button data-a="flip" title="Change the way it opens"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M14 4l3 3-3 3"/><path d="M20 17H7M10 14l-3 3 3 3"/></svg></button>` +
       `<button data-a="del" class="del" title="Delete (Del)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`;
     this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.bar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => this.onItemAction?.(b.dataset.a as 'left'); });
@@ -394,6 +403,7 @@ export class ThreeView {
   /** Only the selection changed: move the highlight instead of rebuilding the house. */
   updateSelection() {
     const sel = store.ui.selection;
+    this.openings.show(sel?.type === 'opening' ? sel.id : null);
     for (const [id, g] of this.items) {
       for (const c of [...g.children]) if (c.userData.sel) { g.remove(c); disposeTree(c); }
       if (sel?.type === 'furniture' && sel.id === id) {
@@ -418,6 +428,10 @@ export class ThreeView {
     this.over = null;
     this.drag = null;
     this.roomLights = [];
+    cancelAnimationFrame(this.redraw); this.redraw = 0;
+    if (this.edited && !this.isKept(this.edited.shell)) this.edited.shell.faces.forEach((m) => m.geometry.dispose());
+    this.edited = null;
+    this.openings.build(null);
     const elev = elevations(p);
     const mode = ui.view;
     let visible: number[];
@@ -555,7 +569,15 @@ export class ThreeView {
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
     this.roomLights.push(...shell.lights);
-    if (editable) this.faces.push(...shell.faces);
+    if (editable) {
+      this.faces.push(...shell.faces);
+      this.edited = { e, mode, shell, g };
+      if (mode === '3d' || mode === 'interior') {
+        this.openings.build(f, e, this.faces);
+        this.root.add(this.openings.outline);
+      }
+      this.openings.show(store.ui.selection?.type === 'opening' ? store.ui.selection.id : null);
+    }
 
     // Furniture
     for (const fu of f.furniture) {
@@ -570,6 +592,34 @@ export class ThreeView {
       g.add(fg);
     }
     return g;
+  }
+
+  private isKept(s: Shell) { return [...this.shells.values()].includes(s); }
+
+  /** While a door or window is dragged: only the walls of its floor again, at most once a frame. */
+  private redrawWalls() {
+    this.redraw ||= requestAnimationFrame(() => {
+      this.redraw = 0;
+      const x = this.edited;
+      if (!x) return;
+      const lamp = (g: THREE.Object3D) => { const out: THREE.MeshStandardMaterial[] = []; g.traverse((o) => { if (o.userData.lamp) out.push((o as THREE.Mesh).material as THREE.MeshStandardMaterial); }); return out; };
+      store.asShown(() => {
+        const f = store.floor, p = store.project, i = p.floors.indexOf(f);
+        const shell = this.buildShell(f, x.e, x.mode, wellsIn(p, i), wellsIn(p, i + 1)), glow = lamp(x.shell.g)[0]?.emissiveIntensity ?? 0;
+        for (const m of lamp(shell.g)) m.emissiveIntensity = glow;
+        for (const l of shell.lights) l.visible = false;
+        x.shell.g.removeFromParent();
+        // the first one is kept for going back to it
+        if (!this.isKept(x.shell)) { disposeTree(x.shell.g); x.shell.faces.forEach((m) => m.geometry.dispose()); }
+        x.shell = shell;
+        x.g.add(shell.g);
+        this.roomLights = this.roomLights.filter((l) => l.parent);
+        this.faces.splice(0, Infinity, ...shell.faces);
+        this.openings.build(f, x.e, this.faces);
+        this.openings.show(store.ui.selection?.type === 'opening' ? store.ui.selection.id : null);
+      });
+      this.invalidate(true);
+    });
   }
 
   /** Everything on a floor but the furniture, joined by material into a few large pieces. `wells` are the openings for
@@ -882,6 +932,7 @@ export class ThreeView {
     box.getCenter(m.cube.position);
     this.home.setRoom(NOWHERE);
     const items = [...this.items.values()].flatMap((g) => g.children.filter((c) => c.userData.helper && c.visible));
+    items.push(this.openings.outline);
     items.forEach((c) => { c.visible = false; });
     m.cube.update(this.renderer, this.scene);
     items.forEach((c) => { c.visible = true; });
@@ -1031,6 +1082,17 @@ export class ThreeView {
     return o ? (o.userData.handle as { hx: number; hy: number }) : null;
   }
 
+  private rayAt(e: { clientX: number; clientY: number }): THREE.Raycaster {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    return this.ray;
+  }
+
+  /** The door or window under the pointer, unless furniture is in front of it. */
+  private openingAt(e: PointerEvent, piece: { point: THREE.Vector3 } | null): string | null {
+    return this.openings.pick(this.rayAt(e), piece ? piece.point.distanceTo(this.camera.position) : Infinity);
+  }
+
   private floorPoint(cx: number, cy: number, plane: THREE.Plane): THREE.Vector3 | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
@@ -1053,10 +1115,21 @@ export class ThreeView {
       if (store.ui.tool === 'paint') { this.down = { x: e.clientX, y: e.clientY, id: null, slack: e.pointerType === 'touch' ? 10 : 4 }; this.aimPaint(null); return; }
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
-      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined, point: null, shown: -1 } : this.target(e.clientX, e.clientY);
+      const piece = handle ? null : this.target(e.clientX, e.clientY);
+      const part = sel?.type === 'opening' ? this.openings.handle(this.rayAt(e)) : null;
+      const opening = handle ? null : part ? sel!.id : this.openingAt(e, piece);
+      const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined, point: null, shown: -1 } : opening ? null : piece;
       // a finger is less steady than a mouse
-      this.down = { x: e.clientX, y: e.clientY, id: hit?.id ?? null, shown: hit?.shown ?? -1, slack: e.pointerType === 'touch' ? 10 : 4 };
+      this.down = { x: e.clientX, y: e.clientY, id: hit?.id ?? null, shown: hit?.shown ?? -1, slack: e.pointerType === 'touch' ? 10 : 4, opening };
       this.showOver(null);
+      if (opening && sel?.type === 'opening' && sel.id === opening && this.openings.start(this.rayAt(e), opening, part ?? 'move')) {
+        this.held3d = e;
+        canvas.style.cursor = part === 'top' || part === 'bottom' ? 'ns-resize' : part ? 'ew-resize' : 'grabbing';
+        this.controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+        e.stopImmediatePropagation();
+        return;
+      }
       // the selected piece is taken hold of by the things on it too
       const by = hit && sel?.type === 'furniture' && sel.id !== hit.id ? store.floor.furniture.find((x) => x.id === hit.id) : undefined;
       if (hit && by && standsOn(by.kind) && hostOf(store.floor, by)?.id === (sel as { id: string }).id) { hit.id = (sel as { id: string }).id; hit.g = this.items.get(hit.id) ?? hit.g; hit.chair = undefined; }
@@ -1096,10 +1169,20 @@ export class ThreeView {
         if (!e.buttons && e.pointerType !== 'touch') { this.aimPaint(e); canvas.style.cursor = this.aim ? 'pointer' : ''; }
         return;
       }
+      if (this.openings.dragging) {
+        this.held3d = e;
+        if (!this.openings.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < this.down.slack) return;
+        this.lastMotion = performance.now();
+        if (this.openings.to(this.rayAt(e), e.shiftKey ? 0.01 : 0.05, () => store.checkpoint())) this.redrawWalls();
+        return;
+      }
       if (!d) {
         if (!e.buttons) {
-          const t = this.pickHandle(e.clientX, e.clientY) ? null : this.target(e.clientX, e.clientY), over = t === null && this.pickHandle(e.clientX, e.clientY) ? null : t?.id;
-          this.showOver(t);
+          const sel = store.ui.selection, part = sel?.type === 'opening' && !store.readOnly ? this.openings.handle(this.rayAt(e)) : null;
+          if (part) { this.showOver(null); canvas.style.cursor = part === 'top' || part === 'bottom' ? 'ns-resize' : 'ew-resize'; return; }
+          const handle = this.pickHandle(e.clientX, e.clientY), t = handle ? null : this.target(e.clientX, e.clientY);
+          const opening = handle ? null : this.openingAt(e, t), over = handle ? null : opening ?? t?.id;
+          this.showOver(opening ? null : t);
           canvas.style.cursor = over === null ? 'nwse-resize' : !over ? '' : over === store.ui.selection?.id && !store.readOnly ? 'move' : 'pointer';
         }
         return;
@@ -1173,6 +1256,12 @@ export class ThreeView {
         if (click) { const p = this.paintAt(e.clientX, e.clientY); paintClick(p.face, p.room); }
         return;
       }
+      if (this.openings.dragging) {
+        // taken away by the system: back to where it was
+        if (e.type === 'pointercancel') this.dropOpening();
+        else if (this.openings.end()) store.changed('project');
+        return;
+      }
       if (d && !d.moved) this.drag = null; // held but not moved: a click, which may be about something that stands on it
       if (d?.moved) {
         this.drag = null;
@@ -1193,7 +1282,8 @@ export class ThreeView {
             store.ui.selection = { type: 'furniture', id: d.id };
           });
         }
-      } else if (click && at.id && (at.shown ?? -1) >= 0) {
+      } else if (click && at.opening) store.setUI({ selection: { type: 'opening', id: at.opening } }, 'select');
+      else if (click && at.id && (at.shown ?? -1) >= 0) {
         const on = store.floor.furniture.find((x) => x.id === at.id);
         if (on) selectShown(on, at.shown!);
       } else if (click && at.id) store.setUI({ selection: { type: 'furniture', id: at.id } }, 'select');
@@ -1242,17 +1332,26 @@ export class ThreeView {
     this.invalidate();
   }
 
+  /** Puts a door or window that is being dragged back where it was. */
+  private dropOpening() {
+    if (!this.openings.cancel()) return;
+    store.undoDiscard();
+    this.redrawWalls();
+  }
+
   /** Puts a held item back where it was and gives the finger that held it to the camera. */
   private dropToCamera() {
-    const d = this.drag;
-    if (!d) return;
-    this.drag = null;
-    d.undo();
-    if (d.chairs) slideChairs(d.g, 0);
-    this.showStop(d, { w: 0, d: 0 }, false);
+    const d = this.drag, held = d?.at ?? (this.openings.dragging ? this.held3d : null);
+    if (!held) return;
+    if (d) {
+      this.drag = null;
+      d.undo();
+      if (d.chairs) slideChairs(d.g, 0);
+      this.showStop(d, { w: 0, d: 0 }, false);
+    } else this.dropOpening();
     this.controls.enabled = true;
     this.invalidate(true);
-    const { pointerId, pointerType, clientX, clientY } = d.at;
+    const { pointerId, pointerType, clientX, clientY } = held;
     this.toCamera = true;
     this.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, clientX, clientY, isPrimary: true, button: 0, buttons: 1 }));
     this.toCamera = false;
@@ -1293,11 +1392,19 @@ export class ThreeView {
   private placeBar() {
     const sel = store.ui.selection;
     const g = sel?.type === 'furniture' && this.mode !== 'walk' && this.mode !== 'exterior' ? this.items.get(sel.id) : undefined;
-    if (!g || this.drag?.moved) { this.bar.hidden = true; return; }
-    const box = new THREE.Box3().setFromObject(g), fu = store.floor.furniture.find((x) => x.id === (sel as { id: string }).id);
-    // clear of what stands on it too
-    for (const o of fu ? thingsOn(store.floor, fu) : []) { const t = this.items.get(o.id); if (t) box.expandByObject(t); }
-    const top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).project(this.camera);
+    const opening = sel?.type === 'opening' && this.mode !== 'walk' && this.mode !== 'exterior' && !this.openings.moved ? this.openings.top() : null;
+    if ((!g && !opening) || this.drag?.moved || store.readOnly) { this.bar.hidden = true; return; }
+    const door = opening ? familyOf(store.floor.openings.find((o) => o.id === sel!.id)?.kind ?? 'gap') === 'leaf' : false;
+    this.bar.querySelectorAll<HTMLElement>('button').forEach((b) => { b.hidden = b.dataset.a !== 'del' && (b.dataset.a === 'flip' ? !door : !!opening); });
+    let top = opening;
+    if (g) {
+      const box = new THREE.Box3().setFromObject(g), fu = store.floor.furniture.find((x) => x.id === sel!.id);
+      // clear of what stands on it too
+      for (const o of fu ? thingsOn(store.floor, fu) : []) { const t = this.items.get(o.id); if (t) box.expandByObject(t); }
+      top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+    }
+    if (!top) return;
+    top.project(this.camera);
     if (top.z > 1) { this.bar.hidden = true; return; }
     const r = this.el.getBoundingClientRect();
     this.bar.hidden = false;
