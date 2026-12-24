@@ -112,6 +112,8 @@ export interface Furniture {
   down?: boolean;
   /** Tables and shelves: without the lamps, books and vases they are shown with, so there is room for one's own. */
   bare?: boolean;
+  /** A small thing that was drawn on a table or shelf before it became an object of its own: how it is drawn (furn/objects.ts). */
+  style?: string;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
 }
@@ -169,7 +171,7 @@ export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey'
 
 /** Wood finishes the detailed 3D furniture can take. */
 /** Materials a piece can be finished in. */
-export type Surface = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black-oak' | 'teak' | 'paint' | 'gloss' | 'ceramic' | 'leather' | 'linen' | 'wool' | 'boucle' | 'velvet' | 'knit' | 'jute' | 'shade' | 'opal'
+export type Surface = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black-oak' | 'teak' | 'paint' | 'gloss' | 'ceramic' | 'glass' | 'leather' | 'linen' | 'wool' | 'boucle' | 'velvet' | 'knit' | 'jute' | 'shade' | 'opal'
   | 'marble' | 'linoleum' | 'stone' | 'concrete' | 'clay' | 'wicker' | 'iron' | 'steel' | 'chrome' | 'brass' | 'metal' | 'black-metal' | 'galvanised';
 export type WoodFinish = 'oak' | 'light' | 'walnut' | 'white-oak' | 'black' | 'white';
 

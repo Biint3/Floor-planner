@@ -5,7 +5,9 @@ import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
-import { canBeBare, placesFor, putDown, Riders, standsOn, withRiders } from './surfaces';
+import { placesFor, Riders, standsOn, thingsOn, toRoom, withRiders } from './surfaces';
+import { bindThings, thingsPanel } from './things-ui';
+import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
@@ -437,7 +439,7 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down' | 'style'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
@@ -876,7 +878,6 @@ function renderProps(): string {
     if (flush) extra += '<p class="muted small">It sits against the ceiling.</p>';
     else extra += `<label class="field"><span>${zLabel[fu.kind] ?? (def.ceiling ? 'Bottom above floor (m)' : 'Height above floor (m)')}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
-  if (canBeBare(fu.kind)) extra += `<div class="field"><span>Things on it</span><div class="seg p-bare"><button data-bare="0" class="${fu.bare ? '' : 'on'}">Styled</button><button data-bare="1" class="${fu.bare ? 'on' : ''}">Empty</button></div></div>`;
   if (hasMotif(fu.kind) || shopItem(fu.kind)?.like === 'wall-art') extra += `<label class="field"><span>Picture</span><select class="p-motif">${MOTIFS.map((m, i) => `<option value="${i}" ${i === (fu.motif ?? 0) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`;
   const tall = isStructure(fu.kind) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
@@ -891,7 +892,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down, style: fu.style })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -929,6 +930,7 @@ function renderProps(): string {
     ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
     <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
+  ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
     <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Upload a .glb to use a real model for every item of this type.'}</p>
     <div class="btn-row"><label class="btn small file-btn">${model ? 'Replace' : 'Upload'} .glb<input type="file" class="p-glb" accept=".glb,.gltf" hidden></label>
@@ -1127,11 +1129,17 @@ function bindProps(side: HTMLElement) {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
     bindShoppingRow(side, fu);
     const cornered = goesInCorner(fu.kind); // its corner stays in the corner of the room
-    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
-    side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => store.mutate(() => setWidth(f, fu, +b.dataset.w!))));
-    q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
+    // what stands on it, and on the kitchen units that make room, goes along
+    const sized = (change: () => void) => store.mutate(() => {
+      const on = (isUnit(fu.kind) ? f.furniture : [fu]).map((x) => new Riders(f, x));
+      change();
+      for (const r of on) r.follow();
+    });
+    q<HTMLInputElement>('.p-fw')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
+    side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => sized(() => setWidth(f, fu, +b.dataset.w!))));
+    q<HTMLInputElement>('.p-fd')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-chaise button').forEach((b) => (b.onclick = () => store.mutate(() => { fu.kind = b.dataset.kind!; })));
-    q('.p-swap')?.addEventListener('click', () => store.mutate(() => resizeInCorner(fu, fu.d, fu.w)));
+    q('.p-swap')?.addEventListener('click', () => sized(() => resizeInCorner(fu, fu.d, fu.w)));
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => withRiders(f, fu, () => { fu.rot = +(e.target as HTMLInputElement).value % 360; }));
     q('.p-rotl')!.addEventListener('click', () => turnBy(fu, -90));
     q('.p-rotr')!.addEventListener('click', () => turnBy(fu, 90));
@@ -1140,10 +1148,10 @@ function bindProps(side: HTMLElement) {
     side.querySelectorAll<HTMLButtonElement>('.p-stand').forEach((b) => b.addEventListener('click', () => store.mutate(() => {
       if (b.dataset.z) fu.z = +b.dataset.z; else fu.z = 0;
     })));
-    side.querySelectorAll<HTMLButtonElement>('.p-bare button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.bare = b.dataset.bare === '1'; })));
+    bindThings(side, fu.id);
     q<HTMLSelectElement>('.p-motif')?.addEventListener('change', (e) => store.mutate(() => { fu.motif = +(e.target as HTMLSelectElement).value; }));
-    q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
-    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => store.mutate(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
+    q('.p-shop-size')?.addEventListener('click', () => sized(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
+    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => sized(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
@@ -1510,9 +1518,17 @@ function duplicateSelection() {
   const fu = f.furniture.find((x) => x.id === sel.id);
   if (!fu) return;
   store.mutate(() => {
-    const c = { ...fu, id: uid('f'), x: fu.x + (standsOn(fu.kind) ? fu.w : 0.3), y: fu.y + (standsOn(fu.kind) ? 0 : 0.3), ...nextTo(f, fu) }; // a kitchen unit goes next to the first
-    f.furniture.push(c);
-    putDown(f, c);
+    if (standsOn(fu.kind)) { store.ui.selection = { type: 'furniture', id: duplicateThing(f, fu).id }; return; }
+    const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3, ...nextTo(f, fu) }; // a kitchen unit goes next to the first
+    // with what stands on it, and then clear of the first one, so that it stays plain what stands on which
+    const riders = new Riders(f, fu);
+    if (riders.ids.length && c.x === fu.x + 0.3) {
+      const inRoom = (p: { x: number; y: number }) => f.rooms.some((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+      const to = [[fu.w + 0.05, 0], [-fu.w - 0.05, 0], [0, fu.d + 0.05], [0, -fu.d - 0.05]].map(([x, y]) => toRoom(fu, { x, y })), at = to.find(inRoom) ?? to[0];
+      c.x = +at.x.toFixed(4); c.y = +at.y.toFixed(4);
+    }
+    const places = riders.places(c), on = thingsOn(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
+    f.furniture.push(c, ...on);
     store.ui.selection = { type: 'furniture', id: c.id };
   });
 }

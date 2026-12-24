@@ -1,10 +1,11 @@
 // Moving, turning, copying and deleting several selected things together.
 
 import { WallStop, wallsStop } from './collide';
-import { dist, uid, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Opening, type Pt, type Wall } from './model';
+import { dist, pointInPoly, uid, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Opening, type Pt, type Wall } from './model';
 import { freeSpans } from './openings';
 import { boundsOf, wallsAround, type Ref } from './selection';
-import { putDown, Riders, standsOn } from './surfaces';
+import { Riders, standsOn } from './surfaces';
+import { putDown } from './unpack';
 import { WallMove } from './wallmove';
 
 const near = (p: Pt, q: Pt) => dist(p, q) < 1e-3;
@@ -114,12 +115,23 @@ export function turnGroup(f: Floor, items: Ref[], right: boolean) {
   }
 }
 
-/** Copies of the furniture, a little beside it; returns them. */
+/** Copies of the furniture with what stands on it, a little beside it; returns the copies of the pieces themselves. */
 export function copyGroup(f: Floor, items: Ref[]): Ref[] {
-  const made = f.furniture.filter((x) => items.some((r) => r.type === 'furniture' && r.id === x.id)).map((fu) => ({ ...structuredClone(fu), id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3 }));
-  f.furniture.push(...made);
-  for (const x of made) if (standsOn(x.kind)) putDown(f, x);
-  return made.map((x) => ({ type: 'furniture', id: x.id }));
+  const ids = idsOf(items, 'furniture'), on = ridersOf(f, ids), b = boundsOf(f, items.filter((r) => r.type === 'furniture'));
+  if (!b) return [];
+  const from = f.furniture.filter((x) => ids.has(x.id) || on.has(x.id));
+  let by: Pt = { x: 0.3, y: 0.3 };
+  if (on.size) {
+    // clear of the first ones, so that it stays plain what stands on which
+    const w = b.x1 - b.x0 + 0.05, d = b.y1 - b.y0 + 0.05, inRoom = (p: Pt) => f.rooms.some((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+    const ways = [{ x: w, y: 0 }, { x: -w, y: 0 }, { x: 0, y: d }, { x: 0, y: -d }];
+    by = ways.find((v) => from.every((x) => inRoom({ x: x.x + v.x, y: x.y + v.y }))) ?? ways[0];
+  }
+  const made = from.map((fu) => ({ fu: { ...structuredClone(fu), id: uid('f'), x: +(fu.x + by.x).toFixed(4), y: +(fu.y + by.y).toFixed(4) }, rides: on.has(fu.id) }));
+  f.furniture.push(...made.map((k) => k.fu));
+  const own = made.filter((k) => !k.rides).map((k) => k.fu);
+  for (const x of own) if (standsOn(x.kind)) putDown(f, x);
+  return own.map((x) => ({ type: 'furniture', id: x.id }));
 }
 
 /** Delete it, with the doors and windows of its walls. */

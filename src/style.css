@@ -724,7 +724,6 @@ body[data-view='interior'] .layers { top: 56px; }
 
 .item-bar { position: absolute; z-index: 4; transform: translateX(-50%); border-radius: 11px; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); }
 /* in 3D it stands on the point it is given, clear of the handles below it */
-#three .item-bar { transform: translate(-50%, calc(-100% - 6px)); }
 .item-bar button { border: 0; background: transparent; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; font-size: 15px; color: #33353a; }
 .item-bar button:hover { background: var(--chip); }
 .item-bar button.on { background: var(--accent-soft); color: var(--accent); }
@@ -1154,3 +1153,20 @@ body.embed .variants, body.embed .case-link { display: none; }
   .sl-price { grid-column: 3; grid-row: 2; }
   .sl-have select { font-size: 16px; }
 }
+
+/* what stands on a piece of furniture: things-ui.ts */
+.things { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; max-height: 264px; overflow-y: auto; }
+.things li { display: flex; align-items: center; border-radius: 8px; }
+.things li:hover, .things li:focus-within { background: var(--chip); }
+.thing { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 4px 6px; border: 0; background: none; text-align: left; cursor: pointer; }
+.thing span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thing svg { width: 30px; height: 30px; flex: none; }
+.thing-del { flex: none; color: var(--muted); }
+.thing-del:hover { color: var(--danger); }
+.things-add { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.thing-add { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 6px 2px 5px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 11px; line-height: 1.2; cursor: pointer; }
+.thing-add:hover { border-color: var(--accent); background: var(--accent-soft); }
+.thing-add svg { width: 40px; height: 40px; }
+.things-more { margin: 10px 0; }
+.things-more summary { cursor: pointer; padding: 4px 0; }
+.things-more .things-add { margin-top: 6px; }
