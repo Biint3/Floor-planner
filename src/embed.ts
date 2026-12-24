@@ -4,6 +4,7 @@
 // with postMessage, and only to the analyzer's own sites, so the analyzer can find the design of a flat
 // by its address. The hash is never sent to a server.
 
+import { clean } from './clean';
 import { polyArea, type Project } from './model';
 import { renoBudget } from './reno';
 import { sunlight } from './sun';
@@ -68,7 +69,7 @@ export function askShared(take: (d: SharedDesigns) => void) {
   addEventListener('message', (e: MessageEvent) => {
     const d = e.data as { source?: string; kind?: string; projects?: unknown; items?: unknown; bikes?: unknown } | null;
     if (e.origin !== o || e.source !== parent || d?.source !== 'apartment-analyzer' || d.kind !== 'designs') return;
-    take({ projects: list(d.projects).filter((p): p is Project => Array.isArray((p as Project | null)?.floors)), items: list(d.items), bikes: list(d.bikes) });
+    take({ projects: list(clean(d.projects)).filter((p): p is Project => Array.isArray((p as Project | null)?.floors)), items: list(d.items), bikes: list(d.bikes) });
   });
   parent.postMessage({ source: 'floor-planner', kind: 'ready' }, o);
 }

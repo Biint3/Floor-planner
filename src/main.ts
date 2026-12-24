@@ -32,6 +32,8 @@ import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, s
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
+import { refreshShareWindow, takeInvitedHash, tellInvites } from './share-ui';
+import { invites, lookNow } from './shares';
 import { askShared, EMBED, SHARED, tellParent } from './embed';
 import { caseUrl, isAddress } from './flat';
 import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
@@ -1535,6 +1537,7 @@ let threeTimer = 0;
 function syncAll(reason: string) {
   const ui = store.ui;
   const p = store.project;
+  if (reason === 'open') lookNow();
   if (/^(init|open|meta|projects|sync|undo|redo|import)$/.test(reason)) { renderVariants(); renderFlatLink(); refreshCases(); }
   if (document.activeElement !== titleInput) { titleInput.value = caseTitle(); sizeTitle(); }
   const s = projectStats(p);
@@ -1597,11 +1600,33 @@ function syncAll(reason: string) {
   placeItemBar();
 }
 
+// While something is dragged, typed or previewed, changes from others wait: they would replace what it works on.
+let pressed = false, touched = 0;
+for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'input'] as const) addEventListener(t, (e) => {
+  touched = Date.now();
+  if (e.type.startsWith('pointer')) pressed = e.type === 'pointerdown';
+}, true);
+addEventListener('blur', () => { pressed = false; });
+const holding = () => {
+  if (pressed || plan.dragging || designerOpen()) return true;
+  const el = document.activeElement;
+  if (!el?.matches('.side input:not([type=checkbox]), .side select, .side textarea, .title, .vedit')) return false;
+  const typed = el instanceof HTMLInputElement && el.value !== el.defaultValue && !el.matches('.title'); // not taken over yet
+  return Date.now() - touched < (typed ? 60000 : 8000);
+};
+function sharesChanged() {
+  renderVariants(); refreshCases(); refreshShareWindow(); tellInvites();
+  $('.projects-btn').classList.toggle('news', invites().length > 0);
+}
+
 initCases({
   bar: $('.variants'),
   fit: () => plan.requestFit(),
   newCase,
   importPlan: () => void openImportWizard(() => plan.requestFit()),
+  account: () => ({ configured: !!sync?.state.configured, email: sync?.state.email ?? null }),
+  signIn: () => $('.sync-host .syncx-btn').click(),
+  sync: async () => { await sync?.sync(); return !!sync?.state.email && !sync.state.error; },
   where: () => (sync?.state.email ? `Synced to ${sync.state.email}: the same on every device where you sign in.`
     : `Stored in this browser. ${sync?.state.configured ? 'Sign in with your email (top right) to keep your cases on every device, or use' : 'Use'} “Save plan file” in the menu to back one up.`),
 });
@@ -1616,13 +1641,13 @@ void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
 const sync = SHARED ? null : EMBED
   ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
-  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); });
+  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); }, { hold: holding, shares: sharesChanged });
 // the open project was deleted in another tab or on another device: say so, once
 let told = '';
 function tellDeleted() {
   if (!store.deletedElsewhere || told === store.project.id) return;
   told = store.project.id;
-  toast(`“${store.project.name}” was deleted on another device or in another tab. It is only kept if you change it here.`, 8000);
+  toast(`“${store.project.name}” is no longer in your cases: it was deleted, or is not shared with you any more. It is only kept if you change it here.`, 8000);
 }
 if (!EMBED) {
   // several tabs share this browser's storage: take over what another one saves (or a sync there brings in)
@@ -1690,6 +1715,11 @@ function takeHash() {
 }
 addEventListener('hashchange', takeHash);
 takeHash();
+if (!EMBED) {
+  sharesChanged();
+  void sync?.ready.then(takeInvitedHash);
+  addEventListener('hashchange', takeInvitedHash);
+}
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
 (window as unknown as { fp: unknown }).fp = { store, plan, spritesIdle, pbrReady, get three() { return three; } };

@@ -16,6 +16,12 @@
 // one. Optional secret ALLOWED_EMAILS: a comma-separated list of the only emails that may sign in.
 // Optional secrets IMPORT_TOKEN and IMPORT_EMAIL: a request with "Authorization: Bearer <IMPORT_TOKEN>"
 // acts as IMPORT_EMAIL without a code, so scripts (scripts/add-to-account.*) can add to that account.
+// An app may pass `ext` to handleSync to let accounts share documents (the Floor planner's worker/share.js):
+//   invited(db, email, env) -> bool   may sign in although ALLOWED_EMAILS doesn't list it
+//   list(db, email, rows)   -> rows   the documents this account sees
+//   route(db, email, k, method, body) -> { cur, to, target, body, after(u) }   where a document is kept: `cur` is the row the
+//                                     account sees, `to` the account that holds it, `target` that account's row,
+//                                     `after(u)` more statements for the same transaction as the write
 // Without SYNC_DB or a way to send, /api/auth/me answers { configured: false } and the app keeps
 // working in the browser only.
 
@@ -29,19 +35,19 @@ const MAX_DOC = 20 * 1024 * 1024;
 const CHUNK = 1000 * 1000; // D1 caps a value at 2 MB
 const KEY_RE = /^[\w.:@-]{1,200}$/;
 
-const json = (status, body, headers = {}) =>
+export const json = (status, body, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
-const fail = (status, error) => json(status, { error });
+export const fail = (status, error) => json(status, { error });
 
 const enc = new TextEncoder();
 async function sha256(s) {
   const d = await crypto.subtle.digest('SHA-256', enc.encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randomCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
-const normEmail = (e) => String(e || '').trim().toLowerCase();
-const validEmail = (e) => e.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+export const normEmail = (e) => String(e || '').trim().toLowerCase();
+export const validEmail = (e) => e.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 let ready = null;
 export function schema(db) {
@@ -85,13 +91,13 @@ export async function who(request, db, env) {
   return row && row.exp > Date.now() ? row.email : null;
 }
 
-function allowed(env, email) {
+export function allowed(env, email) {
   const list = String(env.ALLOWED_EMAILS || '').split(',').map(normEmail).filter(Boolean);
   return !list.length || list.includes(email);
 }
 
 /** Counts one more use of `id` in the current hour; false when that makes more than `max`. */
-async function underLimit(db, id, max, now) {
+export async function underLimit(db, id, max, now) {
   const row = await db.prepare('SELECT n, since FROM limits WHERE id = ?').bind(id).first();
   const fresh = !row || now - row.since > 3600 * 1000;
   const n = fresh ? 1 : row.n + 1;
@@ -99,17 +105,15 @@ async function underLimit(db, id, max, now) {
   return n <= max;
 }
 
-const canSend = (env) => !!(env.MAIL_FROM && (env.RESEND_API_KEY || env.EMAIL));
+export const canSend = (env) => !!(env.MAIL_FROM && (env.RESEND_API_KEY || env.EMAIL));
 
-async function sendCode(env, email, code, origin) {
+export async function sendMail(env, to, subject, text) {
   const app = env.APP_NAME || 'the app';
-  const subject = `${code} is your sign-in code for ${app}`;
-  const text = `Your sign-in code for ${app} is ${code}\n\nType it in the sign-in box at ${origin}. It works for 10 minutes.\nIf you didn't ask for it, ignore this email.`;
   if (env.RESEND_API_KEY) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [email], subject, text }),
+      body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [to], subject, text }),
     });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
@@ -119,11 +123,51 @@ async function sendCode(env, email, code, origin) {
     }
     return;
   }
-  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: app }, to: email, subject, text });
+  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: app }, to, subject, text });
+}
+
+function sendCode(env, email, code, origin) {
+  const app = env.APP_NAME || 'the app';
+  return sendMail(env, email, `${code} is your sign-in code for ${app}`,
+    `Your sign-in code for ${app} is ${code}\n\nType it in the sign-in box at ${origin}. It works for 10 minutes.\nIf you didn't ask for it, ignore this email.`);
+}
+
+/** Only the app's own pages may call a changing endpoint (the session cookie is SameSite=Strict too). */
+export function foreign(request) {
+  if (request.method === 'GET') return false;
+  const origin = request.headers.get('origin'), site = request.headers.get('sec-fetch-site');
+  return !!((origin && origin !== new URL(request.url).origin) || (site && site !== 'same-origin'));
+}
+
+export const docRow = (db, email, k) => db.prepare('SELECT u, del, size, chunks FROM docs WHERE email = ? AND k = ?').bind(email, k).first();
+
+export async function readDoc(db, email, k) {
+  const { results } = await db.prepare('SELECT data FROM chunks WHERE email = ? AND k = ? ORDER BY i').bind(email, k).all();
+  const parts = results.map((r) => new Uint8Array(r.data));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+/** The statements that store a document (`body` null: delete it) over `cur`, the row read before. When it changed
+ *  since, none of them does anything and the first reports no change. */
+export function writeDoc(db, email, k, cur, u, body) {
+  const size = body ? body.length : 0, n = body ? Math.max(1, Math.ceil(size / CHUNK)) : 0, del = body ? 0 : 1;
+  const mine = 'EXISTS (SELECT 1 FROM docs WHERE email = ? AND k = ? AND u = ? AND size = ?)';
+  const out = [
+    cur ? db.prepare('UPDATE docs SET u = ?, del = ?, size = ?, chunks = ? WHERE email = ? AND k = ? AND u = ?').bind(u, del, size, n, email, k, cur.u)
+      : db.prepare('INSERT OR IGNORE INTO docs (email, k, u, del, size, chunks) VALUES (?, ?, ?, ?, ?, ?)').bind(email, k, u, del, size, n),
+    db.prepare(`DELETE FROM chunks WHERE email = ? AND k = ? AND ${mine}`).bind(email, k, email, k, u, size),
+  ];
+  for (let i = 0; i < n; i++) {
+    out.push(db.prepare(`INSERT OR IGNORE INTO chunks (email, k, i, data) SELECT ?, ?, ?, ? WHERE ${mine}`).bind(email, k, i, body.slice(i * CHUNK, (i + 1) * CHUNK).buffer, email, k, u, size));
+  }
+  return out;
 }
 
 /** Handles /api/auth/* and /api/sync*; returns null for any other path. */
-export async function handleSync(request, env) {
+export async function handleSync(request, env, ext = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^.*?(\/api\/(auth|sync)\b)/, '$1');
   if (!/^\/api\/(auth|sync)\b/.test(path)) return null;
@@ -133,13 +177,7 @@ export async function handleSync(request, env) {
   if (path === '/api/auth/me' && !configured) return json(200, { configured: false, email: null });
   if (!configured) return fail(503, 'Sync is not set up on this server yet.');
 
-  // Only the app's own pages may call this (the session cookie is SameSite=Strict too).
-  if (request.method !== 'GET') {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== url.origin) return fail(403, 'Not allowed');
-    const site = request.headers.get('sec-fetch-site');
-    if (site && site !== 'same-origin') return fail(403, 'Not allowed');
-  }
+  if (foreign(request)) return fail(403, 'Not allowed');
 
   await schema(db);
   const now = Date.now();
@@ -150,7 +188,7 @@ export async function handleSync(request, env) {
     const { email: raw } = await request.json().catch(() => ({}));
     const email = normEmail(raw);
     if (!validEmail(email)) return fail(400, 'That doesn’t look like an email address.');
-    if (!allowed(env, email)) return fail(403, 'This email can’t sign in here.');
+    if (!allowed(env, email) && !(ext.invited && await ext.invited(db, email, env))) return fail(403, 'This email can’t sign in here.');
     const row = await db.prepare('SELECT sent, since FROM codes WHERE email = ?').bind(email).first();
     const fresh = !row || now - row.since > 3600 * 1000;
     const sent = fresh ? 1 : row.sent + 1;
@@ -205,44 +243,38 @@ export async function handleSync(request, env) {
 
   if (path === '/api/sync' && request.method === 'GET') {
     const { results } = await db.prepare('SELECT k, u, del, size FROM docs WHERE email = ?').bind(email).all();
-    return json(200, { email, docs: results.map((r) => ({ k: r.k, u: r.u, del: !!r.del, size: r.size })) });
+    const seen = ext.list ? await ext.list(db, email, results) : results;
+    return json(200, { email, docs: seen.map((r) => ({ k: r.k, u: r.u, del: !!r.del, size: r.size })) });
   }
 
   if (path === '/api/sync/doc') {
     const k = url.searchParams.get('k') || '';
     if (!KEY_RE.test(k)) return fail(400, 'Bad key');
-    const cur = await db.prepare('SELECT u, del, chunks FROM docs WHERE email = ? AND k = ?').bind(email, k).first();
+    let body = request.method === 'PUT' ? new Uint8Array(await request.arrayBuffer()) : null;
+    if (body && body.length > MAX_DOC) return fail(413, 'Too large to sync (max 20 MB)');
+    let cur, target, to = email, after = () => [];
+    if (ext.route) {
+      const r = await ext.route(db, email, k, request.method, body);
+      ({ cur, target, to, after } = r);
+      if (body) body = r.body;
+    } else cur = target = await docRow(db, email, k);
 
     if (request.method === 'GET') {
       if (!cur || cur.del) return fail(404, 'No such document');
-      const { results } = await db.prepare('SELECT data FROM chunks WHERE email = ? AND k = ? ORDER BY i').bind(email, k).all();
-      const parts = results.map((r) => new Uint8Array(r.data));
-      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-      let at = 0;
-      for (const p of parts) { out.set(p, at); at += p.length; }
-      return new Response(out, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-sync-u': String(cur.u) } });
+      return new Response(await readDoc(db, to, k), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-sync-u': String(cur.u) } });
     }
 
     if (request.method === 'PUT' || request.method === 'DELETE') {
       const base = url.searchParams.get('base');
       if (base !== null && cur && String(cur.u) !== base) return json(409, { error: 'Changed elsewhere', u: cur.u, del: !!cur.del });
-      if (base === null && cur && !cur.del && request.method === 'PUT' && url.searchParams.get('new') === '1') return json(409, { error: 'Exists', u: cur.u, del: false });
-      const u = Math.max(now, (cur ? cur.u : 0) + 1);
-      const stmts = [db.prepare('DELETE FROM chunks WHERE email = ? AND k = ?').bind(email, k)];
-      let size = 0, n = 0;
-      if (request.method === 'PUT') {
-        const body = new Uint8Array(await request.arrayBuffer());
-        if (body.length > MAX_DOC) return fail(413, 'Too large to sync (max 20 MB)');
-        const used = await db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM docs WHERE email = ? AND k != ?').bind(email, k).first();
-        if (used.n + body.length > MAX_ACCOUNT) return fail(413, 'Your account is full (200 MB). Delete some projects or photos.');
-        size = body.length;
-        for (let i = 0; i * CHUNK < body.length || i === 0; i++, n++) {
-          stmts.push(db.prepare('INSERT INTO chunks (email, k, i, data) VALUES (?, ?, ?, ?)').bind(email, k, i, body.slice(i * CHUNK, (i + 1) * CHUNK).buffer));
-        }
+      if (base === null && cur && !cur.del && body && url.searchParams.get('new') === '1') return json(409, { error: 'Exists', u: cur.u, del: false });
+      if (body) {
+        const used = await db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM docs WHERE email = ? AND k != ?').bind(to, k).first();
+        if (used.n + body.length > MAX_ACCOUNT) return fail(413, to === email ? 'Your account is full (200 MB). Delete some projects or photos.' : 'The account of the person who shares this case is full (200 MB).');
       }
-      stmts.push(db.prepare('INSERT OR REPLACE INTO docs (email, k, u, del, size, chunks) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(email, k, u, request.method === 'DELETE' ? 1 : 0, size, n));
-      await db.batch(stmts);
+      const u = Math.max(now, (cur ? cur.u : 0) + 1, (target ? target.u : 0) + 1);
+      const [first] = await db.batch([...writeDoc(db, to, k, target, u, body), ...after(u)]);
+      if (!first.meta.changes) return json(409, { error: 'Changed elsewhere' }); // someone else was a moment earlier
       return json(200, { u });
     }
   }

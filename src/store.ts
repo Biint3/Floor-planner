@@ -1,6 +1,7 @@
 import { cloneProject, emptyProject, type Floor, type Project } from './model';
 import { EMBED, embedId, SHARED } from './embed';
 import { caseKey } from './cases';
+import { mergePlans, thin } from './merge';
 import { sampleProject } from './sample';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
@@ -31,6 +32,9 @@ export interface UIState {
   interiorRoomId: string | null;
 }
 
+/** A plan to go back to, and how many of the changes from others it has. */
+interface Step { s: string; n: number }
+
 type Listener = (reason: string) => void;
 
 const LS_PROJECTS = 'fp.projects.v1';
@@ -43,8 +47,10 @@ export class Store {
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
     hour: 14, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
   };
-  private undoStack: string[] = [];
-  private redoStack: string[] = [];
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+  /** What came in from others while the project was open, before and after: undo steps from before that don't have it. */
+  private incoming: { from: Project; to: Project }[] = [];
   private listeners = new Set<Listener>();
   private saveTimer = 0;
   /** The open project has changes that are not in storage yet. */
@@ -76,7 +82,7 @@ export class Store {
     if (same) return;
     const fit = p.id !== this.project.id;
     this.project = p;
-    this.undoStack = []; this.redoStack = [];
+    this.forgetSteps();
     this.ui.selection = null;
     if (fit) this.ui.floorIndex = 0;
     else if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
@@ -98,7 +104,7 @@ export class Store {
 
   /** Snapshot before a mutation so it can be undone. */
   checkpoint() {
-    this.undoStack.push(JSON.stringify(this.project));
+    this.undoStack.push(this.step());
     if (this.undoStack.length > 120) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -124,16 +130,23 @@ export class Store {
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
 
-  /** An undo step without what files the design: its case's name is shared with the other variants. */
-  private back(s: string): Project {
+  private step(): Step { return { s: JSON.stringify(this.project), n: this.incoming.length }; }
+
+  /** An undo step without what files the design: its case's name is shared with the other variants. What others
+   *  changed since stays: undo only takes back what was done here. */
+  private back({ s, n }: Step): Project {
     const { name, variant, caseId } = this.project;
-    return { ...(JSON.parse(s) as Project), name, variant, caseId };
+    let p = JSON.parse(s) as Project;
+    for (const { from, to } of this.incoming.slice(n)) p = mergePlans(from, p, to);
+    return { ...p, name, variant, caseId };
   }
+
+  private forgetSteps() { this.undoStack = []; this.redoStack = []; this.incoming = []; }
 
   undo() {
     const s = this.undoStack.pop();
     if (!s) return;
-    this.redoStack.push(JSON.stringify(this.project));
+    this.redoStack.push(this.step());
     this.project = this.back(s);
     this.ui.selection = null;
     this.changed('undo');
@@ -142,7 +155,7 @@ export class Store {
   redo() {
     const s = this.redoStack.pop();
     if (!s) return;
-    this.undoStack.push(JSON.stringify(this.project));
+    this.undoStack.push(this.step());
     this.project = this.back(s);
     this.ui.selection = null;
     this.changed('redo');
@@ -216,7 +229,7 @@ export class Store {
     const stored = this.listProjects().find((x) => x.id === p.id);
     const floor = this.floor.name;
     this.project = stored ?? cloneProject(p);
-    this.undoStack = []; this.redoStack = [];
+    this.forgetSteps();
     this.ui.floorIndex = sameFloor ? Math.max(0, this.project.floors.findIndex((f) => f.name === floor)) : 0;
     this.ui.selection = null; this.ui.interiorRoomId = null;
     if (!stored) { this.known = false; this.changed('open'); return true; }
@@ -226,9 +239,14 @@ export class Store {
     return true;
   }
 
+  /** Something is being dragged, typed or previewed: the open project must not be replaced right now. */
+  hold: () => boolean = () => false;
+  private reloadTimer = 0;
+
   /** Another tab changed the stored projects: show its version of the open one, unless this tab has changes. */
   reloadStored() {
     if (this.readOnly) return;
+    if (this.hold()) { clearTimeout(this.reloadTimer); this.reloadTimer = window.setTimeout(() => this.reloadStored(), 500); return; }
     const p = this.listProjects().find((x) => x.id === this.project.id);
     if (!p || this.dirty || p.updated === this.savedAt) { this.emit('projects'); return; }
     this.replaceOpen(p);
@@ -237,10 +255,18 @@ export class Store {
 
   private replaceOpen(p: Project) {
     clearTimeout(this.saveTimer);
+    const floor = this.floor.id, sel = this.ui.selection;
+    if (this.undoStack.length || this.redoStack.length) {
+      this.incoming.push({ from: thin(this.project), to: thin(p) });
+      if (this.incoming.length > 300) this.forgetSteps();
+    }
     this.project = p;
-    this.undoStack = []; this.redoStack = [];
-    this.ui.selection = null;
-    if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
+    // stay on the same floor, with the same thing selected, if they are still there
+    this.ui.floorIndex = Math.max(0, p.floors.findIndex((f) => f.id === floor));
+    if (sel) {
+      const f = this.floor, list = { wall: f.walls, opening: f.openings, room: f.rooms, furniture: f.furniture }[sel.type];
+      if (!(list as { id: string }[]).some((x) => x.id === sel.id)) this.ui.selection = null;
+    }
     this.inStorage(p);
   }
 
@@ -284,7 +310,7 @@ export class Store {
 
   // ------------------------------------------------------------ sync (sync.ts)
 
-  /** Store a project that came from another device; the open one is replaced in place (its undo history is dropped). */
+  /** Store a project that came from another device; the open one is replaced in place. */
   putProject(p: Project) {
     if (p.id === this.project.id && this.dirty) throw new Error('Your latest changes could not be saved: this browser’s storage is full.');
     const all = this.listProjects();

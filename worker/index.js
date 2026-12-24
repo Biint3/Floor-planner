@@ -1,16 +1,17 @@
 // Cloudflare Worker: /api/fetch is the fetch proxy, /api/auth and /api/sync are email sign-in and sync
-// (sync.js); everything else is the static app (dist/).
+// (sync.js), /api/share is cases shared between accounts (share.js); everything else is the static app (dist/).
 import { handleProxy } from './proxy.js';
 import { handleSync } from './sync.js';
+import { handleShare, sharing } from './share.js';
 
 export default {
   /** @param {Request} request @param {any} env */
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.endsWith('/api/fetch')) return handleProxy(request);
-    if (/\/api\/(auth|sync)\b/.test(url.pathname)) {
+    if (/\/api\/(auth|sync|share)\b/.test(url.pathname)) {
       try {
-        const r = await handleSync(request, env);
+        const r = (await handleShare(request, env)) ?? (await handleSync(request, env, sharing));
         if (r) return r;
       } catch (e) {
         console.error('sync error', e);

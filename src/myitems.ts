@@ -28,7 +28,9 @@ const KEY = 'fp.myItems';
 let items: MyItem[] = [];
 
 export const myItems = () => items;
-export const myItem = (kind: string) => items.find((i) => i.kind === kind);
+/** Other people's items in the plans of a shared case: drawn, but not in the catalogue. */
+let foreign: MyItem[] = [];
+export const myItem = (kind: string) => items.find((i) => i.kind === kind) ?? foreign.find((i) => i.kind === kind);
 export const isMyItem = (kind: string) => kind.startsWith('c-');
 
 function toDef(i: MyItem): FurnitureDef {
@@ -38,7 +40,15 @@ function toDef(i: MyItem): FurnitureDef {
 function register() {
   for (let k = CATALOG.length - 1; k >= 0; k--) if (isMyItem(CATALOG[k].kind)) CATALOG.splice(k, 1);
   for (const k of Object.keys(DEF)) if (isMyItem(k)) delete DEF[k];
+  for (const i of foreign) DEF[i.kind] = toDef(i);
   for (const i of items) { const d = toDef(i); CATALOG.push(d); DEF[i.kind] = d; }
+}
+/** True when that changed something. */
+export function showForeignItems(list: MyItem[]): boolean {
+  if (JSON.stringify(list) === JSON.stringify(foreign)) return false;
+  foreign = list;
+  register();
+  return true;
 }
 
 /** Show these items without storing them (a shared list, embed.ts). */

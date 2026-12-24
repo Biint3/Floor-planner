@@ -183,6 +183,8 @@ export interface Project {
   variant?: string;
   /** When the design was made (ms), to keep a case's variants in order. */
   created?: number;
+  /** In a shared case: the My items and My bikes it uses, so that they can be drawn for everybody in it. */
+  own?: { items: import('./myitems').MyItem[]; bikes: import('./bikes').MyBike[] };
   updated: number;
 }
 

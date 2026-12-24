@@ -177,11 +177,21 @@ The Worker (`worker/index.js`) serves the built app and one small endpoint, `/ap
 
 The D1 database (`SYNC_DB`) is created by the first deploy and its tables on first use. Until steps 1–2 are done the app works as before; asking for a code shows why it could not be sent.
 
-The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, the same file as in the Apartment analyzer) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
+The Worker's `/api/auth/*` and `/api/sync*` endpoints (`worker/sync.js`, meant to be the same file as in the Apartment analyzer; sharing hooks into it through `ext`) handle the sign-in codes, an HttpOnly session cookie (180 days) and per-email documents. `npm run dev` has no sync; `npm run build && npx wrangler dev` runs it locally with a local database, printing the codes instead of emailing them.
 
 ### How cases are stored
 
 Each variant is a project of its own, in storage and in sync (`project:<id>`), so older versions of the app and the Apartment analyzer keep working with them (`src/cases.ts`). All variants of a case have the case's name as their `name`; `variant` is the label, and `caseId` is the id of the case's first design (which has none itself). Designs named after the same flat's address are one case without a `caseId` too. Folders are one small document beside the projects (`src/folders.ts`, synced as `cases`), so filing a case does not count as an edit of its plans.
+
+### Shared cases
+
+*Share* (beside the variants, or ⋯ on a case) invites someone by email. They sign in with that address, join under *My cases*, and the case with all its variants is in both accounts. Everyone in it can edit; only the owner can invite and remove people. Others' changes show within seconds while the case is open, and the faces on the button show who is in it right now.
+
+- **One copy** (`worker/share.js`): a shared case stays in the owner's account. `/api/sync` shows it to the people who joined and sends what they save to that copy. A new variant of the case (same `caseId`) is shared by itself. A project the owner moves to another case is not shared any more. Someone who is removed or leaves gets the projects as deleted.
+- **Changes at the same time** (`src/merge.ts`) are merged per wall, opening, room and piece of furniture, value by value, against the version both started from (kept in the browser as `fp.base.<id>`). When two people change the same value, the one saved last stays. Undo only takes back your own changes.
+- **My items and My bikes** used in a shared plan travel inside it (`own`), so everybody sees them. Imported `.glb` files do not: the others see the built-in shape.
+- What other people write is cleaned of markup (`src/clean.js`), in the Worker and in the app.
+- The app asks the server every few seconds while a shared case is open (`src/shares.ts`), and about once a minute otherwise.
 
 ### Adding projects from a script
 
@@ -193,7 +203,7 @@ Each variant is a project of its own, in storage and in sync (`project:<id>`), s
 npm install
 npm run dev        # http://localhost:5173 (copies the OCR engine into public/ocr first)
 npm run build      # typecheck + production build into dist/
-npm test           # saving and syncing: two tabs, two devices
+npm test           # saving, syncing and sharing, and the plan's geometry
 npm run preview
 ```
 
