@@ -1153,14 +1153,15 @@ export class ThreeView {
         if (click) { const p = this.paintAt(e.clientX, e.clientY); paintClick(p.face, p.room); }
         return;
       }
-      if (d) {
+      if (d && !d.moved) this.drag = null; // held but not moved: a click, which may be about something that stands on it
+      if (d?.moved) {
         this.drag = null;
-        if (d.moved) this.invalidate(true);
+        this.invalidate(true);
         const to = d.g.userData.to as { x: number; y: number; rot: number; z?: number; w?: number; d?: number } | undefined;
-        if (d.moved && d.chairs) {
+        if (d.chairs) {
           const gap = +d.chairs.gap.toFixed(2);
           store.mutate(() => { const fu = store.floor.furniture.find((x) => x.id === d.id); if (fu) fu.chairGap = gap; });
-        } else if (d.moved && to) {
+        } else if (to) {
           store.mutate(() => {
             const fu = store.floor.furniture.find((x) => x.id === d.id);
             if (fu) {
