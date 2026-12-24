@@ -11,6 +11,8 @@ export interface ShopItem extends FurnitureDef {
   url: string;
   /** Other sizes the shop sells it in, each with its own page; w and d are the standard one. */
   sizes?: { w: number; d: number; url: string }[];
+  /** An extendable piece: every position it can stand in, from closed to fully extended (w and d are the closed one). */
+  positions?: { name: string; w: number; d: number }[];
   /** Finish as the shop names it. */
   finish: string;
   /** Anything worth knowing about the size, such as an adjustable height. */
@@ -25,6 +27,10 @@ export interface ShopItem extends FurnitureDef {
 
 /** Depth of the white plug-in module along the back of a MITTZON desk (its table top is the rest). */
 export const MITTZON_MODULE = 0.12;
+
+/** An extension leaf of the Lewis table, and how many are in at this size. */
+export const LEWIS_LEAF = 0.4;
+export const lewisLeaves = (w: number, d: number) => Math.round(Math.max(0, w - d) / LEWIS_LEAF);
 
 export const SHOP_ITEMS: ShopItem[] = [
   {
@@ -63,12 +69,27 @@ export const SHOP_ITEMS: ShopItem[] = [
       return `<g transform="scale(${w / 0.68} ${d / 0.68})">${s}</g>`;
     },
   },
+  {
+    kind: 's-nimara-lewis-table-round-100-oak', shop: 'Nimara', label: 'Lewis extendable table', da: 'Rundt spisebord med udtræk', finish: 'Oak veneer',
+    url: 'https://nimara.dk/products/lewis-lamel-rundt-spisebord-i-egefiner-med-udtraek-og-2-plader-oe100',
+    positions: [{ name: 'Closed', w: 1, d: 1 }, { name: 'One leaf', w: 1.4, d: 1 }, { name: 'Two leaves', w: 1.8, d: 1 }],
+    w: 1, d: 1, h: 0.75, cat: 'From shops', like: 'dining-round', color: '#d3a06a',
+    note: 'Both leaves come with it. Chairs are separate.',
+    symbol: (w, d) => {
+      // two half rounds with the leaves between them
+      const rx = Math.min(w, d) / 2, ry = d / 2, e = w / 2 - rx, n = lewisLeaves(w, d);
+      const outline = (i: number) => `M${-e} ${-ry + i}H${e}A${rx - i} ${ry - i} 0 0 1 ${e} ${ry - i}H${-e}A${rx - i} ${ry - i} 0 0 1 ${-e} ${-ry + i}Z`;
+      let s = `<path d="${outline(0)}" class="m-wood"/><path d="${outline(0.02)}" class="m-wood-l"/>`;
+      for (let i = 0; i <= n; i++) { const x = n ? -e + (2 * e * i) / n : 0; s += `<line x1="${x}" y1="${-ry}" x2="${x}" y2="${ry}"/>`; }
+      return s;
+    },
+  },
 ];
 
 const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
 export const shopItem = (kind: string) => BY_KIND.get(kind);
-/** The size of the product that a placed piece has, with its page; undefined when it is not sold in that size. */
-export const soldSize = (item: ShopItem, w: number, d: number) =>
-  [item, ...(item.sizes ?? [])].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
+/** The size (or position) of the product that a placed piece has, with its page; undefined when it does not come in that size. */
+export const soldSize = (item: ShopItem, w: number, d: number): { w: number; d: number; url: string } | undefined =>
+  [item, ...(item.sizes ?? []), ...(item.positions ?? []).map((p) => ({ ...p, url: item.url }))].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
 /** The built-in piece an item counts as: a shop's desk is a desk. */
 export const baseKind = (kind: string) => BY_KIND.get(kind)?.like ?? kind;
