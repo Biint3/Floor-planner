@@ -119,6 +119,39 @@ export class OpeningMove {
   }
 }
 
+/** One end of a door or window being dragged along the wall to change its width; the other end stays where it is. */
+export class OpeningResize {
+  readonly before: number;
+  private readonly w: Wall;
+  private readonly L: number;
+  /** The end that stays (m along the wall), and the least and most width from there. */
+  private readonly fixed: number;
+  private readonly min: number;
+  private readonly max: number;
+  /** From the pointer to the dragged end, so it doesn't jump when picked up. */
+  private readonly grab: number;
+
+  constructor(f: Floor, private o: Opening, private end: 'a' | 'b', p: Pt) {
+    const w = this.w = f.walls.find((x) => x.id === o.wallId)!, L = this.L = wallLen(w), k = end === 'b' ? 1 : -1;
+    const c = o.t * L, moving = c + (k * o.width) / 2, t = typeOf(o.kind);
+    this.before = o.width;
+    this.fixed = c - (k * o.width) / 2;
+    // up to the corner or the next opening; an imported one that already reaches further keeps its width
+    const span = freeSpans(f, w, o).find(([s, e]) => c >= s && c <= e);
+    const free = !span ? 0 : end === 'b' ? span[1] - this.fixed : this.fixed - span[0];
+    this.min = Math.min(t.min, o.width);
+    this.max = Math.max(o.width, Math.min(t.max, free));
+    this.grab = moving - projectOnSegment(p, w.a, w.b).t * L;
+  }
+
+  to(p: Pt, step: number) {
+    const { o, L, fixed } = this, k = this.end === 'b' ? 1 : -1;
+    const d = wallDir(this.w), u = (p.x - this.w.a.x) * d.x + (p.y - this.w.a.y) * d.y + this.grab;
+    o.width = +Math.max(this.min, Math.min(this.max, snap((u - fixed) * k, step))).toFixed(3);
+    o.t = (fixed + (k * o.width) / 2) / L;
+  }
+}
+
 /** A new door or window on a wall at a point, narrower when the wall is short; null when there is no space. */
 export function newOpening(f: Floor, w: Wall, p: Pt, kind: 'door' | 'window', id: string): Opening | null {
   const L = wallLen(w), u = projectOnSegment(p, w.a, w.b).t * L;
