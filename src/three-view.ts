@@ -1360,7 +1360,12 @@ const PLASTER = 0.887;
 const paints = new Map<string, THREE.MeshStandardMaterial>();
 function paintMat(color: string) {
   const f = finishOf(color);
-  if (f) return texMat('wall-' + f.id, null, f.rough, f.tex, f.color);
+  if (f) {
+    let m = texMats.get('wall-' + f.id);
+    // the colour only stands in until the photo has loaded: the photo has its own
+    if (!m) texMats.set('wall-' + f.id, m = applyPbr(new THREE.MeshStandardMaterial({ color: f.color, roughness: f.rough }), f.tex));
+    return m;
+  }
   let m = paints.get(color);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });

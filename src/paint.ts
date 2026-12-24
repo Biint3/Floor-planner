@@ -23,6 +23,7 @@ export const FINISHES: WallFinish[] = [
   { id: 'tile-slate', label: 'Slate tiles', da: 'Skiferfliser', color: '#58544e', tex: 'wall-slate', rough: 0.5, sample: 1 },
   { id: 'tile-terracotta', label: 'Terracotta tiles', da: 'Terrakottafliser', color: '#bd9067', tex: 'terracotta', rough: 0.6, sample: 0.4 },
   { id: 'brick', label: 'Brick', da: 'Mursten', color: '#b0664a', tex: 'brick-red', rough: 0.95, sample: 0.6 },
+  { id: 'brick-light', label: 'Light brick', da: 'Lyse mursten', color: '#b08f6e', tex: 'brick-yellow', rough: 0.95, sample: 0.6 },
   { id: 'limewash', label: 'Limewash', da: 'Kalkmaling', color: '#cdbdab', tex: 'limewash', rough: 0.93, sample: 2 },
   { id: 'wallpaper', label: 'Textured wallpaper', da: 'Strukturtapet', color: '#e9dfd2', tex: 'wallpaper', rough: 0.93, sample: 0.4 },
   { id: 'slats', label: 'Wood slats', da: 'Trælameller', color: '#8d7050', tex: 'slats', rough: 0.7, sample: 0.3 },
