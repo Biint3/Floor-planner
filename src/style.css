@@ -1077,3 +1077,10 @@ body.embed .variants, body.embed .case-link { display: none; }
 .live-sel { pointer-events: none; }
 .live-sel > * { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .live-sel > line { stroke-width: 6; stroke-opacity: .65; }
+
+/* where the home stands */
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.places button { padding: 0 0 5px; border: 1px solid var(--line, #d9d5cc); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 11px; line-height: 1.2; overflow: hidden; cursor: pointer; }
+.places svg { display: block; width: 100%; height: auto; margin-bottom: 4px; }
+.places button.on { border-color: #2f6fed; box-shadow: 0 0 0 1px #2f6fed; }
+.places button:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }

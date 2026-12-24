@@ -49,6 +49,8 @@ import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
 import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, renderVariants } from './cases-ui';
 import { icon } from './icons';
 import { ask, askName, confirmBox } from './dialogs';
+import { bindLocationPanel, locationPanel } from './location-ui';
+import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
 
@@ -1326,6 +1328,7 @@ function renderViewPanel(): string {
       <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${p.roofPitch}"></label>
     </div>
+    ${p.roof === 'flat' ? '' : `<label class="field"><span>Roof covering</span><select class="roof-cover">${ROOF_COVERS.map((c) => `<option value="${c.id}" ${roofOf(p) === c ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>`}
   </div>`;
   const light = `<div class="panel light-panel">
     <h4>${icon('sun')} Daylight <span class="hour-label">${hourText(h)}</span></h4>
@@ -1342,14 +1345,16 @@ function renderViewPanel(): string {
     <h4>${icon('paint')} Wall paint</h4>
     <div class="btn-row"><button class="btn small paint-walls${painting ? ' on' : ''}" aria-pressed="${painting}">${painting ? 'Stop painting' : 'Paint walls…'}</button></div>
   </div>`;
-  if (view === 'exterior') return exterior + light + camera;
+  if (view === 'exterior') return locationPanel() + exterior + light + camera;
   if (view === '3d') return house + paint + light + camera;
-  return paint + light + camera;
+  return paint + light + locationPanel() + camera;
 }
 
 function bindViewPanel(side: HTMLElement) {
+  bindLocationPanel(side);
   side.querySelector<HTMLSelectElement>('.facade')?.addEventListener('change', (e) => store.mutate((p) => { p.facade = (e.target as HTMLSelectElement).value as Facade; }));
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
+  side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); }));
   side.querySelector<HTMLButtonElement>('.paint-walls')?.addEventListener('click', () => { if (store.ui.tool === 'paint') store.setUI({ tool: 'select' }, 'tool'); else startPainting(false); });
   const hour = side.querySelector<HTMLInputElement>('.hour')!;
