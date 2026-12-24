@@ -2,6 +2,7 @@
 // the "back" of each piece is at y = -d/2 (the side that goes against a wall).
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
+import { homeSymbol, HOMEWARE, isHomeware } from './homeware';
 import type { BikeMount, Furniture } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { SHOP_ITEMS, shopItem } from './shops';
@@ -11,7 +12,7 @@ import { robeSymbol } from './robeshape';
 import { sofaShape, sofaSymbol } from './sofashape';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Structure' | 'Other' | 'My items' | 'From shops';
+  | 'Living' | 'Lighting' | 'Decor' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Structure' | 'Other' | 'My items' | 'From shops';
 
 export interface FurnitureDef {
   kind: string;
@@ -26,7 +27,7 @@ export interface FurnitureDef {
   wall?: boolean;
   /** Stands on the floor with its back to a wall: placed or dragged near one, it turns to it and goes against it. */
   against?: boolean;
-  /** Hangs from the ceiling. */
+  /** Hangs from the ceiling; without a `z` it sits against it. */
   ceiling?: boolean;
   /** Default height of the underside above the floor (wall items). */
   z?: number;
@@ -69,6 +70,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'dishwasher', label: 'Dishwasher', da: 'Opvaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Kitchen' },
   { kind: 'stool', label: 'Bar stool', da: 'Barstol', w: 0.4, d: 0.4, h: 0.7, cat: 'Kitchen' },
   ...UNITS,
+  ...HOMEWARE,
   { kind: 'bed-double', label: 'Double bed', da: 'Dobbeltseng', w: 1.6, d: 2.0, h: 0.55, cat: 'Bedroom' },
   { kind: 'bed-single', label: 'Single bed', da: 'Enkeltseng', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
   { kind: 'bunk-bed', label: 'Bunk bed', da: 'Køjeseng', w: 0.98, d: 2.08, h: 1.6, cat: 'Bedroom' },
@@ -120,7 +122,7 @@ const KIND_COLOR: Record<string, string> = {
   'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
-  Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', 'Kitchen units': '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
+  Living: '#e7dccd', Lighting: '#f1e7d5', Decor: '#d9cdb8', Dining: '#c89a64', Kitchen: '#f1efea', 'Kitchen units': '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
   'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Structure: '#c69a66', Other: '#e3ddd3', 'My items': '#d9cbb5', 'From shops': '#e7dccd',
 };
 /** Colour presets offered in the properties panel. */
@@ -206,6 +208,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   if (shop) return shop.symbol(w, d);
   if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
+  if (isHomeware(kind)) return homeSymbol(kind, w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;
     return like && DEF[like] && !isMyItem(like) ? symbol2D(like, w, d).replace(/\bm-(?:cab|wood-l|wood-d|wood|appl)\b/g, 'm-c') : myItemSymbol(kind, w, d);

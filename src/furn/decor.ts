@@ -3,9 +3,13 @@
 import * as THREE from 'three';
 import { skin,
   own,  accentOr, add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, clay, disc, drapeGeo, fabric, glass, glow, leafGeo, leafMat, loft, metal, paint,
-  merge, noise, picture, pillowGeo, plastic, rng, rod, shade, stalk, stoneware, sub, surfaceGeo, thrown, tint, tubeGeo, turned, turnedGeo, vesselGeo, type Mat, type Parent,
+  merge, noise, picture, plastic, rng, rod, shade, stalk, stoneware, sub, surfaceGeo, thrown, tint, tubeGeo, turned, turnedGeo, vesselGeo, type Mat, type Parent,
 } from './kit';
+import { cushionGeo } from './cloth';
 import { fruitHeap } from './food';
+
+/** Off while a piece is built that is shown empty (`bare`): tables and shelves then come without these things. */
+export const STYLING = { on: true };
 
 const SPINES = ['#a8483b', '#2f4a62', '#cfa95a', '#e4dccb', '#4d6b52', '#74525f', '#c98058', '#2a2c30', '#bdb4a2', '#7f97a3', '#eeeae0', '#8f332e', '#4c5862', '#d8c8aa'];
 const TITLES = ['Small Houses', 'NORTH SEA', 'A Year in Bread', 'Stoneware', 'Moss & Fern', 'The Long Shore', 'Colour', 'FORM', 'Winter Table', 'Atlas of Rain', 'Light', 'Harbours', 'ARKITEKTUR', 'Gardens'];
@@ -61,6 +65,7 @@ export function book(g: Parent, t: number, h: number, d: number, i: number, x: n
 }
 /** A row of books along x from x0 to x1, with a gap or a leaning one here and there. */
 export function books(g: Parent, x0: number, x1: number, y: number, z: number, maxH: number, d: number, seed: number) {
+  if (!STYLING.on) return;
   const r = rng(seed);
   let x = x0, i = Math.floor(r() * 14);
   while (x < x1 - 0.03) {
@@ -73,6 +78,7 @@ export function books(g: Parent, x0: number, x1: number, y: number, z: number, m
 }
 /** Books lying flat, one on the other. */
 export function stack(g: Parent, x: number, y: number, z: number, n = 3, seed = 1, w = 0.24, d = 0.17) {
+  if (!STYLING.on) return y;
   const r = rng(seed);
   for (let i = 0; i < n; i++) {
     const t = 0.014 + r() * 0.018, k = 1 - i * 0.08, b = sub(g, x, y, z, (r() - 0.5) * 0.4);
@@ -84,6 +90,7 @@ export function stack(g: Parent, x: number, y: number, z: number, n = 3, seed = 
 
 /** A vase; one of glass is filled with water. */
 export function vase(g: Parent, x: number, y: number, z: number, h: number, m: Mat = ceramic(), k = 1) {
+  if (!STYLING.on) return;
   const side: [number, number][] = [[0.034 * k, 0], [0.047 * k, h * 0.08], [0.061 * k, h * 0.3], [0.056 * k, h * 0.52], [0.036 * k, h * 0.72], [0.0235 * k, h * 0.86], [0.0245 * k, h * 0.94], [0.0315 * k, h]], clear = m.transparent;
   add(g, vesselGeo(side, clear ? 0.0022 : 0.004, { seg: 36, floor: clear ? 0.009 : undefined }), thrown(m), x, y, z);
   if (!clear) return;
@@ -98,6 +105,7 @@ const sprigLeaf = (len: number, wid: number, arch: number) => surfaceGeo(2, 5, (
 });
 /** Bare or leafy twigs out of a vase: some stems branch, and leaves sit in pairs that get smaller towards the tip. */
 export function twigs(g: Parent, x: number, y: number, z: number, h: number, seed = 5, leafy = true) {
+  if (!STYLING.on) return;
   const r = rng(seed), stem = paint('#6d5a3c', 0.85), green = paint('#7c8a55', 0.7), round = seed % 2 === 1;
   const branch = (from: number[], to: number[], thick: number, leaves: number, side: number) => {
     const bend = [(r() - 0.5) * 0.05 * h, 0.06 * h, (r() - 0.5) * 0.05 * h];
@@ -124,14 +132,16 @@ export function twigs(g: Parent, x: number, y: number, z: number, h: number, see
 }
 
 export function bowl(g: Parent, r: number, h: number, m: Mat, x: number, y: number, z: number) {
+  if (!STYLING.on) return;
   const o = vesselGeo([[r * 0.38, 0], [r * 0.41, h * 0.05], [r * 0.6, h * 0.17], [r * 0.82, h * 0.46], [r * 0.94, h * 0.76], [r, h]], Math.min(0.007, r * 0.045), { seg: 36 });
   // turned from one block: the grain runs straight through it
   const p = o.getAttribute('position'), uv = o.getAttribute('uv') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) + p.getY(i) * 0.5, p.getZ(i));
   add(g, o, thrown(m), x, y, z);
 }
-export const fruit = fruitHeap;
+export const fruit = (...a: Parameters<typeof fruitHeap>) => { if (STYLING.on) fruitHeap(...a); };
 export function mug(g: Parent, x: number, y: number, z: number, col = '#e9e4da', a = 0.6) {
+  if (!STYLING.on) return;
   const m = stoneware(col, 0.5), c = Math.cos(a), s = Math.sin(a);
   add(g, vesselGeo([[0.027, 0], [0.034, 0.005], [0.0395, 0.018], [0.0405, 0.05], [0.0395, 0.087]], 0.0036, { seg: 30 }), m, x, y, z);
   // coffee, paler where it touches the cup
@@ -142,6 +152,7 @@ export function mug(g: Parent, x: number, y: number, z: number, col = '#e9e4da',
   add(g, h, m, x, y, z, 0, -Math.atan2(s, c));
 }
 export function candle(g: Parent, x: number, y: number, z: number, h = 0.12) {
+  if (!STYLING.on) return;
   turned(g, [[0, 0], [0.041, 0], [0.043, 0.0015], [0.043, 0.004], [0.041, 0.0055], [0.03, 0.0062], [0.014, 0.0085], [0.0085, 0.013], [0.0075, 0.019], [0.0105, 0.0225], [0.0075, 0.026], [0.0095, 0.031], [0.0165, 0.034], [0.017, 0.0365], [0.0155, 0.038], [0.0125, 0.0372], [0, 0.0372]], brass(), x, y, z, 36);
   const r = rng(Math.round(h * 997) + 3), b = y + 0.034, wax = cachedWax();
   // a dipped taper, burnt down a little: a hollow top and a run of wax
@@ -154,17 +165,9 @@ const cachedWax = () => paint('#f1e9d8', 0.42);
 /** Cushion standing against a back: `lean` tips it backwards. */
 export function pillow(g: Parent, w: number, h: number, t: number, m: Mat, x: number, y: number, z: number, lean = -0.25, turn = 0, seed = 1, piping = false) {
   const p = sub(g, x, y + h / 2, z); p.rotation.set(lean, turn, 0, 'YXZ');
-  add(p, pillowGeo(w, h, t, seed, 0.12), m);
-  if (piping) {
-    const pts: number[][] = [];
-    const N = 9, e = (i: number) => (i / N) * 2 - 1;
-    const edge = (u: number, v: number) => [u * w / 2 * (1 - 0.07 * (1 - v * v)), v * h / 2 * (1 - 0.07 * (1 - u * u)), 0];
-    for (let i = 0; i < N; i++) pts.push(edge(e(i), -1));
-    for (let i = 0; i < N; i++) pts.push(edge(1, e(i)));
-    for (let i = 0; i < N; i++) pts.push(edge(-e(i), 1));
-    for (let i = 0; i < N; i++) pts.push(edge(-1, -e(i)));
-    bar(p, pts, 0.0035, m, { closed: true, seg: 72, round: 5 });
-  }
+  const { geo, seam } = cushionGeo(w, h, t, seed, 0.12);
+  add(p, geo, m);
+  if (piping) bar(p, seam, 0.0035, m, { closed: true, seg: 56, round: 4 });
   return p;
 }
 
@@ -207,6 +210,7 @@ export function fig(g: Parent, w: number, h: number, seed = 7) {
 }
 /** Small plant in a pot of radius r; `seed` picks the kind: round leaves on thin stalks, a bush, or upright blades. */
 export function shelfPlant(g: Parent, x: number, y: number, z: number, r = 0.055, seed = 3, col = '#e6dfd2') {
+  if (!STYLING.on) return;
   const c = sub(g, x, y, z), q = rng(seed), y0 = pot(c, r, r * 1.7, clay(col)) - r * 0.04, kind = seed % 3;
   if (kind === 0) {
     for (let i = 0; i < 30; i++) {
@@ -233,6 +237,7 @@ export function shelfPlant(g: Parent, x: number, y: number, z: number, r = 0.055
 
 /** Table lamp: turned base and a linen shade with its bulb. */
 export function tableLamp(g: Parent, x: number, y: number, z: number, h = 0.4, base: Mat = ceramic('#d9d2c4')) {
+  if (!STYLING.on) return;
   const bh = h * 0.55, R = h * 0.3;
   add(g, vesselGeo([[0.05, 0], [0.058, 0.006], [0.069, bh * 0.22], [0.066, bh * 0.45], [0.042, bh * 0.72], [0.018, bh * 0.9], [0.014, bh * 0.97]], 0.004, { seg: 36, floor: bh * 0.9 }), thrown(base), x, y, z);
   turned(g, [[0, 0], [0.017, 0], [0.017, 0.006], [0.009, 0.009], [0.009, 0.026], [0.012, 0.028], [0.012, 0.034], [0, 0.034]], brass(), x, y + bh * 0.97, z, 24);
@@ -288,7 +293,20 @@ export function folded(g: Parent, w: number, d: number, h: number, m: Mat, x: nu
 }
 /** A throw laid over something of w × d at height y, with tassels on the hanging ends. */
 export function throwOver(g: Parent, w: number, d: number, y: number, x: number, z: number, m: Mat, drop: { l?: number; r?: number; f?: number; b?: number }, seed = 4) {
-  add(g, drapeGeo(w, d, drop, { fold: 0.008, r: 0.045, wrinkle: 0.003, seed, lift: 0.006, step: 0.04 }), m, x, y, z);
+  const geo = drapeGeo(w, d, drop, { fold: 0.008, r: 0.045, wrinkle: 0.003, seed, lift: 0.006, step: 0.04 }), p = geo.getAttribute('position'), r = rng(seed);
+  add(g, geo, m, x, y, z);
+  // tassels, knotted into every hanging end, bending a little as they fall
+  const row = (geo.userData.nu as number) + 1, rows = p.count / row;
+  const ends: [number | undefined, (t: number) => number][] = [[drop.l, (t) => t * (rows - 1) * row], [drop.r, (t) => t * (rows - 1) * row + row - 1], [drop.f, (t) => (rows - 1) * row + t * (row - 1)], [drop.b, (t) => t * (row - 1)]];
+  ends.forEach(([hang, at], e) => {
+    if (!hang || hang < 0.15) return;
+    const n = Math.round((e < 2 ? d : w) / 0.014), step = e < 2 ? row : 1, count = e < 2 ? rows : row;
+    for (let k = 0; k <= n; k++) {
+      const t = Math.min(count - 1.001, (k / n) * (count - 1)), i = at(0) + Math.floor(t) * step, f = t % 1, c = [0, 1, 2].map((q) => p.getComponent(i, q) * (1 - f) + p.getComponent(i + step, q) * f);
+      const len = 0.045 + r() * 0.015, dx = (r() - 0.5) * 0.014, dz = (r() - 0.5) * 0.014;
+      stalk(g, [[x + c[0], y + c[1] + 0.003, z + c[2]], [x + c[0] + dx * 0.3, y + c[1] - len * 0.5, z + c[2] + dz * 0.3], [x + c[0] + dx, y + c[1] - len, z + c[2] + dz]], 0.0018, m, 2);
+    }
+  });
 }
 
 /** A shirt, dress or coat on a hanger; faces along x, hook at the origin's height y. */

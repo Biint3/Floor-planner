@@ -18,6 +18,7 @@ export const PAINTS: Paint[] = [
 export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number }
 export const FINISHES: WallFinish[] = [
   { id: 'tile', label: 'White tiles', da: 'Hvide fliser', color: '#edefee', tex: 'wall-tile', rough: 0.2, sample: 0.4 },
+  { id: 'tile-dark-grout', label: 'White tiles, dark grout', da: 'Hvide fliser, mørk fuge', color: '#e3e4e3', tex: 'wall-tile-dark', rough: 0.2, sample: 0.4 },
   { id: 'metro', label: 'Metro tiles', da: 'Metrofliser', color: '#eeeeec', tex: 'wall-metro', rough: 0.2, sample: 0.4 },
   { id: 'tile-grey', label: 'Grey tiles', da: 'Grå fliser', color: '#bbb5ac', tex: 'wall-grey', rough: 0.5, sample: 1 },
   { id: 'tile-slate', label: 'Slate tiles', da: 'Skiferfliser', color: '#58544e', tex: 'wall-slate', rough: 0.5, sample: 1 },

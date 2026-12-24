@@ -26,6 +26,7 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
+import { putDown, Riders, settle, standsOn } from './surfaces';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
@@ -194,6 +195,8 @@ export class ThreeView {
     /** set when a resize handle was grabbed */
     handle?: { hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number } };
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
+    /** what stands on it and moves along */
+    riders: Riders; lift?: number;
     /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
     chairs?: { axis: THREE.Vector3; grab: THREE.Vector3; gap0: number; gap: number };
     /** the pointer that holds it and where that is now, and how to put the piece back */
@@ -237,6 +240,7 @@ export class ThreeView {
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = new GTAOPass(this.scene, this.camera, 512, 512);
+    this.ao.normalMaterial.side = THREE.DoubleSide; // lamp shades and leaves are one sheet thick
     // at half size: soft shade needs no more, and at full size it took three times as long as the rest of the frame
     const aoSize = this.ao.setSize.bind(this.ao);
     this.ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -1071,8 +1075,9 @@ export class ThreeView {
       if (!p) return;
       const stop = new WallStop(store.floor);
       const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
+      const riders = new Riders(store.floor, fu), along = (handle ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
       this.drag = {
-        at: e, undo: () => { g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
+        riders, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
         stop, free: !wallsStop(fu) || stop.stuck(fu),
@@ -1130,7 +1135,7 @@ export class ThreeView {
         return;
       }
       canvas.style.cursor = 'grabbing';
-      const step = e.shiftKey ? 0.01 : 0.05;
+      const step = e.shiftKey ? 0.001 : standsOn(fu.kind) ? 0.01 : 0.05;
       let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
       let blocked = false;
       const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
@@ -1152,6 +1157,17 @@ export class ThreeView {
       d.g.position.set(x, d.g.position.y, y);
       d.g.rotation.y = (-rot * Math.PI) / 180;
       d.g.userData.to = { x, y, rot };
+      // what stands on it comes along, and a small thing goes up or down to what is under it
+      for (const r of d.riders.places({ x, y, rot })) {
+        const o = this.items.get(r.id);
+        if (o) { o.position.x = r.x; o.position.z = r.y; o.rotation.y = (-r.rot * Math.PI) / 180; }
+      }
+      if (standsOn(fu.kind)) {
+        const base = DEF[fu.kind].z ?? 0, now = { ...fu, x, y };
+        settle(store.floor, now);
+        d.lift ??= d.g.position.y;
+        d.g.position.y = d.lift + (now.z ?? base) - (fu.z ?? base);
+      }
     });
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
@@ -1183,7 +1199,7 @@ export class ThreeView {
             const fu = store.floor.furniture.find((x) => x.id === d.id);
             if (fu) {
               fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
-              if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
+              if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); } else { d.riders.follow(); putDown(store.floor, fu); }
             }
             store.ui.selection = { type: 'furniture', id: d.id };
           });

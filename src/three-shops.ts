@@ -3,9 +3,13 @@
 
 import * as THREE from 'three';
 import { board, fabric, paint, slab, steel } from './furn/kit';
+import { STYLING } from './furn/decor';
 import { paxCorner } from './furn/corner-wardrobe';
+import { defaultColor } from './furniture';
+import type { Furniture } from './model';
 import { applyPbr } from './pbr';
 import { lewisLeaves, MITTZON_MODULE } from './shops';
+import { buildShopHome } from './three-shop-home';
 
 type Size = { w: number; d: number; h: number };
 
@@ -244,11 +248,12 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
 };
 
 /** The model of a shop product, or null when `kind` is not one. */
-export function buildShopItem(kind: string, size: Size): THREE.Group | null {
-  const make = BUILD[kind];
-  if (!make) return null;
+export function buildShopItem(f: Furniture, size: Size, floorHeight: number): THREE.Group | null {
+  const make = BUILD[f.kind], home = buildShopHome(f.kind);
+  if (!make && !home) return null;
   const g = new THREE.Group();
-  make(g, size);
+  STYLING.on = !f.bare;
+  try { if (home) home({ g, f, ...size, col: defaultColor(f.kind), floorHeight }); else make(g, size); } finally { STYLING.on = true; }
   // in a group of its own, so a model may scale itself to the size asked for
   return new THREE.Group().add(g);
 }

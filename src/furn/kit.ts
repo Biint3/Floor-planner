@@ -39,10 +39,10 @@ export function lampsAt(night: number) { evening = night; LAMPS.forEach(shine); 
 export const tint = (c: string, k: number) => '#' + new THREE.Color(c).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getHexString();
 
 /** Woven cloth in a colour: upholstery linen, bedding cotton, wool rugs, bouclé, chunky knit. */
-export const fabric = (color: string, weave: Weave = 'linen') => cached(`fab${color}${weave}`, () => applyPbr(new THREE.MeshPhysicalMaterial({
+export const fabric = (color: string, weave: Weave = 'linen') => cached(`fab${color}${weave}`, () => applyPbr(Object.assign(new THREE.MeshPhysicalMaterial({
   color, roughness: 0.95, side: THREE.DoubleSide,
   sheen: weave === 'cotton' ? 0.15 : 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.4),
-}), weave, { color }));
+}), { userData: { color } }), weave, { color }));
 export const leather = (color: string) => cached(`leather${color}`, () => applyPbr(Object.assign(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }), { name: 'leather' }), 'leather', { color }));
 /** What a sofa in this colour is covered in: cognac is a leather colour, the rest is cloth. */
 export const upholstery = (color: string): Mat => (color.toLowerCase() === '#7b4a3a' ? leather('#7d4a30') : fabric(color));
@@ -91,7 +91,7 @@ export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr
 }), 'cotton', { color }));
 /** Oak stained black: dark, with the grain still showing. */
 export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
-const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
+export const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
 /** Sheet metal seen from both sides (lamp shades). */
 const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));
 
@@ -111,7 +111,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
-    case 'clay': return clay(color);
+    case 'clay': return stoneware(color, 0);
     case 'wicker': return wicker();
     case 'iron': return paint(color, 0.62);
     case 'steel': return steel();
@@ -315,6 +315,20 @@ export function turnedGeo(pts: [number, number][], seg = 32): THREE.BufferGeomet
   return g;
 }
 
+/** The same outline with a smooth curve through its points; two equal points in a row keep a corner. */
+export function smoothed(pts: [number, number][], steps = 5): [number, number][] {
+  const out: [number, number][] = [];
+  let run: [number, number][] = [];
+  const flush = () => {
+    if (run.length > 2) out.push(...new THREE.SplineCurve(run.map(([r, y]) => new THREE.Vector2(r, y))).getPoints((run.length - 1) * steps).map((p): [number, number] => [Math.max(0, p.x), p.y]));
+    else out.push(...run);
+    run = [];
+  };
+  pts.forEach((p, i) => { run.push(p); const n = pts[i + 1]; if (n && n[0] === p[0] && n[1] === p[1]) flush(); });
+  flush();
+  return out.filter((p, i) => !i || p[0] !== out[i - 1][0] || p[1] !== out[i - 1][1]);
+}
+
 export interface Ring { y: number; w: number; d: number; x?: number; z?: number; n?: number }
 /** Skin over stacked rounded-rectangle rings (n = 2 is an ellipse, 8 nearly a rectangle): basins, tubs, vases, shoes. */
 export function loftGeo(rings: Ring[], o: { n?: number; seg?: number; bottom?: boolean; top?: boolean } = {}): THREE.BufferGeometry {
@@ -418,22 +432,6 @@ export function vesselGeo(side: [number, number][], wall: number, o: { seg?: num
   return g;
 }
 
-/** A filled cushion standing in the x/y plane: pointed corners, slightly hollow edges, a seam and creases. */
-export function pillowGeo(w: number, h: number, t: number, seed = 1, slump = 0): THREE.BufferGeometry {
-  const N = 14, side = (s: number) => surfaceGeo(N, N, (u0, v0) => {
-    const e = (q: number) => { const a = q * 2 - 1; return Math.sign(a) * (1 - (1 - Math.abs(a)) ** 1.35); };
-    const u = e(s > 0 ? u0 : 1 - u0), v = e(v0);
-    const pinch = 0.07;
-    const x = u * (w / 2) * (1 - pinch * (1 - v * v)), y = v * (h / 2) * (1 - pinch * (1 - u * u));
-    const f = Math.max(0, 1 - u ** 4) ** 0.62 * Math.max(0, 1 - v ** 4) ** 0.62;
-    const a = Math.atan2(v, u), rr = Math.hypot(u, v);
-    const crease = Math.sin(a * 11 + seed) * 0.05 * clamp((rr - 0.45) * 2, 0, 1) + noise(u * 2.1 + seed, v * 2.1, s) * 0.12;
-    const heavy = 1 + slump * -v;
-    return [x, y, s * (t / 2) * f * (1 + crease) * heavy];
-  }, [w, h]);
-  return merge([side(1), side(-1)]);
-}
-
 /** Cloth draped over a box of w × d with its top at y = 0, hanging `drop` over the chosen sides in folds. */
 export function drapeGeo(w: number, d: number, drop: { l?: number; r?: number; f?: number; b?: number }, o: { fold?: number; seed?: number; r?: number; wrinkle?: number; step?: number; lift?: number } = {}): THREE.BufferGeometry {
   const R = o.r ?? 0.05, seed = o.seed ?? 3, fold = o.fold ?? 0.02, st = o.step ?? 0.05, wr = o.wrinkle ?? 0.006;
@@ -447,7 +445,8 @@ export function drapeGeo(w: number, d: number, drop: { l?: number; r?: number; f
     if (over < arc) { const a = over / R; return [sg * (half - R + Math.sin(a) * R), -R * (1 - Math.cos(a))]; }
     return [sg * half, -R - (over - arc)];
   };
-  return surfaceGeo(Math.min(60, Math.ceil(W / st)), Math.min(60, Math.ceil(D / st)), (u, v) => {
+  const nu = Math.min(60, Math.ceil(W / st));
+  const g = surfaceGeo(nu, Math.min(60, Math.ceil(D / st)), (u, v) => {
     const sx = -w / 2 - L + u * W, sz = -d / 2 - B + v * D;
     let [x, y1] = bend(sx, w / 2, sx < 0 ? L > 0 : Rr > 0);
     let [z, y2] = bend(sz, d / 2, sz < 0 ? B > 0 : F > 0);
@@ -459,11 +458,13 @@ export function drapeGeo(w: number, d: number, drop: { l?: number; r?: number; f
     const y = Math.max(y1 + y2, -Math.max(L, Rr, F, B)) + top * (wr * (noise(sx * 4 + seed, sz * 4) * 2 + noise(sx * 9, sz * 9 + seed)) + (o.lift ?? 0));
     return [x, y, z];
   }, [W, D]);
+  g.userData.nu = nu;
+  return g;
 }
 
 /** A blade-shaped leaf, base at the origin, growing along +y and arching towards +z. */
-export function leafGeo(len: number, wid: number, arch: number, cup = 0.25, wave = 0): THREE.BufferGeometry {
-  return surfaceGeo(4, 8, (u, v) => {
+export function leafGeo(len: number, wid: number, arch: number, cup = 0.25, wave = 0, nu = 4, nv = 8): THREE.BufferGeometry {
+  return surfaceGeo(nu, nv, (u, v) => {
     const a = arch * v, k = (Math.sin(Math.min(1, v * 1.02 + 0.02) * Math.PI) ** 0.75) * (1 - 0.25 * v) * wid / 2;
     const s = (u * 2 - 1) * k;
     const c = Math.abs(arch) < 1e-3 ? [v * len, 0] : [(Math.sin(a) / arch) * len, ((1 - Math.cos(a)) / arch) * len];
