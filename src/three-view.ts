@@ -11,10 +11,12 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
   bboxOf, endpointConnected, pointInPoly, polyArea, polyMiddle, projectOnSegment, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
-  type BBox, type Floor, type Project, type Pt, type Room, type Wall,
+  type BBox, type Floor, type Furniture, type Project, type Pt, type Room, type Wall,
 } from './model';
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
+import { climb, SLAB, wellsIn, type Well } from './stairwells';
+import { buildWell, cutWells } from './three-stairwells';
 import { isStairs, isStructure } from './structure';
 import { bake, lampsAt } from './furn/kit';
 import { buildFurniture, mat } from './three-furniture';
@@ -38,7 +40,6 @@ import { RoomLight } from './roomlight';
 import { roofOf } from './roof-covers';
 import { parapet, pitchedRoof } from './roofs';
 
-const SLAB = 0.25;
 const EYE = 1.62;
 /** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
 const SHELLS = 6;
@@ -415,12 +416,13 @@ export class ThreeView {
     const pts: Pt[] = [];
     for (const i of visible) {
       const f = p.floors[i];
-      const g = this.buildFloor(f, elev[i], mode, i === Math.min(ui.floorIndex, p.floors.length - 1));
+      const g = this.buildFloor(p, i, elev[i], mode, i === Math.min(ui.floorIndex, p.floors.length - 1));
       this.root.add(g);
       const bb = wallsBBox(f);
       if (bb) pts.push({ x: bb.minX, y: bb.minY }, { x: bb.maxX, y: bb.maxY });
       for (const r of f.rooms) pts.push(...r.poly);
     }
+    this.buildBeyond(p, elev, mode, visible);
     for (const [k, s] of this.shells) {
       if (this.shells.size <= SHELLS) break;
       if (s.g.parent) continue;
@@ -492,7 +494,7 @@ export class ThreeView {
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
-      try { some.add(buildFurniture(fu, f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+      try { some.add(buildFurniture(fu, isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
     }
     for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
     await free();
@@ -516,13 +518,28 @@ export class ThreeView {
     if (!stop()) this.composer.render();
   }
 
-  private buildFloor(f: Floor, e: number, mode: ViewMode, editable = false): THREE.Group {
+  /** What can be seen through the openings for stairs of the one floor that is shown: the stairs that come up through
+   *  it, and indoors also the floors they lead to, with the furniture near them. */
+  private buildBeyond(p: Project, elev: number[], mode: ViewMode, visible: number[]) {
+    if (visible.length !== 1) return;
+    const at = visible[0], down = wellsIn(p, at), up = wellsIn(p, at + 1);
+    const near = (fu: Furniture, ws: Well[]) => ws.some((w) => w.stairs !== fu && Math.hypot(fu.x - w.stairs.x, fu.y - w.stairs.y) < 1.5 + (Math.hypot(fu.w, fu.d) + Math.hypot(w.stairs.w, w.stairs.d)) / 2);
+    if (mode === '3d') {
+      for (const w of down) { const k = buildFurniture(w.stairs, climb(p, at - 1)); k.position.y = elev[at - 1]; this.root.add(k); }
+      return;
+    }
+    if (down.length) this.root.add(this.buildFloor(p, at - 1, elev[at - 1], mode, false, (fu) => down.some((w) => w.stairs === fu) || near(fu, down)));
+    if (up.length) this.root.add(this.buildFloor(p, at + 1, elev[at + 1], mode, false, (fu) => near(fu, up)));
+  }
+
+  private buildFloor(p: Project, i: number, e: number, mode: ViewMode, editable = false, only?: (fu: Furniture) => boolean): THREE.Group {
+    const f = p.floors[i], wells = wellsIn(p, i), above = wellsIn(p, i + 1);
     const g = new THREE.Group();
     g.position.y = e;
     const H = f.height;
     // moving furniture leaves the walls as they are: only build them again when something about them changed
-    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length]);
-    const shell = this.shells.get(key) ?? this.buildShell(f, e, mode);
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly)]);
+    const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above);
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
     this.roomLights.push(...shell.lights);
@@ -530,8 +547,8 @@ export class ThreeView {
 
     // Furniture
     for (const fu of f.furniture) {
-      if (!store.ui.showFurniture && !isStructure(fu.kind)) continue;
-      const fg = buildFurniture(fu, H);
+      if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
+      const fg = buildFurniture(fu, isStairs(fu.kind) ? climb(p, i) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -543,8 +560,9 @@ export class ThreeView {
     return g;
   }
 
-  /** Everything on a floor but the furniture, joined by material into a few large pieces. */
-  private buildShell(f: Floor, e: number, mode: ViewMode): Shell {
+  /** Everything on a floor but the furniture, joined by material into a few large pieces. `wells` are the openings for
+   *  stairs in the floor, `above` those in the ceiling. */
+  private buildShell(f: Floor, e: number, mode: ViewMode, wells: Well[], above: Well[]): Shell {
     const lights: THREE.PointLight[] = [], faces: THREE.Mesh[] = [];
     const g = new THREE.Group();
     const H = f.height;
@@ -555,7 +573,7 @@ export class ThreeView {
     if (balconies && balconies.length >= 3) {
       const geo = new THREE.ExtrudeGeometry(shapeFromPoly(balconies, false), { depth: (e > 0 ? SLAB : 0.12) - 0.004, bevelEnabled: false });
       geo.rotateX(Math.PI / 2);
-      const m = new THREE.Mesh(geo, mat('#cfcac1', 0.95));
+      const m = new THREE.Mesh(cutWells(geo, wells), mat('#cfcac1', 0.95));
       m.position.y = -0.002;
       m.receiveShadow = true; m.castShadow = true;
       g.add(m);
@@ -567,7 +585,7 @@ export class ThreeView {
       // outside, the edge between two storeys is part of the facade; it lies flush with the flat roof below, so it is drawn in front
       let edge: THREE.Material = mat('#d9d4cc', 0.95);
       if (mode === 'exterior' && e > 0) { edge = this.facadeMaterial().clone(); edge.polygonOffset = true; edge.polygonOffsetFactor = edge.polygonOffsetUnits = -2; }
-      const m = new THREE.Mesh(geo, edge);
+      const m = new THREE.Mesh(cutWells(geo, wells), edge);
       m.receiveShadow = true; m.castShadow = true;
       g.add(m);
     }
@@ -581,11 +599,10 @@ export class ThreeView {
       if (deck) {
         const geo = new THREE.ExtrudeGeometry(shapeFromPoly(r.poly, false), { depth: 0.12, bevelEnabled: false });
         geo.rotateX(Math.PI / 2);
-        mesh = new THREE.Mesh(geo, material);
+        mesh = new THREE.Mesh(cutWells(geo, wells), material);
         mesh.position.y = 0.0;
       } else {
-        const geo = new THREE.ShapeGeometry(shapeFromPoly(r.poly, true));
-        geo.rotateX(-Math.PI / 2);
+        const geo = cutWells(new THREE.ShapeGeometry(shapeFromPoly(r.poly, true)).rotateX(-Math.PI / 2), wells);
         // world-metre UVs
         const uv = geo.attributes.uv as THREE.BufferAttribute;
         const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -600,7 +617,7 @@ export class ThreeView {
         if (!deck) {
           const cg = new THREE.ShapeGeometry(shapeFromPoly(r.poly, false));
           cg.rotateX(Math.PI / 2);
-          const ceil = new THREE.Mesh(cg, this.ceiling);
+          const ceil = new THREE.Mesh(cutWells(cg, above), this.ceiling);
           ceil.position.y = H - 0.001;
           this.blocksSun(ceil);
           g.add(ceil);
@@ -622,11 +639,13 @@ export class ThreeView {
       }
     }
 
+    for (const w of wells) g.add(buildWell(f, w, balconies && balconies.length >= 3 ? balconies : foot));
+
     // The ceilings end at the walls: a lid over the whole floor closes that edge, to the eye and to the sun
     if (foot && foot.length >= 3 && (mode === 'interior' || mode === 'walk')) {
       const lg = new THREE.ShapeGeometry(shapeFromPoly(foot, false));
       lg.rotateX(Math.PI / 2);
-      const lid = new THREE.Mesh(lg, this.ceiling);
+      const lid = new THREE.Mesh(cutWells(lg, above), this.ceiling);
       lid.position.y = H + 0.05;
       this.blocksSun(lid);
       g.add(lid);
@@ -722,7 +741,7 @@ export class ThreeView {
         // where the storey above is smaller
         const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: SLAB - 0.002, bevelEnabled: false });
         geo.rotateX(Math.PI / 2);
-        const m = new THREE.Mesh(geo, mat('#4a4c4f', 0.9));
+        const m = new THREE.Mesh(cutWells(geo, wellsIn(p, i + 1)), mat('#4a4c4f', 0.9));
         m.position.y = top + SLAB - 0.002;
         m.castShadow = true; m.receiveShadow = true;
         this.root.add(m);
@@ -1255,8 +1274,8 @@ export class ThreeView {
       }
       void L;
     }
-    for (const fu of f.furniture) {
-      if (fu.kind.startsWith('rug') || isStairs(fu.kind)) continue;
+    // you can walk under and onto stairs, but not into the opening they come up through
+    for (const fu of [...f.furniture.filter((x) => !x.kind.startsWith('rug') && !isStairs(x.kind)), ...wellsIn(store.project, store.project.floors.indexOf(f)).map((w) => w.stairs)]) {
       const r = Math.min(fu.w, fu.d) / 2;
       const a = (fu.rot * Math.PI) / 180;
       const along = Math.max(fu.w, fu.d) / 2 - r;

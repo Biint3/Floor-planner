@@ -1060,6 +1060,12 @@ body.embed .variants, body.embed .case-link { display: none; }
 /* columns and stairs */
 .plan-svg .fu .over-line { fill: none; stroke: #222; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .stair-over { pointer-events: none; }
+/* the opening of stairs from the floor below */
+.plan-svg .well { cursor: pointer; }
+.plan-svg .well-hole { fill: #4a4641; }
+.plan-svg .well-step { fill: #1d1a17; stroke: #1d1a17; stroke-width: 1; stroke-opacity: .55; vector-effect: non-scaling-stroke; }
+.plan-svg .well-edge { fill: none; stroke: #222; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.plan-svg .well-guard { stroke: #2a2b2e; stroke-width: 0.04; stroke-linecap: square; }
 .type-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .type-row button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 11px; cursor: pointer; }
 .type-row button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

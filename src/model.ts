@@ -127,6 +127,8 @@ export interface StairOpts {
   flight?: number;
   /** Carpet on the steps. */
   runner?: boolean;
+  /** No railing around their opening in the floor above (stairwells.ts). */
+  guard?: false;
 }
 
 export type BikeMount = 'floor' | 'rack' | 'wall-vertical' | 'wall-horizontal' | 'ceiling';
