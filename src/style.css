@@ -121,8 +121,24 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .opening { stroke: #1c1d1f; stroke-width: 1; fill: none; }
 .plan-svg .opening .jamb { stroke-width: 1.2; }
 .plan-svg .opening .glass { fill: #fff; stroke-width: 0.9; }
-.plan-svg .opening .leaf { stroke-width: 1.4; }
-.plan-svg .opening .swing { stroke-width: 0.8; stroke: #6d7076; }
+.plan-svg .opening .threshold { fill: #e4d8c6; stroke: none; }
+.plan-svg .opening .sill { stroke: #a8967c; stroke-width: 0.8; }
+.plan-svg .opening .frame { fill: #fdfcfa; stroke-width: 0.9; }
+.plan-svg .opening .sweep { fill: rgba(74, 90, 120, .09); stroke: none; }
+.plan-svg .opening .swing { stroke-width: 1; stroke: #5f6672; stroke-dasharray: 5 3; }
+.plan-svg .opening .leaf { fill: #fdfcfa; stroke-width: 1; }
+.plan-svg .opening.ext .leaf { fill: #41544f; }
+.plan-svg .opening .lever { stroke: #6b7078; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.plan-svg .opening .hinge { fill: #6b7078; stroke: none; }
+.plan-svg .opening .pane { fill: #d3e6ef; stroke-width: 0.9; }
+.plan-svg .opening .stile { fill: #34373a; stroke: none; }
+.plan-svg .opening .leaves { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .3)); }
+.plan-svg .opening.sel .sweep { fill: rgba(47, 111, 237, .12); }
+.plan-svg .opening.sel .swing, .plan-svg .opening.sel .lever { stroke: var(--accent); }
+.plan-svg .opening.sel .hinge { fill: var(--accent); }
+.plan-svg[data-tool='select'] .opening { cursor: move; }
+.plan-svg[data-tool='select'] .opening .sweep, .plan-svg[data-tool='select'] .opening .swing { pointer-events: none; }
+.plan-svg .ghost-opening { opacity: .75; pointer-events: none; }
 .plan-svg .opening.sel { stroke: var(--accent); }
 .plan-svg .opening.sel .glass { fill: var(--accent-soft); }
 .plan-svg .fu, .fu-thumb .fu { fill: var(--c, #fff); stroke: rgba(48, 36, 24, .42); stroke-width: 0.8; }
@@ -180,7 +196,6 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .handle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; }
 .plan-svg .draft { fill: none; stroke: var(--accent); stroke-opacity: 0.55; vector-effect: none; stroke-linejoin: round; stroke-linecap: round; }
 .plan-svg .draft.measure { vector-effect: non-scaling-stroke; stroke-width: 1.6; stroke-dasharray: 6 4; stroke-opacity: 1; }
-.plan-svg .draft.opening-preview { stroke: var(--accent); stroke-opacity: 0.6; vector-effect: none; stroke-linecap: butt; }
 .plan-svg .draft-fill { fill: var(--accent); fill-opacity: 0.08; stroke: none; }
 .plan-svg .draft-pt { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
 .plan-svg .snap { fill: none; stroke: #e5484d; stroke-width: 1.6; }
