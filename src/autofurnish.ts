@@ -176,6 +176,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   // which parts of each edge are real walls
   const walls: Ctx['walls'] = { n: [], e: [], s: [], w: [] };
   for (const w of f.walls) {
+    if (w.rail) continue;
     const tol = w.thickness / 2 + 0.2;
     const horiz = Math.abs(w.a.y - w.b.y) < Math.abs(w.a.x - w.b.x);
     if (horiz && Math.abs(w.a.y - w.b.y) < 0.05) {

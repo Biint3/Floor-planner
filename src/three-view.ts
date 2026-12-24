@@ -359,7 +359,16 @@ export class ThreeView {
     const H = f.height;
     const foot = footprintPolygon(f);
 
-    // Slab under the building footprint
+    // Slab under the building footprint, and one that carries on under the balconies
+    const balconies = f.walls.some((w) => w.rail) ? footprintPolygon(f, true) : null;
+    if (balconies && balconies.length >= 3) {
+      const geo = new THREE.ExtrudeGeometry(shapeFromPoly(balconies, false), { depth: (e > 0 ? SLAB : 0.12) - 0.004, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      const m = new THREE.Mesh(geo, mat('#cfcac1', 0.95));
+      m.position.y = -0.002;
+      m.receiveShadow = true; m.castShadow = true;
+      g.add(m);
+    }
     if (foot && foot.length >= 3) {
       const depth = e > 0 ? SLAB : 0.12;
       const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth, bevelEnabled: false });

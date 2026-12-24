@@ -117,6 +117,13 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .wall { fill: #1c1d1f; stroke: #1c1d1f; stroke-width: 0.6; }
 .plan-svg .wall.remove { fill: #c0392b38; stroke: #c0392b; stroke-dasharray: 5 3; stroke-width: 1.2; }
 .plan-svg .wall.remove.bearing { fill: #e67e2244; stroke: #d35400; }
+.plan-svg .wall-strip { fill: #d3cfc6; stroke: #a9a59b; stroke-width: 0.6; }
+.plan-svg .wall-strip.sel { fill: color-mix(in srgb, var(--accent) 45%, #fff); stroke: var(--accent); }
+.plan-svg .wall-rail, .plan-svg .wall-post { fill: #2a2b2e; stroke: none; }
+.plan-svg .wall-rail.glass { fill: #8fc3d6; }
+.plan-svg .wall-rail.wood { fill: #a9763f; }
+.plan-svg .wall-parapet { fill: #8d9093; stroke: #6d7073; stroke-width: 0.6; }
+.plan-svg .wall-strip.sel ~ .wall-parapet { fill: var(--accent); stroke: var(--accent); }
 .plan-svg .wall.sel { fill: var(--accent); stroke: var(--accent); }
 .plan-svg .opening { stroke: #1c1d1f; stroke-width: 1; fill: none; }
 .plan-svg .opening .jamb { stroke-width: 1.2; }
@@ -776,3 +783,9 @@ body.embed .variant-btn, body.embed .case-link { display: none; }
 .look.own { cursor: default; }
 /* the drawn plan shows the picked finish on wood, cabinets, appliances and porcelain */
 .plan-svg .fu.finished :is(.m-wood, .m-wood-l, .m-wood-d, .m-cab, .m-appl, .m-ceramic) { fill: var(--c); }
+
+/* railings: small elevations to pick from */
+.rail-look { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.2; color: var(--muted, #6f7278); text-align: center; }
+.rail-look svg { width: 100%; height: 40px; border-radius: 9px; background: #eef2f4; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.rail-look.on { color: var(--text); font-weight: 600; }
+.rail-look.on svg { outline: 2px solid var(--accent); outline-offset: 2px; }

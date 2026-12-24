@@ -21,7 +21,14 @@ export interface Wall {
   slope?: { side: 1 | -1; knee: number; pitch: number };
   /** Renovation: take this wall down ('light' a partition, 'bearing' a load-bearing wall that needs a beam). */
   remove?: 'light' | 'bearing';
+  /** Stands as a railing of this kind instead of going up to the ceiling (balconies, terraces, stairwells). */
+  rail?: Rail;
 }
+
+/** Vertical bars, glass panels, horizontal rails, wooden slats, or a low masonry wall. */
+export type RailStyle = 'bars' | 'glass' | 'rails' | 'wood' | 'parapet';
+export type RailColor = 'black' | 'white' | 'steel';
+export interface Rail { style: RailStyle; height: number; /** Metal parts, black when unset. */ color?: RailColor }
 
 export type OpeningKind = 'door' | 'double' | 'slider' | 'window' | 'gap';
 export const OPENING_KINDS: OpeningKind[] = ['door', 'double', 'slider', 'window', 'gap'];
@@ -266,11 +273,27 @@ export function endpointConnected(f: Floor, w: Wall, end: 'a' | 'b'): boolean {
   return false;
 }
 
+/** A window in a wall that is shown as a railing: kept, in case the wall comes back, but not there. */
+export const hiddenOpening = (w: Wall, o: Opening) => !!w.rail && o.kind === 'window';
+
+/** Cut a wall in two at `t` (0–1); the openings go with their part. Returns the new second part. */
+export function splitWall(f: Floor, w: Wall, t: number): Wall {
+  const p = lerp(w.a, w.b, t), rest: Wall = { ...w, id: uid('w'), a: { ...p }, b: { ...w.b } };
+  if (w.rail) rest.rail = { ...w.rail };
+  if (w.slope) rest.slope = { ...w.slope };
+  for (const o of f.openings.filter((x) => x.wallId === w.id)) {
+    if (o.t > t) { o.wallId = rest.id; o.t = (o.t - t) / (1 - t); } else o.t /= t;
+  }
+  w.b = { ...p };
+  f.walls.push(rest);
+  return rest;
+}
+
 /** Solid intervals [s,e] (in metres along the wall) after cutting openings. */
 export function wallSolidSpans(f: Floor, w: Wall): { spans: [number, number][]; holes: { o: Opening; s: number; e: number }[] } {
   const L = wallLen(w);
   const holes = f.openings
-    .filter((o) => o.wallId === w.id)
+    .filter((o) => o.wallId === w.id && !hiddenOpening(w, o))
     .map((o) => ({ o, s: Math.max(0, o.t * L - o.width / 2), e: Math.min(L, o.t * L + o.width / 2) }))
     .sort((p, q) => p.s - q.s);
   const spans: [number, number][] = [];

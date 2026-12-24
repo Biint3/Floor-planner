@@ -16,7 +16,7 @@ import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
-  projectOnSegment, snap, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
+  hiddenOpening, projectOnSegment, snap, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
   type Floor, type Furniture, type Opening, type Pt, type Surface, type Wall,
 } from './model';
 import { roomAtPoint } from './rooms';
@@ -24,6 +24,7 @@ import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { doorLeaves, FRAME, newOpening, OpeningMove } from './openings';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
+import { railSvg } from './railings';
 
 /** Finishes that cover the upholstery, not the wood or cabinet of a drawn symbol. */
 const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet', 'knit', 'jute']);
@@ -229,13 +230,14 @@ export class PlanView {
 
     // Walls
     out.push('<g class="walls">');
-    for (const w of f.walls) out.push(this.wallPath(f, w, sel?.type === 'wall' && sel.id === w.id));
+    // railings first, so the walls they run into cover their ends
+    for (const w of [...f.walls].sort((p, q) => Number(!!q.rail) - Number(!!p.rail))) out.push(this.wallPath(f, w, sel?.type === 'wall' && sel.id === w.id));
     out.push('</g>');
 
     // Openings
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
-      if (w) out.push(this.openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
+      if (w && !hiddenOpening(w, o)) out.push(this.openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
     }
 
     // Room labels
@@ -312,7 +314,7 @@ export class PlanView {
 
   private wallShade(f: Floor): string {
     let d = 'M0 0';
-    for (const w of f.walls) { const u = wallDir(w); for (const [a, b] of wallSolidSpans(f, w).spans) d += `M${(w.a.x + u.x * a).toFixed(3)} ${(w.a.y + u.y * a).toFixed(3)}L${(w.a.x + u.x * b).toFixed(3)} ${(w.a.y + u.y * b).toFixed(3)}`; }
+    for (const w of f.walls) if (!w.rail) { const u = wallDir(w); for (const [a, b] of wallSolidSpans(f, w).spans) d += `M${(w.a.x + u.x * a).toFixed(3)} ${(w.a.y + u.y * a).toFixed(3)}L${(w.a.x + u.x * b).toFixed(3)} ${(w.a.y + u.y * b).toFixed(3)}`; }
     const t = f.walls.length ? f.walls.reduce((s, w) => s + w.thickness, 0) / f.walls.length : 0.12;
     const rooms = f.rooms.filter((r) => r.poly.length >= 3);
     if (!rooms.length) return '<clipPath id="shade-clip"><rect x="-500" y="-500" width="1000" height="1000"/></clipPath>';
@@ -323,6 +325,7 @@ export class PlanView {
   private wallPath(f: Floor, w: Wall, selected: boolean): string {
     const L = wallLen(w);
     if (L < 1e-6) return '';
+    if (w.rail) return railSvg(f, w, wallSolidSpans(f, w).spans, selected);
     const d = wallDir(w), n = wallNormal(w), t = w.thickness / 2;
     const extA = endpointConnected(f, w, 'a') ? t : 0;
     const extB = endpointConnected(f, w, 'b') ? t : 0;
@@ -652,7 +655,7 @@ export class PlanView {
     const f = store.floor;
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
-      if (!w) continue;
+      if (!w || hiddenOpening(w, o)) continue;
       const L = wallLen(w);
       const pr = projectOnSegment(p, w.a, w.b);
       if (pr.d <= w.thickness / 2 + 4 / this.s && Math.abs(pr.t * L - o.t * L) <= o.width / 2) return o;
@@ -795,6 +798,7 @@ export class PlanView {
       case 'window': {
         const hit = this.nearestWall(p, 30);
         if (!hit) { toast('Click on a wall to place an opening.'); return; }
+        if (hit.w.rail && tool === 'window') { toast('A railing has no windows. Pick a wall.'); return; }
         const o = newOpening(f, hit.w, p, tool, uid('o'));
         if (!o) { toast(`No space for a ${tool} on this wall.`); return; }
         store.mutate(() => { f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id }; });
@@ -1107,15 +1111,8 @@ export function splitAtJunctions(f: Floor) {
           const pr = projectOnSegment(p, w.a, w.b);
           const L = wallLen(w);
           if (pr.d < 0.01 && pr.t * L > 0.05 && (1 - pr.t) * L > 0.05) {
-            const nw: Wall = { ...w, id: uid('w'), a: { ...p }, b: { ...w.b } };
-            const split = pr.t;
-            // re-home openings
-            for (const op of f.openings.filter((x) => x.wallId === w.id)) {
-              if (op.t > split) { op.wallId = nw.id; op.t = (op.t - split) / (1 - split); }
-              else op.t = op.t / split;
-            }
-            w.b = { ...p };
-            f.walls.push(nw);
+            const rest = splitWall(f, w, pr.t);
+            w.b = { ...p }; rest.a = { ...p };
             changed = true;
             break;
           }
