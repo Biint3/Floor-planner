@@ -117,11 +117,11 @@ const opal = (c: string) => Object.assign(new THREE.MeshPhysicalMaterial({ color
 
 /** Carcass of units in a picked colour, so the sides match the fronts. */
 let COLORED: Mat | undefined;
-const withColor = (f: { color?: string }, make: () => void) => { COLORED = f.color ? skin(() => paint(f.color!, 0.5)) : undefined; try { make(); } finally { COLORED = undefined; } };
+export const withColor = (f: { color?: string }, make: () => void) => { COLORED = f.color ? skin(() => paint(f.color!, 0.5)) : undefined; try { make(); } finally { COLORED = undefined; } };
 
 /** Base or wall units: carcass, fronts with shadow gaps and slim handles. */
-function units(g: Parent, w: number, d: number, h: number, y: number, front: Mat, z0: number, o: { drawers?: number[]; skip?: number[]; low?: boolean; pull?: 'top' | 'bottom' | 'side'; open?: boolean; drop?: number } = {}) {
-  const n = Math.max(1, Math.round(w / 0.6)), u = w / n, body = COLORED ?? paint('#dcd8cf', 0.7), zf = z0 + d / 2;
+export function units(g: Parent, w: number, d: number, h: number, y: number, front: Mat, z0: number, o: { drawers?: number[]; skip?: number[]; low?: boolean; pull?: 'top' | 'bottom' | 'side'; open?: boolean; drop?: number; n?: number } = {}) {
+  const n = o.n ?? Math.max(1, Math.round(w / 0.6)), u = w / n, body = COLORED ?? paint('#dcd8cf', 0.7), zf = z0 + d / 2;
   if (o.open) {
     board(g, w, 0.018, d - 0.02, body, 0, y, z0 - 0.01); board(g, w, h, 0.01, body, 0, y, z0 - d / 2 + 0.005);
     for (let i = 0; i <= n; i++) board(g, 0.018, h, d - 0.02, body, Math.min(w / 2 - 0.009, Math.max(-w / 2 + 0.009, -w / 2 + u * i)), y, z0 - 0.01, 'y');
@@ -152,7 +152,7 @@ export function tap(g: Parent, x: number, y: number, z: number, h = 0.3, reach =
   rod(g, [x + 0.018, y + 0.05, z], [x + 0.075, y + 0.075, z + 0.005], 0.0055, m);
 }
 /** Counter with a real hole for the sink. */
-function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0) {
+export function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0) {
   const s = roundRect(w, d, 0.004, x0);
   if (sink) s.holes.push(roundRect(sink.w, sink.d, 0.035, sink.x, sink.z, new THREE.Path()));
   slab(g, s, 0.03, m, y, 0.0025);
@@ -175,7 +175,7 @@ export function hob(g: Parent, x: number, y: number, z: number, w = 0.59, d = 0.
   const p = add(g, new THREE.PlaneGeometry(w - 0.01, d - 0.01), zones(), x, y + 0.0064, z, -Math.PI / 2); p.castShadow = false;
 }
 /** Built-in oven front. */
-function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h = 0.59) {
+export function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h = 0.59) {
   board(g, w, h, 0.02, glassDark(), x, y, zf - 0.008, 'x', 0.003);
   board(g, w, 0.1, 0.004, steel(), x, y + h - 0.1, zf + 0.002);
   for (const s of [-1, 1]) { drum(g, 0.019, 0.024, steel(), x + s * w * 0.32, y + h - 0.05, zf + 0.014); board(g, 0.003, 0.014, 0.003, paint('#222'), x + s * w * 0.32, y + h - 0.047, zf + 0.026); }
@@ -204,7 +204,7 @@ function kettle(g: Parent, x: number, y: number, z: number) {
 }
 
 /** The worktop that goes with the fronts (looks.ts names them): it is most of what the plan shows of a kitchen. */
-const worktop = (f: { mat?: string; color?: string }): Mat => {
+export const worktop = (f: { mat?: string; color?: string }): Mat => {
   if (f.mat === 'oak') return concrete();
   if (f.mat === 'paint' && f.color === '#97a38c') return wood('oak');
   if (f.mat === 'paint' && f.color === '#cdc1af') return surface('stone', '#c9bba6');
@@ -246,14 +246,14 @@ function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
   }
 }
 
-const jar = (g: Parent, x: number, y: number, z: number, r: number, h: number, fill: string) => {
+export const jar = (g: Parent, x: number, y: number, z: number, r: number, h: number, fill: string) => {
   turned(g, [[0, 0.003], [r - 0.004, 0.003], [r - 0.004, h * 0.72], [0, h * 0.74]], paint(fill, 0.9), x, y, z, 24);
   turned(g, [[0, 0], [r, 0], [r, h * 0.9], [r * 0.9, h * 0.93]], glass(), x, y, z, 24); disc(g, r * 0.95, h * 0.09, wood('light'), x, y + h * 0.92, z, 24);
 };
-const plates = (g: Parent, x: number, y: number, z: number, r: number, n: number, c: string) => { for (let i = 0; i < n; i++) turned(g, [[0, 0.004], [r * 0.55, 0], [r, 0.014], [r - 0.002, 0.018], [r * 0.6, 0.007], [0, 0.007]], ceramic(c), x, y + i * 0.0085, z, 40); };
+export const plates = (g: Parent, x: number, y: number, z: number, r: number, n: number, c: string) => { for (let i = 0; i < n; i++) turned(g, [[0, 0.004], [r * 0.55, 0], [r, 0.014], [r - 0.002, 0.018], [r * 0.6, 0.007], [0, 0.007]], ceramic(c), x, y + i * 0.0085, z, 40); };
 
 export const kitchenTall = (p: Piece) => withColor(p.f, () => tall(p));
-function tall({ g, w, d, h, f, floorHeight }: Piece) {
+export function tall({ g, w, d, h, f, floorHeight }: Piece) {
   const H = PLAN.on ? 1.35 : Math.min(h, floorHeight - 0.1), front = skin(() => paint(f.color ?? '#efece5', 0.42));
   board(g, w - 0.01, 0.1, d - 0.1, paint('#26272a', 0.7), 0, 0, -0.04);
   units(g, w, d, H - 0.1, 0.1, front, 0, { pull: 'side', open: PLAN.on });

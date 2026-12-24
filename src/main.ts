@@ -12,6 +12,8 @@ import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
+import { isUnit, unitFront, unitWidths } from './units';
+import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
@@ -371,7 +373,7 @@ let catQuery = '';
 let openFloorRoom: string | null = null;
 
 const CAT_ICON: Record<string, string> = {
-  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Other: '🚗', 'My items': '★', 'From shops': '🛒',
+  All: '✦', Living: '🛋', Dining: '🍽', Kitchen: '🍳', 'Kitchen units': '🗄', Bedroom: '🛏', Bath: '🛁', 'Entry & utility': '🧺', Bikes: '🚲', 'Bike storage & gear': '🔧', Outdoor: '🔥', Other: '🚗', 'My items': '★', 'From shops': '🛒',
 };
 
 function selectionLabel(): string {
@@ -406,6 +408,8 @@ function finishRow(fu: Furniture): string {
 
 /** Catalogue thumbnail of an item, in its default colours. */
 function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent'> = {}): string {
+  const front = unitFront(kind, w, d);
+  if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
   const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId)}</g></svg>`;
@@ -456,7 +460,7 @@ function renderCatalog(): string {
   return `<div class="panel cat-panel">
     <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
     <div class="chips">${cats.map((c) => `<button class="chip ${c === catFilter ? 'on' : ''}" data-cat="${c}">${CAT_ICON[c] ?? ''} ${c}</button>`).join('')}</div>
-    <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall.</p>
+    <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall, kitchen units line up along it.</p>
     ${sections}
     <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
   </div>
@@ -787,12 +791,13 @@ function renderProps(): string {
       <label class="unit-input"><small>Depth</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
       <label class="unit-input ro"><small>Height</small><input disabled value="${def?.h ? def.h.toFixed(2) : '–'}"><i>m</i></label>
     </div></div>
+    ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
     <div class="field"><span>Rotation</span><div class="rot-row">
       <label class="unit-input"><input class="p-rot" type="number" step="15" value="${fu.rot}"><i>°</i></label>
       <input class="p-rot-range" type="range" min="0" max="345" step="15" value="${rot}">
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
-    ${wallish ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
+    ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
     <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine) · walls stop it, Alt passes through.</p>
   </div>
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
@@ -903,7 +908,8 @@ function bindProps(side: HTMLElement) {
     });
   } else {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
-    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { fu.w = Math.max(0.1, +(e.target as HTMLInputElement).value); });
+    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else fu.w = v; });
+    side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => store.mutate(() => setWidth(f, fu, +b.dataset.w!))));
     q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { fu.d = Math.max(0.1, +(e.target as HTMLInputElement).value); });
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
     q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
@@ -962,7 +968,7 @@ function bindProps(side: HTMLElement) {
       remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
     q('.p-snap')?.addEventListener('click', () => {
-      const ws = wallSnap(f, fu, fu.w, fu.d, 3);
+      const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : wallSnap(f, fu, fu.w, fu.d, 3);
       if (!ws) { toast('No wall within 3 m.'); return; }
       store.mutate(() => Object.assign(fu, ws));
     });
@@ -1246,7 +1252,7 @@ function duplicateSelection() {
   const fu = f.furniture.find((x) => x.id === sel.id);
   if (!fu) return;
   store.mutate(() => {
-    const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3 };
+    const c = { ...fu, id: uid('f'), x: fu.x + 0.3, y: fu.y + 0.3, ...nextTo(f, fu) }; // a kitchen unit goes next to the first
     f.furniture.push(c);
     store.ui.selection = { type: 'furniture', id: c.id };
   });

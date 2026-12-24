@@ -3,6 +3,7 @@
 // now, the furniture we can draw), the user pastes Claude's JSON reply back, and the designer's own
 // checks test it before anything is placed. Problems go back to Claude as a short fix-up message.
 
+import { isUnit } from './units';
 import { checkLayout, roomFrame, type RoomFrame } from './autofurnish';
 import { myBikes } from './bikes';
 import { CATALOG, DEF } from './furniture';
@@ -64,7 +65,7 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     : cat === 'Outdoor' ? t === 'deck' || t === 'other'
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
-  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && fits(DEF[baseKind(d.kind)]?.cat ?? d.cat))
+  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && !isUnit(d.kind) && fits(DEF[baseKind(d.kind)]?.cat ?? d.cat))
     .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : shopItem(d.kind) ? `, a real product from ${shopItem(d.kind)!.shop}: keep its exact size` : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
   return [
     'You are an interior designer. Furnish the room below in a floor-planning app. Reply with only one JSON object (no prose, no code fences) so the app can place the pieces.',
