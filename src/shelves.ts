@@ -16,7 +16,7 @@ export interface Shelf { id: string; label: string; icon: string; groups: [label
 
 export const SHELVES: Shelf[] = [
   { id: 'living', label: 'Living', icon: '🛋', groups: [
-    ['Sofas & armchairs', ['sofa', 'sofa-bed', 'armchair']],
+    ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair']],
     ['Coffee tables', ['coffee-table', 'coffee-round']],
     ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'wall-shelf']],
     ['Projector', ['projector', 'projector-ceiling', 'projector-screen']],
@@ -80,7 +80,7 @@ const HOME: Record<FurnitureCat, [shelf: string, group: string]> = {
 
 /** Other words people look for an item with, next to its English and Danish name. */
 const SYNONYMS: Record<string, string> = {
-  sofa: 'couch settee', 'sofa-bed': 'couch futon', armchair: 'lounge easy chair', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
+  sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
   rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
   'dining-round': 'table', 'kitchen-tall': 'cupboard', fridge: 'refrigerator freezer', stove: 'oven hob range', 'unit-hob': 'cooktop stove', 'unit-hood': 'extractor fan',

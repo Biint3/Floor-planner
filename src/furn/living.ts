@@ -7,13 +7,29 @@ import {
 import { books, bowl, candle, fig, handle, knob, mug, pillow, screen, shadeRing, shelfPlant, stack, tableLamp, throwOver, twigs, vase } from './decor';
 
 /** Seam cord around the top or bottom edge of a cushion. */
-function piping(g: Parent, w: number, d: number, r: number, y: number, m: Mat, x: number, z: number) {
+export function piping(g: Parent, w: number, d: number, r: number, y: number, m: Mat, x: number, z: number) {
   const pts = roundRect(w, d, r).getPoints(6).slice(0, -1).map((p) => [p.x + x, y, p.y + z]);
   bar(g, pts, 0.0035, m, { closed: true, seg: 64, round: 5 });
 }
 
+/** A seat cushion w × d with its cord, its middle at (x, z) and its underside at y. */
+export function seatCushion(g: Parent, w: number, d: number, m: Mat, x: number, y: number, z: number, seed: number) {
+  soft(g, w - 0.008, 0.16, d, m, x, y, z, { r: 0.045, puff: [0.002, 0.026, 0.014], wrinkle: m.name === 'leather' ? 0.007 : 0.005, scale: 6, seed, step: 0.04 });
+  piping(g, w - 0.05, d - 0.045, 0.03, y + 0.151, m, x, z);
+}
+/** A loose back cushion, a little slumped, standing on a seat at height y. */
+export function backCushion(g: Parent, w: number, m: Mat, x: number, y: number, z: number, seed: number) {
+  const b = sub(g, x, y, z); b.rotation.x = -0.2;
+  add(b, boxGeo(w - 0.02, 0.43, 0.15, { r: 0.06, puff: [0.004, 0.012, 0.04], wrinkle: m.name === 'leather' ? 0.009 : 0.007, scale: 5, seed, step: 0.04, warp: (p) => { p.z += Math.max(0, -p.y) * 0.12; p.y -= 0.012 * (1 - (p.x / (w / 2)) ** 2) * (p.y > 0 ? 1 : 0); } }), m, 0, 0.21, 0);
+}
+/** Colours of the two scatter cushions on a sofa in colour `col`; the second is also its throw's. */
+export function sofaAccents(col: string): [string, string] {
+  const accents = ['#e4dccb', '#c98f3a', '#4d7267', '#b0563c'], c1 = accentOr(accents[(col.charCodeAt(1) + col.charCodeAt(3)) % 4]);
+  return [c1, accentOr('') ? tint(c1, 0.45) : '#ddd4c4'];
+}
+
 export function sofa({ g, w, d, col }: Piece, seats?: number, bed = false) {
-  const m = skin(() => upholstery(col)), leatherLike = m.name === 'leather';
+  const m = skin(() => upholstery(col));
   const n = seats ?? (w > 2.3 ? 3 : 2), aw = Math.min(0.17, w * 0.09), lh = 0.13;
   legs(g, w, d, lh, wf('walnut'), { r: 0.021, r1: 0.013, inset: 0.09, splay: 0.12 });
   soft(g, w - 0.03, 0.17, d - 0.05, m, 0, lh, -0.005, { r: 0.03, puff: [0, 0, 0.004] });
@@ -25,18 +41,14 @@ export function sofa({ g, w, d, col }: Piece, seats?: number, bed = false) {
   const inner = w - aw * 2, cw = inner / n, sd = d - 0.2, y1 = lh + 0.16;
   for (let i = 0; i < n; i++) {
     const x = -inner / 2 + cw * (i + 0.5);
-    soft(g, cw - 0.008, 0.16, sd, m, x, y1, 0.1, { r: 0.045, puff: [0.002, 0.026, 0.014], wrinkle: leatherLike ? 0.007 : 0.005, scale: 6, seed: i * 3 + 1, step: 0.04 });
-    piping(g, cw - 0.05, sd - 0.045, 0.03, y1 + 0.151, m, x, 0.1);
-    // loose back cushions, a little slumped
-    const b = sub(g, x, y1 + 0.155, -d / 2 + 0.265); b.rotation.x = -0.2;
-    add(b, boxGeo(cw - 0.02, 0.43, 0.15, { r: 0.06, puff: [0.004, 0.012, 0.04], wrinkle: leatherLike ? 0.009 : 0.007, scale: 5, seed: i * 5 + 2, step: 0.04, warp: (p) => { p.z += Math.max(0, -p.y) * 0.12; p.y -= 0.012 * (1 - (p.x / (cw / 2)) ** 2) * (p.y > 0 ? 1 : 0); } }), m, 0, 0.21, 0);
+    seatCushion(g, cw, sd, m, x, y1, 0.1, i * 3 + 1);
+    backCushion(g, cw, m, x, y1 + 0.155, -d / 2 + 0.265, i * 5 + 2);
   }
   if (bed) { // a pull-out front with a fabric loop
     board(g, inner - 0.02, 0.008, 0.01, paint(tint(col, -0.5), 0.9), 0, lh + 0.09, d / 2 - 0.024);
     bar(g, [[-0.05, lh + 0.05, d / 2 - 0.02], [0, lh + 0.03, d / 2 + 0.012], [0.05, lh + 0.05, d / 2 - 0.02]], 0.006, fabric(tint(col, -0.3)));
   }
-  const accents = ['#e4dccb', '#c98f3a', '#4d7267', '#b0563c'], a = (col.charCodeAt(1) + col.charCodeAt(3)) % 4;
-  const c1 = accentOr(accents[a]), c2 = accentOr('') ? tint(c1, 0.45) : '#ddd4c4';
+  const [c1, c2] = sofaAccents(col);
   pillow(g, 0.46, 0.44, 0.17, fabric(c1), -w / 2 + aw + 0.27, y1 + 0.17, -d / 2 + 0.44, -0.36, 0.22, 2, true);
   pillow(g, 0.5, 0.32, 0.14, fabric(c2, 'knit'), w / 2 - aw - 0.3, y1 + 0.17, -d / 2 + 0.44, -0.36, -0.2, 5);
   // a throw over the right arm and seat

@@ -1048,7 +1048,7 @@ function readingCorner(ctx: Ctx): boolean {
 
 /** Weight of each piece when ranking layouts: the room's main pieces count most. */
 const WEIGHT: Record<string, number> = {
-  sofa: 10, 'sofa-bed': 10, 'bed-double': 10, 'bed-single': 10, 'kitchen-run': 10, 'dining-table': 8, 'dining-round': 8, 'dining-wall': 8,
+  sofa: 10, 'sofa-bed': 10, 'sofa-corner': 10, 'sofa-chaise-left': 10, 'sofa-chaise-right': 10, 'bed-double': 10, 'bed-single': 10, 'kitchen-run': 10, 'dining-table': 8, 'dining-round': 8, 'dining-wall': 8,
   desk: 5, wardrobe: 5, 'tv-unit': 4, fridge: 5, island: 4, toilet: 6, shower: 5, bathtub: 5, vanity: 4,
   armchair: 2, dresser: 2, bookshelf: 2, sideboard: 2, nightstand: 3, 'coffee-table': 3, 'coffee-round': 3,
   rug: 0.5, 'rug-round': 0.5, plant: 0.3, pendant: 0.3, 'floor-lamp': 0.5,

@@ -8,7 +8,8 @@ const vite = await createServer({ server: { middlewareMode: true, watch: null, w
 after(() => vite.close());
 const { lineUp } = await vite.ssrLoadModule('/src/unitsnap.ts');
 const { DEF, symbol2D } = await vite.ssrLoadModule('/src/furniture.ts');
-const { footprint, isCornerWardrobe, placeReach, resizeInCorner } = await vite.ssrLoadModule('/src/wardrobes.ts');
+const { isCornerWardrobe } = await vite.ssrLoadModule('/src/wardrobes.ts');
+const { footprint, placeReach, resizeInCorner } = await vite.ssrLoadModule('/src/corners.ts');
 const { guessLike } = await vite.ssrLoadModule('/src/myitems.ts');
 
 const wall = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.2 });

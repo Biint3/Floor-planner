@@ -11,13 +11,14 @@ import { angledWardrobe, cornerWardrobe } from './corner-wardrobe';
 import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
 import { UNIT_BUILD } from './kitchen-units';
+import { sofaL } from './corner-sofa';
 import * as living from './living';
 import { elevation, type Piece } from './piece';
 import * as structure from './structure';
 import * as utility from './utility';
 
 const BUILD: Record<string, (p: Piece) => void> = {
-  sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
+  sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
   rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
   projector: living.projector, 'projector-ceiling': living.projector, 'projector-screen': living.projectorScreen, 'floor-lamp': living.floorLamp, plant: living.plantPiece,
   'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
@@ -31,7 +32,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
 };
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
-const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
+const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
   'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 

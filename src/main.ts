@@ -15,7 +15,9 @@ import { clearModels, importModelFiles, initModels, modelCount, modelInfo, remov
 import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
-import { isAngled, isCornerWardrobe, resizeInCorner } from './wardrobes';
+import { goesInCorner, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
+import { CHAISE_SIDES, sofaShape } from './sofashape';
+import { isAngled } from './wardrobes';
 import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
@@ -822,7 +824,7 @@ function renderProps(): string {
     const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
     extra += `<label class="field"><span>${zLabel[fu.kind] ?? 'Height above floor (m)'}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
-  const robe = isCornerWardrobe(fu.kind);
+  const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
   const shop = shopItem(fu.kind);
@@ -855,12 +857,13 @@ function renderProps(): string {
     ${isStructure(fu.kind) ? structureTypeRow(fu) : ''}
     ${colorRow}
     <div class="field"><span>Size</span><div class="grid3">
-      <label class="unit-input"><small>${robe ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
-      <label class="unit-input"><small>${robe ? 'Left side' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
+      <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
+      <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
       <label class="unit-input${isStructure(fu.kind) ? '' : ' ro'}"><small>Height</small>${isStructure(fu.kind) ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? f.height).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, f.height) : ''}
-    ${robe ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
+    ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
+    ${cornered ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : isCornerSofa(fu.kind) ? ' Each side can be as long as you like; seats are about 75 cm.' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
     ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
     <div class="field"><span>Rotation</span><div class="rot-row">
       <label class="unit-input"><input class="p-rot" type="number" step="15" value="${fu.rot}"><i>°</i></label>
@@ -1040,16 +1043,17 @@ function bindProps(side: HTMLElement) {
     });
   } else {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
-    const robe = isCornerWardrobe(fu.kind); // its corner stays in the corner of the room
-    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (robe) resizeInCorner(fu, v, fu.d); else fu.w = v; });
+    const cornered = goesInCorner(fu.kind); // its corner stays in the corner of the room
+    q<HTMLInputElement>('.p-fw')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => store.mutate(() => setWidth(f, fu, +b.dataset.w!))));
-    q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (robe) resizeInCorner(fu, fu.w, v); else fu.d = v; });
+    q<HTMLInputElement>('.p-fd')!.onchange = (e) => store.mutate(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
+    side.querySelectorAll<HTMLButtonElement>('.p-chaise button').forEach((b) => (b.onclick = () => store.mutate(() => { fu.kind = b.dataset.kind!; })));
     q('.p-swap')?.addEventListener('click', () => store.mutate(() => resizeInCorner(fu, fu.d, fu.w)));
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => { fu.rot = +(e.target as HTMLInputElement).value % 360; });
     q('.p-rotl')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot - 90) % 360; }));
     q('.p-rotr')!.addEventListener('click', () => store.mutate(() => { fu.rot = (fu.rot + 90) % 360; }));
     if (isStructure(fu.kind)) bindStructure(side, fu, f.height);
-    q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; if (robe) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
+    q('.p-shop-size')?.addEventListener('click', () => store.mutate(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
     side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => store.mutate(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));

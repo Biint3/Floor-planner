@@ -9,7 +9,7 @@ import { isStairs } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
-const SEAT = new Set(['chair', 'office-chair', 'dining-bench', 'armchair', 'sofa', 'sofa-bed']);
+const SEAT = new Set(['chair', 'office-chair', 'dining-bench', 'armchair', 'sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right']);
 /** Worktops and what is built in under them stay in the order they were placed, so a dishwasher drawn on a counter shows. */
 const WORKTOP = new Set(['kitchen-run', 'island', 'stove', 'dishwasher', 'vanity', 'washer', 'dryer', 'utility-counter']);
 /** Things stand inside or under these: they never hide them. */
