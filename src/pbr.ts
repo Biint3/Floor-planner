@@ -36,8 +36,8 @@ export const PBR: Record<string, PbrSet> = {
   vinyl: { size: 1.8, normal: 0.5, rough: 0.8, gain: [1.35, 1.45, 1.45] },
   deck: { size: 2, gain: [1.5, 1.6, 1.75] },
   plaster: { size: 2, normal: 0.35 },
-  'brick-red': { size: 2 },
-  'brick-yellow': { size: 2 },
+  'brick-red': { size: 0.95 },
+  'brick-yellow': { size: 0.95 },
   boards: { size: 1.6 },
   roof: { size: 3 },
   grass: { size: 2 },
@@ -100,7 +100,7 @@ function set(key: string) {
  * `rotate` turns the texture 90° (planks running the other way); `repeat` sets tiles per UV
  * unit instead of the real size (for surfaces mapped 0..1); `exact` is the final multiplier of the photo.
  */
-export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color } = {}): T {
+export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
   const spec = PBR[key];
   if (!spec) return m;
   const s = set(key);
@@ -114,9 +114,9 @@ export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string
   void s.ok.then((ok) => {
     if (!ok) return;
     m.map = prep(s.c);
-    if (s.n) m.normalMap = prep(s.n);
+    if (s.n && !opts.photoOnly) m.normalMap = prep(s.n);
     m.normalScale.setScalar(spec.normal ?? 1);
-    m.roughnessMap = prep(s.r);
+    if (!opts.photoOnly) m.roughnessMap = prep(s.r);
     m.roughness = spec.rough ?? 1;
     m.color.set(opts.color ?? '#ffffff');
     if (spec.mean) m.color.multiplyScalar(1 / spec.mean);

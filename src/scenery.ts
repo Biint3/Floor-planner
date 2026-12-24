@@ -51,6 +51,9 @@ export class Scenery {
     return true;
   }
 
+  /** Indoors nothing outside throws shadows: they are all drawn again for every step a piece of furniture is dragged. */
+  indoors(on: boolean) { for (const o of this.group.children) { o.userData.cast ??= o.castShadow; o.castShadow = !on && o.userData.cast; } }
+
   private clear() {
     for (const o of [...this.group.children]) {
       const m = o as THREE.InstancedMesh;

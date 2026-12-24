@@ -21,6 +21,7 @@ export const UNITS: FurnitureDef[] = [
   base('unit-sink', 'Sink cabinet', 'Vaskeskab', 0.8),
   base('unit-oven', 'Oven & hob cabinet', 'Ovnskab med kogeplade', 0.6),
   base('unit-dishwasher', 'Built-in dishwasher', 'Integreret opvaskemaskine', 0.6),
+  base('unit-fridge', 'Under-counter fridge', 'Køleskab under bordplade', 0.6),
   base('unit-corner', 'Corner base cabinet', 'Hjørneunderskab', 0.95, 0.95),
   base('unit-open', 'Open base shelves', 'Åbent underskab', 0.4),
   { kind: 'unit-worktop', label: 'Worktop', da: 'Bordplade', w: 1.2, d: D, h: 0.03, cat: UNIT_CAT, z: 0.87 },
@@ -54,6 +55,7 @@ export const unitWidths = (kind: string): number[] =>
     : kind === 'unit-worktop' ? [0.6, 1.2, 1.8, 2.4, 3]
     : kind === 'unit-oven' || kind === 'unit-tall-oven' || kind === 'unit-tall-fridge' ? [0.6]
     : kind === 'unit-dishwasher' ? [0.45, 0.6]
+    : kind === 'unit-fridge' ? [0.5, 0.6]
     : kind === 'unit-hood' ? [0.6, 0.8, 0.9]
     : kind === 'unit-sink' ? [0.5, 0.6, 0.8, 1]
     : [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1];
@@ -93,6 +95,7 @@ export function unitSymbol(kind: string, w: number, d: number): string {
   if (kind === 'unit-sink') { const sw = Math.min(0.5, w - 0.1); s += r(-sw / 2, y0 + 0.12, sw, 0.4, 'class="m-steel"', 0.05) + r(-sw / 2 + 0.04, y0 + 0.16, sw - 0.08, 0.32, 'class="m-steel-d"', 0.04) + c(0, y0 + 0.075, 0.025, 'class="m-steel-d"'); }
   else if (kind === 'unit-oven') s += hobTop(Math.min(0.59, w - 0.01), 0.51);
   else if (kind === 'unit-dishwasher') s += '<text x="0" y="0.04" font-size="0.14" text-anchor="middle" class="sym-text">DW</text>';
+  else if (kind === 'unit-fridge') s += '<text x="0" y="0.05" font-size="0.15" text-anchor="middle" class="sym-text">REF</text>';
   else if (kind === 'unit-drawers') s += l(x0 + 0.04, -y0 - 0.07, -x0 - 0.04, -y0 - 0.07);
   return s;
 }
@@ -120,6 +123,7 @@ export function unitFront(kind: string, w: number, d: number): { svg: string; bo
     else if (kind === 'unit-oven') s += oven(0.035) + r(x0, 0.63, w, 0.17, F);
     else if (kind === 'unit-open') s += shelves(0.03, 0.77, 3) + jars(0.277) + jars(0.533);
     else if (kind === 'unit-dishwasher') s += r(x0, 0.03, w, 0.77, F) + pull(0, 0.09, w * 0.7) + '<text x="0" y="0.5" font-size="0.15" text-anchor="middle" class="sym-text">DW</text>';
+    else if (kind === 'unit-fridge') { s += doors(0.03, 0.77, 'top', x0, w, 1) + '<text x="0" y="0.5" font-size="0.15" text-anchor="middle" class="sym-text">REF</text>'; for (let i = 0; i < 3; i++) s += r(-w * 0.36, 0.822 + i * 0.022, w * 0.72, 0.009, 'class="m-steel"'); }
     else if (kind === 'unit-corner') s += r(x0, 0.03, w, 0.77, F) + doors(0.03, 0.77, 'top', x0 + D, w - D, 1) + r(x0, 0.03, D, 0.77, 'class="m-cd"');
     else s += doors(0.03, 0.77, 'top');
     s += r(x0 - 0.01, 0, w + 0.02, 0.03, 'class="m-counter"');

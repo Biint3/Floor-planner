@@ -167,7 +167,7 @@ export function groundMesh(g: Ground, shade: (x: number, z: number) => number): 
 function groundMaterial(c: NonNullable<Ground['colors']>) {
   const sand = c.sand ?? '#cdb98f', rock = c.rock ?? '#85827b', soil = c.soil ?? '#5d4c38';
   return once(`ground${sand}${rock}${soil}`, () => {
-    const m = applyPbr(new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, vertexColors: true, envMapIntensity: 0.7 }), 'grass');
+    const m = applyPbr(new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, vertexColors: true, envMapIntensity: 0.7 }), 'grass', { photoOnly: true });
     m.onBeforeCompile = (s) => {
       for (const [k, v] of [['uSand', sand], ['uRock', rock], ['uSoil', soil]]) s.uniforms[k] = { value: new THREE.Color(v) };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 splat; varying vec3 vSplat;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvSplat = splat;');
@@ -406,18 +406,21 @@ const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', birch: '#fdf3cc', pi
 
 const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', birch: '#d8d5cb', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
 
+/** Trees further from the home than this throw no shadow of their own, only the dark patch under them. */
+const CAST = 27;
+
 /** Everything that grows, gathered by shape. */
 export class Plants {
-  private all = new Map<string, { s: Shape; near: boolean; list: { m: THREE.Matrix4; c: THREE.Color; tone: THREE.Color }[] }>();
+  private all = new Map<string, { s: Shape; near: boolean; cast: boolean; list: { m: THREE.Matrix4; c: THREE.Color; tone: THREE.Color }[] }>();
   /** Trees close by darken the ground under them. */
   private shadows: { x: number; z: number; r: number }[] = [];
   constructor(private r: Dice, /** Trees further away than this are pictures. */ private near = 46) {}
 
   /** `h`: its height (m). */
   add(kind: Tree | Tuft, x: number, y: number, z: number, h: number, tint?: string) {
-    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && d > this.near, v = small || far ? 0 : Math.floor(this.r() * 2), key = `${kind}${far}${v}`;
+    const d = Math.hypot(x, z), small = kind === 'grass' || kind === 'reeds', far = !small && d > this.near, cast = !small && d < CAST, v = cast ? Math.floor(this.r() * 2) : 0, key = `${kind}${far}${cast}${v}`;
     let e = this.all.get(key);
-    if (!e) this.all.set(key, (e = { s: shape(kind, far, v), near: !small && !far, list: [] }));
+    if (!e) this.all.set(key, (e = { s: shape(kind, far, v), near: !small && !far, cast, list: [] }));
     const k = h / e.s.h, wide = k * this.r.in(0.88, 1.14);
     const c = C(TINT[kind]).clone().multiply(C(tint ?? '#ffffff')).multiplyScalar(this.r.in(0.82, 1.16));
     c.r *= this.r.in(0.94, 1.08);
@@ -431,12 +434,14 @@ export class Plants {
   };
   /** The leaves are drawn as copies of a few shapes; trunks and limbs go in with the other solid things. */
   build(into: THREE.Object3D, solid: Mass) {
-    for (const { s, near, list } of this.all.values()) {
+    for (const { s, near, cast, list } of this.all.values()) {
       if (s.wood) for (const e of list) solid.add(s.wood, e.tone, e.m);
       const m = new THREE.InstancedMesh(s.leaves, foliage(), list.length);
       list.forEach((e, i) => { m.setMatrixAt(i, e.m); m.setColorAt(i, e.c); });
-      m.castShadow = near; m.receiveShadow = near; m.renderOrder = 1;
+      m.castShadow = cast; m.receiveShadow = near; m.renderOrder = 1;
       m.userData.leaves = true;
+      // every other card is enough for a shadow
+      if (cast && s.leaves.index) { const all = s.leaves.index.count; m.onBeforeShadow = (_r, _o, _c, _s, g) => g.setDrawRange(0, Math.ceil(all / 12) * 6); m.onAfterShadow = (_r, _o, _c, _s, g) => g.setDrawRange(0, Infinity); }
       m.computeBoundingSphere();
       into.add(m);
     }

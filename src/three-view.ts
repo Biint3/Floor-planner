@@ -16,6 +16,7 @@ import {
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
 import { isStairs, isStructure } from './structure';
+import { bake } from './furn/kit';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
@@ -38,6 +39,11 @@ import { parapet, pitchedRoof } from './roofs';
 
 const SLAB = 0.25;
 const EYE = 1.62;
+/** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
+const SHELLS = 6;
+
+/** What stands still on a floor: slabs, finishes, ceilings, walls with their doors and windows. */
+interface Shell { g: THREE.Group; lights: THREE.PointLight[]; /** The sides of the walls, only for finding the one under the pointer. */ faces: THREE.Mesh[] }
 
 function elevations(p: Project): number[] {
   const out: number[] = [];
@@ -128,14 +134,22 @@ export class ThreeView {
   private active = false;
   private raf = 0;
   private composer: EffectComposer;
+  /** Plain frames for while something moves: no ambient occlusion or glow, and smaller when the computer cannot keep up. */
+  private quick: EffectComposer;
+  private quickScale = 1;
+  private pace: number[] = [];
+  private size = { w: 0, h: 0, pr: 0 };
+  private shells = new Map<string, Shell>();
   private ao: GTAOPass;
   private bloom: UnrealBloomPass;
   /** Draw frames until then (ms): something changed and textures or models may still be arriving. */
   private dirtyUntil = 0;
   /** Last time the camera moved (ms): while it moves the costly passes are skipped. */
   private lastMotion = -1e9;
-  /** A full-quality frame is owed once the camera stops. */
-  private owed = false;
+  /** The picture on screen is out of date, or was drawn plainly while something moved: a full one is owed. */
+  private owed = true;
+  /** Nothing is drawn while a newly opened view gets its materials ready. */
+  private held = false;
   /** Builds up the photo-like picture while nothing moves. */
   private photo: Accumulator;
   /** Real sky (Poly Haven HDRI): image-based light and reflections, and the sky seen outdoors. */
@@ -182,10 +196,12 @@ export class ThreeView {
 
   constructor(el: HTMLElement) {
     this.el = el;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // the composers smooth the edges
+    // asking for errors makes the page wait for every shader; without it they are made side by side (see ready())
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // the sun's shadows only change with the scene or the hour, not with the camera: draw them on demand
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -206,6 +222,9 @@ export class ThreeView {
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = new GTAOPass(this.scene, this.camera, 512, 512);
+    // at half size: soft shade needs no more, and at full size it took three times as long as the rest of the frame
+    const aoSize = this.ao.setSize.bind(this.ao);
+    this.ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 0.6, scale: 1.2 });
     this.ao.blendIntensity = 0.9;
     // cut-out leaves would count as whole cards here: leave them out
@@ -219,6 +238,9 @@ export class ThreeView {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.45, 1.9);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.quick = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    this.quick.addPass(new RenderPass(this.scene, this.camera));
+    this.quick.addPass(new OutputPass());
 
     this.photo = new Accumulator(this.renderer, this.scene, this.camera, this.sun);
 
@@ -242,6 +264,7 @@ export class ThreeView {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.001;
     this.ground.receiveShadow = true;
+    this.ground.renderOrder = 1; // after the house, so what the house covers is not shaded for nothing
     this.scene.add(this.ground);
     this.scene.add(this.scenery.group);
 
@@ -263,34 +286,36 @@ export class ThreeView {
     this.veil.innerHTML = '<span role="status">Preparing the 3D view…</span>';
     el.append(this.veil);
     this.bindEdit();
-    // any pointer or key input may change what is shown (selection, dragging, handles)
-    const canvas = this.renderer.domElement;
-    canvas.addEventListener('pointerdown', () => this.invalidate());
-    canvas.addEventListener('pointermove', (e) => { if (e.buttons || this.drag) this.invalidate(!!this.drag?.moved); });
-    canvas.addEventListener('pointerup', () => this.invalidate(true));
-    canvas.addEventListener('wheel', () => this.invalidate(), { passive: true });
-    window.addEventListener('keydown', () => { if (this.active) this.invalidate(true); });
+    // looking around needs no more than the camera's own movement; a held piece moves with its shadow
+    this.renderer.domElement.addEventListener('pointermove', () => { if (this.drag?.moved) { this.lastMotion = performance.now(); this.invalidate(true); } });
   }
 
   /** Something in the scene changed: draw again (and re-cast the sun's shadows when `shadows`). */
   invalidate(shadows = false, ms = 600) {
     this.photo.reset();
+    this.owed = true;
     this.dirtyUntil = Math.max(this.dirtyUntil, performance.now() + ms);
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
   }
 
   setActive(on: boolean) {
+    if (on === this.active) return;
     this.active = on;
     this.invalidate(true);
     cancelAnimationFrame(this.raf);
-    if (on) { this.resize(); this.lastT = performance.now(); this.loop(); }
+    if (on) { this.resize(); this.lastT = performance.now(); this.raf = requestAnimationFrame(this.loop); }
   }
 
   private resize() {
     const r = this.el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
+    const pr = Math.min(window.devicePixelRatio, 1.5), was = this.size;
+    if (was.w === r.width && was.h === r.height && was.pr === pr) return;
+    this.size = { w: r.width, h: r.height, pr };
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(r.width, r.height, false);
-    const pr = Math.min(window.devicePixelRatio, 1.5);
+    this.quick.setSize(r.width, r.height);
+    this.setQuick(this.quickScale);
     this.composer.setPixelRatio(pr);
     this.composer.setSize(r.width, r.height);
     this.photo.setSize(Math.round(r.width * pr), Math.round(r.height * pr));
@@ -309,20 +334,37 @@ export class ThreeView {
     this.lastT = now;
     // walking: move while a key is held or the view is being turned
     if (this.mode === 'walk') { if (this.keys.size || this.dragLook) { this.stepWalk(dt); this.lastMotion = now; } } else this.controls.update();
-    // while the camera moves, draw plain frames without the costly passes; then one with ambient occlusion and
+    if (this.held) return;
+    // while something moves, draw plain frames without the costly passes; then one with ambient occlusion and
     // glow; then, as long as nothing changes, build up the picture with real soft shadows (accumulate.ts)
     const moving = now - this.lastMotion < 120;
-    if (moving) this.photo.reset();
-    if (!moving && !this.owed && now > this.dirtyUntil) {
-      if (!this.photo.step()) return;
-      this.placeBar();
-      return;
+    if (moving) {
+      this.photo.reset();
+      this.owed = true;
+      this.quick.render();
+      this.keepPace(dt);
+    } else {
+      this.pace.length = 0;
+      if (this.owed) {
+        this.owed = false;
+        if (this.mode === 'walk') this.quick.render(); else this.composer.render();
+      } else if (now <= this.dirtyUntil || !this.photo.step()) return;
     }
-    this.ao.enabled = this.bloom.enabled = !moving;
-    this.owed = moving;
-    if (this.mode === 'walk') this.renderer.render(this.scene, this.camera); else this.composer.render();
     this.placeBar();
   };
+
+  private setQuick(scale: number) {
+    this.quickScale = scale;
+    this.pace.length = 0;
+    this.quick.setPixelRatio(this.size.pr * scale);
+  }
+  /** Draws moving frames smaller, in two steps, when they take too long to look smooth. The still picture stays full size. */
+  private keepPace(dt: number) {
+    if (this.pace.push(dt) < 14) return;
+    const mid = this.pace.splice(0).slice(2).sort((a, b) => a - b)[6]; // the first ones wait for shadows and uploads
+    if (mid > 0.024 && this.quickScale > 0.75) this.setQuick(this.quickScale - 0.15);
+  }
+
   /** Nothing left to draw: the picture on screen is finished. */
   get idle() { return performance.now() > this.dirtyUntil && this.photo.done; }
 
@@ -346,6 +388,7 @@ export class ThreeView {
     const p = store.project;
     const ui = store.ui;
     this.mode = ui.view;
+    for (const s of this.shells.values()) s.g.removeFromParent(); // kept
     disposeTree(this.root);
     this.root.clear();
     this.items.clear();
@@ -363,11 +406,17 @@ export class ThreeView {
     const pts: Pt[] = [];
     for (const i of visible) {
       const f = p.floors[i];
-      const g = this.buildFloor(f, elev[i], mode, i === visible[visible.length - 1], i === Math.min(ui.floorIndex, p.floors.length - 1));
+      const g = this.buildFloor(f, elev[i], mode, i === Math.min(ui.floorIndex, p.floors.length - 1));
       this.root.add(g);
       const bb = wallsBBox(f);
       if (bb) pts.push({ x: bb.minX, y: bb.minY }, { x: bb.maxX, y: bb.maxY });
       for (const r of f.rooms) pts.push(...r.poly);
+    }
+    for (const [k, s] of this.shells) {
+      if (this.shells.size <= SHELLS) break;
+      if (s.g.parent) continue;
+      disposeTree(s.g); s.faces.forEach((m) => m.geometry.dispose());
+      this.shells.delete(k);
     }
     if (mode === 'exterior' && placeOf(p) !== 'block') this.buildRoofs(p, elev);
     this.bounds = pts.length ? bboxOf(pts) : { minX: 0, minY: 0, maxX: 10, maxY: 8 };
@@ -377,31 +426,99 @@ export class ThreeView {
     // the dollhouse stands on a plain sheet; the other views look outside
     this.ground.visible = mode === '3d';
     this.scenery.group.visible = mode !== '3d';
-    if (mode !== '3d') this.scenery.update(p, this.facadeMaterial());
+    const moved = mode !== '3d' && this.scenery.update(p, this.facadeMaterial());
+    this.scenery.indoors(mode === 'interior');
     this.applyHour(ui.hour);
 
     if (mode === 'walk') this.buildColliders(store.floor);
     const key = `${mode}|${ui.floorIndex}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ''}`;
     if (key !== this.framedKey) { this.frame(); this.framedKey = key; void this.unveil(key); }
+    else if (moved) void this.unveil(key); // another place seen from where one stands: its materials first
   }
 
-  /** Covers a newly opened view while its materials, sky and 3D files arrive, so it is not seen in plain colours first. */
+  /** Covers a newly opened view while its materials, sky and 3D files arrive, so it is not seen in plain colours first.
+   *  Nothing is drawn under the cover: that would make every shader twice, plain and then with its maps. */
   private async unveil(key: string) {
     const busy = () => pbrBusy() || this.skyBusy || modelsBusy();
-    this.veil.hidden = !busy();
-    if (this.veil.hidden) return;
+    this.held = true;
+    if (this.quickScale < 1) this.setQuick(1); // this view may be a lighter one
+    if (busy()) this.veil.hidden = false;
     const t = performance.now(), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    while (busy() && performance.now() - t < 12000) await wait(40);
+    while (busy() && performance.now() - t < 12000) await wait(20);
     if (this.framedKey !== key) return; // another view was opened meanwhile, and looks after the cover itself
+    await Promise.race([this.ready(), wait(5000)]).catch(() => {});
+    if (this.framedKey !== key) return;
+    this.held = false;
     this.invalidate(true);
+    if (this.veil.hidden) return;
     // two frames, so the finished picture is on screen before the cover goes
     await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(1000)]);
     if (this.framedKey === key) this.veil.hidden = true;
   }
 
-  private buildFloor(f: Floor, e: number, mode: ViewMode, isTop: boolean, editable = false): THREE.Group {
+  /** Has the graphics card make the shaders of this scene, and of the passes after it, side by side, without holding up the page. */
+  private ready(): Promise<unknown> {
+    const r = this.renderer, passes = new THREE.Scene(), all = [this.ao, this.bloom].flatMap((p) => Object.values(p).flat()) as THREE.Material[];
+    for (const m of new Set(all)) if (m?.isMaterial) (m === this.ao.normalMaterial ? this.scene : passes).add(new THREE.Mesh(NOTHING, m));
+    r.setRenderTarget(this.quick.readBuffer); // shaders differ between the screen and a buffer; the scene is always drawn to one
+    try { return Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(passes, this.camera)]); } finally {
+      r.setRenderTarget(null);
+      for (const o of [...this.scene.children]) if ((o as THREE.Mesh).geometry === NOTHING) o.removeFromParent();
+    }
+  }
+
+  /** While the plan is shown: models the pieces of a floor, makes the shaders and hands over the textures, a little at a
+   *  time when the page has nothing else to do, so that 3D opens at once. Stops when 3D is opened before it is done. */
+  async ahead(f: Floor) {
+    const free = () => new Promise<void>((r) => requestIdleCallback(() => r())), stop = () => this.active;
+    const some = new THREE.Group(), textures = new Set<THREE.Texture>();
+    for (const fu of f.furniture.map((x) => ({ ...x }))) {
+      await free();
+      if (stop()) return;
+      try { some.add(buildFurniture(fu, f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+    }
+    for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
+    await free();
+    if (stop()) return;
+    this.scene.add(some);
+    const made = this.ready();
+    some.removeFromParent();
+    await made;
+    some.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t) textures.add(t); });
+    for (const t of textures) { await free(); if (stop()) return; this.renderer.initTexture(t); }
+  }
+
+  private buildFloor(f: Floor, e: number, mode: ViewMode, editable = false): THREE.Group {
     const g = new THREE.Group();
     g.position.y = e;
+    const H = f.height;
+    // moving furniture leaves the walls as they are: only build them again when something about them changed
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length]);
+    const shell = this.shells.get(key) ?? this.buildShell(f, e, mode);
+    this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
+    g.add(shell.g);
+    this.roomLights.push(...shell.lights);
+    if (editable) this.faces.push(...shell.faces);
+
+    // Furniture
+    for (const fu of f.furniture) {
+      if (!store.ui.showFurniture && !isStructure(fu.kind)) continue;
+      const fg = buildFurniture(fu, H);
+      if (editable && mode !== 'exterior') {
+        fg.userData.fid = fu.id;
+        this.items.set(fu.id, fg);
+        const sel = store.ui.selection;
+        if (sel?.type === 'furniture' && sel.id === fu.id) fg.add(Object.assign(selectionBox(fg, fu), { userData: { helper: true, sel: true } }));
+      }
+      g.add(fg);
+    }
+    return g;
+  }
+
+  /** Everything on a floor but the furniture, joined by material into a few large pieces. */
+  private buildShell(f: Floor, e: number, mode: ViewMode): Shell {
+    const lights: THREE.PointLight[] = [], faces: THREE.Mesh[] = [];
+    const g = new THREE.Group();
     const H = f.height;
     const foot = footprintPolygon(f);
 
@@ -462,12 +579,12 @@ export class ThreeView {
         }
       }
       // Room light (used in the evening)
-      if (!deck && this.roomLights.length < 14 && polyArea(r.poly) > 2.5) {
+      if (!deck && this.roomLights.length + lights.length < 14 && polyArea(r.poly) > 2.5) {
         const c = polyMiddle(r.poly);
         const light = new THREE.PointLight('#ffcf94', 0, 9, 1.6);
         light.position.set(c.x, H - 0.35, c.y);
         g.add(light);
-        this.roomLights.push(light);
+        lights.push(light);
         if (mode === 'interior' || mode === 'walk') {
           const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 20), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffe2b8', emissiveIntensity: 0 }));
           lamp.position.set(c.x, H - 0.03, c.y);
@@ -491,28 +608,26 @@ export class ThreeView {
     const facade = this.facadeMaterial();
     const inner = innerMat();
     const cap = mat(mode === 'exterior' ? '#26272a' : '#d9d5cd', 0.9);
-    void isTop;
     for (const w of f.walls) {
       const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && w.exterior ? 0 : 72);
       if (!wg) continue;
       g.add(wg);
-      if (editable) wg.traverse((o) => { if (o.userData.face) this.faces.push(o as THREE.Mesh); });
+      wg.traverse((o) => { if (o.userData.face) faces.push(o as THREE.Mesh); });
     }
     if (mode !== 'exterior') this.buildSlopes(g, f, mode);
 
-    // Furniture
-    for (const fu of f.furniture) {
-      if (!store.ui.showFurniture && !isStructure(fu.kind)) continue;
-      const fg = buildFurniture(fu, H);
-      if (editable && mode !== 'exterior') {
-        fg.userData.fid = fu.id;
-        this.items.set(fu.id, fg);
-        const sel = store.ui.selection;
-        if (sel?.type === 'furniture' && sel.id === fu.id) fg.add(Object.assign(selectionBox(fg, fu), { userData: { helper: true, sel: true } }));
-      }
-      g.add(fg);
-    }
-    return g;
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (o === g || o.type === 'Group') return;
+      // see-through parts are sorted by distance, and lamps and ceilings are special: these stay separate
+      if (!m.isMesh || (m.material as THREE.Material).transparent || m.customDepthMaterial || o.userData.lamp) o.userData.keep = true;
+    });
+    const out = bake(g), at = new THREE.Group();
+    // joining moved the shapes of the walls to the frame of the floor
+    for (const m of faces) { const k = new THREE.Mesh(m.geometry, m.material); k.userData.face = m.userData.face; at.add(k); }
+    at.position.y = e;
+    at.updateMatrixWorld(true);
+    return { g: out, lights, faces: at.children as THREE.Mesh[] };
   }
 
   /** Ceilings stop the sun, so it only comes in through windows; the soft light from above passes, as light bouncing around the room would. */
@@ -876,6 +991,7 @@ export class ThreeView {
       }
       if (d) {
         this.drag = null;
+        if (d.moved) this.invalidate(true);
         const to = d.g.userData.to as { x: number; y: number; rot: number; w?: number; d?: number } | undefined;
         if (d.moved && d.chairs) {
           const gap = +d.chairs.gap.toFixed(2);
@@ -945,6 +1061,7 @@ export class ThreeView {
     if (d.chairs) slideChairs(d.g, 0);
     this.showStop(d, { w: 0, d: 0 }, false);
     this.controls.enabled = true;
+    this.invalidate(true);
     const { pointerId, pointerType, clientX, clientY } = d.at;
     this.toCamera = true;
     this.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, clientX, clientY, isPrimary: true, button: 0, buttons: 1 }));
@@ -1148,6 +1265,8 @@ function paintMat(color: string) {
 }
 
 const CEILING_DEPTH = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+/** Stands in for a shape where only the material counts. */
+const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(6, 2));
 const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 let glass: THREE.MeshPhysicalMaterial | null = null;
 function glassMat() {
