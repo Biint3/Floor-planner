@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Entrance, Frame, Place } from './locations';
 import type { Pt } from './model';
+import { pond } from './scenery-pond';
 import { C, dice, fbm, fromBox, Mass, mix, noise, Plants, ridges, rock, step, type Dice, type Ground, type Spot } from './scenery-kit';
 
 /** A place under construction: shapes by what they are made of. */
@@ -16,6 +17,9 @@ export class Site {
   roof = new Mass();
   glass = new Mass();
   lamps = new Mass();
+  paving = new Mass();
+  /** Bridges and jetties someone can walk on. */
+  boards: { poly: Pt[]; y: number }[] = [];
   r: Dice;
   plants: Plants;
   ground!: Ground;
@@ -53,7 +57,7 @@ export function siteFor(place: Place, fr: Frame, hw: number, hd: number, doors: 
 
 const greens = (a: number, b = a, c = a): Spot['tint'] => [a, b, c];
 /** Grass with lighter and darker patches. */
-const meadow = (x: number, z: number, k = 1): Spot['tint'] => { const n = fbm(x, z, 26), m = noise(x, z, 5, 4) * 0.08; return greens(k * (1 + n * 0.26 + m), k * (1 + n * 0.16 + m), k * (1 + n * 0.02)); };
+export const meadow = (x: number, z: number, k = 1): Spot['tint'] => { const n = fbm(x, z, 26), m = noise(x, z, 5, 4) * 0.08; return greens(k * (1 + n * 0.26 + m), k * (1 + n * 0.16 + m), k * (1 + n * 0.02)); };
 
 const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
   lawn(s) {
@@ -175,6 +179,8 @@ const PLACE: Record<Exclude<Place, 'block'>, (s: Site) => void> = {
     s.haze = [110, 480];
     path(s, 24);
   },
+
+  pond,
 
   forest(s) {
     const home = Math.hypot(s.hw, s.hd), clear = home + 7.5, whole = clear + 15;
