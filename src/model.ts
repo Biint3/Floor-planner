@@ -155,9 +155,11 @@ export interface Project {
   horizon?: number;
   /** Renovation budget: the chosen jobs (see reno.ts). */
   reno?: import('./reno').RenoState;
-  /** Variant label when the flat has several designs (see flat.ts); the name stays the flat's address. */
+  /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
+  caseId?: string;
+  /** The variant's label within its case; the name is the case's, the same for all its variants. */
   variant?: string;
-  /** When the design was made (ms), to keep a flat's variants in order. */
+  /** When the design was made (ms), to keep a case's variants in order. */
   created?: number;
   updated: number;
 }

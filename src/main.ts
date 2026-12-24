@@ -32,40 +32,12 @@ import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { askShared, EMBED, SHARED, tellParent } from './embed';
-import { caseUrl, isAddress, variantLabel, variantsOf } from './flat';
+import { caseUrl, isAddress } from './flat';
+import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
+import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, renderVariants } from './cases-ui';
+import { icon } from './icons';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
-
-const ICON: Record<string, string> = {
-  select: '<path d="M5 3l12 7-5 1.5L9.5 17z"/>',
-  wall: '<path d="M3 17V7h6v6h8V3"/><path d="M3 17h4" />',
-  room: '<path d="M4 4h12v12H4z"/><path d="M4 10h5"/>',
-  roomfill: '<path d="M4 4h12v12H4z"/><path d="M8 8l4 4M12 8l-4 4" opacity=".5"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/>',
-  door: '<path d="M4 16h3M13 16h3M7 16V6"/><path d="M7 6a10 10 0 0 1 10 10" stroke-dasharray="2 2"/>',
-  window: '<path d="M3 8h14v4H3z"/><path d="M3 10h14"/>',
-  furniture: '<path d="M4 9h12v5H4zM6 14v2M14 14v2M4 9V6h12v3"/>',
-  measure: '<path d="M3 14l11-11 3 3L6 17z"/><path d="M6 11l1.5 1.5M8.5 8.5L10 10M11 6l1.5 1.5"/>',
-  calibrate: '<path d="M3 10h14"/><path d="M3 6v8M17 6v8"/><path d="M7 8v4M10 7v6M13 8v4" opacity=".6"/>',
-  undo: '<path d="M7 5L3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10H9"/>',
-  redo: '<path d="M13 5l4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h3"/>',
-  import: '<path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15v2h12v-2"/>',
-  cube: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
-  search: '<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/>',
-  lock: '<rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
-  trash: '<path d="M4 6h12M8 6V4h4v2M6 6l.8 10.5h6.4L14 6"/>',
-  sun: '<circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
-  camera: '<path d="M3 7h3l1.5-2h5L14 7h3v9H3z"/><circle cx="10" cy="11.5" r="2.8"/>',
-  home: '<path d="M3 9.5L10 3.5l7 6"/><path d="M5 8.5V16.5h10V8.5"/><path d="M8.5 16.5v-4h3v4"/>',
-  chevron: '<path d="M6 8l4 4 4-4"/>',
-  sparkle: '<path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
-  rotl: '<path d="M4 4v4h4"/><path d="M4.6 8A6 6 0 1 1 5 13"/>',
-  rotr: '<path d="M16 4v4h-4"/><path d="M15.4 8A6 6 0 1 0 15 13"/>',
-  copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>',
-  chart: '<path d="M3 17h14"/><path d="M5.5 14v-4M9 14V6M12.5 14v-6M16 14V4"/>',
-  layers: '<path d="M10 3l7 3.5-7 3.5-7-3.5z"/><path d="M3 10l7 3.5 7-3.5M3 13.5l7 3.5 7-3.5"/>',
-  menu: '<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>',
-};
-const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k] ?? ''}</svg>`;
 
 const TOOLS: { id: Tool; label: string; how: string; key: string; group: string }[] = [
   { id: 'select', label: 'Select', how: 'Click to select, drag to move', key: 'V', group: '' },
@@ -91,7 +63,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="brand">
     <span class="logo" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 3h14v14H3zM3 10h7V3M10 10v4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
     <div class="brand-text">
-      <div class="title-row"><input class="title" spellcheck="false" aria-label="Project name"><button class="icon-btn projects-btn" title="My projects" aria-label="My projects">${icon('chevron')}</button><button class="chip-btn variant-btn" title="Designs of this flat: switch, rename or add a variant" hidden></button><a class="icon-btn case-link" target="_blank" rel="noopener" title="Open this flat's case in the Apartment analyzer (buy vs rent)" aria-label="Open the financial case" hidden>${icon('chart')}</a></div>
+      <div class="title-row"><input class="title" spellcheck="false" aria-label="Case name" title="Case name: click to rename"><button class="icon-btn projects-btn" title="My cases" aria-label="My cases">${icon('chevron')}</button><a class="icon-btn case-link" target="_blank" rel="noopener" title="Open this flat's case in the Apartment analyzer (buy vs rent)" aria-label="Open the financial case" hidden>${icon('chart')}</a></div>
       <div class="subtitle"></div>
     </div>
   </div>
@@ -107,6 +79,7 @@ document.querySelector('#app')!.innerHTML = `
     <button class="icon-btn menu-btn" title="Menu" aria-label="Menu">${icon('menu')}</button>
   </div>
 </header>
+<nav class="variants" aria-label="Variants of this case"></nav>
 <main class="main">
   <nav class="toolbar">
     ${toolbarHtml()}
@@ -171,7 +144,7 @@ const getThree = () => {
 // ------------------------------------------------------------------ top bar
 
 const titleInput = $<HTMLInputElement>('.title');
-titleInput.addEventListener('change', () => store.mutate((p) => { p.name = titleInput.value.trim() || 'Untitled house'; }, 'meta'));
+titleInput.addEventListener('change', () => renameCase(caseOf(store.project, store.listProjects()), titleInput.value.trim() || 'Untitled house'));
 titleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') titleInput.blur(); });
 
 document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
@@ -180,8 +153,7 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
 // The import wizard pulls in pdf.js, the Anthropic SDK and OCR: load it only when needed
 const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
-$('.projects-btn').onclick = () => openProjects();
-$('.variant-btn').onclick = () => openVariants();
+$('.projects-btn').onclick = () => openCases();
 // On a phone the side panel is a sheet under the canvas: the grab bar opens and closes it
 const PHONE = window.matchMedia('(max-width: 760px)');
 const setSheet = (open: boolean) => { document.body.classList.toggle('sheet-open', open); };
@@ -1268,7 +1240,7 @@ function bindViewPanel(side: HTMLElement) {
   side.querySelectorAll<HTMLButtonElement>('.cam').forEach((b) => { b.onclick = () => getThree().cameraPreset(b.dataset.cam as 'angle' | 'top'); });
   side.querySelector<HTMLButtonElement>('.snap')!.onclick = () => {
     const url = getThree().screenshot();
-    download(url, `${store.project.name.replace(/\W+/g, '-')}-${store.ui.view}.png`);
+    download(url, `${fileName()}-${store.ui.view}.png`);
   };
 }
 
@@ -1311,15 +1283,15 @@ function openMenu() {
   const pop = $('.menu-pop');
   if (!pop.hidden) { pop.hidden = true; return; }
   pop.innerHTML = `
-    <button data-m="new">New blank project</button>
-    <button data-m="sample">New from sample (Garden House)</button>
-    <button data-m="projects">My projects…</button>
-    ${isAddress(store.project.name) ? `<button data-m="variant">New variant of this flat</button>
-    <a href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">Open the flat's financial case ↗</a>` : ''}
+    <button data-m="projects">My cases…</button>
+    <button data-m="variant">New variant of this case</button>
+    <button data-m="new">New case</button>
+    <button data-m="sample">New case from the sample (Garden House)</button>
+    ${isAddress(store.project.name) ? `<a href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">Open the flat's financial case ↗</a>` : ''}
     <hr>
     <button data-m="import">Import floor plan (PDF / image)…</button>
-    <button data-m="json-in">Open project file (.json)…</button>
-    <button data-m="json-out">Save project file (.json)</button>
+    <button data-m="json-in">Open plan file (.json)…</button>
+    <button data-m="json-out">Save plan file (.json)</button>
     <button data-m="png">Export plan as PNG</button>
     <hr>
     <button data-m="settings">Settings (AI key)…</button>`;
@@ -1335,18 +1307,14 @@ document.addEventListener('pointerdown', (e) => {
 
 function menuAction(m: string) {
   switch (m) {
-    case 'new': {
-      const name = prompt('Project name', 'My house');
-      if (name) { store.open(emptyProject(name)); plan.requestFit(); }
-      break;
-    }
+    case 'new': newCase(); break;
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
-    case 'projects': openProjects(); break;
+    case 'projects': openCases(); break;
     case 'variant': newVariant(store.project); break;
     case 'import': openImportWizard(() => plan.requestFit()); break;
     case 'json-out': {
       const blob = new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' });
-      download(URL.createObjectURL(blob), `${store.project.name.replace(/\W+/g, '-')}.json`);
+      download(URL.createObjectURL(blob), `${fileName()}.json`);
       break;
     }
     case 'json-in': {
@@ -1358,8 +1326,14 @@ function menuAction(m: string) {
         try {
           const p = JSON.parse(await file.text()) as Project;
           if (!Array.isArray(p.floors)) throw new Error('Not a floor planner project');
+          // a file saved from a case that is still here comes back as another variant of it
+          const from = casesOf(store.listProjects()).find((c) => c.variants.some((v) => caseKey(v) === caseKey(p)));
           p.id = uid('proj');
-          store.open(p); plan.requestFit();
+          delete p.caseId;
+          if (from) { p.caseId = from.id; p.name = from.name; p.variant = freeLabel(p.variant?.trim() || 'From file', from); }
+          if (!store.open(p)) return;
+          plan.requestFit();
+          if (from) toast(`Added to “${from.name}” as the variant “${p.variant}”.`);
         } catch (e) { toast(`Could not open file: ${e instanceof Error ? e.message : e}`); }
       };
       inp.click();
@@ -1370,97 +1344,24 @@ function menuAction(m: string) {
   }
 }
 
-function openProjects() {
-  const root = document.createElement('div');
-  root.className = 'modal-backdrop';
-  const render = () => {
-    store.save();
-    const list = store.listProjects();
-    root.innerHTML = `<div class="modal small"><header><h2>My projects</h2><button class="icon-btn close">✕</button></header>
-      <ul class="project-list">${list.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
-        <div><b>${esc(p.name)}${p.variant ? ` <span class="variant-tag">${esc(p.variant)}</span>` : ''}</b><span class="muted small">${s.floors} floors · ${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
-        <div class="btn-row"><button class="btn small open">Open</button><button class="btn small ghost dup" title="${isAddress(p.name) ? 'A new variant of this flat, linked to the same case' : 'A copy of this project'}">${isAddress(p.name) ? 'New variant' : 'Copy'}</button><button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
-      <p class="muted small">${sync?.state.email ? `Projects are synced to ${esc(sync.state.email)} and kept the same on every device where you sign in.` : `Projects are stored in this browser. ${sync?.state.configured ? 'Sign in with your email (top right) to keep them on every device, or use' : 'Use'} “Save project file” to back them up.`}</p></div>`;
-    root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
-    root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
-      const p = list.find((x) => x.id === li.dataset.id)!;
-      li.querySelector<HTMLButtonElement>('.open')!.onclick = () => { store.open(p); plan.requestFit(); root.remove(); };
-      li.querySelector<HTMLButtonElement>('.dup')!.onclick = () => {
-        if (isAddress(p.name)) { newVariant(p); render(); return; }
-        const c = cloneProject(p); c.id = uid('proj'); c.name += ' (copy)'; c.created = Date.now(); store.open(c); store.save(); render();
-      };
-      li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
-        if (p.id === store.project.id) { toast('Open another project before deleting this one.'); return; }
-        if (confirm(`Delete "${p.name}"?`)) { store.deleteProject(p.id); render(); }
-      };
-    });
-  };
-  document.body.append(root);
-  render();
-}
-
-// ------------------------------------------------------------------ variants of a flat (flat.ts)
-
-/** Copy p as a new variant of the same flat: same name (the address, which links it to the flat's case), its own label. */
-function newVariant(p: Project) {
-  const vs = variantsOf(p, store.listProjects());
-  if (!p.variant) {
-    // the first design gets a label too, so the two can be told apart
-    if (p.id === store.project.id) store.mutate((q) => { q.variant = variantLabel(q, vs); }, 'meta');
-    else store.relabel(p.id, variantLabel(p, vs));
-  }
-  const src = p.id === store.project.id ? store.project : p;
-  const c = cloneProject(src);
-  c.id = uid('proj'); c.created = Date.now(); c.updated = Date.now();
-  let n = vs.length + 1;
-  const used = new Set(vs.map((x) => variantLabel(x, vs).toLowerCase()));
-  while (used.has(`variant ${n}`)) n++;
-  c.variant = `Variant ${n}`;
-  if (!store.open(c)) return;
+function newCase() {
+  if (designerOpen()) { toast('Close the designer first: keep the look or cancel it.'); return false; }
+  const name = prompt('Name of the new case (a flat’s address, a house, a room)', 'My house')?.trim();
+  if (!name) return false;
+  if (!store.open(emptyProject(name))) return false;
   store.save(); plan.requestFit();
-  toast(`${c.variant} of this flat: change it freely, the others stay as they are. All of them show on the flat's case.`, 5000);
+  return true;
 }
 
-function openVariants() {
-  const root = document.createElement('div');
-  root.className = 'modal-backdrop';
-  const render = () => {
-    store.save();
-    const vs = variantsOf(store.project, store.listProjects());
-    root.innerHTML = `<div class="modal small"><header><div><h2>Designs of this flat</h2><p class="muted small">${esc(store.project.name)}</p></div><button class="icon-btn close">✕</button></header>
-      <ul class="project-list">${vs.map((p) => { const s = projectStats(p); return `<li data-id="${p.id}" class="${p.id === store.project.id ? 'current' : ''}">
-        <div><input class="variant-name" value="${esc(variantLabel(p, vs))}" aria-label="Variant name" spellcheck="false"><span class="muted small">${s.bedrooms} bedrooms · ${s.area.toFixed(0)} m² · ${new Date(p.updated).toLocaleDateString()}</span></div>
-        <div class="btn-row">${p.id === store.project.id ? '<span class="muted small">Open</span>' : '<button class="btn small open">Open</button>'}<button class="btn small ghost danger del">Delete</button></div></li>`; }).join('')}</ul>
-      <div class="btn-row"><button class="btn primary add">${icon('copy')} New variant from the open one</button><a class="btn ghost" href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">${icon('chart')} Financial case ↗</a></div>
-      <p class="muted small">Every variant keeps the flat's address as its name, so all of them belong to the flat's one case in the Apartment analyzer, where you can switch between them.</p></div>`;
-    root.querySelector<HTMLButtonElement>('.close')!.onclick = () => root.remove();
-    root.querySelector<HTMLButtonElement>('.add')!.onclick = () => { newVariant(store.project); render(); };
-    root.querySelectorAll<HTMLLIElement>('li[data-id]').forEach((li) => {
-      const p = vs.find((x) => x.id === li.dataset.id)!;
-      li.querySelector<HTMLButtonElement>('.open')?.addEventListener('click', () => { store.open(p); plan.requestFit(); root.remove(); });
-      li.querySelector<HTMLInputElement>('.variant-name')!.onchange = (e) => {
-        const v = (e.target as HTMLInputElement).value.trim();
-        if (p.id === store.project.id) store.mutate((q) => { q.variant = v || undefined; }, 'meta');
-        else store.relabel(p.id, v || undefined);
-      };
-      li.querySelector<HTMLButtonElement>('.del')!.onclick = () => {
-        if (p.id === store.project.id) { toast('Open another variant before deleting this one.'); return; }
-        if (confirm(`Delete “${variantLabel(p, vs)}”?`)) { store.deleteProject(p.id); render(); }
-      };
-    });
-  };
-  document.body.append(root);
-  render();
+/** For files saved from the open design: the case, and the variant when there are several. */
+function fileName() {
+  const c = caseOf(store.project, store.listProjects());
+  return `${c.name}${c.variants.length > 1 ? ` ${variantLabel(store.project, c)}` : ''}`.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
 
-/** The flat's links in the top bar: its variants (when there are several) and its case in the analyzer. */
-function renderFlatLinks() {
-  const p = store.project;
-  const flat = isAddress(p.name);
-  const vs = flat ? variantsOf(p, store.listProjects()) : [];
-  const vb = $<HTMLButtonElement>('.variant-btn');
-  vb.hidden = vs.length < 2;
-  if (!vb.hidden) vb.innerHTML = `${icon('layers')}<span>${esc(variantLabel(p, vs))}</span><span class="muted">${vs.findIndex((x) => x.id === p.id) + 1}/${vs.length}</span>`;
+/** The link in the top bar to a flat's case in the analyzer. */
+function renderFlatLink() {
+  const p = store.project, flat = isAddress(p.name);
   const cl = $<HTMLAnchorElement>('.case-link');
   cl.hidden = !flat;
   if (flat) cl.href = caseUrl(p);
@@ -1516,7 +1417,7 @@ async function exportPlanPng() {
     c.width = r.width * 2; c.height = r.height * 2;
     const g = c.getContext('2d')!;
     g.scale(2, 2); g.drawImage(img, 0, 0);
-    download(c.toDataURL('image/png'), `${store.project.name.replace(/\W+/g, '-')}-${store.floor.name}.png`);
+    download(c.toDataURL('image/png'), `${fileName()}-${store.floor.name}.png`);
   };
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data)}`;
 }
@@ -1566,8 +1467,8 @@ let threeTimer = 0;
 function syncAll(reason: string) {
   const ui = store.ui;
   const p = store.project;
-  if (document.activeElement !== titleInput) { titleInput.value = p.name; sizeTitle(); }
-  if (/^(init|open|meta|projects|sync|undo|redo)$/.test(reason)) renderFlatLinks();
+  if (/^(init|open|meta|projects|sync|undo|redo|import)$/.test(reason)) { renderVariants(); renderFlatLink(); refreshCases(); }
+  if (document.activeElement !== titleInput) { titleInput.value = caseTitle(); sizeTitle(); }
   const s = projectStats(p);
   $('.subtitle').textContent = `${s.floors} floor${s.floors === 1 ? '' : 's'} · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'} · ${s.baths} bath${s.baths === 1 ? '' : 's'}`;
   if (ui.floorIndex >= p.floors.length) ui.floorIndex = p.floors.length - 1;
@@ -1628,6 +1529,14 @@ function syncAll(reason: string) {
   placeItemBar();
 }
 
+initCases({
+  bar: $('.variants'),
+  fit: () => plan.requestFit(),
+  newCase,
+  importPlan: () => void openImportWizard(() => plan.requestFit()),
+  where: () => (sync?.state.email ? `Synced to ${sync.state.email}: the same on every device where you sign in.`
+    : `Stored in this browser. ${sync?.state.configured ? 'Sign in with your email (top right) to keep your cases on every device, or use' : 'Use'} “Save plan file” in the menu to back one up.`),
+});
 store.on(syncAll);
 void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 // Embed mode (embed.ts): a view-only plan and 3D for the Apartment analyzer. It keeps up with the
@@ -1647,6 +1556,7 @@ if (!EMBED) {
   // several tabs share this browser's storage: take over what another one saves (or a sync there brings in)
   addEventListener('storage', (e) => {
     if (e.key === 'fp.projects.v1') { store.reloadStored(); tellDeleted(); }
+    else if (e.key === 'fp.cases') refreshCases();
     else if (e.key === 'fp.myItems') { loadMyItems(); store.setUI({}, 'models'); }
     else if (e.key === 'fp.myBikes') { reloadMyBikes(); store.setUI({}, 'models'); }
   });
@@ -1659,7 +1569,7 @@ if (!EMBED) {
     warn = document.createElement('div');
     warn.className = 'save-warning';
     warn.setAttribute('role', 'alert');
-    warn.textContent = 'Your latest changes are not saved: this browser’s storage is full. Save the project as a file (menu ⋯), then delete projects you no longer need.';
+    warn.textContent = 'Your latest changes are not saved: this browser’s storage is full. Save the plan as a file (menu ⋯), then delete cases you no longer need.';
     document.body.append(warn);
   });
   addEventListener('fp:saved', () => { warn?.remove(); warn = null; });
@@ -1702,7 +1612,7 @@ function takeHash() {
     let n = name;
     try { n = decodeURIComponent(name); } catch { /* keep as is */ }
     const same = store.listProjects().find((x) => x.name.trim().toLowerCase() === n.trim().toLowerCase());
-    if (same) { store.open(same); plan.requestFit(); toast(`“${n}” already has a design: here it is.`); }
+    if (same) { store.open(same); plan.requestFit(); toast(`“${n}” already has a case: here it is.`); }
     else void import('./import/wizard').then((m) => m.openImportWizard(() => plan.requestFit(), { name: n }));
   }
 }

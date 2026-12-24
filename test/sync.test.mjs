@@ -24,6 +24,7 @@ use(storage());
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { Store } = await vite.ssrLoadModule('/src/store.ts');
+const { casesOf } = await vite.ssrLoadModule('/src/cases.ts');
 const { emptyProject } = await vite.ssrLoadModule('/src/model.ts');
 
 const tick = () => new Promise((r) => setTimeout(r, 3)); // `updated` is in milliseconds
@@ -36,6 +37,7 @@ function browser(...projects) {
   use(ls);
   return ls;
 }
+const labels = (ls) => { use(ls); return new Store().listProjects().map((p) => `${p.name} / ${p.variant ?? ''}`).sort(); };
 const rename = (s, name) => { s.mutate((p) => { p.name = name; }); s.save(); };
 
 test('a tab without changes never writes over newer work', async () => {
@@ -53,7 +55,9 @@ test('two tabs with changes to the same project: both versions stay', async () =
   const a = new Store(), b = new Store();
   await tick(); rename(a, 'From A');
   await tick(); rename(b, 'From B');
-  assert.deepEqual(names(ls), ['From A (other version)', 'From B']);
+  // the other version is a variant of the same case
+  assert.deepEqual(labels(ls), ['From B / ', 'From B / Design (other version)']);
+  assert.equal(casesOf(new Store().listProjects()).length, 1);
   rename(b, 'From B again');
   assert.equal(names(ls).length, 2);
 });
@@ -102,7 +106,7 @@ test('two devices changed one project: the newer stays, the other is kept beside
   const mine = { ...p, name: 'Laptop', updated: 2000 }, theirs = { ...p, name: 'Phone', updated: 3000 };
   assert.equal(s.keepBoth(mine, theirs).name, 'Phone');
   assert.equal(s.keepBoth(mine, theirs).name, 'Phone');
-  assert.deepEqual(s.listProjects().map((x) => x.name), ['House', 'Laptop (other version)']);
+  assert.deepEqual(s.listProjects().map((x) => x.variant ?? x.name), ['House', 'Design (other version)']);
   assert.equal(s.keepBoth(mine, { ...mine, updated: 4000 }).updated, 4000);
   assert.equal(s.listProjects().length, 2);
 });
@@ -115,4 +119,27 @@ test('a flat keeps its address as the name of the other version', () => {
   const copy = s.listProjects()[1];
   assert.equal(copy.name, p.name);
   assert.equal(copy.variant, 'Design (other version)');
+});
+
+test('undo gives the plan back but not an old case name or variant label', async () => {
+  browser(project('Old name'));
+  const s = new Store();
+  s.mutate((p) => { p.roofPitch = 45; });
+  s.refile([s.project.id], (p) => { p.name = 'New name'; p.variant = 'Studio'; });
+  s.undo();
+  assert.equal(s.project.roofPitch, 30);
+  assert.equal(s.project.name, 'New name');
+  assert.equal(s.project.variant, 'Studio');
+});
+
+test('refile changes the open project and the others, and marks each as changed', () => {
+  const a = project('A'), b = project('A'), c = project('C');
+  const ls = browser(a, b, c);
+  const s = new Store();
+  s.refile([a.id, b.id], (p) => { p.name = 'B'; });
+  assert.deepEqual(names(ls), ['B', 'B', 'C']);
+  const all = s.listProjects();
+  assert.ok(all.filter((p) => p.name === 'B').every((p) => p.updated > 1000));
+  assert.equal(all.find((p) => p.name === 'C').updated, 1000);
+  assert.ok(!s.deletedElsewhere);
 });

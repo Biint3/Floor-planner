@@ -1,17 +1,25 @@
 // Adds floor-plan projects (.json files, as "Save project file" writes them) straight to a synced account,
-// so they show up under My projects on every device signed in with that email.
+// so they show up under My cases on every device signed in with that email.
 //
 //   node scripts/add-to-account.mjs project.json [more.json] [--base https://floor-planner.example.workers.dev]
+//   node scripts/add-to-account.mjs studio.json --variant-of <case> --variant "Studio" [--base …]
+//
+// --variant-of puts the project in an existing case (src/cases.ts) as one of its variants: <case> is the id of one
+// of the case's projects, or the case's name. Without it a project is a case of its own, unless its name is the
+// address of a flat that is there already.
 //
 // Authenticates with the Worker's IMPORT_TOKEN (see worker/sync.js): set SYNC_TOKEN, or let a proxy add the
-// "Authorization: Bearer …" header for the host. A project already in the account under the same id is replaced.
+// "Authorization: Bearer …" header for the host. A project already in the account under the same id is replaced;
+// it stays in its case, under its label, unless the file or the options say otherwise.
 import { readFile } from 'node:fs/promises';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--base');
+const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
 const base = (at >= 0 ? args.splice(at, 2)[1] : process.env.FLOOR_PLANNER_URL || '').replace(/\/$/, '');
-if (!base || !args.length) {
-  console.error('usage: node scripts/add-to-account.mjs project.json [...] --base https://<floor planner address>  (or set FLOOR_PLANNER_URL)');
+const variantOf = option('--variant-of'), variant = option('--variant');
+if (!base || !args.length || (variant && args.length > 1) || args.some((a) => a.startsWith('--'))) {
+  console.error('usage: node scripts/add-to-account.mjs project.json [...] [--variant-of <case id or name>] [--variant <label>] --base https://<floor planner address>  (or set FLOOR_PLANNER_URL)');
   process.exit(2);
 }
 const headers = process.env.SYNC_TOKEN ? { authorization: `Bearer ${process.env.SYNC_TOKEN}` } : {};
@@ -29,6 +37,19 @@ async function call(path, opts = {}) {
 
 const list = JSON.parse(await call('sync'));
 console.log(`Signed in as ${list.email}; the account has ${list.docs.filter((d) => !d.del && d.k.startsWith('project:')).length} projects.`);
+const live = list.docs.filter((d) => !d.del && d.k.startsWith('project:')).map((d) => d.k);
+const read = async (k) => JSON.parse(await call(`sync/doc?k=${encodeURIComponent(k)}`));
+let into = null;
+if (variantOf) {
+  if (live.includes(`project:${variantOf}`)) into = await read(`project:${variantOf}`);
+  else {
+    const same = [];
+    for (const k of live) { const q = await read(k); if (q.name.trim().toLowerCase() === variantOf.trim().toLowerCase()) same.push(q); }
+    if (new Set(same.map((q) => q.caseId || q.id)).size > 1) throw new Error(`Several cases are called "${variantOf}": give a project id instead (${same.map((q) => q.id).join(', ')})`);
+    into = same[0];
+  }
+  if (!into) throw new Error(`No case "${variantOf}" in the account`);
+}
 for (const file of args) {
   const p = JSON.parse(await readFile(file, 'utf8'));
   if (!p || !Array.isArray(p.floors)) throw new Error(`${file} is not a floor planner project`);
@@ -36,7 +57,14 @@ for (const file of args) {
   p.updated = Date.now();
   const k = `project:${p.id}`;
   const cur = list.docs.find((d) => d.k === k);
+  const old = cur && !cur.del ? await read(k) : null;
+  if (into) {
+    p.name = into.name;
+    if (p.id !== (into.caseId || into.id)) p.caseId = into.caseId || into.id;
+  } else if (old?.caseId && !p.caseId) { p.name = old.name; p.caseId = old.caseId; }
+  p.variant = variant || p.variant || old?.variant;
+  p.created ??= old?.created ?? Date.now();
   const q = `sync/doc?k=${encodeURIComponent(k)}` + (cur ? `&base=${cur.u}` : '&new=1');
   await call(q, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(p) });
-  console.log(`${cur && !cur.del ? 'Replaced' : 'Added'} "${p.name}" (${k}).`);
+  console.log(`${cur && !cur.del ? 'Replaced' : 'Added'} "${p.name}"${p.variant ? `, variant "${p.variant}"` : ''} (${k}).`);
 }

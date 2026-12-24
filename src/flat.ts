@@ -1,7 +1,7 @@
 // A design belongs to a flat by its name: the brochure import names a project after the flat's address,
 // and the Apartment analyzer (apartments.kontoro.app) finds the flat's case by that address. One flat has
-// one case there, but may have several designs here: variants (e.g. "Open kitchen"), which all keep the
-// flat's address as their name and differ by their variant label.
+// one case in both apps, with any number of variants here (cases.ts), which all keep the flat's address as
+// their name and differ by their variant label.
 
 import type { Project } from './model';
 
@@ -20,19 +20,6 @@ export function addrKey(s: string): { street: string; unit: string } | null {
 
 /** Whether a project name reads as a flat's address (a street with a house number). */
 export const isAddress = (name: string) => /[a-zæøå].*\d/i.test(name) && !!addrKey(name);
-
-/** The designs of the same flat as p (p included), oldest first. */
-export function variantsOf(p: Project, all: Project[]): Project[] {
-  const k = isAddress(p.name) ? addrKey(p.name) : null;
-  const list = all.some((x) => x.id === p.id) ? all : [...all, p];
-  if (!k) return list.filter((x) => x.id === p.id);
-  return list.filter((x) => { const o = addrKey(x.name); return o && o.street === k.street && o.unit === k.unit; })
-    .sort((a, b) => (a.created ?? 0) - (b.created ?? 0) || a.id.localeCompare(b.id));
-}
-
-/** A label for a variant without one: "Variant 1", "Variant 2"… by its place among the flat's designs. */
-export const variantLabel = (p: Project, variants: Project[]) =>
-  p.variant?.trim() || `Variant ${Math.max(1, variants.findIndex((x) => x.id === p.id) + 1)}`;
 
 const ANALYZER = 'https://apartments.kontoro.app';
 /** The analyzer's address (local development: localStorage 'fp.analyzerUrl'). */
