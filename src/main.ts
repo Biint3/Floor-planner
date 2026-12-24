@@ -34,6 +34,8 @@ import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { WallMove } from './wallmove';
 import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
+import { copyGroup, deleteGroup, turnGroup } from './groupmove';
+import { boundsOf, inBox, itemsOf, selectionOf, type Ref, type RefType } from './selection';
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
 import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
@@ -267,6 +269,8 @@ document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) => {
 const itemBar = $('.item-bar');
 function placeItemBar() {
   const sel = store.ui.selection;
+  itemBar.querySelectorAll<HTMLElement>('[data-a=left], [data-a=right], [data-a=dup]').forEach((b) => { b.hidden = false; });
+  if (sel?.type === 'many') { placeGroupBar(sel.items); return; }
   const fu = sel?.type === 'furniture' && store.ui.view === 'plan' && !store.readOnly ? store.floor.furniture.find((x) => x.id === sel.id && (store.ui.showFurniture || isStructure(x.kind))) : undefined;
   if (!fu || plan.dragging) { itemBar.hidden = true; return; }
   // the item's bounding box on screen, turned with the item
@@ -282,6 +286,21 @@ function placeItemBar() {
   if (y < 56) y = bottom + 40;
   itemBar.style.left = `${Math.max(8 + itemBar.offsetWidth / 2, Math.min(wrap.width - 8 - itemBar.offsetWidth / 2, x))}px`;
   itemBar.style.top = `${Math.max(8, Math.min(wrap.height - h - 8, y))}px`;
+}
+/** The bar above several things: turning and copying is for furniture. */
+function placeGroupBar(items: Ref[]) {
+  const b = store.ui.view === 'plan' && !store.readOnly && !plan.dragging ? boundsOf(store.floor, items) : null;
+  itemBar.hidden = !b;
+  if (!b) return;
+  itemBar.querySelector<HTMLElement>('[data-a=fix]')!.hidden = true;
+  const fus = items.filter((r) => r.type === 'furniture').length;
+  itemBar.querySelectorAll<HTMLElement>('[data-a=left], [data-a=right]').forEach((x) => { x.hidden = fus < items.length; });
+  itemBar.querySelector<HTMLElement>('[data-a=dup]')!.hidden = !fus;
+  const h = itemBar.offsetHeight, half = itemBar.offsetWidth / 2, wrap = $('.canvas-wrap').getBoundingClientRect();
+  let y = plan.ty + b.y0 * plan.s - 14 - h;
+  if (y < 56) y = plan.ty + b.y1 * plan.s + 14;
+  itemBar.style.left = `${Math.max(8 + half, Math.min(wrap.width - 8 - half, plan.tx + ((b.x0 + b.x1) / 2) * plan.s))}px`;
+  itemBar.style.top = `${Math.max(56, Math.min(wrap.height - h - 60, y))}px`;
 }
 const drawPointers = livePointers(plan);
 plan.onRender = () => { placeItemBar(); drawPointers(); };
@@ -310,9 +329,10 @@ function drawLive(changed: boolean) {
 itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
   b.onclick = () => {
     const sel = store.ui.selection;
+    const a = b.dataset.a;
+    if (sel?.type === 'many') { if (a === 'del') deleteSelection(); else if (a === 'dup') duplicateSelection(); else turnSelection(a === 'right'); return; }
     const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
     if (!fu) return;
-    const a = b.dataset.a;
     if (a === 'del') deleteSelection();
     else if (a === 'dup') duplicateSelection();
     else if (a === 'fix') store.mutate(() => { if (fu.fixed) delete fu.fixed; else fu.fixed = true; });
@@ -383,6 +403,7 @@ function selectionLabel(): string {
   const sel = store.ui.selection;
   const f = store.floor;
   if (!sel) return '';
+  if (sel.type === 'many') return `${sel.items.length} selected`;
   if (sel.type === 'furniture') { const fu = f.furniture.find((x) => x.id === sel.id); return fu ? fu.name ?? DEF[fu.kind]?.label ?? 'Item' : 'Item'; }
   if (sel.type === 'room') return f.rooms.find((x) => x.id === sel.id)?.name ?? 'Room';
   if (sel.type === 'opening') return openingTitle(f.openings.find((x) => x.id === sel.id));
@@ -623,7 +644,7 @@ function renderRoomsPanel(): string {
   </div>` : ''}
   <details class="panel help">
     <summary><b>Shortcuts</b></summary>
-    <p class="muted small">V select · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · P paint · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
+    <p class="muted small">V select · Shift+click or Shift+drag select several · B select area · Ctrl+A select all · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · P paint · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
   </details>`;
 }
 
@@ -762,9 +783,24 @@ function bindRailBox(side: HTMLElement, now: Rail | 'wall' | 'open' | 'mixed', s
   side.querySelector<HTMLSelectElement>('.p-rail-c')?.addEventListener('change', (e) => set({ ...rail!, color: (e.target as HTMLSelectElement).value as RailColor }));
 }
 
+const GROUP_TYPES: { type: RefType; one: string; more: string; ic: string }[] = [
+  { type: 'furniture', one: 'piece of furniture', more: 'pieces of furniture', ic: 'furniture' }, { type: 'wall', one: 'wall', more: 'walls', ic: 'wall' },
+  { type: 'opening', one: 'door or window', more: 'doors and windows', ic: 'door' }, { type: 'room', one: 'room', more: 'rooms', ic: 'room' },
+];
+/** The panel of several selected things: how many of each kind, to keep or leave out a kind, and what can be done with all. */
+function renderGroup(items: Ref[]): string {
+  const rows = GROUP_TYPES.map((t) => ({ ...t, n: items.filter((r) => r.type === t.type).length })).filter((t) => t.n);
+  const fus = items.filter((r) => r.type === 'furniture').length;
+  return `<div class="panel group-panel"><div class="panel-head"><h4>${items.length} selected</h4><button class="icon-btn deselect" title="Close">✕</button></div>
+    <ul class="group-kinds">${rows.map((t) => `<li>${icon(t.ic)}<span><b>${t.n}</b> ${t.n === 1 ? t.one : t.more}</span>${rows.length > 1 ? `<button class="btn small g-only" data-type="${t.type}">Only these</button><button class="icon-btn g-out" data-type="${t.type}" title="Leave out" aria-label="Leave out the ${t.more}">✕</button>` : ''}</li>`).join('')}</ul>
+    <p class="muted small">Drag any of them in the plan to move them all, or use the arrow keys. Shift + click adds one more or leaves one out.</p>
+    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('copy')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
+}
+
 function renderProps(): string {
   const f = store.floor;
   const sel = store.ui.selection!;
+  if (sel.type === 'many') return renderGroup(sel.items);
   const head = (t: string) => `<div class="panel-head"><h4>${t}</h4><button class="icon-btn deselect" title="Close">✕</button></div>`;
   if (sel.type === 'wall') {
     const w = f.walls.find((x) => x.id === sel.id);
@@ -962,6 +998,14 @@ function bindProps(side: HTMLElement) {
   const q = <T extends HTMLElement>(s: string) => side.querySelector(s) as T | null;
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
+  if (sel.type === 'many') {
+    const keep = (fn: (t: string) => boolean) => store.setUI({ selection: selectionOf(sel.items.filter((r) => fn(r.type))) }, 'select');
+    side.querySelectorAll<HTMLElement>('.g-only').forEach((b) => { b.onclick = () => keep((t) => t === b.dataset.type); });
+    side.querySelectorAll<HTMLElement>('.g-out').forEach((b) => { b.onclick = () => keep((t) => t !== b.dataset.type); });
+    q('.g-turn')?.addEventListener('click', () => turnSelection(true));
+    q('.g-dup')?.addEventListener('click', duplicateSelection);
+    return;
+  }
   q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
   q('.p-fix')?.addEventListener('click', () => store.mutate(() => {
     const fu = f.furniture.find((x) => x.id === sel.id);
@@ -1394,6 +1438,7 @@ function deleteSelection() {
   if (!sel) return;
   const f = store.floor;
   store.mutate(() => {
+    if (sel.type === 'many') deleteGroup(f, sel.items);
     if (sel.type === 'wall') { f.walls = f.walls.filter((w) => w.id !== sel.id); f.openings = f.openings.filter((o) => o.wallId !== sel.id); }
     if (sel.type === 'opening') f.openings = f.openings.filter((o) => o.id !== sel.id);
     if (sel.type === 'room') f.rooms = f.rooms.filter((r) => r.id !== sel.id);
@@ -1402,8 +1447,18 @@ function deleteSelection() {
   });
 }
 
+/** Turn several pieces together, around their middle. */
+function turnSelection(right: boolean) {
+  const items = itemsOf(store.ui.selection);
+  if (items.length && items.every((r) => r.type === 'furniture')) store.mutate(() => turnGroup(store.floor, items, right));
+}
+
 function duplicateSelection() {
   const sel = store.ui.selection;
+  if (sel?.type === 'many') {
+    if (sel.items.some((r) => r.type === 'furniture')) store.mutate(() => { store.ui.selection = selectionOf(copyGroup(store.floor, sel.items)); });
+    return;
+  }
   if (sel?.type !== 'furniture') return;
   const f = store.floor;
   const fu = f.furniture.find((x) => x.id === sel.id);
@@ -1575,6 +1630,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  if (mod && e.key.toLowerCase() === 'a' && store.ui.view === 'plan') {
+    e.preventDefault();
+    const far = 1e6;
+    store.setUI({ selection: selectionOf(inBox(store.floor, { x: -far, y: -far }, { x: far, y: far }, store.ui.showFurniture)), ...(store.ui.tool === 'area' ? {} : { tool: 'select' as const }) }, 'tool');
+    return;
+  }
   if (mod) return;
   if (store.ui.view === 'walk') return;
   if (e.key === 'Escape') {
@@ -1590,6 +1651,11 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && plan.steps) { e.preventDefault(); plan.dropPoint(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && store.ui.selection) { e.preventDefault(); deleteSelection(); return; }
   const sel = store.ui.selection;
+  if (sel?.type === 'many' && store.ui.view === 'plan') {
+    const step = e.shiftKey ? 0.25 : 0.05, by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (by) { e.preventDefault(); plan.nudge(by[0], by[1]); return; }
+    if (e.key.toLowerCase() === 'e') { turnSelection(!e.shiftKey); return; }
+  }
   if (sel?.type === 'furniture') {
     const fu = store.floor.furniture.find((x) => x.id === sel.id);
     if (fu) {
@@ -1607,7 +1673,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (toolKey(e.key)) return;
   const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
-  if (v) store.setUI({ view: v as ViewMode }, 'view');
+  // several things are selected in the plan only
+  if (v) store.setUI({ view: v as ViewMode, ...(sel?.type === 'many' && v !== 'plan' ? { selection: null } : {}) }, 'view');
 });
 
 // ------------------------------------------------------------------ sync

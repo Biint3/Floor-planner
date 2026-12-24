@@ -2,27 +2,29 @@
 
 import { livePeers, type Peer } from './live';
 import type { PlanView } from './plan';
+import { itemsOf, type Ref } from './selection';
 import { colorOf } from './share-ui';
 import { store } from './store';
 
 const first = (email: string) => email.split('@')[0];
 
-/** An outline around what someone has selected. The numbers come from the plan as it is drawn here. */
-function outline(x: Peer): string {
-  const f = store.floor, id = x.sel?.id, c = colorOf(x.email);
+/** An outline around everything someone has selected. The numbers come from the plan as it is drawn here. */
+const outline = (x: Peer) => itemsOf(x.sel).map((r) => around(r, colorOf(x.email))).join('');
+function around(r: Ref, c: string): string {
+  const f = store.floor, id = r.id;
   const line = (a: { x: number; y: number }, b: { x: number; y: number }) => `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${c}"/>`;
-  if (x.sel?.type === 'furniture') {
+  if (r.type === 'furniture') {
     const q = f.furniture.find((i) => i.id === id);
     return q ? `<rect x="${-q.w / 2 - 0.04}" y="${-q.d / 2 - 0.04}" width="${q.w + 0.08}" height="${q.d + 0.08}" rx=".05" transform="translate(${q.x} ${q.y}) rotate(${q.rot})" stroke="${c}"/>` : '';
   }
-  if (x.sel?.type === 'wall') { const w = f.walls.find((i) => i.id === id); return w ? line(w.a, w.b) : ''; }
-  if (x.sel?.type === 'opening') {
+  if (r.type === 'wall') { const w = f.walls.find((i) => i.id === id); return w ? line(w.a, w.b) : ''; }
+  if (r.type === 'opening') {
     const o = f.openings.find((i) => i.id === id), w = o && f.walls.find((i) => i.id === o.wallId);
     if (!o || !w) return '';
     const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, l = Math.hypot(dx, dy) || 1, at = (d: number) => ({ x: w.a.x + dx * (o.t + d / l), y: w.a.y + dy * (o.t + d / l) });
     return line(at(-o.width / 2), at(o.width / 2));
   }
-  if (x.sel?.type === 'room') { const r = f.rooms.find((i) => i.id === id); return r ? `<polygon points="${r.poly.map((q) => `${q.x},${q.y}`).join(' ')}" stroke="${c}"/>` : ''; }
+  if (r.type === 'room') { const m = f.rooms.find((i) => i.id === id); return m ? `<polygon points="${m.poly.map((q) => `${q.x},${q.y}`).join(' ')}" stroke="${c}"/>` : ''; }
   return '';
 }
 
