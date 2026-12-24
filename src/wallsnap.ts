@@ -1,4 +1,5 @@
-import type { Floor, Pt } from './model';
+import type { WallStop } from './collide';
+import type { Floor, Furniture, Pt } from './model';
 import { projectOnSegment } from './model';
 
 /**
@@ -28,4 +29,30 @@ export function wallSnap(f: Floor, p: Pt, w: number, d: number, maxDist = 0.9): 
   const y = wall.a.y + ty * s + ny * off;
   const rot = Math.round((Math.atan2(-nx, ny) * 180) / Math.PI * 10) / 10;
   return { x: +x.toFixed(3), y: +y.toFixed(3), rot: ((rot % 360) + 360) % 360 };
+}
+
+/** How close (m) a piece that belongs against a wall has to come before it goes there. */
+const PULL = 0.25;
+
+/**
+ * Where a piece that stands with its back to a wall (`against` in the catalogue) goes when it is
+ * near one: turned to it, against it, and shifted along it out of a corner. Null when no wall is
+ * close or it does not fit there. `placing`: it is not in the plan yet, so `b` is just the pointer.
+ */
+export function backToWall(f: Floor, stop: WallStop, b: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>, placing = false): { x: number; y: number; rot: number } | null {
+  const ws = wallSnap(f, b, b.w, b.d, placing ? 0.9 : Math.max(b.w, b.d) / 2 + PULL);
+  if (!ws) return null;
+  const a = (ws.rot * Math.PI) / 180, t = { x: Math.cos(a), y: Math.sin(a) };
+  if (!placing) {
+    // the free space between the wall and the piece as it is turned now
+    const turn = ((b.rot - ws.rot) * Math.PI) / 180;
+    const half = (b.w * Math.abs(Math.sin(turn)) + b.d * Math.abs(Math.cos(turn))) / 2;
+    if ((b.x - ws.x) * -t.y + (b.y - ws.y) * t.x + b.d / 2 - half > PULL) return null;
+  }
+  for (let i = 0; i <= 80; i++) {
+    const s = Math.ceil(i / 2) * (i % 2 ? 0.01 : -0.01);
+    const at = { x: +(ws.x + t.x * s).toFixed(3), y: +(ws.y + t.y * s).toFixed(3), rot: ws.rot };
+    if (!stop.hits({ ...at, w: b.w, d: b.d })) return at;
+  }
+  return null;
 }
