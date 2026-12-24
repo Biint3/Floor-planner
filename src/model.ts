@@ -23,8 +23,8 @@ export interface Wall {
   remove?: 'light' | 'bearing';
 }
 
-export type OpeningKind = 'door' | 'double' | 'slider' | 'window' | 'gap';
-export const OPENING_KINDS: OpeningKind[] = ['door', 'double', 'slider', 'window', 'gap'];
+export type OpeningKind = 'door' | 'double' | 'pocket' | 'barn' | 'folding' | 'slider' | 'window' | 'gap';
+export type HandleMetal = 'chrome' | 'black' | 'brass';
 
 export interface Opening {
   id: string;
@@ -33,12 +33,17 @@ export interface Opening {
   t: number;
   width: number;
   kind: OpeningKind;
-  /** Door hinge side and swing side. */
+  /** Door hinge side and swing side; for a door that slides or folds, the end it goes to and the side it stands on. */
   hinge?: 'a' | 'b';
   side?: 1 | -1;
   /** Window sill height and opening height (m). */
   sill?: number;
   height?: number;
+  /** Design, finish and handle picked for it (joinery.ts); unset gives the usual one. */
+  style?: string;
+  mat?: Surface;
+  color?: string;
+  handle?: HandleMetal;
 }
 
 export interface Room {

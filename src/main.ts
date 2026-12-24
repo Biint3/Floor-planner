@@ -8,6 +8,7 @@ import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, has
 import { FLOOR, FLOORS, floorOf, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
+import { bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
@@ -18,7 +19,7 @@ import { openMyItemDialog } from './myitems-ui';
 import { shopItem } from './shops';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, OPENING_KINDS, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project, type Surface, type WoodFinish } from './model';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
@@ -379,7 +380,7 @@ function selectionLabel(): string {
   if (!sel) return '';
   if (sel.type === 'furniture') { const fu = f.furniture.find((x) => x.id === sel.id); return fu ? fu.name ?? DEF[fu.kind]?.label ?? 'Item' : 'Item'; }
   if (sel.type === 'room') return f.rooms.find((x) => x.id === sel.id)?.name ?? 'Room';
-  if (sel.type === 'opening') return f.openings.find((x) => x.id === sel.id)?.kind === 'window' ? 'Window' : 'Door';
+  if (sel.type === 'opening') return openingTitle(f.openings.find((x) => x.id === sel.id));
   return 'Wall';
 }
 
@@ -709,14 +710,8 @@ function renderProps(): string {
   }
   if (sel.type === 'opening') {
     const o = f.openings.find((x) => x.id === sel.id);
-    if (!o) return '';
-    return `<div class="panel">${head('Opening')}
-      <label class="field"><span>Type</span><select class="p-kind">${OPENING_KINDS.map((k) => `<option ${k === o.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-      <label class="field"><span>Width (m)</span><input class="p-w" type="number" step="0.05" min="0.3" value="${o.width}"></label>
-      ${o.kind === 'window' ? `<div class="grid2"><label class="field"><span>Sill (m)</span><input class="p-sill" type="number" step="0.05" value="${o.sill ?? 0.9}"></label>
-        <label class="field"><span>Height (m)</span><input class="p-oh" type="number" step="0.05" value="${o.height ?? 1.2}"></label></div>` : ''}
-      ${o.kind === 'door' || o.kind === 'double' ? '<div class="btn-row"><button class="btn small p-flip-side">Flip swing</button><button class="btn small p-flip-hinge">Flip hinge</button></div>' : ''}
-      <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div></div>`;
+    const w = o && f.walls.find((x) => x.id === o.wallId);
+    return o && w ? openingPanel(f, w, o, head) : '';
   }
   if (sel.type === 'room') {
     const r = f.rooms.find((x) => x.id === sel.id);
@@ -889,16 +884,8 @@ function bindProps(side: HTMLElement) {
       f.openings.push(o); store.ui.selection = { type: 'opening', id: o.id };
     }));
   } else if (sel.type === 'opening') {
-    const o = f.openings.find((x) => x.id === sel.id)!;
-    q<HTMLSelectElement>('.p-kind')!.onchange = (e) => store.mutate(() => {
-      o.kind = (e.target as HTMLSelectElement).value as typeof o.kind;
-      if (o.kind === 'window') { o.sill ??= 0.9; o.height ??= 1.2; }
-    });
-    q<HTMLInputElement>('.p-w')!.onchange = (e) => store.mutate(() => { o.width = Math.max(0.3, +(e.target as HTMLInputElement).value); });
-    q<HTMLInputElement>('.p-sill')?.addEventListener('change', (e) => store.mutate(() => { o.sill = +(e.target as HTMLInputElement).value; }));
-    q<HTMLInputElement>('.p-oh')?.addEventListener('change', (e) => store.mutate(() => { o.height = +(e.target as HTMLInputElement).value; }));
-    q('.p-flip-side')?.addEventListener('click', () => store.mutate(() => { o.side = (o.side ?? 1) === 1 ? -1 : 1; }));
-    q('.p-flip-hinge')?.addEventListener('click', () => store.mutate(() => { o.hinge = o.hinge === 'b' ? 'a' : 'b'; }));
+    const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
+    if (o && w) bindOpeningPanel(side, f, w, o);
   } else if (sel.type === 'room') {
     const r = f.rooms.find((x) => x.id === sel.id)!;
     q<HTMLInputElement>('.p-name')!.onchange = (e) => store.mutate(() => {
