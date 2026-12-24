@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { bake, bar, blackMetal, board, disc, drum, metal, paint, rod, sub, surface, type Mat } from './furn/kit';
 import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, type Part, type Sash } from './joinery';
 import { FRAME, foldRuns } from './openings';
+import { isOutdoor } from './railings';
 import { buildRailing } from './three-rails';
 import { facesOf, flushNext, outerSide, paintOf, type Face, type Side } from './paint';
-import { endpointConnected, pointInPoly, projectOnSegment, wallDir, wallLen, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
+import { dist, endpointConnected, pointInPoly, projectOnSegment, wallDir, wallLen, wallNormal, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
 export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material; paint: (color: string) => THREE.Material }
 
@@ -65,11 +66,21 @@ function endsInside(f: Floor, w: Wall, end: 'a' | 'b'): boolean {
 }
 
 /** How far a wall reaches: to the middle of a wall it ends on, so that it stays well behind the paint on the other side; at a
- *  corner to a hair short of the other wall's far face, so the two never flicker. */
+ *  corner to a hair short of the other wall's far face, so the two never flicker (of the thinnest one, where several meet). */
 const reach = (f: Floor, w: Wall): [number, number] => {
-  const z = w.thickness / 2 - 0.0012, k = (end: 'a' | 'b') => (endpointConnected(f, w, end) && !endsInside(f, w, end) ? z : 0);
+  const d = wallDir(w), k = (end: 'a' | 'b') => {
+    if (!endpointConnected(f, w, end) || endsInside(f, w, end)) return 0;
+    const across = f.walls.filter((o) => { const u = wallDir(o); return o !== w && !o.rail && Math.min(dist(o.a, w[end]), dist(o.b, w[end])) < 0.02 && Math.abs(d.x * u.x + d.y * u.y) < 0.5; });
+    return Math.min(w.thickness, ...across.map((o) => o.thickness)) / 2 - 0.0012;
+  };
   return [-k('a'), wallLen(w) + k('b')];
 };
+
+/** Counts the texture of a facade from the plan's origin, not from the wall's start, so that it runs on over walls in one line. */
+function carryOn(g: THREE.BufferGeometry, w: Wall) {
+  const d = wallDir(w), k = d.x + d.y * 0.999 < 0 ? -1 : 1, u0 = (w.a.x * d.x + w.a.y * d.y) * k, uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * k);
+}
 
 /** Two faces that meet in one plane overlap by this much (m), so that nothing shows through the joint. */
 const LAP = 0.002;
@@ -92,13 +103,17 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
 
   // both sides, in one piece for each colour with the openings cut out: no joints to see or to leak light
   const faces = facesOf(f, w, outer);
-  const look = (x: Face) => { const c = paintOf(x); return x.outside ? mats.facade : c ? mats.paint(c) : mats.inner; };
+  // a wall that stands outdoors on both sides is made of what the house is made of, unless it is painted
+  const free = !outer && !!foot && faces.every((x) => !x.room || isOutdoor(x.room)) && [1, -1].every((e) => { const n = wallNormal(w), k = e * (z + 0.12); return !pointInPoly({ x: (w.a.x + w.b.x) / 2 + n.x * k, y: (w.a.y + w.b.y) / 2 + n.y * k }, foot); });
+  const bare = free ? mats.facade : mats.inner;
+  const look = (x: Face) => { const c = paintOf(x); return x.outside ? mats.facade : c ? mats.paint(c) : bare; };
   const lookAt = (side: Side, s: number) => { const all = faces.filter((x) => x.side === side); return look(all.find((x) => s <= x.s1) ?? all[all.length - 1]); };
   for (const side of [1, -1] as const) {
     const parts: { s0: number; s1: number; m: THREE.Material }[] = [];
     for (const x of faces) if (x.side === side) { const m = look(x), last = parts[parts.length - 1]; if (last?.m === m) last.s1 = x.s1; else parts.push({ s0: x.s0, s1: x.s1, m }); }
     for (const { s0, s1, m } of parts) {
       const face = solid(new THREE.Mesh(faceGeometry(f, w, H, side, ...faceSpan(f, { w, side, s0, s1 })), m));
+      if (m === mats.facade) carryOn(face.geometry, w);
       face.userData.face = { wall: w.id, side };
       out.add(face);
     }
@@ -114,11 +129,17 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
     }
   };
   // where the house turns inwards, the end of an outside wall shows in the room at that corner
-  const endOf = (x: number, dir: Side) => {
-    const d = wallDir(w), s = x + dir * 0.03, p = { x: w.a.x + d.x * s, y: w.a.y + d.y * s }, room = f.rooms.find((r) => pointInPoly(p, r.poly));
+  // looked up for each half of the end, near its edge: beside a thinner wall only a strip of the outer half shows, outdoors
+  const beyond = (x: number, dir: Side, side: Side | 0 = 0): Pt => { const d = wallDir(w), n = wallNormal(w), s = x + dir * 0.03, k = side * (z - 0.005); return { x: w.a.x + d.x * s + n.x * k, y: w.a.y + d.y * s + n.y * k }; };
+  const endOf = (x: number, dir: Side, half: Side) => {
+    const p = beyond(x, dir, half), room = f.rooms.find((r) => pointInPoly(p, r.poly));
     return room ? look({ w, side: 1, room, s0: 0, s1: L, outside: false }) : mats.facade;
   };
-  for (const [x, dir, s] of [[x0, -1, 0], [x1, 1, L]] as const) across(x, dir, 0, H, outer ? endOf(x, dir) : lookAt(1, s), outer ? endOf(x, dir) : lookAt(-1, s));
+  for (const [x, dir, s] of [[x0, -1, 0], [x1, 1, L]] as const) {
+    // the end of an inner wall can come out through a thinner outside wall
+    const ends = outer || (foot && !pointInPoly(beyond(x, dir), foot));
+    across(x, dir, 0, H, ends ? endOf(x, dir, 1) : lookAt(1, s), ends ? endOf(x, dir, -1) : lookAt(-1, s));
+  }
   quads(mats.cap).add([x0, H, z], [x1, H, z], [x1, H, -z], [x0, H, -z], x1 - x0, t);
   for (const { o, s: a, e: b } of holes) {
     const [y0, y1] = heights(o), rev = quads(mats.inner);
@@ -132,7 +153,7 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
   // joinery
   const g = new THREE.Group(), wd = white();
   for (const side of [1, -1]) {
-    if (side === outer) continue;
+    if (side === outer || free) continue;
     for (const [a, b] of spans) if (b - a > 0.1) board(g, b - a, 0.085, 0.014, wd, (a + b) / 2, 0, side * (z + 0.007), 'x', 0.004);
   }
   for (const h of holes) {

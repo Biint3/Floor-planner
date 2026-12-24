@@ -56,12 +56,15 @@ export function paintOf(face: Face): string | null {
   return valid(face.room?.paint) ? face.room.paint : null;
 }
 
-/** Which side of an outer wall is the outside, 0 when neither is. */
+/** Which side of a wall is the outside, 0 when neither is. A wall drawn as an inner one has an outside too where the home
+ *  ends at it; one that stands free outdoors has none. */
 export function outerSide(w: Wall, foot: Pt[] | null): Side | 0 {
-  if (!w.exterior || !foot) return 0;
+  if (!foot) return 0;
   const n = wallNormal(w), k = w.thickness / 2 + 0.12, m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
   const out = (e: number) => !pointInPoly({ x: m.x + n.x * e, y: m.y + n.y * e }, foot);
-  return out(k) ? 1 : out(-k) ? -1 : 0;
+  const p = out(k), q = out(-k);
+  if (p && q && !w.exterior) return 0;
+  return p ? 1 : q ? -1 : 0;
 }
 
 /** Stretches without a room up to this long are the ends of other walls (m). */
@@ -118,10 +121,9 @@ export function facesOf(f: Floor, w: Wall, outer?: Side | 0): Face[] {
   const sides = ([1, -1] as const).map((side) => ({ side, runs: runs(f, w, side) }));
   if (outer === undefined) {
     outer = 0;
-    if (w.exterior) {
-      const [p, q] = sides.map((x) => x.runs.some((r) => r.room && !isOutdoor(r.room)));
-      outer = p !== q ? (p ? -1 : 1) : outerSide(w, footprintPolygon(f));
-    }
+    const [p, q] = sides.map((x) => x.runs.some((r) => r.room && !isOutdoor(r.room)));
+    if (w.exterior) outer = p !== q ? (p ? -1 : 1) : outerSide(w, footprintPolygon(f));
+    else if (p !== q) outer = outerSide(w, footprintPolygon(f)); // drawn as an inner wall, but the home may end there
   }
   return sides.flatMap(({ side, runs }) => runs.map((r) => ({ ...r, w, side, outside: side === outer && !(r.room && !isOutdoor(r.room)) })));
 }
