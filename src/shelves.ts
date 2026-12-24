@@ -16,8 +16,8 @@ export interface Shelf { id: string; label: string; icon: string; groups: [label
 
 export const SHELVES: Shelf[] = [
   { id: 'living', label: 'Living', icon: '🛋', groups: [
-    ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair']],
-    ['Coffee & side tables', ['coffee-table', 'coffee-round', 'side-table', 'tray-table', 'console-table', 'pouf']],
+    ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair', 'lounge-chair']],
+    ['Coffee & side tables', ['coffee-table', 'coffee-round', 'coffee-oval', 'side-table', 'tray-table', 'console-table', 'pouf']],
     ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
     ['Projector', ['projector', 'projector-ceiling', 'projector-screen']],
     ['Heating', ['wood-stove', 'radiator']],
@@ -103,6 +103,7 @@ const SYNONYMS: Record<string, string> = {
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
   'coat-hooks': 'coat rack hanger',
   'cube-shelf': 'bookcase kallax shelving room divider rumdeler', 'shelf-system': 'bookcase string ladder shelving wall unit reolsystem', 'floating-shelf': 'wall shelf væghylde lack', 'picture-ledge': 'photo shelf', 'console-table': 'hallway table entry sidebord',
+  'coffee-oval': 'fluted drum ellipse sofabord', 'lounge-chair': 'armchair easy chair leather lænestol hvilestol',
   'side-table': 'drum round table bedside sofabord', 'tray-table': 'round side table sofabord', trolley: 'cart bar', pouf: 'ottoman footstool stool skammel',
   'table-lamp': 'light bedside desk sengelampe', 'dome-lamp': 'light mushroom desk svampelampe', 'reading-lamp': 'light floor lamp gulvlampe', 'wall-lamp': 'light sconce', 'pendant-globe': 'light ceiling lamp ball glass loftlampe', 'pendant-woven': 'light ceiling lamp rattan bamboo wicker loftlampe', 'pendant-linear': 'light ceiling lamp bar dining led loftlampe',
   'ceiling-lamp': 'light flush plafond', 'ceiling-spot': 'light spotlight downlight', 'spot-bar': 'light spotlight track rail', 'led-strip': 'light cove', 'ceiling-fan': 'light ventilator',

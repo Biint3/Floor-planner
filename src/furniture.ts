@@ -116,7 +116,7 @@ export const CATALOG: FurnitureDef[] = [
 
 /** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
 const KIND_COLOR: Record<string, string> = {
-  sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', 'sofa-corner': '#b9b7b2', 'sofa-chaise-left': '#b9b7b2', 'sofa-chaise-right': '#b9b7b2', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
+  sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', 'sofa-corner': '#b9b7b2', 'sofa-chaise-left': '#b9b7b2', 'sofa-chaise-right': '#b9b7b2', armchair: '#e8e2d8', 'lounge-chair': '#7b4a3a', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
   'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',

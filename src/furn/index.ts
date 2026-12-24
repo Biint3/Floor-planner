@@ -33,6 +33,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
+  'coffee-oval': living.coffeeOval, 'lounge-chair': living.loungeChair,
   'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,
   'table-lamp': lights.tableLamp, 'dome-lamp': lights.domeLamp, 'reading-lamp': lights.readingLamp, 'wall-lamp': lights.wallLamp, 'pendant-globe': lights.globePendant, 'pendant-woven': lights.wovenPendant, 'pendant-linear': lights.linearPendant,
   'ceiling-lamp': lights.ceilingLamp, 'ceiling-spot': lights.ceilingSpot, 'spot-bar': lights.spotBar, 'led-strip': lights.ledStrip, 'ceiling-fan': lights.ceilingFan,
@@ -44,7 +45,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
 };
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
-const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
+const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'lounge-chair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
   'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', 'pouf', 'curtains', 'cushion', ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 
