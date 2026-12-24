@@ -185,6 +185,8 @@ export interface Project {
   horizon?: number;
   /** Renovation budget: the chosen jobs (see reno.ts). */
   reno?: import('./reno').RenoState;
+  /** What you already have, and prices of your own, for the shopping list (shopping.ts); the same in every variant. */
+  shopping?: import('./shopping').ShoppingState;
   /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
   caseId?: string;
   /** The variant's label within its case; the name is the case's, the same for all its variants. */
