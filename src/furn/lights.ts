@@ -6,7 +6,7 @@ import { DEF } from '../furniture';
 import { spotsOf } from '../homeware';
 import { elevation, PLAN, type Piece } from './piece';
 import {
-  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, disc, glow, opal, own, paint, rod, shade, skin, sub, surfaceGeo, turned, turnedGeo, wf, wicker, type Mat, type Parent,
+  add, ball, bar, blackMetal, board, boxGeo, brass, ceramic, disc, glow, opal, own, paint, rod, shade, skin, smoothed, sub, surfaceGeo, turned, turnedGeo, wf, wicker, type Mat, type Parent,
 } from './kit';
 import { shadeRing } from './decor';
 
@@ -20,14 +20,14 @@ export function cable(g: Parent, x: number, y: number, z: number, H: number, m: 
 }
 const bulb = (g: Parent, r: number, x: number, y: number, z: number, k = 1.6) => ball(g, r, glow('#ffdfa6', k), x, y, z);
 /** Lathe surface without thickness, seen from both sides. */
-const sheet = (g: Parent, pts: [number, number][], m: Mat, x = 0, y = 0, z = 0, seg = 56) => add(g, turnedGeo(pts, seg), sides(m), x, y, z);
+const sheet = (g: Parent, pts: [number, number][], m: Mat, x = 0, y = 0, z = 0, seg = 56) => add(g, turnedGeo(pts[pts.length - 1][1] < pts[0][1] ? [...pts].reverse() : pts, seg), sides(m), x, y, z);
 
 // ---------------------------------------------------------------- on tables
 
 /** Jar-shaped base with a linen shade. */
 export function jarLamp(g: Parent, h: number, R: number, base: Mat, cloth = '#efe4d0', neck: Mat = brass()) {
   const bh = h * 0.5, br = R * 0.62;
-  turned(g, [[0, 0], [br * 0.6, 0], [br * 0.68, 0.006], [br * 0.96, bh * 0.36], [br, bh * 0.58], [br * 0.84, bh * 0.84], [br * 0.42, bh * 0.98], [br * 0.36, bh], [0, bh]], base, 0, 0, 0, 48);
+  turned(g, smoothed([[0, 0], [br * 0.6, 0], [br * 0.6, 0], [br * 0.68, 0.006], [br * 0.93, bh * 0.32], [br, bh * 0.58], [br * 0.84, bh * 0.84], [br * 0.46, bh * 0.97], [br * 0.36, bh], [br * 0.36, bh], [0, bh]]), base, 0, 0, 0, 56);
   turned(g, [[br * 0.36, bh], [br * 0.36, bh + 0.02], [0.012, bh + 0.024], [0.012, h * 0.7], [0, h * 0.7]], neck, 0, 0, 0, 28);
   shadeRing(g, 0, h * 0.56, 0, R * 0.74, R, h * 0.44, cloth);
 }

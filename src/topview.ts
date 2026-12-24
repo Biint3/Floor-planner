@@ -9,11 +9,12 @@ import type { Furniture } from './model';
 import { fittedModel, modelInfo, modelsRead } from './models';
 import { myItem } from './myitems';
 import { pbrReady } from './pbr';
+import { baseKind } from './shops';
 import { buildModel, pieceKey } from './three-furniture';
 import { isUpper } from './units';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
-const REV = import.meta.env.DEV ? `dev${Date.now()}` : '4';
+const REV = import.meta.env.DEV ? `dev${Date.now()}` : '5';
 const SAMPLES = 16;
 const H = 2.5;
 
@@ -24,7 +25,7 @@ export interface Sprite { id: number; box: Box; sbox: Box; w: number; d: number 
 const ready = new Map<string, Sprite>();
 /** The last picture of an item, shown stretched while a new one is being made. */
 const last = new Map<string, Sprite>();
-interface Job { key: string; f: Furniture; quarter: number; small: boolean }
+interface Job { key: string; f: Furniture; quarter: number; small: boolean; front?: boolean }
 const queue = new Map<string, Job>();
 const failed = new Set<string>();
 /** Looked for in the browser's storage: what is not `ready` by then has to be made. */
@@ -47,24 +48,31 @@ function drawable(f: Furniture): boolean {
 }
 
 const quarterOf = (f: Furniture) => ((Math.round(f.rot / 90) % 4) + 4) % 4;
-const keyOf = (f: Furniture, small?: boolean) => `${pieceKey(f, 0, true)}|${quarterOf(f)}${small ? '|s' : ''}`;
+const keyOf = (f: Furniture, o: { small?: boolean; front?: boolean }) => `${pieceKey(f, 0, true)}|${quarterOf(f)}${o.small ? '|s' : ''}${o.front ? '|f' : ''}`;
+
+const SHOWN = /^(bookshelf|cube-shelf|shelf-system|trolley|plant|floor-lamp)/;
+/** Pieces that say little from above (lamps, shelves, plants, what hangs on a wall): the catalogue shows them from the front. */
+export function facesFront(kind: string): boolean {
+  const d = DEF[kind];
+  return !!d && !isUpper(kind) && (!!d.wall || !!d.ceiling || !!d.onTop || d.cat === 'Lighting' || SHOWN.test(baseKind(kind)));
+}
 
 // which pieces have a 3D file of their own is read at start-up: no pictures are asked for before that
 void modelsRead.then(() => { modelsKnown = true; listener?.(); });
 
 /** The picture of this item is on its way: leave its place empty rather than draw the symbol first. */
-export function spriteComing(f: Furniture, o: { small?: boolean } = {}): boolean {
+export function spriteComing(f: Furniture, o: { small?: boolean; front?: boolean } = {}): boolean {
   if (dead || !drawable(f)) return false;
-  return !modelsKnown || !failed.has(keyOf(f, o.small));
+  return !modelsKnown || !failed.has(keyOf(f, o));
 }
 
 /** The picture of an item turned by `f.rot`, or null (and it is queued, unless `peek`) when there is none yet. */
-export function sprite(f: Furniture, o: { small?: boolean; peek?: boolean } = {}): Sprite | null {
+export function sprite(f: Furniture, o: { small?: boolean; front?: boolean; peek?: boolean } = {}): Sprite | null {
   if (dead || !modelsKnown || !drawable(f)) return null;
-  const quarter = quarterOf(f), key = keyOf(f, o.small);
+  const quarter = quarterOf(f), key = keyOf(f, o);
   const s = ready.get(key), who = o.small ? key : f.id;
   if (s) { last.set(who, s); queue.delete(who); return s; }
-  if (!failed.has(key) && !o.peek) { queue.set(who, { key, f: { ...f }, quarter, small: !!o.small }); void run(); }
+  if (!failed.has(key) && !o.peek) { queue.set(who, { key, f: { ...f }, quarter, small: !!o.small, front: o.front }); void run(); }
   return last.get(who) ?? null;
 }
 
@@ -214,7 +222,7 @@ class Studio {
 
   async shoot(job: Job): Promise<Pic | null> {
     const { f } = job;
-    const m = buildModel({ ...f, x: 0, y: 0, rot: 0 }, H, true);
+    let m = buildModel({ ...f, x: 0, y: 0, rot: 0 }, H, true);
     if (modelInfo(f.kind) && !fittedModel(f.kind, f.w, f.d, DEF[f.kind]?.h ?? 0.8)) {
       // a custom 3D file that is still being read
       await new Promise((r) => setTimeout(r, 1500));
@@ -223,6 +231,14 @@ class Studio {
     }
     const r = this.open();
     await pbrReady();
+    if (job.front) {
+      // laid on its back and turned a little, so the camera above sees its front
+      const turned = new THREE.Group().add(m), laid = new THREE.Group().add(turned);
+      turned.rotation.y = -0.42; laid.rotation.x = -Math.PI / 2 + 0.3;
+      laid.updateMatrixWorld(true);
+      laid.position.y = -new THREE.Box3().setFromObject(laid).min.y;
+      m = laid;
+    }
     m.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(m), o = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3());
     if (bb.isEmpty()) return null;
@@ -246,7 +262,7 @@ class Studio {
       // its soft shadow on the floor: the model is pressed flat so tall pieces do not throw it far
       const k = Math.min(0.55, 0.42 / Math.max(bb.max.y, 0.01)), low = Math.max(0, bb.min.y * k - 0.1);
       m.scale.y *= k; m.position.y = 0.004 - low; m.updateMatrixWorld(true);
-      this.scene.add(this.floor);
+      if (job.front) m.visible = false; else this.scene.add(this.floor);
       const g = 0.34, sbox: Box = { x: bb.min.x - g, y: bb.min.z - g, w: s.x + 2 * g, h: s.z + 2 * g }, oo = new THREE.Vector3(o.x, 0.2, o.z), RR = Math.hypot(sbox.w, sbox.h, 0.5) / 2 + 0.1;
       this.sky.visible = false;
       const shadow = await this.expose(r, sbox, Math.min(90, 420 / Math.max(sbox.w, sbox.h)), 1, 0.9995, N, (i) => this.aim(this.sun, i % 5 < 2 ? dirs[i].sun : dirs[i].sky, oo, RR));
@@ -300,7 +316,7 @@ function db(): Promise<IDBDatabase | null> {
       q.onsuccess = () => {
         // start afresh when the look changed, or when a lot has piled up
         const s = q.result.transaction('p', 'readwrite').objectStore('p'), rev = s.get('rev'), n = s.count();
-        n.onsuccess = () => { if (rev.result !== REV || n.result > 600) { s.clear(); s.put(REV, 'rev'); } ok(q.result); };
+        n.onsuccess = () => { if (rev.result !== REV || n.result > 900) { s.clear(); s.put(REV, 'rev'); } ok(q.result); };
         n.onerror = () => ok(null);
       };
       q.onerror = q.onblocked = () => ok(null);

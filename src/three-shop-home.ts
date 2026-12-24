@@ -6,7 +6,7 @@ import { boardsOf } from './surfaces';
 import { bulgeVase, groovedVase, palm, ropeBasket, stick, strelitzia } from './furn/accessories';
 import { shadeRing } from './furn/decor';
 import {
-  add, ball, bar, blackMetal, board, brass, ceramic, chrome, clay, disc, drum, enamel, glass, glow, loft, marble, metal, opal, paint, rod, shade, sub, surfaceGeo, turned, wicker, wood, type Mat,
+  add, ball, bar, blackMetal, board, brass, ceramic, chrome, disc, drum, enamel, glass, glow, loft, marble, metal, opal, paint, rod, shade, stoneware, sub, surfaceGeo, turned, wicker, wood, type Mat,
 } from './furn/kit';
 import { angledLamp, cable, donut, flowerpot, hangs, jarLamp, pleats, sheet, spot, spotRow, trumpet, linearPendant } from './furn/lights';
 import { bookshelf } from './furn/living';
@@ -96,7 +96,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   's-ikea-lindbyn-mirror-110': (p) => roundMirror(onWall(p), p.w / 2, p.w / 2, p.d, blackMetal(), 0.016),
   's-ikea-lindbyn-mirror-60x170': (p) => tallMirror(sub(p.g, 0, elevation(p.f), -p.d / 2), p.w, p.h, p.d, brass(), true),
   's-ikea-fado': (p) => { const g = at(p), R = p.w / 2, m = opal('#f6f3ec'); sheet(g, [...Array(20).keys()].map((i): [number, number] => { const a = 0.55 + (i / 19) * (Math.PI - 0.55); return [Math.sin(a) * R, p.h - R * 0.96 + -Math.cos(a) * R * 0.96]; }), m, 0, 0, 0); disc(g, R * 0.52, 0.012, white(), 0, 0, 0, 40); ball(g, 0.03, glow('#ffdfa6', 1.6), 0, p.h * 0.5, 0); },
-  's-ikea-blidvader-50': (p) => jarLamp(at(p), p.h, p.w / 2, clay('#e3d9c6'), '#e6d8bf'),
+  's-ikea-blidvader-50': (p) => jarLamp(at(p), p.h, p.w / 2, stoneware('#e3d9c6'), '#e6d8bf'),
   's-ikea-varmblixt': (p) => { const g = at(p); donut(g, p.w / 2, p.w * 0.17, p.w / 2, 0, opal('#f7f4ee')); board(g, 0.1, 0.012, p.d * 0.8, white(), 0, 0, 0, 'x', 0.004); },
   's-ikea-arstid-floor': (p) => {
     const { g, w, h } = p; turned(g, [[0, 0], [0.135, 0], [0.135, 0.008], [0.05, 0.022], [0.012, 0.034], [0, 0.034]], brass(), 0, 0, 0, 44); rod(g, [0, 0.03, 0], [0, h - 0.04, 0], 0.008, brass());
@@ -128,7 +128,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   's-ikea-tating': (p) => ropeBasket(p.g, p.w, p.d, p.h, wicker(), 5),
   's-ikea-rodalm-50x70-oak': rodalm(() => wood('oak'), 0), 's-ikea-rodalm-70x100-black': rodalm(() => paint('#26272a', 0.5), 5),
   's-ikea-fulltalig': (p) => { const g = at(p); [[-0.3, 1, 0.1], [0.04, 0.8, -0.16], [0.33, 0.62, 0.16]].forEach(([x, k, z]) => stick(g, x * p.w, z * p.d, p.h * k, 0.036, brass())); },
-  's-ikea-parlhagg': (p) => bulgeVase(at(p), p.w / 2, p.h, clay('#d8c8ae')),
+  's-ikea-parlhagg': (p) => bulgeVase(at(p), p.w / 2, p.h, stoneware('#d8c8ae')),
   's-ikea-fejka-strelitzia': strelitzia, 's-ikea-fejka-kentia': palm, 's-ikea-fejka-areca': palm,
 
   's-string-pocket-oak-white': (p) => ladderShelf(at(p), p.w, p.d, p.h, [0.06, 0.24, 0.42], wood('oak'), white(), !!p.f.bare, p.w),

@@ -86,7 +86,7 @@ export function settle(f: Floor, fu: Furniture): Furniture | null {
 /** The same once it is let go there: a table shown with things of its own is cleared for it. */
 export function putDown(f: Floor, fu: Furniture) {
   const on = settle(f, fu);
-  if (on && on.bare === undefined && canBeBare(on.kind) && !CASES.has(kindOf(on.kind))) on.bare = true;
+  if (on && on.bare === undefined && fu.kind !== 'projector' && canBeBare(on.kind) && !CASES.has(kindOf(on.kind))) on.bare = true;
 }
 
 /** The small pieces that stand on another one: they keep their place on it while that moves and turns. */

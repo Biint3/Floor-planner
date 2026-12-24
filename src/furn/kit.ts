@@ -58,6 +58,30 @@ export const blackMetal = () => cached('blackMetal', () => new THREE.MeshStandar
 export const steel = (color = '#c6c9cc') => cached(`steel${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.36, metalness: 1 }), 'steel', { color }));
 export const ceramic = (color = '#f8f8f6') => cached(`ceramic${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, clearcoat: 0.7, clearcoatRoughness: 0.04 }));
 export const clay = (color: string) => paint(color, 0.88);
+/** Hand-thrown pottery: fine speckles, a sandy skin and faint rings from the wheel. One drawing serves every colour. */
+export const stoneware = (color: string) => cached(`stoneware${color}`, () => {
+  const tex = (rough: boolean) => {
+    const S = 256, c = document.createElement('canvas'), r = rng(rough ? 71 : 37); c.width = c.height = S;
+    const k = c.getContext('2d')!, img = k.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const a = (x / S) * Math.PI * 2, b = (y / S) * Math.PI * 2, i = (y * S + x) * 4;
+      const ring = Math.sin(b * 9 + Math.sin(a) * 0.5) * 0.6 + Math.sin(b * 23 + Math.sin(a * 2) * 0.4) * 0.4, soft = noise(Math.cos(a) * 1.6 + 3, Math.sin(a) * 1.6 + Math.cos(b) * 1.6, Math.sin(b) * 1.6);
+      const v = rough ? 128 + ring * 26 + (r() - 0.5) * 52 : 238 + soft * 26 + ring * 3 + (r() - 0.5) * 8;
+      img.data.set([v, v, v, 255], i);
+    }
+    k.putImageData(img, 0, 0);
+    for (let i = 0; i < (rough ? 60 : 190); i++) {
+      const R = 0.5 + r() ** 3 * 2.1; k.fillStyle = rough ? 'rgba(40,40,40,.5)' : `rgba(96,72,48,${0.25 + r() * 0.5})`;
+      k.beginPath(); k.ellipse(r() * S, r() * S, R, R * (0.6 + r() * 0.4), r() * 3, 0, Math.PI * 2); k.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 0.14, 1 / 0.14); t.anisotropy = 8;
+    if (!rough) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const [map, bumpMap] = (POTTERY ??= [tex(false), tex(true)]);
+  return new THREE.MeshStandardMaterial({ color, map, bumpMap, bumpScale: 1.1, roughness: 0.82 });
+});
+let POTTERY: THREE.Texture[] | undefined;
 export const marble = () => cached('marble', () => applyPbr(new THREE.MeshPhysicalMaterial({ color: '#efeeeb', roughness: 0.22, clearcoat: 0.4, clearcoatRoughness: 0.08 }), 'marble'));
 export const concrete = () => cached('concreteTop', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#b9b7b2', roughness: 0.6 }), 'concrete'));
 export const wicker = () => cached('wicker', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#b48a52', roughness: 0.8, side: THREE.DoubleSide }), 'wicker'));
@@ -99,7 +123,7 @@ export function surface(mat: Surface, color: string): Mat {
     case 'marble': return marble();
     case 'linoleum': return paint(color, 0.8);
     case 'stone': case 'concrete': return cached(`${mat}${color}`, () => applyPbr(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 'concrete', { color: mat === 'stone' ? color : undefined }));
-    case 'clay': return clay(color);
+    case 'clay': return stoneware(color);
     case 'wicker': return wicker();
     case 'iron': return paint(color, 0.62);
     case 'steel': return steel();
