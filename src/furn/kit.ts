@@ -18,6 +18,8 @@ function cached<T extends THREE.Material>(key: string, make: () => T): T {
   return m;
 }
 /** A name for a material, to write it down and find it again with matFrom. */
+/** Starts the grain of the wood (and the folds of cloth) from a fixed point, so a piece looks the same each time it is built. */
+export const startGrain = (n: number) => { uvSeed = (n * 0.377) % 7; };
 export const matKey = (m: Mat): string => (m.userData.key as string | undefined) ?? 'woodoak';
 export function matFrom(key: string): Mat {
   const [, name, color, rest] = /^([a-zA-Z]+)(#[0-9a-f]{6})?(.*)$/i.exec(key) ?? [];

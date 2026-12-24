@@ -33,6 +33,9 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   'wall-art': [100, 800, 'w'], 'gallery-wall': [500, 3000, 'w'], 'mirror-round': [300, 1500, 'w'], 'mirror-tall': [400, 2000, 'w'], 'wall-clock': [80, 700], 'slat-panel': [500, 1500, 'w'], curtains: [300, 2000, 'w'],
   'plant-palm': [250, 900], 'plant-strelitzia': [250, 900], 'plant-olive': [300, 1200], 'plant-small': [30, 200], 'floor-vase': [250, 1200], vase: [50, 500], 'vase-twigs': [100, 600],
   'book-stack': [150, 600], 'book-row': [500, 2000, 'w'], 'fruit-bowl': [80, 500], candles: [80, 600], tray: [80, 400], beads: [50, 200], sculpture: [80, 600], jars: [150, 700], 'cutting-boards': [100, 600], cushion: [70, 500], basket: [100, 500],
+  bowl: [50, 400], candle: [40, 300], mug: [20, 150], 'photo-frame': [30, 250], 'storage-basket': [50, 300], 'storage-box': [40, 200], magazines: [100, 400], 'table-clock': [80, 600], globe: [150, 700], teddy: [80, 300], cactus: [30, 150], 'plant-trailing': [50, 200], towels: [100, 500],
+  'desk-lamp': [100, 1200], tv: [3000, 9000, 'w'], soundbar: [800, 4000], speaker: [500, 3000], 'record-player': [800, 4000], monitor: [900, 3000], keyboard: [200, 1000], laptop: [4000, 12000], notebook: [30, 150],
+  kettle: [200, 1000], 'coffee-maker': [300, 1800], toaster: [200, 900], teapot: [100, 600], carafe: [100, 500], bottle: [60, 200], plates: [150, 800], jar: [30, 150], loaf: [30, 60], soap: [30, 200],
 };
 
 /** To a round number a person would say: 50s up to a thousand kroner, then hundreds; fives and tens for euros. */

@@ -15,6 +15,7 @@ import {
 } from './kit';
 import { basket, soundbar, tray, tv } from './living';
 import { elevation, type Piece } from './piece';
+import type { Noted } from './styling';
 import { framed } from './wallpieces';
 import { OBJECTS } from '../objects';
 
@@ -102,6 +103,38 @@ export function styled({ g, f, w, d }: Piece) {
   g.add(c);
 }
 
+/** An object found in a piece: where its middle stands (y = up, turn in radians about it), its size and its style. */
+export interface Thing { kind: string; style: string; x: number; y: number; z: number; turn: number; w: number; d: number; h: number }
+/** What was noted while a piece was built, as objects. What stands in or on another one is part of that: twigs in a vase. */
+export function asThings(notes: Noted[]): Thing[] {
+  const at = notes.map((q) => {
+    let top: THREE.Object3D = q.g as THREE.Object3D; while (top.parent) top = top.parent;
+    top.updateMatrixWorld(true);
+    const m = (q.g as THREE.Object3D).matrixWorld, e = m.elements, p = new THREE.Vector3(q.x, q.y, q.z).applyMatrix4(m), turn = Math.atan2(-e[2], e[0]);
+    const part: Part = { op: q.op, x: 0, y: 0, z: 0, args: q.args }, b = new THREE.Box3().setFromObject(drawParts([part]));
+    return { p, turn, part, b };
+  }).filter((q) => !q.b.isEmpty()).sort((a, b) => a.p.y - b.p.y);
+  const made: { p: THREE.Vector3; turn: number; b: THREE.Box3; parts: Part[] }[] = [];
+  for (const q of at) {
+    const local = (o: (typeof made)[0]) => q.p.clone().sub(o.p).applyAxisAngle(new THREE.Vector3(0, 1, 0), -o.turn);
+    const host = made.find((o) => {
+      const l = local(o), rise = l.y;
+      if (rise < 0.004 || rise > o.b.max.y + 0.02) return false;
+      return l.x > o.b.min.x && l.x < o.b.max.x && l.z > o.b.min.z && l.z < o.b.max.z;
+    });
+    if (!host) { made.push({ p: q.p, turn: q.turn, b: q.b.clone(), parts: [q.part] }); continue; }
+    const l = local(host);
+    host.parts.push({ ...q.part, x: l.x, y: l.y, z: l.z });
+    host.b.union(q.b.clone().translate(l));
+  }
+  return made.map(({ p, turn, b, parts }) => {
+    // the middle of what is seen is the middle of the object
+    const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, c = new THREE.Vector3(cx, 0, cz).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(p);
+    const style = writeStyle(parts.map((q) => ({ ...q, x: q.x - cx, z: q.z - cz })));
+    return { kind: kindOfParts(parts), style, x: c.x, y: c.y, z: c.z, turn, w: b.max.x - b.min.x, d: b.max.z - b.min.z, h: b.max.y };
+  });
+}
+
 // ---------------------------------------------------------------- objects from the catalogue
 
 const at = (p: Piece) => sub(p.g, 0, elevation(p.f), 0);
@@ -148,7 +181,7 @@ function globe(p: Piece) {
   turned(g, [[0, 0], [R * 0.66, 0], [R * 0.66, 0.01], [R * 0.3, 0.022], [0.008, 0.034], [0.008, y - R - 0.012], [0, y - R - 0.012]], skin(() => wf('walnut')), 0, 0, 0, 40);
   const c = sub(g, 0, y, 0); c.rotation.z = -0.41;
   add(c, new THREE.SphereGeometry(R, 48, 32), earth()).rotation.y = -1.9;
-  bar(c, [...Array(13).keys()].map((i) => { const a = -Math.PI / 2 + (i / 12) * Math.PI; return [Math.cos(a) * (R + 0.009), Math.sin(a) * (R + 0.009), 0]; }), 0.0038, m, { seg: 40, round: 8 });
+  bar(c, [...Array(13).keys()].map((i) => { const a = -Math.PI / 2 + (i / 12) * Math.PI; return [Math.cos(a) * (R + 0.009), Math.sin(a) * (R + 0.009), 0] as [number, number, number]; }), 0.0038, m, { seg: 40, round: 8 });
   for (const s of [-1, 1]) ball(c, 0.006, m, 0, s * (R + 0.008), 0);
 }
 function teddy(p: Piece) {
@@ -164,7 +197,7 @@ function teddy(p: Piece) {
 }
 function cactus(p: Piece) {
   const g = at(p), { h } = p, R = Math.min(p.w, p.d) / 2, ph = h * 0.38, y0 = pot(g, R, ph, skin(() => clay(own('#b5694a')))), green = paint('#5c7f4f', 0.75), thorn = paint('#efe6cc', 0.9), ribs = 11, H = h - y0, q = R * 0.58;
-  const at2 = (a: number, v: number) => { const k = q * Math.sin(Math.min(1, 0.16 + v * 0.9) * Math.PI) ** 0.55 * (1 + 0.1 * Math.abs(Math.cos((a * ribs) / 2))); return [Math.cos(a) * k, y0 + v * H, Math.sin(a) * k]; };
+  const at2 = (a: number, v: number): [number, number, number] => { const k = q * Math.sin(Math.min(1, 0.16 + v * 0.9) * Math.PI) ** 0.55 * (1 + 0.1 * Math.abs(Math.cos((a * ribs) / 2))); return [Math.cos(a) * k, y0 + v * H, Math.sin(a) * k]; };
   add(g, surfaceGeo(ribs * 8, 18, (u, v) => at2(-u * Math.PI * 2, v), [0.3, H]), green);
   for (let i = 0; i < ribs; i++) for (let j = 1; j < 9; j++) { const a = (i / ribs) * Math.PI * 2, [x, y, z] = at2(a, j / 9.5); for (const t of [-0.4, 0.4]) rod(g, [x, y, z], [x + Math.cos(a + t) * 0.007, y + 0.003, z + Math.sin(a + t) * 0.007], 0.0004, thorn); }
 }

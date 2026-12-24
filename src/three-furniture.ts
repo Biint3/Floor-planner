@@ -2,9 +2,11 @@
 
 import * as THREE from 'three';
 import { isBike, specFor } from './bikes';
-import { bake, boxGeo, turnedGeo } from './furn/kit';
+import { bake, boxGeo, startGrain, turnedGeo } from './furn/kit';
 import { buildPiece, elevation } from './furn';
+import { asThings, type Thing } from './furn/objects';
 import { PLAN } from './furn/piece';
+import { STYLING, type Noted } from './furn/styling';
 import { DEF, defaultColor } from './furniture';
 import { buildMyItem, myItem } from './myitems';
 import type { Furniture } from './model';
@@ -75,6 +77,31 @@ export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): str
   return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, f.bare, f.style, f.motif, f.h, f.trim, f.stairs && JSON.stringify(f.stairs), floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
 }
 
+/** The built-in model, in all its parts. */
+function modelled(f: Furniture, h: number, floorHeight: number): THREE.Group {
+  STYLING.on = !f.bare;
+  startGrain([...f.kind].reduce((a, c) => a * 31 % 9973 + c.charCodeAt(0), 7));
+  try {
+    return (f.style ? null : buildShopItem(f, { w: f.w, d: f.d, h }, floorHeight) ?? buildBikeGear(f, floorHeight) ?? (myItem(f.kind) ? myItem3D(f, h, floorHeight) : null)) ?? buildPiece(f, floorHeight);
+  } finally { STYLING.on = true; }
+}
+
+const shown = new Map<string, Thing[]>();
+/** The small things a piece is drawn with, as the objects they could be, around the middle of the piece. */
+export function thingsIn(f: Furniture, floorHeight: number): Thing[] {
+  if (f.bare || f.style || isBike(f.kind)) return [];
+  const key = pieceKey(f, floorHeight, false);
+  let list = shown.get(key);
+  if (!list) {
+    const notes: Noted[] = (STYLING.notes = []);
+    try { modelled(f, DEF[f.kind]?.h ?? 0.8, floorHeight).traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } finally { STYLING.notes = null; }
+    list = asThings(notes);
+    if (shown.size >= KEEP) shown.delete(shown.keys().next().value!);
+    shown.set(key, list);
+  }
+  return list;
+}
+
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */
 export function buildModel(f: Furniture, floorHeight: number, plan = false): THREE.Group {
   PLAN.on = plan;
@@ -93,7 +120,7 @@ export function buildModel(f: Furniture, floorHeight: number, plan = false): THR
     let g = made.get(key);
     if (g) made.delete(key);
     else {
-      g = bake(bike ? buildBike(f, floorHeight) : buildShopItem(f, { w: f.w, d: f.d, h }, floorHeight) ?? buildBikeGear(f, floorHeight) ?? (it ? myItem3D(f, h, floorHeight) : null) ?? buildPiece(f, floorHeight));
+      g = bake(bike ? buildBike(f, floorHeight) : modelled(f, h, floorHeight));
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.userData.shared = true; });
       if (made.size >= KEEP) { const [k, old] = made.entries().next().value!; made.delete(k); old.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     }

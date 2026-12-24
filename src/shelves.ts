@@ -19,6 +19,7 @@ export const SHELVES: Shelf[] = [
     ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair']],
     ['Coffee & side tables', ['coffee-table', 'coffee-round', 'side-table', 'tray-table', 'console-table', 'pouf']],
     ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
+    ['TV & music', ['tv', 'soundbar', 'speaker', 'record-player']],
     ['Projector', ['projector', 'projector-ceiling', 'projector-screen']],
     ['Heating', ['wood-stove', 'radiator']],
   ] },
@@ -32,7 +33,7 @@ export const SHELVES: Shelf[] = [
     ['Base cabinets', ['unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop']],
     ['Wall cabinets', ['unit-wall', 'unit-wall-glass', 'unit-wall-open', 'unit-wall-corner']],
     ['Tall cabinets', ['unit-larder', 'unit-tall-oven', 'unit-tall-fridge']],
-    ['On the counter', ['jars', 'cutting-boards', 'fruit-bowl', 'plant-small']],
+    ['On the counter', ['jars', 'cutting-boards', 'fruit-bowl', 'kettle', 'coffee-maker', 'toaster', 'teapot', 'mug', 'carafe', 'bottle', 'jar', 'plates', 'bowl', 'loaf', 'soap', 'plant-small']],
   ] },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏', groups: [
     ['Beds', ['bed-double', 'bed-single', 'bunk-bed', 'bed-wall']],
@@ -43,11 +44,13 @@ export const SHELVES: Shelf[] = [
     ['Desks', ['desk']],
     ['Desk chairs', ['office-chair']],
     ['Storage', ['bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'wall-shelf', 'trolley']],
-    ['Desk lamps', ['table-lamp', 'dome-lamp']],
+    ['Desk lamps', ['desk-lamp', 'table-lamp', 'dome-lamp']],
+    ['On the desk', ['monitor', 'keyboard', 'laptop', 'notebook', 'mug', 'photo-frame', 'globe']],
   ] },
   { id: 'bath', label: 'Bath', icon: '🛁', groups: [
     ['Bathroom', ['toilet', 'vanity', 'shower', 'bathtub']],
     ['Laundry', ['washer', 'dryer']],
+    ['Towels & soap', ['towels', 'soap', 'storage-basket']],
   ] },
   { id: 'utility', label: 'Entry & laundry', icon: '🧺', groups: [
     ['Entry', ['coat-hooks', 'shoe-rack', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'pram']],
@@ -55,7 +58,7 @@ export const SHELVES: Shelf[] = [
   ] },
   { id: 'lights', label: 'Lights', icon: '💡', groups: [
     ['Pendants', ['pendant', 'pendant-globe', 'pendant-woven', 'pendant-linear']],
-    ['Table lamps', ['table-lamp', 'dome-lamp']],
+    ['Table lamps', ['table-lamp', 'dome-lamp', 'desk-lamp']],
     ['Floor lamps', ['floor-lamp', 'reading-lamp']],
     ['Wall lamps', ['wall-lamp', 'led-strip']],
     ['On the ceiling', ['ceiling-lamp', 'ceiling-spot', 'spot-bar', 'ceiling-fan']],
@@ -65,10 +68,10 @@ export const SHELVES: Shelf[] = [
     ['Mirrors', ['mirror-round', 'mirror-tall']],
     ['Curtains & wall panels', ['curtains', 'slat-panel']],
     ['Rugs', ['rug', 'rug-round']],
-    ['Plants', ['plant', 'plant-palm', 'plant-strelitzia', 'plant-olive', 'plant-small']],
-    ['Vases & bowls', ['vase', 'vase-twigs', 'floor-vase', 'fruit-bowl']],
-    ['For shelves & tables', ['book-stack', 'book-row', 'candles', 'tray', 'beads', 'sculpture', 'jars', 'cutting-boards']],
-    ['Baskets & cushions', ['basket', 'cushion', 'pouf']],
+    ['Plants', ['plant', 'plant-palm', 'plant-strelitzia', 'plant-olive', 'plant-small', 'plant-trailing', 'cactus']],
+    ['Vases & bowls', ['vase', 'vase-twigs', 'floor-vase', 'bowl', 'fruit-bowl']],
+    ['For shelves & tables', ['book-stack', 'book-row', 'magazines', 'photo-frame', 'candle', 'candles', 'tray', 'table-clock', 'globe', 'teddy', 'beads', 'sculpture', 'jars', 'cutting-boards']],
+    ['Baskets, boxes & cushions', ['storage-basket', 'storage-box', 'basket', 'cushion', 'pouf']],
   ] },
   { id: 'bikes', label: 'Bikes', icon: '🚲', groups: [
     ['Bikes', []],
@@ -94,6 +97,9 @@ const HOME: Record<FurnitureCat, [shelf: string, group: string]> = {
 
 /** Other words people look for an item with, next to its English and Danish name. */
 const SYNONYMS: Record<string, string> = {
+  tv: 'television screen telly', soundbar: 'speaker audio music', speaker: 'audio music hifi stereo', 'record-player': 'turntable vinyl music hifi grammofon', monitor: 'computer screen display pc', keyboard: 'computer pc mouse', laptop: 'computer notebook macbook pc', notebook: 'diary journal pad',
+  'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
+  cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',
   sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
   rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
