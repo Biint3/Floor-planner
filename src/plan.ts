@@ -11,6 +11,8 @@ import { ensureSharedDefs, floorFill, floorOf } from './floors';
 import { planStyle } from './planstyle';
 import { coverHeight, OVERHEAD, stacked } from './stacking';
 import { sprite, spriteShadowSvg, spriteSvg } from './topview';
+import { isUpper } from './units';
+import { lineUp, linesUp } from './unitsnap';
 import { wallSnap } from './wallsnap';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
@@ -21,7 +23,8 @@ import {
 } from './model';
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
-import { doorLeaves, FRAME, newOpening, OpeningMove } from './openings';
+import { LEAF, openingSvg } from './openingpics';
+import { doorLeaves, newOpening, OpeningMove } from './openings';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
@@ -30,8 +33,6 @@ import { railSvg } from './railings';
 const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet', 'knit', 'jute']);
 
 const SVGNS = 'http://www.w3.org/2000/svg';
-/** Thickness of a door leaf on the plan (m). */
-const LEAF = 0.045;
 const ACCENT = '#2f6fed';
 
 /** Tools that draw from point to point. */
@@ -212,7 +213,7 @@ export class PlanView {
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        out.push(`<g class="fu${pic ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
+        out.push(`<g class="fu${pic ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + `<rect class="fu-box" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>` : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
         if (fu.fixed && isSel && !isBike(fu.kind)) {
@@ -237,7 +238,7 @@ export class PlanView {
     // Openings
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
-      if (w && !hiddenOpening(w, o)) out.push(this.openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
+      if (w && !hiddenOpening(w, o)) out.push(openingSvg(w, o, sel?.type === 'opening' && sel.id === o.id));
     }
 
     // Room labels
@@ -338,43 +339,6 @@ export class PlanView {
       s += `<polygon class="wall${w.exterior ? ' ext' : ''}${w.remove ? ` remove ${w.remove}` : ''}${selected ? ' sel' : ''}" points="${p(a0, -t)} ${p(a1, -t)} ${p(a1, t)} ${p(a0, t)}"/>`;
     }
     return s;
-  }
-
-  private openingSvg(w: Wall, o: Opening, selected: boolean): string {
-    const L = wallLen(w), d = wallDir(w), t = w.thickness / 2;
-    const c = o.t * L, s0 = c - o.width / 2, s1 = c + o.width / 2, W = o.width;
-    // drawn in the wall's own frame: x along the wall, y across it
-    const frame = `transform="translate(${w.a.x} ${w.a.y}) rotate(${(Math.atan2(d.y, d.x) * 180) / Math.PI})"`;
-    const rect = (cls: string, x: number, y: number, bw: number, bh: number, rx = 0) => `<rect class="${cls}" x="${x.toFixed(4)}" y="${y.toFixed(4)}" width="${bw.toFixed(4)}" height="${bh.toFixed(4)}"${rx ? ` rx="${rx}"` : ''}/>`;
-    const line = (cls: string, x1: number, y1: number, x2: number, y2: number) => `<line class="${cls}" x1="${x1.toFixed(4)}" y1="${y1.toFixed(4)}" x2="${x2.toFixed(4)}" y2="${y2.toFixed(4)}"/>`;
-    const jambs = line('jamb', s0, -t, s0, t) + line('jamb', s1, -t, s1, t);
-    // the frame stands a little proud of the wall on both faces
-    const lip = 0.012, lining = [s0, s1 - FRAME].map((x) => rect('frame', x, -t - lip, FRAME, 2 * (t + lip), 0.006)).join('');
-    const threshold = rect('threshold', s0, -t, W, 2 * t);
-    let g = '', leaves = '';
-    if (o.kind === 'window') {
-      g = jambs + rect('glass', s0, -t * 0.35, W, t * 0.7) + line('', s0, 0, s1, 0);
-    } else if (o.kind === 'door' || o.kind === 'double') {
-      const side = o.side ?? 1;
-      g = threshold + line('sill', s0, -side * t * 0.3, s1, -side * t * 0.3) + lining;
-      for (const l of doorLeaves(w, o)) {
-        const r = l.width, y = side * t, tip = y + side * r, end = l.x + l.dir * r;
-        const arc = `M${l.x.toFixed(4)} ${tip.toFixed(4)}A${r.toFixed(4)} ${r.toFixed(4)} 0 0 ${side * l.dir > 0 ? 0 : 1} ${end.toFixed(4)} ${y.toFixed(4)}`;
-        g += `<path class="sweep" d="${arc}L${l.x.toFixed(4)} ${y.toFixed(4)}Z"/><path class="swing" d="${arc}"/>`;
-        // the leaf standing open, with a lever on both faces and its hinge at the frame
-        const lx = Math.min(l.x, l.x + l.dir * LEAF), hy = y + side * (r - 0.07), back = hy - side * 0.1;
-        for (const [face, out] of [[lx, -1], [lx + LEAF, 1]]) leaves += `<path class="lever" d="M${face.toFixed(4)} ${hy.toFixed(4)}h${out * 0.035}V${back.toFixed(4)}"/>`;
-        leaves += rect('leaf', lx, Math.min(y, tip), LEAF, r, 0.008);
-        leaves += `<circle class="hinge" cx="${l.x.toFixed(4)}" cy="${y.toFixed(4)}" r="0.016"/>`;
-      }
-    } else if (o.kind === 'slider') {
-      const p = Math.min(0.05, t * 0.7), k = 0.05;
-      g = threshold + line('sill', s0, 0, s1, 0) + lining;
-      for (const [x0, x1, y] of [[s0 + FRAME, c + 0.04, -p - 0.004], [c - 0.04, s1 - FRAME, 0.004]]) {
-        leaves += rect('pane', x0, y, x1 - x0, p) + rect('stile', x0, y, k, p) + rect('stile', x1 - k, y, k, p);
-      }
-    } else g = jambs;
-    return `<g class="opening ${o.kind}${w.exterior ? ' ext' : ''}${selected ? ' sel' : ''}"><g ${frame}>${g}</g>${leaves ? `<g class="leaves"><g ${frame}>${leaves}</g></g>` : ''}</g>`;
   }
 
   /** Bands along sloped walls: shaded where the ceiling is low, with height lines. */
@@ -607,13 +571,13 @@ export class PlanView {
       if (hit) {
         // exactly what a click would place
         const o = newOpening(store.floor, hit.w, cur, tool, 'ghost');
-        if (o) s += `<g class="ghost-opening">${this.openingSvg(hit.w, o, true)}</g>`;
+        if (o) s += `<g class="ghost-opening">${openingSvg(hit.w, o, true)}</g>`;
       }
     }
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
-        const ws = def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
+        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, 0.9) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
         s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
@@ -822,7 +786,7 @@ export class PlanView {
       if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
       Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
     }
-    const ws = def.wall ? wallSnap(f, p, item.w, item.d) : null;
+    const ws = linesUp(def.kind) ? lineUp(f, def, p, 0.9) : def.wall ? wallSnap(f, p, item.w, item.d) : null;
     if (ws) Object.assign(item, ws);
     store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
@@ -922,6 +886,9 @@ export class PlanView {
           // walls stop the item (hold Alt to pass through)
           if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
           else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
+          // kitchen units go against the wall and each other (Shift or Alt: free)
+          const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(f, fu, fu, 0.3) : null;
+          if (row) { Object.assign(fu, row); this.blocked = null; }
           d.moved = true; store.changed('drag'); return;
         }
         case 'fuResize': {

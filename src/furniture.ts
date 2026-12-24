@@ -5,9 +5,10 @@ import { BIKES, bikeSymbol, isBike } from './bikes';
 import type { BikeMount } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { SHOP_ITEMS, shopItem } from './shops';
+import { isUnit, UNITS, unitSymbol } from './units';
 
 export type FurnitureCat =
-  | 'Living' | 'Dining' | 'Kitchen' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items' | 'From shops';
+  | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Other' | 'My items' | 'From shops';
 
 export interface FurnitureDef {
   kind: string;
@@ -58,6 +59,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'stove', label: 'Cooker', da: 'Komfur', w: 0.6, d: 0.6, h: 0.9, cat: 'Kitchen' },
   { kind: 'dishwasher', label: 'Dishwasher', da: 'Opvaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Kitchen' },
   { kind: 'stool', label: 'Bar stool', da: 'Barstol', w: 0.4, d: 0.4, h: 0.7, cat: 'Kitchen' },
+  ...UNITS,
   { kind: 'bed-double', label: 'Double bed', da: 'Dobbeltseng', w: 1.6, d: 2.0, h: 0.55, cat: 'Bedroom' },
   { kind: 'bed-single', label: 'Single bed', da: 'Enkeltseng', w: 0.9, d: 2.0, h: 0.5, cat: 'Bedroom' },
   { kind: 'bunk-bed', label: 'Bunk bed', da: 'Køjeseng', w: 0.98, d: 2.08, h: 1.6, cat: 'Bedroom' },
@@ -104,10 +106,10 @@ const KIND_COLOR: Record<string, string> = {
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', armchair: '#e8e2d8', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
-  'balcony-bbq': '#2c2d30',
+  'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
-  Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
+  Living: '#e7dccd', Dining: '#c89a64', Kitchen: '#f1efea', 'Kitchen units': '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
   'Entry & utility': '#e8e6e1', Bikes: '#2f6fed', 'Bike storage & gear': '#d4d6da', Outdoor: '#cfd6c8', Other: '#e3ddd3', 'My items': '#d9cbb5', 'From shops': '#e7dccd',
 };
 /** Colour presets offered in the properties panel. */
@@ -181,6 +183,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   const shop = shopItem(kind);
   if (shop) return shop.symbol(w, d);
+  if (isUnit(kind)) return unitSymbol(kind, w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;
     return like && DEF[like] && !isMyItem(like) ? symbol2D(like, w, d).replace(/\bm-(?:cab|wood-l|wood-d|wood|appl)\b/g, 'm-c') : myItemSymbol(kind, w, d);

@@ -20,6 +20,7 @@ import { floorOf } from './floors';
 import { boardTexture, brickTexture, floorTexture, grassTexture, roofTexture } from './textures';
 import { slopeZones } from './slopes';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
+import { lineUp, linesUp } from './unitsnap';
 import { wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { applyPbr } from './pbr';
@@ -779,7 +780,9 @@ export class ThreeView {
       const step = e.shiftKey ? 0.01 : 0.05;
       let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
       let blocked = false;
-      if (DEF[fu.kind]?.wall) {
+      const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
+      if (row) { x = row.x; y = row.y; rot = row.rot; d.free = false; }
+      else if (DEF[fu.kind]?.wall) {
         const s = wallSnap(store.floor, { x, y }, fu.w, fu.d);
         if (s) { x = s.x; y = s.y; rot = s.rot; }
       } else if (!e.altKey) {

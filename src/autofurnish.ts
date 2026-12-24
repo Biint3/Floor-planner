@@ -5,6 +5,7 @@
 // chosen interior style (styles.ts).
 
 import { bikeFootprint, defaultBikeZ, myBikes } from './bikes';
+import { isBase, isUnit, UNITS } from './units';
 import { isOpenPlanKitchen, roomTypeFromName } from './danish';
 import { DEF } from './furniture';
 import { baseKind } from './shops';
@@ -194,9 +195,10 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   const placed: BBox[] = [];
   const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6, dryer: 0.6, 'utility-counter': 0.8 };
   for (const fu of fixed) {
+    if (isUnit(fu.kind) && offFloor(fu)) continue; // hangs over the counter or stands on it
     const fp = footprint(fu.x, fu.y, fu.w, fu.d, fu.rot);
     placed.push(fp);
-    const fr = FRONT[fu.kind];
+    const fr = FRONT[isBase(fu.kind) ? 'kitchen-run' : fu.kind];
     if (fr && fu.kind !== 'shower') {
       const z = frontBox(fp, edgeOfRot(fu.rot), fr);
       placed.push({ minX: Math.max(z.minX, b.minX), minY: Math.max(z.minY, b.minY), maxX: Math.min(z.maxX, b.maxX), maxY: Math.min(z.maxY, b.maxY) });
@@ -612,9 +614,21 @@ function fridgeRound(ctx: Ctx, e: Edge, run: Furniture): Furniture | null {
   return null;
 }
 
+/** Single base cabinets the user placed, as one run per wall. */
+function unitRuns(list: Furniture[]): Furniture[] {
+  const rows = new Map<Edge, Furniture[]>();
+  for (const u of list) if (isBase(u.kind)) { const e = edgeOfRot(u.rot); rows.set(e, [...(rows.get(e) ?? []), u]); }
+  return [...rows.values()].map((us) => {
+    const fps = us.map((u) => footprint(u.x, u.y, u.w, u.d, u.rot));
+    const x0 = Math.min(...fps.map((p) => p.minX)), x1 = Math.max(...fps.map((p) => p.maxX)), y0 = Math.min(...fps.map((p) => p.minY)), y1 = Math.max(...fps.map((p) => p.maxY));
+    const flat = edgeOfRot(us[0].rot) === 'n' || edgeOfRot(us[0].rot) === 's';
+    return { ...us[0], kind: 'kitchen-run', x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: flat ? x1 - x0 : y1 - y0, d: flat ? y1 - y0 : x1 - x0 };
+  });
+}
+
 /** Kitchen run along the best wall, fridge at its end, and an island with stools when the room is deep enough. */
 function kitchenZone(ctx: Ctx, area: number): Edge | null {
-  const drawn = ctx.fixed.filter((x) => x.kind === 'kitchen-run');
+  const drawn = [...ctx.fixed.filter((x) => x.kind === 'kitchen-run'), ...unitRuns(ctx.fixed)];
   if (drawn.length) return drawnKitchen(ctx, drawn);
   const { b } = ctx;
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
@@ -819,7 +833,7 @@ function openPlan(ctx: Ctx, area: number) {
   const near = () => {
     const kitchenItems = ctx.out.slice(mark.out);
     return kitchenItems.find((x) => x.kind === 'island') ?? kitchenItems[0]
-      ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run') ?? null;
+      ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run') ?? ctx.fixed.find((x) => isBase(x.kind)) ?? null;
   };
   if (want(ctx, 'dining', true)) {
     let ok = dining(ctx, near());
@@ -1092,7 +1106,7 @@ function layoutByType(ctx: Ctx, room: Room) {
       kitchenZone(ctx, area);
       if (want(ctx, 'dining', false)) {
         const run = ctx.out.find((x) => x.kind === 'island') ?? ctx.out.find((x) => x.kind === 'kitchen-run')
-          ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run');
+          ?? ctx.fixed.find((x) => x.kind === 'island') ?? ctx.fixed.find((x) => x.kind === 'kitchen-run') ?? ctx.fixed.find((x) => isBase(x.kind));
         gotOrMissed(ctx, 'dining', dining(ctx, run ?? null), 'Dining table: not enough free floor next to the kitchen.');
       }
       break;
@@ -1329,7 +1343,7 @@ function placeBikeWall(ctx: Ctx): boolean {
 }
 
 /** Kinds the furnisher never removes or restyles: the building's own parts and the user's bikes. */
-export const KEEP_KINDS = new Set(['stairs', 'radiator']);
+export const KEEP_KINDS = new Set(['stairs', 'radiator', ...UNITS.map((u) => u.kind)]);
 export const keepOnRefurnish = (fu: Furniture) => !!fu.fixed || KEEP_KINDS.has(fu.kind) || fu.kind.startsWith('bike-') && !!fu.bikeId;
 
 /** Furnish the given rooms of a floor. */

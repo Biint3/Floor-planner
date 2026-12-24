@@ -1,18 +1,27 @@
 // Where doors and windows go: finding a free spot on a wall, and moving an opening along a wall and
 // from one wall to another while it is dragged.
 
-import { projectOnSegment, snap, wallDir, wallLen, wallNormal, type Floor, type Opening, type Pt, type Wall } from './model';
+import { familyOf, typeOf } from './joinery';
+import { projectOnSegment, snap, wallDir, wallLen, wallNormal, type Floor, type Opening, type OpeningKind, type Pt, type Wall } from './model';
 
 /** Width of the frame on each side of a door (m). */
 export const FRAME = 0.04;
 
 const swings = (o: Opening) => o.kind === 'door' || o.kind === 'double';
+/** Doors that open to one end and one side of the wall. */
+const handed = (o: Opening) => familyOf(o.kind) === 'leaf';
 
 /** The leaves of a door in its wall's frame: hinge position along the wall, direction to the lock side, and width. */
 export function doorLeaves(w: Wall, o: Opening): { x: number; dir: 1 | -1; width: number }[] {
   if (!swings(o)) return [];
   const c = o.t * wallLen(w), a = c - o.width / 2 + FRAME, b = c + o.width / 2 - FRAME;
   if (o.kind === 'double') return [{ x: a, dir: 1, width: (b - a) / 2 }, { x: b, dir: -1, width: (b - a) / 2 }];
+  return [o.hinge === 'b' ? { x: b, dir: -1, width: b - a } : { x: a, dir: 1, width: b - a }];
+}
+
+/** The pairs of leaves of a folding door between its jambs: one pair, or one from each side when it is wide. */
+export function foldRuns(a: number, b: number, o: Opening): { x: number; dir: 1 | -1; width: number }[] {
+  if (b - a > 1.2) return [{ x: a, dir: 1, width: (b - a) / 2 }, { x: b, dir: -1, width: (b - a) / 2 }];
   return [o.hinge === 'b' ? { x: b, dir: -1, width: b - a } : { x: a, dir: 1, width: b - a }];
 }
 
@@ -96,7 +105,7 @@ export class OpeningMove {
     const { o, orig } = this;
     this.grab = 0;
     o.wallId = w.id;
-    if (!swings(o)) return;
+    if (!handed(o)) return;
     if (w.id === orig.wallId) { o.hinge = orig.hinge; o.side = orig.side; return; }
     const d = wallDir(from), e = wallDir(w), side = o.side ?? 1;
     const along = d.x * e.x + d.y * e.y;
@@ -123,4 +132,40 @@ export function newOpening(f: Floor, w: Wall, p: Pt, kind: 'door' | 'window', id
   if (c === null) return null;
   o.t = c / L;
   return o;
+}
+
+/** Change the width, keeping the opening on its wall and clear of the others where it can. */
+export function resizeOpening(f: Floor, o: Opening, width: number) {
+  const w = f.walls.find((x) => x.id === o.wallId);
+  if (!w) return;
+  const L = wallLen(w), most = Math.max(0, ...freeSpans(f, w, o).map(([s, e]) => e - s));
+  o.width = +Math.max(0.3, Math.min(width, most >= 0.3 ? Math.floor(most * 100 + 1e-6) / 100 : L)).toFixed(3);
+  const c = freeSpot(f, w, o, o.t * L);
+  if (c !== null) o.t = c / L;
+}
+
+/** Free wall beside an opening towards one end, for a door that slides there (m). */
+export function slideSpace(f: Floor, o: Opening, end: 'a' | 'b'): number {
+  const w = f.walls.find((x) => x.id === o.wallId);
+  if (!w) return 0;
+  const L = wallLen(w), c = o.t * L;
+  const span = freeSpans(f, w, o).find(([s, e]) => c >= s && c <= e);
+  return span ? Math.max(0, end === 'a' ? c - o.width / 2 - span[0] : span[1] - c - o.width / 2) : 0;
+}
+
+/** Change the type. Doors keep their design and finish among each other; anything else starts as usual for its type. */
+export function changeKind(f: Floor, o: Opening, kind: OpeningKind) {
+  const from = familyOf(o.kind), to = familyOf(kind), t = typeOf(kind);
+  o.kind = kind;
+  if (from !== to) {
+    delete o.style; delete o.mat; delete o.color; delete o.sill; delete o.height;
+    if (to === 'window') { o.sill = 0.9; o.height = 1.2; }
+  }
+  if (to === 'leaf') { o.hinge ??= 'a'; o.side ??= 1; }
+  if (o.width < t.min || o.width > t.max) resizeOpening(f, o, t.width);
+  // a sliding door goes to the end where the wall has space for it
+  if (kind === 'pocket' || kind === 'barn') {
+    const now = o.hinge ?? 'a', other = now === 'a' ? 'b' : 'a';
+    if (slideSpace(f, o, now) < o.width && slideSpace(f, o, other) > slideSpace(f, o, now)) o.hinge = other;
+  }
 }

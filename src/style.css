@@ -125,29 +125,30 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .wall-parapet { fill: #8d9093; stroke: #6d7073; stroke-width: 0.6; }
 .plan-svg .wall-strip.sel ~ .wall-parapet { fill: var(--accent); stroke: var(--accent); }
 .plan-svg .wall.sel { fill: var(--accent); stroke: var(--accent); }
-.plan-svg .opening { stroke: #1c1d1f; stroke-width: 1; fill: none; }
-.plan-svg .opening .jamb { stroke-width: 1.2; }
-.plan-svg .opening .glass { fill: #fff; stroke-width: 0.9; }
-.plan-svg .opening .threshold { fill: #e4d8c6; stroke: none; }
-.plan-svg .opening .sill { stroke: #a8967c; stroke-width: 0.8; }
-.plan-svg .opening .frame { fill: #fdfcfa; stroke-width: 0.9; }
-.plan-svg .opening .sweep { fill: rgba(74, 90, 120, .09); stroke: none; }
-.plan-svg .opening .swing { stroke-width: 1; stroke: #5f6672; stroke-dasharray: 5 3; }
-.plan-svg .opening .leaf { fill: #fdfcfa; stroke-width: 1; }
-.plan-svg .opening.ext .leaf { fill: #41544f; }
-.plan-svg .opening .lever { stroke: #6b7078; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.plan-svg .opening .hinge { fill: #6b7078; stroke: none; }
-.plan-svg .opening .pane { fill: #d3e6ef; stroke-width: 0.9; }
-.plan-svg .opening .stile { fill: #34373a; stroke: none; }
-.plan-svg .opening .leaves { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .3)); }
-.plan-svg .opening.sel .sweep { fill: rgba(47, 111, 237, .12); }
-.plan-svg .opening.sel .swing, .plan-svg .opening.sel .lever { stroke: var(--accent); }
-.plan-svg .opening.sel .hinge { fill: var(--accent); }
+.opening { stroke: #1c1d1f; stroke-width: 1; fill: none; }
+.opening .jamb { stroke-width: 1.2; }
+.opening .glass { fill: #fff; stroke-width: 0.9; }
+.opening .threshold { fill: #e4d8c6; stroke: none; }
+.opening .sill { stroke: #a8967c; stroke-width: 0.8; }
+.opening .frame { fill: #fdfcfa; stroke-width: 0.9; }
+.opening .sweep { fill: rgba(74, 90, 120, .09); stroke: none; }
+.opening .swing { stroke-width: 1; stroke: #5f6672; stroke-dasharray: 5 3; }
+.opening .leaf { fill: #fdfcfa; stroke-width: 1; }
+.opening .lever { fill: none; stroke: #6b7078; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.opening .hinge { fill: #6b7078; stroke: none; }
+.opening .pane { fill: #d3e6ef; stroke-width: 0.9; }
+.opening .stile { stroke: none; }
+.opening .rail { stroke: #34373a; stroke-width: 1.6; }
+.opening .slot { stroke: #fff; stroke-opacity: .75; stroke-width: 1; stroke-dasharray: 4 3; }
+.opening .leaves { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .3)); }
+.opening.sel .sweep { fill: rgba(47, 111, 237, .12); }
+.opening.sel .swing, .opening.sel .lever { stroke: var(--accent); }
+.opening.sel .hinge { fill: var(--accent); }
 .plan-svg[data-tool='select'] .opening { cursor: move; }
 .plan-svg[data-tool='select'] .opening .sweep, .plan-svg[data-tool='select'] .opening .swing { pointer-events: none; }
 .plan-svg .ghost-opening { opacity: .75; pointer-events: none; }
-.plan-svg .opening.sel { stroke: var(--accent); }
-.plan-svg .opening.sel .glass { fill: var(--accent-soft); }
+.opening.sel { stroke: var(--accent); }
+.opening.sel .glass { fill: var(--accent-soft); }
 .plan-svg .fu, .fu-thumb .fu { fill: var(--c, #fff); stroke: rgba(48, 36, 24, .42); stroke-width: 0.8; }
 .plan-svg .fu:not(.rug):not(.lifted):not(.bike) { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .28)); }
 .plan-svg .fu > * + *, .fu-thumb .fu > * + * { fill: color-mix(in srgb, var(--c, #fff) 82%, #fff); }
@@ -166,6 +167,7 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .fu .m-leaf2 { fill: #79b04f; }
 .fu .m-pot { fill: #c47a4f; }
 .fu .m-counter { fill: #e9e7e2; }
+.fu .m-upper { fill: color-mix(in srgb, var(--c, #fff) 22%, transparent); stroke: rgba(48, 36, 24, .55); stroke-dasharray: 5 3; }
 .fu .m-steel { fill: #cdd2d7; }
 .fu .m-steel-d { fill: #9aa2aa; }
 .fu .m-hob { fill: #2c2e32; }
@@ -520,7 +522,7 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .hint-3d { margin: 12px 14px 0; }
 .chair-gap input[type=range] { width: 100%; }
 .range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted, #8a8d93); margin: -2px 0 6px; }
-.chair-gap .btn.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }
+.chair-gap .btn.on, .p-unit-w.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }
 
 /* ---------------- interior designer panel */
 .main { position: relative; }
@@ -783,6 +785,34 @@ body.embed .variant-btn, body.embed .case-link { display: none; }
 .look.own { cursor: default; }
 /* the drawn plan shows the picked finish on wood, cabinets, appliances and porcelain */
 .plan-svg .fu.finished :is(.m-wood, .m-wood-l, .m-wood-d, .m-cab, .m-appl, .m-ceramic) { fill: var(--c); }
+
+/* ---------------- door and window panel */
+.op-hero { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin: 2px 0 14px; }
+.op-hero figure { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #e9e4db; height: 168px; position: relative; }
+.op-hero figure + figure { background: #f7f5f1; }
+.op-hero figure + figure .op-pic { height: calc(100% - 26px); margin-top: 22px; }
+.op-hero figcaption { position: absolute; left: 8px; top: 6px; font-size: 10.5px; color: #6b675f; }
+.op-pic { width: 100%; height: 100%; display: block; }
+.op-pic * { vector-effect: non-scaling-stroke; }
+.op-pic .stub { fill: #1c1d1f; }
+.op-tiles { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
+.op-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px 5px; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.15; color: #55585e; text-align: center; transition: border-color .12s; }
+.op-tile:hover { border-color: #b9bcc4; }
+.op-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.op-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.op-tile .op-pic { height: 46px; }
+.op-tiles.tall .op-pic { height: 74px; }
+.op-tiles.way .op-pic { height: 58px; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: -4px 0 10px; }
+.op-chips button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 9px; font: inherit; font-size: 11.5px; cursor: pointer; color: #55585e; }
+.op-chips button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.op-chips button:disabled { opacity: .4; cursor: default; }
+.op-panel .field { margin-bottom: 14px; }
+.op-panel .swatches { margin-top: 8px; }
+.op-panel .swatches .op-color:not([type='range']):not([type='radio']) { width: 30px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.op-tile .op-pic .opening, .op-tile .op-pic .opening .leaf, .op-tile .op-pic .opening .frame { stroke-width: .7; }
+.op-tight { color: #a5561a; }
+.op-panel .look i { height: 30px; }
 
 /* railings: small elevations to pick from */
 .rail-look { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.2; color: var(--muted, #6f7278); text-align: center; }

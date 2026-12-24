@@ -3,6 +3,7 @@
 // horizon: the sun counts only above Project.horizon degrees (5° by default, an open view; across a street of
 // five-storey blocks it is 15–20°, and in December the sun never climbs above 11° in Copenhagen). Times are clock times in Denmark (summer time from the last Sunday of March).
 
+import { isGlazed } from './joinery';
 import { lerp, pointInPoly, polyCentroid, wallNormal, type Floor, type Project, type Pt, type Room } from './model';
 
 const RAD = Math.PI / 180;
@@ -65,8 +66,8 @@ export function apertures(f: Floor): Aperture[] {
     if (out1 === out2) continue; // between two rooms, or a wall standing free
     const room = out1 ? r2! : r1!;
     if (room.type === 'deck') continue;
-    // a solid door lets in no sun; a slider or a door to a balcony is glazed
-    if ((o.kind === 'door' || o.kind === 'double') && !(out1 ? r1 : r2)) continue;
+    // a solid door lets in no sun; a glazed one, a slider or a door to a balcony does
+    if (!isGlazed(o) && !(out1 ? r1 : r2)) continue;
     out.push({ roomId: room.id, normal: out1 ? n : { x: -n.x, y: -n.y }, width: o.width, kind: o.kind === 'window' ? 'window' : 'door' });
   }
   // a balcony's open sides: edges not against the building and with no wall along them
