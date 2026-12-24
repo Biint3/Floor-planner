@@ -1,9 +1,11 @@
 // Keeps furniture out of walls: an item being moved or resized stops at a wall (and slides
 // along it) instead of passing through. Door openings can be passed; windows are solid.
+// Dragged on until it fits on the other side, an item hops over the wall into that room.
 
 import { DEF } from './furniture';
 import { isBike } from './bikes';
-import { wallDir, wallLen, wallNormal, type Floor, type Furniture, type Pt } from './model';
+import { pointInPoly, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Pt } from './model';
+import { detectRooms } from './rooms';
 
 type Box = Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>;
 
@@ -63,7 +65,14 @@ export function wallsStop(fu: Furniture): boolean {
 
 export class WallStop {
   private rects: Pt[][];
-  constructor(f: Floor) { this.rects = wallRects(f); }
+  private drawn: Pt[][];
+  private closed: Pt[][] | null = null;
+  constructor(private f: Floor) { this.rects = wallRects(f); this.drawn = f.rooms.map((r) => r.poly); }
+  /** The room a point is in: a drawn one, or else a space closed in by walls. Null outdoors. */
+  private roomOf(p: Pt): Pt[] | null {
+    const inside = (poly: Pt[]) => pointInPoly(p, poly);
+    return this.drawn.find(inside) ?? (this.closed ??= detectRooms(this.f)).find(inside) ?? null;
+  }
   /** Whether a footprint cuts into a wall (touching is fine). */
   hits(b: Box, tolerance = 0.002): boolean {
     const c = corners(b, tolerance);
@@ -88,8 +97,34 @@ export class WallStop {
     }
     return { p: { ...to }, blocked: false };
   }
-  /** Moves from `from` towards `to`, stopping at walls and sliding along them. */
+  /**
+   * Where an item held back by a wall lands on the other side of it, or null while it should
+   * stay put. It has to be dragged to where it fits in a room (never out of the house). Into
+   * another room it may still be a little short of that, so that tight rooms can be reached.
+   */
+  private hop(b: Box, from: Pt, to: Pt): Pt | null {
+    const room = this.roomOf(to);
+    if (!room) return null;
+    if (!this.touch({ ...b, ...to })) return to;
+    if (this.roomOf(from) === room) return null;
+    const reach = Math.min(0.2, Math.min(b.w, b.d) / 4);
+    for (let r = 0.01; r <= reach; r += 0.01) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4, p = { x: to.x + Math.cos(a) * r, y: to.y + Math.sin(a) * r };
+        if (pointInPoly(p, room) && !this.touch({ ...b, ...p })) return p;
+      }
+    }
+    return null;
+  }
+  /** Moves from `from` towards `to`: walls stop it and it slides along them, until it fits in the room beyond. */
   move(b: Box, from: Pt, to: Pt): { x: number; y: number; blocked: boolean } {
+    const s = this.sweep(b, from, to);
+    if (!s.blocked) return { ...s.p, blocked: false };
+    const over = this.hop(b, from, to);
+    if (over) return over === to ? { ...to, blocked: false } : this.slideTo(b, over, to);
+    return this.slideTo(b, from, to);
+  }
+  private slideTo(b: Box, from: Pt, to: Pt): { x: number; y: number; blocked: boolean } {
     const s = this.sweep(b, from, to);
     if (!s.blocked) return { ...s.p, blocked: false };
     // slide along the wall: the remaining x motion, then the remaining y motion (and the other order)
