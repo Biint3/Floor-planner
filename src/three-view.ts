@@ -35,8 +35,6 @@ import { Accumulator } from './accumulate';
 
 const SLAB = 0.25;
 const EYE = 1.62;
-/** The photographed sky. */
-export const SKY = `${import.meta.env.BASE_URL}hdri/sky_1k.hdr`;
 /** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
 const SHELLS = 6;
 
@@ -206,7 +204,7 @@ export class ThreeView {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
-    new HDRLoader().load(SKY, (hdr) => {
+    new HDRLoader().load(`${import.meta.env.BASE_URL}hdri/sky_1k.hdr`, (hdr) => {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       this.sky = { env: pmrem.fromEquirectangular(hdr).texture, bg: hdr };
       this.skyBusy = false;
@@ -252,6 +250,7 @@ export class ThreeView {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.001;
     this.ground.receiveShadow = true;
+    this.ground.renderOrder = 1; // after the house, so what the house covers is not shaded for nothing
     this.scene.add(this.ground);
     const gt = grassTexture();
     this.grass = new THREE.Mesh(new THREE.CircleGeometry(120, 64), applyPbr(new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }), 'grass'));
@@ -260,6 +259,7 @@ export class ThreeView {
     this.grass.rotation.x = -Math.PI / 2;
     this.grass.position.y = -0.02;
     this.grass.receiveShadow = true;
+    this.grass.renderOrder = 1;
     this.scene.add(this.grass);
 
     new ResizeObserver(() => this.resize()).observe(el);
@@ -446,11 +446,36 @@ export class ThreeView {
     if (this.framedKey === key) this.veil.hidden = true;
   }
 
-  /** Has the graphics card make the shaders of this scene side by side, without holding up the page. */
+  /** Has the graphics card make the shaders of this scene, and of the passes after it, side by side, without holding up the page. */
   private ready(): Promise<unknown> {
-    const r = this.renderer;
+    const r = this.renderer, passes = new THREE.Scene(), all = [this.ao, this.bloom].flatMap((p) => Object.values(p).flat()) as THREE.Material[];
+    for (const m of new Set(all)) if (m?.isMaterial) (m === this.ao.normalMaterial ? this.scene : passes).add(new THREE.Mesh(NOTHING, m));
     r.setRenderTarget(this.quick.readBuffer); // shaders differ between the screen and a buffer; the scene is always drawn to one
-    try { return r.compileAsync(this.scene, this.camera); } finally { r.setRenderTarget(null); }
+    try { return Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(passes, this.camera)]); } finally {
+      r.setRenderTarget(null);
+      for (const o of [...this.scene.children]) if ((o as THREE.Mesh).geometry === NOTHING) o.removeFromParent();
+    }
+  }
+
+  /** While the plan is shown: models the pieces of a floor, makes the shaders and hands over the textures, a little at a
+   *  time when the page has nothing else to do, so that 3D opens at once. Stops when 3D is opened before it is done. */
+  async ahead(f: Floor) {
+    const free = () => new Promise<void>((r) => requestIdleCallback(() => r())), stop = () => this.active;
+    const some = new THREE.Group(), textures = new Set<THREE.Texture>();
+    for (const fu of f.furniture.map((x) => ({ ...x }))) {
+      await free();
+      if (stop()) return;
+      try { some.add(buildFurniture(fu, f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+    }
+    for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
+    await free();
+    if (stop()) return;
+    this.scene.add(some);
+    const made = this.ready();
+    some.removeFromParent();
+    await made;
+    some.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t) textures.add(t); });
+    for (const t of textures) { await free(); if (stop()) return; this.renderer.initTexture(t); }
   }
 
   private buildFloor(f: Floor, e: number, mode: ViewMode, editable = false): THREE.Group {
@@ -1220,6 +1245,8 @@ function paintMat(color: string) {
 }
 
 const CEILING_DEPTH = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+/** Stands in for a shape where only the material counts. */
+const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(6, 2));
 const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 let glass: THREE.MeshPhysicalMaterial | null = null;
 function glassMat() {

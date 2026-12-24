@@ -102,18 +102,6 @@ export function buildModel(f: Furniture, floorHeight: number, plan = false): THR
   } finally { PLAN.on = false; }
 }
 
-/** Models these items ahead of time, one whenever the page has nothing else to do, so that 3D opens sooner. */
-export function modelAhead(items: Furniture[], floorHeight: number, go: () => boolean) {
-  const left = items.map((f) => ({ ...f }));
-  const next = () => {
-    const f = left.pop();
-    if (!f || !go()) return;
-    try { buildModel(f, floorHeight); } catch (e) { console.warn('Could not model ahead', f.kind, e); }
-    requestIdleCallback(next);
-  };
-  requestIdleCallback(next);
-}
-
 /** The 3D object for a furniture item, standing in its place in the room. */
 export function buildFurniture(f: Furniture, floorHeight: number): THREE.Group {
   const g = buildModel(f, floorHeight);

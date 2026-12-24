@@ -37,8 +37,7 @@ import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, s
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
 import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
-import { modelAhead } from './three-furniture';
-import { SKY, ThreeView } from './three-view';
+import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers } from './live';
 import { livePointers } from './live-ui';
@@ -1795,11 +1794,9 @@ if (!EMBED) {
 }
 requestAnimationFrame(() => plan.requestFit());
 window.addEventListener('beforeunload', () => store.save());
-// 3D is usually looked at next: once the plan stands, get its pieces and sky ready while nothing else happens
-const saver = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-if (!EMBED && !saver && 'requestIdleCallback' in window) void spritesReady().then(() => {
-  if (three) return;
-  void fetch(SKY).then((r) => r.arrayBuffer()).catch(() => {});
-  modelAhead(store.floor.furniture, store.floor.height, () => !three);
-});
+// 3D is usually looked at next: once the plan stands, get it ready while nothing else happens. Only on computers with
+// memory to spare (browsers that don't tell are left alone), and not again for every plan that is opened.
+const machine = navigator as { deviceMemory?: number; connection?: { saveData?: boolean } };
+if (!EMBED && !PHONE.matches && (machine.deviceMemory ?? 0) >= 8 && !machine.connection?.saveData && 'requestIdleCallback' in window)
+  void spritesReady().then(() => requestIdleCallback(() => { if (store.ui.view === 'plan') void getThree().ahead(store.floor); }));
 (window as unknown as { fp: unknown }).fp = { store, plan, spritesIdle, pbrReady, get three() { return three; } };
