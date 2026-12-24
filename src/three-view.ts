@@ -36,7 +36,7 @@ import { putDown, shownAt, shownOn, tall } from './unpack';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
-import { faceAt, finishOf, UNPAINTED, type Face } from './paint';
+import { faceAt, finishOf, outerSide, UNPAINTED, type Face } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
 import { OpeningEdit } from './three-openings';
 import { familyOf } from './joinery';
@@ -732,7 +732,7 @@ export class ThreeView {
     const inner = innerMat();
     const cap = mat(mode === 'exterior' ? '#26272a' : '#d9d5cd', 0.9);
     for (const w of f.walls) {
-      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && w.exterior ? 0 : 72);
+      const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && (w.exterior || outerSide(w, foot)) ? 0 : 72);
       if (!wg) continue;
       g.add(wg);
       wg.traverse((o) => { if (o.userData.face) faces.push(o as THREE.Mesh); });

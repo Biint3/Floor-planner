@@ -30,6 +30,14 @@ test('a long wall has a face for each room, meeting behind the wall between them
   assert.deepEqual(facesOf(f, W(f, 'mid')).map((x) => [x.room.id, x.outside]).sort(), [['bed', false], ['living', false]]);
 });
 
+test('a wall drawn as an inner one is facade on the side where the home ends', () => {
+  const f = house();
+  W(f, 'right').exterior = false;
+  assert.deepEqual(facesOf(f, W(f, 'right')).map((x) => [x.room?.id, x.outside]).sort(), [['bed', false], [undefined, true]].sort());
+  f.walls.push(wall('free', 12, 0, 12, 3, false));
+  assert.ok(facesOf(f, W(f, 'free')).every((x) => !x.outside));
+});
+
 test('painting one side leaves the other side and the next room alone', () => {
   const f = house();
   paintFace(f, face(f, 'top', 'living'), '#aa0000');
