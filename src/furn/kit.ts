@@ -91,6 +91,8 @@ export const velvet = (color: string) => cached(`velvet${color}`, () => applyPbr
 }), 'cotton', { color }));
 /** Oak stained black: dark, with the grain still showing. */
 export const blackOak = () => cached('blackOak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#2f2c29', roughness: 0.55 }), 'veneer-walnut', { exact: new THREE.Color(0.1, 0.135, 0.19) }));
+/** Oiled teak: a warm red brown. */
+export const teak = () => cached('teak', () => applyPbr(new THREE.MeshStandardMaterial({ color: '#8a4f2b', roughness: 0.5 }), 'veneer-walnut', { exact: new THREE.Color(1.1, 0.63, 0.39), rough: 0.55 }));
 export const opal = (c: string) => cached(`opal${c}`, () => lamp(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, side: THREE.DoubleSide, emissive: '#ffdca6', emissiveIntensity: 0.12, clearcoat: 0.5 }), 3, 6));
 /** Sheet metal seen from both sides (lamp shades). */
 const twoSided = (k: string, m: THREE.Material) => cached(`two${k}`, () => Object.assign(m.clone(), { side: THREE.DoubleSide }));
@@ -100,6 +102,7 @@ export function surface(mat: Surface, color: string): Mat {
   switch (mat) {
     case 'oak': case 'light': case 'walnut': case 'white-oak': return wood(mat);
     case 'black-oak': return blackOak();
+    case 'teak': return teak();
     case 'leather': return leather(color);
     case 'linen': case 'wool': case 'boucle': case 'knit': return fabric(color, mat);
     case 'velvet': return velvet(color);
