@@ -37,6 +37,10 @@ test('wall units hang over base units, not beside them', () => {
   near(put(t, 'unit-wall', 2.4, 0.3).x, 2.6, 'a tall unit is in the way');
 });
 test('a hood centres over the hob', () => near(put(room(unit('unit-oven', 2, 0.415)), 'unit-hood', 2.07, 0.3).x, 2));
+test('an under-counter fridge closes the row, with a wall cabinet over it', () => {
+  const f = room(unit('unit-oven', 2, 0.415), unit('unit-wall', 2.6, 0.28));
+  const p = put(f, 'unit-fridge', 2.66, 0.4); near(p.x, 2.6); near(p.y, 0.415);
+});
 test('nothing is put behind the wall when the row is full', () => {
   const f = room(unit('unit-larder', 1.4, 0.415), unit('unit-larder', 2.3, 0.415));
   const p = put(f, 'unit-wall', 1.85, 0.3); assert.ok(!p || p.y > 0.1, JSON.stringify(p));

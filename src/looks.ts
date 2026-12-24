@@ -54,7 +54,7 @@ const LOOKS: Record<string, Look[]> = {
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE],
   dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: ROBE, 'wardrobe-corner': ROBE, 'wardrobe-angled': ROBE, vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
   'kitchen-run': KITCHEN, 'kitchen-tall': COUNTER, island: KITCHEN, 'utility-counter': COUNTER,
-  'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
+  'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-fridge': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
   'unit-wall': COUNTER, 'unit-wall-glass': COUNTER, 'unit-wall-open': COUNTER, 'unit-wall-corner': COUNTER, 'unit-larder': COUNTER, 'unit-tall-oven': COUNTER, 'unit-tall-fridge': COUNTER,
   'unit-worktop': [MARBLE, L('Sandstone', 'stone', '#c9bba6'), OAK, L('Concrete', 'concrete', '#b5b3ae'), WALNUT], 'unit-hood': [STEEL, BLACK_METAL, L('White', 'paint', '#f0efeb')], 'unit-microwave': [STEEL, GLOSS_BLACK, GLOSS_WHITE],
   fridge: [STEEL, GLOSS_WHITE, GLOSS_BLACK, L('Cream enamel', 'gloss', '#eadfc3')], stove: [GLOSS_WHITE, STEEL, GLOSS_BLACK], dishwasher: [STEEL, GLOSS_WHITE, GLOSS_BLACK],
