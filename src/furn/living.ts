@@ -13,7 +13,7 @@ export const cord = (m: Mat): Mat => (m.userData.color ? paint(tint(m.userData.c
 /** Seam cord around the top or bottom edge of a cushion. */
 export function piping(g: Parent, w: number, d: number, r: number, y: number, m: Mat, x: number, z: number) {
   const pts = roundRect(w, d, r).getPoints(6).slice(0, -1).map((p) => [p.x + x, y, p.y + z]);
-  bar(g, pts, 0.0045, cord(m), { closed: true, seg: 64, round: 5 });
+  bar(g, pts, 0.0045, cord(m), { closed: true, seg: 48, round: 4 });
 }
 
 /** A seat cushion w × d with its cord, its middle at (x, z) and its underside at y. */
@@ -27,7 +27,7 @@ export function backCushion(g: Parent, w: number, m: Mat, x: number, y: number, 
   // a cover filled with down: puckered at the seam, fuller below
   const { geo, seam } = cushionGeo(w - 0.004, 0.47, 0.24, seed, 0.18, 0.62, 'back');
   add(b, geo, m, 0, 0.215, 0.01);
-  bar(b, seam.map((p) => [p[0], p[1] + 0.215, p[2] + 0.01]), 0.0035, cord(m), { closed: true, seg: 96, round: 5 });
+  bar(b, seam.map((p) => [p[0], p[1] + 0.215, p[2] + 0.01]), 0.0035, cord(m), { closed: true, seg: 56, round: 4 });
 }
 /** Colours of the two scatter cushions on a sofa in colour `col`; the second is also its throw's. */
 export function sofaAccents(col: string): [string, string] {

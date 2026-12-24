@@ -157,7 +157,7 @@ export function pillow(g: Parent, w: number, h: number, t: number, m: Mat, x: nu
   const p = sub(g, x, y + h / 2, z); p.rotation.set(lean, turn, 0, 'YXZ');
   const { geo, seam } = cushionGeo(w, h, t, seed, 0.12);
   add(p, geo, m);
-  if (piping) bar(p, seam, 0.0035, m, { closed: true, seg: 96, round: 5 });
+  if (piping) bar(p, seam, 0.0035, m, { closed: true, seg: 56, round: 4 });
   return p;
 }
 

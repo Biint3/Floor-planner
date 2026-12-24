@@ -39,7 +39,8 @@ export function cushionGeo(w: number, h: number, t: number, seed = 1, slump = 0,
     const [x, y, z] = at(c, i, j, sheet), fx = (i / c.nx - 0.5) * s * w, fy = (j / c.ny - 0.5) * s * h, v = (y * ky) / (h / 2);
     return [x * kx + (fx - x * kx) * trim, y * ky + (fy - y * ky) * trim, z * kz * (1 - slump * v)];
   };
-  const side = (sheet: number) => surfaceGeo(c.nx, c.ny, (u, v) => p(Math.round((sheet ? 1 - u : u) * c.nx), Math.round(v * c.ny), sheet), [w, h]);
+  // the back is seldom seen: half as many points each way (the grids are even, and a cord or crease hides the join)
+  const side = (sheet: number) => surfaceGeo(c.nx >> sheet, c.ny >> sheet, (u, v) => p(Math.round((sheet ? 1 - u : u) * c.nx), Math.round(v * c.ny), sheet), [w, h]);
   const seam: P3[] = [];
   for (let i = 0; i < c.nx; i += 2) seam.push(p(i, 0, 0));
   for (let j = 0; j < c.ny; j += 2) seam.push(p(c.nx, j, 0));
