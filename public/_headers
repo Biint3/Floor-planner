@@ -6,3 +6,6 @@
 
 /hdri/*
   Cache-Control: public, max-age=604800
+
+/places/*
+  Cache-Control: public, max-age=604800
