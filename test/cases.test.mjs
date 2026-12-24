@@ -65,3 +65,12 @@ test('folders: changes from two devices merge, the newer one per case', () => {
   assert.equal(mergeFiling(x, y), mergeFiling(y, x));
   assert.equal(mergeFiling(filingStored(), filingStored()), filingStored());
 });
+
+test('the home as it is today is the first variant, and does not number the others', () => {
+  const flat = 'Testvej 1, 1. tv, 2720 Vanløse';
+  const [c] = casesOf([p('a', flat), p('b', flat, { created: 5 }), p('now', flat, { created: 9, caseId: 'a', asIs: true })]);
+  assert.deepEqual(c.variants.map((v) => v.id), ['now', 'a', 'b']);
+  assert.deepEqual(c.variants.map((v) => variantLabel(v, c)), ['Current state', 'Variant 1', 'Variant 2']);
+  assert.equal(c.id, 'a');
+  assert.equal(nextLabel(c), 'Variant 3');
+});

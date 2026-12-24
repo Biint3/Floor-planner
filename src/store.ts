@@ -284,7 +284,7 @@ export class Store {
     const plain = (p: Project) => JSON.stringify({ ...p, updated: 0 });
     const id = `${other.id}-c${other.updated.toString(36)}`; // the same version is never copied twice
     if (plain(other) === plain(kept) || all.some((p) => p.id === id)) return;
-    all.push({ ...cloneProject(other), id, name: kept.name, caseId: caseKey(kept), variant: `${other.variant?.trim() || 'Design'} (other version)` });
+    all.push({ ...cloneProject(other), id, asIs: undefined, name: kept.name, caseId: caseKey(kept), variant: `${other.variant?.trim() || 'Design'} (other version)` });
   }
 
   /** Two devices changed the same project: the newer one stays, the other is kept beside it as a copy. */

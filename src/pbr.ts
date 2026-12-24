@@ -35,6 +35,15 @@ export const PBR: Record<string, PbrSet> = {
   carpet: { size: 0.28, normal: 1.2, gain: [2.3, 2.3, 2.35] },
   vinyl: { size: 1.8, normal: 0.5, rough: 0.8, gain: [1.35, 1.45, 1.45] },
   deck: { size: 2, gain: [1.5, 1.6, 1.75] },
+  // floors made by scripts/make-finishes.py
+  pine: { size: 1.92, normal: 0.6 }, 'pine-light': { size: 1.92, normal: 0.6 },
+  'strip-oak': { size: 1.12, normal: 0.5 }, 'strip-dark': { size: 1.12, normal: 0.5 }, herringbone: { size: 1.8, normal: 0.6 },
+  'dark-tile': { size: 1.8, normal: 0.7 }, 'hex-tile': { size: 1.4, normal: 0.7 }, terracotta: { size: 1.2, normal: 0.8 },
+  'mosaic-white': { size: 0.6, normal: 0.8 }, 'mosaic-blue': { size: 0.6, normal: 0.8 }, pebble: { size: 0.8, normal: 0.8 },
+  mat: { size: 0.8 }, 'hardwood-deck': { size: 1.6 }, 'grey-deck': { size: 1.6 },
+  // and walls
+  'wall-tile': { size: 1.2, normal: 0.6 }, 'wall-metro': { size: 1.2, normal: 0.7 }, 'wall-grey': { size: 1.8, normal: 0.6 }, 'wall-slate': { size: 1.8, normal: 0.6 },
+  limewash: { size: 3, normal: 0.5 }, wallpaper: { size: 0.8, normal: 0.8 }, slats: { size: 0.64, normal: 1.5 },
   plaster: { size: 2, normal: 0.35 },
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },

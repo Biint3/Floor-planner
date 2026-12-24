@@ -5,7 +5,7 @@ import { icon } from './icons';
 import { designsFor, TYPES, typeOf } from './joinery';
 import type { Opening, OpeningKind, Wall } from './model';
 import { frontPic, planPic } from './openingpics';
-import { paintName, UNPAINTED } from './paint';
+import { paintName, plainColor } from './paint';
 import { bindPaints, paintPicker } from './paint-ui';
 import type { PlanView } from './plan';
 import { store, type Tool } from './store';
@@ -153,7 +153,7 @@ function content(): { title: string; step: string; options?: string; canFinish?:
       return {
         title: 'Paint',
         step: !walls ? 'There are no walls yet. Draw a wall first.' : opt.paintRoom ? 'Click in a room to paint all its walls.' : store.ui.view === 'plan' ? 'Click a wall, on the side you want to paint.' : 'Click the wall you want to paint.',
-        options: `${seg('paint-what', [['wall', 'One wall'], ['room', 'Whole room']], opt.paintRoom ? 'room' : 'wall')}<span class="paint-now"><i style="background:${opt.paint ?? UNPAINTED}"></i>${paintName(opt.paint)}</span>${paintPicker(opt.paint)}`,
+        options: `${seg('paint-what', [['wall', 'One wall'], ['room', 'Whole room']], opt.paintRoom ? 'room' : 'wall')}<span class="paint-now"><i style="background:${plainColor(opt.paint)}"></i>${paintName(opt.paint)}</span>${paintPicker(opt.paint)}`,
       };
     case 'measure': {
       const last = host.plan.measured;

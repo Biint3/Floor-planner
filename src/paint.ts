@@ -14,13 +14,30 @@ export const PAINTS: Paint[] = [
   { color: '#aab59c', label: 'Sage' }, { color: '#7d8262', label: 'Olive' }, { color: '#40574a', label: 'Forest' }, { color: '#bccdd4', label: 'Mist blue' },
   { color: '#7d99ac', label: 'Dusty blue' }, { color: '#2f4256', label: 'Navy' }, { color: '#cdcecb', label: 'Light grey' }, { color: '#46494c', label: 'Charcoal' },
 ];
+/** What a wall can be covered with instead of paint. Its id is stored where a colour would be. */
+export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number }
+export const FINISHES: WallFinish[] = [
+  { id: 'tile', label: 'White tiles', da: 'Hvide fliser', color: '#edefee', tex: 'wall-tile', rough: 0.2, sample: 0.4 },
+  { id: 'metro', label: 'Metro tiles', da: 'Metrofliser', color: '#eeeeec', tex: 'wall-metro', rough: 0.2, sample: 0.4 },
+  { id: 'tile-grey', label: 'Grey tiles', da: 'Grå fliser', color: '#bbb5ac', tex: 'wall-grey', rough: 0.5, sample: 1 },
+  { id: 'tile-slate', label: 'Slate tiles', da: 'Skiferfliser', color: '#58544e', tex: 'wall-slate', rough: 0.5, sample: 1 },
+  { id: 'tile-terracotta', label: 'Terracotta tiles', da: 'Terrakottafliser', color: '#bd9067', tex: 'terracotta', rough: 0.6, sample: 0.4 },
+  { id: 'brick', label: 'Brick', da: 'Mursten', color: '#b0664a', tex: 'brick-red', rough: 0.95, sample: 0.6 },
+  { id: 'limewash', label: 'Limewash', da: 'Kalkmaling', color: '#cdbdab', tex: 'limewash', rough: 0.93, sample: 2 },
+  { id: 'wallpaper', label: 'Textured wallpaper', da: 'Strukturtapet', color: '#e9dfd2', tex: 'wallpaper', rough: 0.93, sample: 0.4 },
+  { id: 'slats', label: 'Wood slats', da: 'Trælameller', color: '#8d7050', tex: 'slats', rough: 0.7, sample: 0.3 },
+];
+export const finishOf = (v: string | null | undefined) => FINISHES.find((f) => f.id === v);
+/** A plain colour for whatever is on a wall. */
+export const plainColor = (v: string | null | undefined): string => finishOf(v)?.color ?? v ?? UNPAINTED;
 /** What a wall without paint looks like. */
 export const UNPAINTED = '#f3f1ed';
 /** On a wall in a painted room: this one is left white. */
 const BARE = 'none';
 
-const valid = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
-export const paintName = (c: string | null) => (c === null ? 'White, no paint' : PAINTS.find((p) => p.color === c)?.label ?? 'Own colour');
+const isColor = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const valid = (c: unknown): c is string => isColor(c) || FINISHES.some((f) => f.id === c);
+export const paintName = (c: string | null) => (c === null ? 'White, no paint' : PAINTS.find((p) => p.color === c)?.label ?? finishOf(c)?.label ?? 'Own colour');
 
 export type Side = 1 | -1;
 /** The part of one side of a wall that belongs to one room, from s0 to s1 metres along the wall. */
@@ -28,7 +45,7 @@ export interface Face { w: Wall; side: Side; room: Room | null; s0: number; s1: 
 
 const keyOf = (side: Side, room: Room | null) => `${side > 0 ? '+' : '-'}${room?.id ?? ''}`;
 
-/** The colour of a face, null when it is not painted. */
+/** The colour of a face or the id of its finish, null when it has neither. */
 export function paintOf(face: Face): string | null {
   if (face.outside || face.w.rail) return null;
   const own = face.w.paint?.[keyOf(face.side, face.room)];
@@ -186,7 +203,7 @@ export function paintRoom(f: Floor, room: Room, color: string | null) {
 /** Colours in use in the plan that are not in the list above. */
 export function ownPaints(floors: Floor[]): string[] {
   const all = floors.flatMap((f) => [...f.rooms.map((r) => r.paint), ...f.walls.flatMap((w) => Object.values(w.paint ?? {}))]);
-  return [...new Set(all.filter(valid))].filter((c) => !PAINTS.some((p) => p.color === c)).slice(0, 8);
+  return [...new Set(all.filter(isColor))].filter((c) => !PAINTS.some((p) => p.color === c)).slice(0, 8);
 }
 
 // ------------------------------------------------------------------ in the plan
@@ -226,5 +243,5 @@ export function faceBand(f: Floor, face: Face, attrs: string, grow = 0): string 
 /** All paint on a floor. */
 export function paintSvg(f: Floor): string {
   if (!hasPaint(f)) return '';
-  return `<g class="paint" pointer-events="none">${f.walls.filter((w) => !w.rail && !w.remove).flatMap((w) => facesOf(f, w)).map((x) => { const c = paintOf(x); return c ? faceBand(f, x, `fill="${c}"`) : ''; }).join('')}</g>`;
+  return `<g class="paint" pointer-events="none">${f.walls.filter((w) => !w.rail && !w.remove).flatMap((w) => facesOf(f, w)).map((x) => { const c = paintOf(x); return c ? faceBand(f, x, `fill="${plainColor(c)}"`) : ''; }).join('')}</g>`;
 }
