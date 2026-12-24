@@ -1,6 +1,6 @@
 import { cloneProject, emptyProject, type Floor, type Project } from './model';
 import { EMBED, embedId, SHARED } from './embed';
-import { isAddress } from './flat';
+import { caseKey } from './cases';
 import { sampleProject } from './sample';
 
 export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
@@ -124,11 +124,17 @@ export class Store {
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
 
+  /** An undo step without what files the design: its case's name is shared with the other variants. */
+  private back(s: string): Project {
+    const { name, variant, caseId } = this.project;
+    return { ...(JSON.parse(s) as Project), name, variant, caseId };
+  }
+
   undo() {
     const s = this.undoStack.pop();
     if (!s) return;
     this.redoStack.push(JSON.stringify(this.project));
-    this.project = JSON.parse(s);
+    this.project = this.back(s);
     this.ui.selection = null;
     this.changed('undo');
   }
@@ -137,7 +143,7 @@ export class Store {
     const s = this.redoStack.pop();
     if (!s) return;
     this.undoStack.push(JSON.stringify(this.project));
-    this.project = JSON.parse(s);
+    this.project = this.back(s);
     this.ui.selection = null;
     this.changed('redo');
   }
@@ -197,15 +203,18 @@ export class Store {
 
   /** Open a project. A stored one is opened as it is stored: opening is not an edit, so it keeps its
    *  `updated` (else an old copy would win over newer work on another device). A new one is saved.
-   *  False when it was not opened, to keep changes that could not be stored. */
-  open(p: Project): boolean {
+   *  False when it was not opened, to keep changes that could not be stored.
+   *  `sameFloor`: stay on the floor of that name (another variant of the same home). */
+  open(p: Project, sameFloor = false): boolean {
     if (this.readOnly) return false;
     this.save();
     if (this.dirty && !confirm(`Your latest changes to “${this.project.name}” could not be saved: this browser’s storage is full. Open the other project anyway and lose them?`)) return false;
     const stored = this.listProjects().find((x) => x.id === p.id);
+    const floor = this.floor.name;
     this.project = stored ?? cloneProject(p);
     this.undoStack = []; this.redoStack = [];
-    this.ui.floorIndex = 0; this.ui.selection = null;
+    this.ui.floorIndex = sameFloor ? Math.max(0, this.project.floors.findIndex((f) => f.name === floor)) : 0;
+    this.ui.selection = null; this.ui.interiorRoomId = null;
     if (!stored) { this.known = false; this.changed('open'); return true; }
     this.inStorage(stored);
     try { localStorage.setItem(LS_CURRENT, stored.id); } catch { /* full: only the choice of project is lost */ }
@@ -231,16 +240,12 @@ export class Store {
     this.inStorage(p);
   }
 
-  /** Add `other` to the list as a project of its own, unless it says the same as `kept`. */
+  /** Add `other` to the list as another variant of the case, unless it says the same as `kept`. */
   private addCopy(all: Project[], other: Project, kept: Project) {
     const plain = (p: Project) => JSON.stringify({ ...p, updated: 0 });
     const id = `${other.id}-c${other.updated.toString(36)}`; // the same version is never copied twice
     if (plain(other) === plain(kept) || all.some((p) => p.id === id)) return;
-    const copy: Project = { ...cloneProject(other), id };
-    // a flat's designs share its address as their name and differ by their variant label
-    if (isAddress(copy.name)) copy.variant = `${copy.variant?.trim() || 'Design'} (other version)`;
-    else copy.name += ' (other version)';
-    all.push(copy);
+    all.push({ ...cloneProject(other), id, name: kept.name, caseId: caseKey(kept), variant: `${other.variant?.trim() || 'Design'} (other version)` });
   }
 
   /** Two devices changed the same project: the newer one stays, the other is kept beside it as a copy. */
@@ -260,12 +265,17 @@ export class Store {
     this.emit('projects');
   }
 
-  /** Give a project that is not open its variant label. */
-  relabel(id: string, variant: string | undefined) {
-    const p = this.listProjects().find((x) => x.id === id);
-    if (!p) return;
-    this.putProject({ ...p, variant, updated: Date.now() });
+  /** Change what files projects (name, case, variant label), the open one or others. Not an undo step: a case's
+   *  name is shared by several projects, and undo only knows the open one. */
+  refile(ids: string[], fn: (p: Project) => void) {
+    if (ids.includes(this.project.id)) { fn(this.project); this.changed('meta'); this.save(); }
+    const all = this.listProjects();
+    const rest = all.filter((p) => p.id !== this.project.id && ids.includes(p.id));
+    if (!rest.length) return;
+    for (const p of rest) { fn(p); p.updated = Date.now(); }
+    try { localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); } catch (e) { console.warn(e); this.emit('save-error'); return; }
     dispatchEvent(new Event('fp:saved'));
+    this.emit('projects');
   }
 
   // ------------------------------------------------------------ sync (sync.ts)

@@ -1,5 +1,6 @@
 import { floorNameFromLabel, ROOM_TYPE_LABEL, roomTypeFromName } from '../danish';
 import { furnishFloor } from '../autofurnish';
+import { caseOf, nextLabel, variantLabel } from '../cases';
 import { emptyFloor, emptyProject, pointInPoly, polyArea, uid, type Floor, type Furniture, type Underlay } from '../model';
 import { esc, toast } from '../plan';
 import { detectRooms, footprintPolygon } from '../rooms';
@@ -127,7 +128,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
             <div class="stage-hint">Drag to crop to a single floor (optional) — tighter crops give better results.</div></div>
           <aside class="wiz-side">
             <label class="field"><span>Put the model in</span><select name="target"></select></label>
-            <label class="field new-project-name" hidden><span>Project name</span><input name="projName" placeholder="e.g. the address: Bagsværd Hovedgade 130A"></label>
+            <label class="field new-project-name" hidden><span>Case name</span><input name="projName" placeholder="e.g. the address: Bagsværd Hovedgade 130A"></label>
             <label class="field new-floor-name" hidden><span>New floor name</span><input name="newName" placeholder="e.g. 1. sal"></label>
             <label class="check"><input type="checkbox" name="replace" checked> Replace existing content on that floor</label>
             <div class="field"><span>How should the model be created?</span>
@@ -291,11 +292,13 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
 
   // ---------------------------------------------------------- setup
   const targetSel = $<HTMLSelectElement>('select[name=target]');
-  targetSel.innerHTML = '<option value="project">A new project (one per listing)</option>'
-    + `<optgroup label="${esc(store.project.name)}">`
+  const theCase = caseOf(store.project, store.listProjects());
+  targetSel.innerHTML = '<option value="project">A new case (one per listing)</option>'
+    + `<optgroup label="In this case: ${esc(theCase.name)}"><option value="variant">A new variant</option></optgroup>`
+    + `<optgroup label="In the open variant: ${esc(variantLabel(store.project, theCase))}">`
     + store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('')
     + '<option value="new">+ New floor…</option></optgroup>';
-  // Each brochure gets its own model, unless the current project is still empty
+  // Each brochure gets its own case, unless the open plan is still empty
   const projectEmpty = store.project.floors.every((f) => !f.walls.length && !f.rooms.length);
   targetSel.value = projectEmpty ? String(store.ui.floorIndex) : 'project';
   const apikey = $<HTMLInputElement>('input[name=apikey]');
@@ -309,7 +312,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
     $('.fixtures-opt').hidden = m === 'underlay';
     $('.new-floor-name').hidden = targetSel.value !== 'new';
     $('.new-project-name').hidden = targetSel.value !== 'project';
-    const f = targetSel.value === 'new' || targetSel.value === 'project' ? null : store.project.floors[+targetSel.value];
+    const f = /^\d+$/.test(targetSel.value) ? store.project.floors[+targetSel.value] : null;
     ($('input[name=replace]') as HTMLInputElement).closest('label')!.hidden = !f || (!f.walls.length && !f.rooms.length);
   };
   root.querySelectorAll('input[name=method]').forEach((r) => r.addEventListener('change', refreshSetup));
@@ -645,16 +648,23 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
     const replace = ($('input[name=replace]') as HTMLInputElement).checked;
     const furnish = ($('input[name=furnish]') as HTMLInputElement).checked && method() !== 'underlay';
     if (!($('input[name=fixtures]') as HTMLInputElement).checked) geo.furniture = geo.furniture.filter((fu) => !fu.fixed);
-    const toProject = targetSel.value === 'project';
+    const toVariant = targetSel.value === 'variant';
+    const toProject = targetSel.value === 'project' || toVariant;
     // the address is usually read by now; give it a moment if not
     if (!address && addressJob) await Promise.race([addressJob, new Promise((r) => setTimeout(r, 8000))]);
-    if (toProject) {
+    if (toVariant) {
+      const c = caseOf(store.project, store.listProjects());
+      if (!store.open({ ...emptyProject(c.name), caseId: c.id, variant: nextLabel(c) })) return;
+    } else if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || address || `Imported plan ${new Date().toLocaleDateString()}`;
       if (!store.open(emptyProject(name))) return;
     }
+    // a case still without a name takes the listing's address
+    if (!toProject && address && /^(untitled house|imported plan)/i.test(store.project.name)) {
+      const name = address;
+      store.refile(caseOf(store.project, store.listProjects()).variants.map((v) => v.id), (p) => { p.name = name; });
+    }
     store.mutate((p) => {
-      // a project still without a name takes the listing's address
-      if (!toProject && address && /^(untitled house|imported plan)/i.test(p.name)) p.name = address;
       let idx = toProject ? 0 : targetSel.value === 'new' ? -1 : +targetSel.value;
       if (idx < 0) {
         const name = ($('input[name=newName]') as HTMLInputElement).value.trim() || (pending!.label ? floorNameFromLabel(pending!.label) : `Floor ${p.floors.length + 1}`);
