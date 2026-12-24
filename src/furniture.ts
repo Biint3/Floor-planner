@@ -7,6 +7,7 @@ import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { SHOP_ITEMS, shopItem } from './shops';
 import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
+import { robeSymbol } from './robeshape';
 
 export type FurnitureCat =
   | 'Living' | 'Dining' | 'Kitchen' | 'Kitchen units' | 'Bedroom' | 'Bath' | 'Entry & utility' | 'Bikes' | 'Bike storage & gear' | 'Outdoor' | 'Structure' | 'Other' | 'My items' | 'From shops';
@@ -70,6 +71,8 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'nightstand', label: 'Nightstand', da: 'Natbord', w: 0.45, d: 0.4, h: 0.5, cat: 'Bedroom' },
   { kind: 'bed-wall', label: 'Bed with wardrobe wall', da: 'Seng med skabsvæg', w: 3.4, d: 2.6, h: 2.4, cat: 'Bedroom' },
   { kind: 'wardrobe', label: 'Wardrobe', da: 'Garderobeskab', w: 1.2, d: 0.6, h: 2.1, cat: 'Bedroom' },
+  { kind: 'wardrobe-corner', label: 'Corner wardrobe', da: 'Hjørnegarderobe', w: 1.6, d: 1.1, h: 2.1, cat: 'Bedroom' },
+  { kind: 'wardrobe-angled', label: 'Angled corner wardrobe', da: 'Hjørneskab, skrå front', w: 0.95, d: 0.95, h: 2.1, cat: 'Bedroom' },
   { kind: 'dresser', label: 'Dresser', da: 'Kommode', w: 1.0, d: 0.5, h: 0.85, cat: 'Bedroom' },
   { kind: 'desk', label: 'Desk', da: 'Skrivebord', w: 1.4, d: 0.7, h: 0.75, cat: 'Bedroom' },
   { kind: 'office-chair', label: 'Desk chair', da: 'Kontorstol', w: 0.6, d: 0.6, h: 1.0, cat: 'Bedroom' },
@@ -302,6 +305,9 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
       s += l(x0 + 0.05, y0 + d / 2, -x0 - 0.05, y0 + d / 2);
       return s;
     }
+    case 'wardrobe-corner':
+    case 'wardrobe-angled':
+      return robeSymbol(kind === 'wardrobe-angled', w, d);
     case 'desk':
       // desk chair drawn first, so a tucked-in chair disappears under the top
       return r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');

@@ -5,6 +5,7 @@
 // and a model under the same kind in three-shops.ts. Never rename a kind: saved designs refer to it.
 
 import type { FurnitureDef } from './furniture';
+import { robeSymbol } from './robeshape';
 
 export interface ShopItem extends FurnitureDef {
   shop: string;
@@ -83,6 +84,21 @@ export const SHOP_ITEMS: ShopItem[] = [
       for (let i = 0; i <= n; i++) { const x = n ? -e + (2 * e * i) / n : 0; s += `<line x1="${x}" y1="${-ry}" x2="${x}" y2="${ry}"/>`; }
       return s;
     },
+  },
+  {
+    // IKEA's drawing: a 100 x 58 frame along one wall, starting 10 cm from the corner, and the 53 x 58 corner unit beside it
+    kind: 's-ikea-pax-corner-grimo-white', shop: 'IKEA', label: 'PAX / GRIMO corner wardrobe', da: 'Hjørnegarderobe', finish: 'White, two doors',
+    url: 'https://www.ikea.com/dk/da/p/pax-grimo-hjornegarderobe-hvid-hvid-s29502652/',
+    w: 1.105, d: 1.105, h: 2.01, cat: 'From shops', like: 'wardrobe-corner', color: '#f4f4f2',
+    note: 'A 100 cm frame with a clothes rail and a corner unit with shelves, 201 cm high; there is also one of 236 cm. The ceiling has to be at least 202 cm. Handles are sold separately.',
+    symbol: (w, d) => robeSymbol(false, w, d),
+  },
+  {
+    kind: 's-ikea-pax-corner-gullaberg-white', shop: 'IKEA', label: 'PAX / GULLABERG corner wardrobe', da: 'Hjørnegarderobe', finish: 'White, three doors',
+    url: 'https://www.ikea.com/dk/da/p/pax-gullaberg-hjornegarderobe-hvid-hvid-s59600019/',
+    w: 1.105, d: 1.605, h: 2.01, cat: 'From shops', like: 'wardrobe-corner', color: '#f4f4f2',
+    note: 'IKEA sells it with the long side on the left as you face the corner; check in its PAX planner before you count on the other way round. 201 cm high, also sold in 236 cm. Handles are sold separately.',
+    symbol: (w, d) => robeSymbol(false, w, d),
   },
 ];
 

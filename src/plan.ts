@@ -17,6 +17,7 @@ import { isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
+import { footprint, placeReach } from './wardrobes';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
@@ -264,7 +265,8 @@ export class PlanView {
           out.push('</g>');
         }
         const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(fu);
-        const box = (c: string) => `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
+        const shape = footprint(fu.kind, fu.w, fu.d);
+        const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = sel?.type === 'furniture' && sel.id === fu.id;
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
@@ -654,7 +656,7 @@ export class PlanView {
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
-        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, 0.9) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
+        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
         s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
@@ -688,7 +690,10 @@ export class PlanView {
       const a = (-fu.rot * Math.PI) / 180;
       const dx = p.x - fu.x, dy = p.y - fu.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      return Math.abs(lx) <= fu.w / 2 && Math.abs(ly) <= fu.d / 2;
+      if (Math.abs(lx) > fu.w / 2 || Math.abs(ly) > fu.d / 2) return false;
+      // the floor in the inner corner of an L is free
+      const shape = footprint(fu.kind, fu.w, fu.d);
+      return !shape || pointInPoly({ x: lx, y: ly }, shape);
     });
   }
 
@@ -859,7 +864,7 @@ export class PlanView {
       if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
       Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
     }
-    const ws = linesUp(def.kind) ? lineUp(f, def, p, 0.9) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
+    const ws = linesUp(def.kind) ? lineUp(f, def, p, placeReach(def)) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
     store.mutate(() => { f.furniture.push(item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');

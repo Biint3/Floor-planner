@@ -7,6 +7,7 @@ import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
 import * as bath from './bath';
 import * as bedroom from './bedroom';
+import { angledWardrobe, cornerWardrobe } from './corner-wardrobe';
 import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
 import { UNIT_BUILD } from './kitchen-units';
@@ -22,7 +23,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
   'kitchen-run': (p) => dining.kitchenRun(p), 'utility-counter': (p) => dining.kitchenRun(p, true), 'kitchen-tall': dining.kitchenTall, island: dining.island, fridge: dining.fridge, stove: dining.cooker, dishwasher: dining.dishwasher,
   'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
-  dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
+  'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
   ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : structure.column])),
@@ -31,7 +32,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
 const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'armchair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
-  'wardrobe', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', ...UNIT_FRONTS]);
+  'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 
 export { elevation };

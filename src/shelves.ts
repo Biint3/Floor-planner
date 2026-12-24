@@ -35,7 +35,7 @@ export const SHELVES: Shelf[] = [
   ] },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏', groups: [
     ['Beds', ['bed-double', 'bed-single', 'bunk-bed', 'bed-wall']],
-    ['Wardrobes & drawers', ['wardrobe', 'dresser', 'nightstand']],
+    ['Wardrobes & drawers', ['wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'nightstand']],
     ['Desk & chair', ['desk', 'office-chair']],
   ] },
   { id: 'office', label: 'Office', icon: '💻', groups: [
@@ -48,7 +48,7 @@ export const SHELVES: Shelf[] = [
     ['Laundry', ['washer', 'dryer']],
   ] },
   { id: 'utility', label: 'Entry & laundry', icon: '🧺', groups: [
-    ['Entry', ['coat-hooks', 'shoe-rack', 'wardrobe', 'pram']],
+    ['Entry', ['coat-hooks', 'shoe-rack', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'pram']],
     ['Laundry', ['washer', 'dryer', 'utility-counter', 'drying-rack']],
   ] },
   { id: 'decor', label: 'Lamps & decor', icon: '💡', groups: [
@@ -85,7 +85,7 @@ const SYNONYMS: Record<string, string> = {
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
   'dining-round': 'table', 'kitchen-tall': 'cupboard', fridge: 'refrigerator freezer', stove: 'oven hob range', 'unit-hob': 'cooktop stove', 'unit-hood': 'extractor fan',
   'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator',
-  'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
+  'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
   'coat-hooks': 'coat rack hanger', pram: 'stroller baby', 'balcony-bbq': 'grill barbecue',
 };

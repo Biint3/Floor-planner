@@ -124,7 +124,7 @@ export const styleById = (id?: string) => STYLES.find((s) => s.id === id) ?? STY
 
 /** Pieces whose tables, legs or frames take the style's wood. */
 const WOODEN = new Set(['coffee-table', 'coffee-round', 'dining-table', 'dining-round', 'dining-wall', 'nightstand', 'desk', 'tv-unit', 'sideboard',
-  'dresser', 'wardrobe', 'bed-double', 'bed-single', 'vanity', 'sofa', 'sofa-bed', 'armchair', 'chair']);
+  'dresser', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'bed-double', 'bed-single', 'vanity', 'sofa', 'sofa-bed', 'armchair', 'chair']);
 
 /** Colours and wood of a piece in the given style (in place). Bikes, appliances and fixtures keep theirs. */
 export function dress(fu: Furniture, s: InteriorStyle): Furniture {
@@ -136,7 +136,7 @@ export function dress(fu: Furniture, s: InteriorStyle): Furniture {
   else if (k === 'bed-double' || k === 'bed-single' || k === 'bed-wall') { wear(s.bed, 'knit'); fu.accent = s.accent; }
   else if (k === 'stool') wear(s.stool, 'leather');
   else if (k === 'kitchen-run' || k === 'kitchen-tall' || k === 'island' || k === 'utility-counter' || UNIT_FRONTS.has(k)) wear(s.kitchen, 'paint');
-  else if (k === 'wardrobe' || k === 'dresser' || k === 'sideboard') wear(s.cabinet, 'paint');
+  else if (k === 'wardrobe' || k === 'wardrobe-corner' || k === 'wardrobe-angled' || k === 'dresser' || k === 'sideboard') wear(s.cabinet, 'paint');
   else if (k === 'office-chair') wear(s.finish === 'black' || s.id === 'industrial' ? '#3b3d41' : s.armchair, 'wool');
   // the style's wood takes over from a finish picked by hand
   else if (WOODEN.has(k)) wear(undefined, 'paint');

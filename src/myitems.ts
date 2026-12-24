@@ -214,6 +214,7 @@ const LIKE: [RegExp, string][] = [
   [/enkeltseng|single bed|\b90x200|\bjuniorseng/i, 'bed-single'],
   [/dobbeltseng|double bed|kontinentalseng|boxmadras|seng|bed\b|sengeramme|bed ?frame/i, 'bed-double'],
   [/natbord|sengebord|bedside|nightstand/i, 'nightstand'],
+  [/hjørnegarderobe|hjørneskab|corner wardrobe/i, 'wardrobe-corner'],
   [/garderobe|klædeskab|wardrobe|skab med .*døre|armoire/i, 'wardrobe'],
   [/kommode|dresser|chest of drawers|skuffesektion/i, 'dresser'],
   [/tv-?(?:bord|bænk|møbel|skab)|tv ?(?:bench|unit|stand)|media/i, 'tv-unit'],
