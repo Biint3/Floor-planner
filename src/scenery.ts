@@ -47,7 +47,7 @@ export class Scenery {
     s.plants.build(g, s.solid);
     const put = (m: Mass, mat: () => THREE.Material, cast: boolean) => { if (!m.empty) g.add(m.mesh(mat(), cast)); };
     put(s.solid, plain, true); put(s.far, plain, false); put(s.facade, () => facade, true); put(s.brick, () => scanned('brick-red'), false);
-    put(s.roof, tiles, block); put(s.glass, panes, false); put(s.lamps, lit, false);
+    put(s.roof, tiles, block); put(s.paving, () => scanned('concrete'), false); put(s.glass, panes, false); put(s.lamps, lit, false);
     return true;
   }
 
@@ -76,7 +76,9 @@ export class Scenery {
     if (!this.site || !this.frame) return EYES;
     if (this.homes.some((h) => pointInPoly({ x, y }, h))) return EYES;
     if (this.place === 'block') return null;
-    const q = this.frame.in({ x, y }), h = this.site.ground.height(q.x, q.y);
+    const q = this.frame.in({ x, y }), board = this.site.boards.find((b) => pointInPoly(q, b.poly));
+    if (board) return board.y + EYES;
+    const h = this.site.ground.height(q.x, q.y);
     if (this.site.water && h < this.site.water.y + 0.1) return null;
     return Math.hypot(q.x, q.y) > 120 ? null : Math.max(h, -40) + EYES;
   }
