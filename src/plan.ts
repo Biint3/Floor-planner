@@ -12,6 +12,7 @@ import { planStyle } from './planstyle';
 import { coverHeight, OVERHEAD, stacked } from './stacking';
 import { sprite, spriteShadowSvg, spriteSvg } from './topview';
 import { wallSnap } from './wallsnap';
+import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
@@ -27,6 +28,10 @@ const TEXTILE = new Set<Surface>(['leather', 'linen', 'wool', 'boucle', 'velvet'
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const ACCENT = '#2f6fed';
+
+/** Tools that draw from point to point. */
+const isDrawing = (t: Tool) => t === 'wall' || t === 'room' || t === 'measure' || t === 'calibrate';
+const newWallThickness = () => Number(localStorage.getItem('fp.wallT') || 0.12);
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
@@ -65,7 +70,11 @@ export class PlanView {
   private blocked: string | null = null;
   private draft: Pt[] = [];
   private cursor: Pt | null = null;
-  private snapInfo: { pt: Pt; kind: string } | null = null;
+  private snapInfo: SnapResult | null = null;
+  /** Where on screen the last drawn point was placed: pressing there again finishes. */
+  private lastPress: { x: number; y: number } | null = null;
+  /** A finger is down with a drawing tool: the point is placed where it lifts. */
+  private touchDrawing = false;
   private spaceDown = false;
   private needsFit = true;
   onZoom: (() => void) | null = null;
@@ -491,22 +500,45 @@ export class PlanView {
     return this.label(`${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 22 / this.s);
   }
 
+  /** Why the point lands where it does: dashed lines to the corners it lines up with, and
+   *  how far along a wall it sits. */
+  private guideLines(g: SnapResult): string {
+    const px = (v: number) => v / this.s;
+    let s = '';
+    for (const { from, to } of g.guides) {
+      // a little past the point, so the line shows beside the wall being drawn
+      const L = dist(from, to), k = L ? 1 + px(18) / L : 1;
+      s += `<line class="guide" x1="${from.x}" y1="${from.y}" x2="${from.x + (to.x - from.x) * k}" y2="${from.y + (to.y - from.y) * k}"/>`;
+      s += `<circle class="guide-pt" cx="${from.x}" cy="${from.y}" r="${px(3.5)}"/>`;
+    }
+    if (g.on && !this.draft.length) {
+      const n = wallNormal(g.on as Wall), off = g.on.thickness / 2 + px(14);
+      for (const end of [g.on.a, g.on.b]) {
+        const L = dist(end, g.pt), m = lerp(end, g.pt, 0.5);
+        if (px(56) < L) s += this.label(`${L.toFixed(2)} m`, m.x + n.x * off, m.y + n.y * off);
+      }
+    }
+    return s;
+  }
+
   private renderOverlay() {
     const px = (v: number) => v / this.s;
     const tool = store.ui.tool;
     let s = '';
     const pts = this.draft;
     const cur = this.cursor;
-    if ((tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate') && pts.length) {
+    const info = this.drag?.kind === 'vertex' || this.drag?.kind === 'roomVertex' || (isDrawing(tool) && cur) ? this.snapInfo : null;
+    if (info) s += this.guideLines(info);
+    if (isDrawing(tool) && pts.length) {
       const all = cur ? [...pts, cur] : pts;
       if (tool === 'room' && all.length > 2) s += `<polygon class="draft-fill" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}"/>`;
-      s += `<polyline class="draft${tool === 'measure' || tool === 'calibrate' ? ' measure' : ''}" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}" ${tool === 'wall' ? `stroke-width="${0.12}"` : ''}/>`;
+      s += `<polyline class="draft${tool === 'measure' || tool === 'calibrate' ? ' measure' : ''}" points="${all.map((p) => `${p.x},${p.y}`).join(' ')}" ${tool === 'wall' ? `stroke-width="${newWallThickness()}"` : ''}/>`;
       for (const p of pts) s += `<circle class="draft-pt" cx="${p.x}" cy="${p.y}" r="${px(3.5)}"/>`;
       if (cur) {
         const last = pts[pts.length - 1];
         const L = dist(last, cur);
         const m = lerp(last, cur, 0.5);
-        s += this.label(`${L.toFixed(2)} m`, m.x, m.y - px(16));
+        if (L > 0.005) s += this.label(`${L.toFixed(2)} m${info?.like ? ' · same length' : ''}`, m.x, m.y - px(16));
       }
     }
     if ((tool === 'door' || tool === 'window') && cur) {
@@ -528,9 +560,11 @@ export class PlanView {
         s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
       }
     }
-    if (this.snapInfo && (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate')) {
-      const p = this.snapInfo.pt;
-      s += `<circle class="snap ${this.snapInfo.kind}" cx="${p.x}" cy="${p.y}" r="${px(6)}"/>`;
+    if (info?.like) s += `<line class="guide-like" x1="${info.like.a.x}" y1="${info.like.a.y}" x2="${info.like.b.x}" y2="${info.like.b.y}"/>`;
+    if (info?.kind) {
+      const p = info.pt;
+      s += `<circle class="snap ${info.kind}" cx="${p.x}" cy="${p.y}" r="${px(6)}"/>`;
+      if (info.kind === 'mid') s += this.label('Middle', p.x, p.y + px(20));
     }
     this.gOverlay.innerHTML = s;
   }
@@ -570,50 +604,65 @@ export class PlanView {
     return null;
   }
 
-  private snapPoint(p: Pt, from: Pt | null, free: boolean): Pt {
+  /** Where a point being drawn or dragged lands (guides.ts). `moving` is what is being dragged, if anything. */
+  private snapPoint(p: Pt, from: Pt | null, free: boolean, moving: { walls?: Wall[]; fixed?: Pt[]; corner?: Pt } = {}): Pt {
     const f = store.floor;
-    const tol = 10 / this.s;
-    this.snapInfo = null;
-    // Endpoints
-    let best: Pt | null = null, bd = tol;
-    for (const w of f.walls) for (const q of [w.a, w.b]) {
-      const d = dist(p, q);
-      if (d < bd) { bd = d; best = q; }
+    const tool = store.ui.tool;
+    const draft = this.draft;
+    const px = 1 / this.s;
+    const thickness = newWallThickness();
+    const walls: Seg[] = f.walls.filter((w) => !moving.walls?.includes(w));
+    if (tool === 'wall') for (let i = 1; i < draft.length; i++) walls.push({ a: draft[i - 1], b: draft[i], thickness });
+    const ends = walls.flatMap((w) => [w.a, w.b]);
+    const rooms = f.rooms.flatMap((r) => r.poly).filter((q) => q !== moving.corner);
+    const below = store.project.floors[store.ui.floorIndex - 1]?.walls.flatMap((w) => [w.a, w.b]) ?? [];
+    const outline = tool === 'room' || !!moving.corner;
+    const own = tool === 'measure' || tool === 'calibrate' ? [] : draft;
+    this.snapInfo = snapDrawing({
+      p, from, free, px, walls,
+      // walls go to the corners of walls first, room outlines to whichever corner is nearest
+      corners: outline ? [[...own, ...ends, ...rooms], below] : [[...own, ...ends], rooms, below],
+      // calibrating follows the picture underneath, not the walls
+      align: tool === 'calibrate' ? [] : [...own, ...ends, ...(outline ? rooms : []), ...(moving.fixed ?? []), ...below],
+      sameLength: tool === 'wall',
+      step: this.s > 120 ? 0.01 : this.s > 40 ? 0.05 : 0.1,
+    });
+    return { ...this.snapInfo.pt };
+  }
+
+  /** Whether the pointer is still where the last point was placed. */
+  private atLastPress(e: PointerEvent): boolean {
+    const q = this.lastPress;
+    return !!q && this.draft.length > 0 && Math.hypot(e.clientX - q.x, e.clientY - q.y) < (e.pointerType === 'touch' ? 16 : 5);
+  }
+
+  /** Move the free end of what is being drawn to the pointer. */
+  private aim(e: PointerEvent) {
+    const last = this.draft[this.draft.length - 1] ?? null;
+    if (last && this.atLastPress(e)) { this.cursor = { ...last }; this.snapInfo = null; }
+    else this.cursor = this.snapPoint(this.toWorld(e.clientX, e.clientY), last, e.shiftKey || e.altKey);
+    this.renderOverlay();
+  }
+
+  /** Place a point of what is being drawn. */
+  private drawPoint(e: PointerEvent) {
+    const tool = store.ui.tool;
+    const draft = this.draft;
+    const last = draft[draft.length - 1] ?? null;
+    if (last && this.atLastPress(e)) {
+      // a second press on the same spot finishes, whatever the point had snapped to
+      if (tool === 'wall' || (tool === 'room' && draft.length > 2)) this.finishDraft();
+      return;
     }
-    if (this.draft.length > 2 && store.ui.tool === 'room') {
-      const q = this.draft[0];
-      if (dist(p, q) < tol) best = q;
-    }
-    for (const r of f.rooms) for (const q of r.poly) {
-      const d = dist(p, q);
-      if (d < bd) { bd = d; best = q; }
-    }
-    if (best) { this.snapInfo = { pt: best, kind: 'end' }; return { ...best }; }
-    let out = { ...p };
-    if (!free) {
-      const step = this.s > 120 ? 0.01 : this.s > 40 ? 0.05 : 0.1;
-      if (from) {
-        const dx = p.x - from.x, dy = p.y - from.y;
-        const ang = Math.atan2(dy, dx);
-        const L = Math.hypot(dx, dy);
-        const q = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
-        if (Math.abs(ang - q) < (8 * Math.PI) / 180) {
-          const Ls = snap(L, step);
-          out = { x: from.x + Math.cos(q) * Ls, y: from.y + Math.sin(q) * Ls };
-          // Align with other endpoints on the free axis
-          for (const w of f.walls) for (const e of [w.a, w.b]) {
-            if (Math.abs(Math.cos(q)) < 1e-6 && Math.abs(e.y - out.y) < tol) { out.y = e.y; this.snapInfo = { pt: out, kind: 'align' }; }
-            if (Math.abs(Math.sin(q)) < 1e-6 && Math.abs(e.x - out.x) < tol) { out.x = e.x; this.snapInfo = { pt: out, kind: 'align' }; }
-          }
-          return round(out);
-        }
-      }
-      // On-wall snap
-      const hit = this.nearestWall(p, 6);
-      if (hit) { this.snapInfo = { pt: hit.pt, kind: 'on' }; return round(hit.pt); }
-      out = { x: snap(p.x, step), y: snap(p.y, step) };
-    }
-    return round(out);
+    const q = this.snapPoint(this.toWorld(e.clientX, e.clientY), last, e.shiftKey || e.altKey);
+    const closes = draft.length > 2 && dist(q, draft[0]) < 1e-6;
+    if (tool === 'room' && closes) { this.finishDraft(); return; }
+    if (last && dist(last, q) < 0.02) { if (tool === 'wall') this.finishDraft(); return; }
+    draft.push(q);
+    this.lastPress = { x: e.clientX, y: e.clientY };
+    // back at the first point: the outline is closed
+    if ((tool === 'wall' && closes) || ((tool === 'measure' || tool === 'calibrate') && draft.length === 2)) this.finishDraft();
+    this.render();
   }
 
   // ------------------------------------------------------------ events
@@ -634,6 +683,7 @@ export class PlanView {
     svg.addEventListener('pointerdown', (e) => this.onDown(e));
     svg.addEventListener('pointermove', (e) => this.onMove(e));
     svg.addEventListener('pointerup', (e) => this.onUp(e));
+    svg.addEventListener('pointercancel', () => { if (this.touchDrawing) { this.touchDrawing = false; this.cursor = null; this.renderOverlay(); } });
     svg.addEventListener('dblclick', (e) => this.onDbl(e));
     // drag & drop from the furniture catalogue
     svg.addEventListener('dragover', (e) => {
@@ -666,16 +716,10 @@ export class PlanView {
       case 'wall':
       case 'room':
       case 'measure':
-      case 'calibrate': {
-        const last = this.draft[this.draft.length - 1] ?? null;
-        const q = this.snapPoint(p, last, e.shiftKey || e.altKey);
-        if (tool === 'room' && this.draft.length > 2 && dist(q, this.draft[0]) < 1e-6) { this.finishDraft(); return; }
-        if (tool === 'wall' && last && dist(last, q) < 0.02) { this.finishDraft(); return; }
-        this.draft.push(q);
-        if ((tool === 'measure' || tool === 'calibrate') && this.draft.length === 2) this.finishDraft();
-        this.render();
+      case 'calibrate':
+        // with a finger there is no pointer to aim with first: slide to aim, lift to place
+        if (e.pointerType === 'touch') { this.touchDrawing = true; this.aim(e); } else this.drawPoint(e);
         return;
-      }
       case 'roomfill': {
         const poly = roomAtPoint(f, p);
         if (!poly) { toast('No enclosed area here – close the walls first, or draw the room with the Room tool.'); return; }
@@ -866,14 +910,15 @@ export class PlanView {
           d.moved = true; store.changed('drag'); return;
         }
         case 'vertex': {
-          const q = this.snapPointExcluding(p, d.points.map((x) => x.w), e.shiftKey);
+          const moving = d.points.map((x) => x.w);
+          const q = this.snapPoint(p, null, e.shiftKey, { walls: moving, fixed: d.points.map((x) => x.w[x.end === 'a' ? 'b' : 'a']) });
           for (const pt of d.points) pt.w[pt.end] = { ...q };
           d.moved = true; store.changed('drag'); return;
         }
         case 'roomVertex': {
           const r = f.rooms.find((x) => x.id === d.roomId);
           if (!r) return;
-          r.poly[d.index] = this.snapPoint(p, null, e.shiftKey);
+          r.poly[d.index] = this.snapPoint(p, null, e.shiftKey, { corner: r.poly[d.index] });
           d.moved = true; store.changed('drag'); return;
         }
         case 'opening': {
@@ -893,28 +938,23 @@ export class PlanView {
         }
       }
     }
-    if (tool === 'wall' || tool === 'room' || tool === 'measure' || tool === 'calibrate') {
-      const last = this.draft[this.draft.length - 1] ?? null;
-      this.cursor = this.snapPoint(p, last, e.shiftKey || e.altKey);
-      this.renderOverlay();
+    if (isDrawing(tool)) {
+      this.aim(e);
     } else if (tool === 'door' || tool === 'window' || tool === 'furniture') {
       this.cursor = p; this.renderOverlay();
     }
   }
 
-  private snapPointExcluding(p: Pt, exclude: Wall[], free: boolean): Pt {
-    const tol = 10 / this.s;
-    for (const w of store.floor.walls) {
-      if (exclude.includes(w)) continue;
-      for (const q of [w.a, w.b]) if (dist(p, q) < tol) return { ...q };
-    }
-    return free ? round(p) : { x: snap(p.x, 0.05), y: snap(p.y, 0.05) };
-  }
-
   private onUp(e: PointerEvent) {
     this.svg.releasePointerCapture?.(e.pointerId);
+    if (this.touchDrawing) {
+      this.touchDrawing = false;
+      if (isDrawing(store.ui.tool)) { this.drawPoint(e); this.cursor = null; this.renderOverlay(); }
+      return;
+    }
     const d = this.drag;
     this.drag = null;
+    if (d?.kind === 'vertex' || d?.kind === 'roomVertex') { this.snapInfo = null; this.renderOverlay(); }
     if (this.blocked) { this.blocked = null; this.render(); }
     if (d && d.kind !== 'pan' && 'moved' in d && !d.moved) {
       // nothing changed – drop the checkpoint we created
@@ -927,7 +967,7 @@ export class PlanView {
     if (store.ui.tool === 'wall' || store.ui.tool === 'room') this.finishDraft();
   }
 
-  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.render(); }
+  cancelDraft() { this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.render(); }
 
   finishDraft() {
     const tool = store.ui.tool;
@@ -937,7 +977,7 @@ export class PlanView {
     if (tool === 'wall' && pts.length >= 2) {
       store.mutate(() => {
         for (let i = 0; i < pts.length - 1; i++) {
-          f.walls.push({ id: uid('w'), a: pts[i], b: pts[i + 1], thickness: Number(localStorage.getItem('fp.wallT') || 0.12), exterior: false });
+          f.walls.push({ id: uid('w'), a: pts[i], b: pts[i + 1], thickness: newWallThickness(), exterior: false });
         }
         splitAtJunctions(f);
       });
@@ -981,7 +1021,7 @@ export class PlanView {
   }
 
   setTool(t: Tool) {
-    this.draft = []; this.cursor = null; this.snapInfo = null;
+    this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false;
     this.svg.dataset.tool = t;
     this.render();
   }

@@ -64,7 +64,7 @@ const icon = (k: string) => `<svg viewBox="0 0 20 20" class="ic" fill="none" str
 
 const TOOLS: { id: Tool; label: string; how: string; key: string; group: string }[] = [
   { id: 'select', label: 'Select', how: 'Click to select, drag to move', key: 'V', group: '' },
-  { id: 'wall', label: 'Wall', how: 'Click points, double-click to finish · Shift for any angle', key: 'W', group: 'Build' },
+  { id: 'wall', label: 'Wall', how: 'Click points, double-click to finish · dashed lines show what it lines up with · Shift for any angle', key: 'W', group: 'Build' },
   { id: 'room', label: 'Room outline', how: 'Click the corners of a room', key: 'R', group: 'Build' },
   { id: 'roomfill', label: 'Room from walls', how: 'Click inside an area closed by walls', key: 'F', group: 'Build' },
   { id: 'door', label: 'Door', how: 'Click a wall to place it', key: 'D', group: 'Build' },

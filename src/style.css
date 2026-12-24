@@ -183,7 +183,10 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .draft-fill { fill: var(--accent); fill-opacity: 0.08; stroke: none; }
 .plan-svg .draft-pt { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
 .plan-svg .snap { fill: none; stroke: #e5484d; stroke-width: 1.6; }
-.plan-svg .snap.align, .plan-svg .snap.on { stroke: #f59e0b; }
+.plan-svg .snap.align, .plan-svg .snap.on, .plan-svg .snap.mid, .plan-svg .snap.length { stroke: #f59e0b; }
+.plan-svg .guide { stroke: #f59e0b; stroke-width: 1.4; stroke-dasharray: 5 4; }
+.plan-svg .guide-pt { fill: #f59e0b; stroke: #fff; stroke-width: 1.2; }
+.plan-svg .guide-like { stroke: #f59e0b; stroke-width: 3; stroke-opacity: 0.75; }
 
 /* ---------------- side panel */
 .side { border-left: 1px solid var(--line); overflow-y: auto; background: #fff; }
