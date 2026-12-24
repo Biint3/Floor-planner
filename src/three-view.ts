@@ -29,7 +29,7 @@ import { WallStop, wallsStop } from './collide';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
-import { faceAt, UNPAINTED, type Face } from './paint';
+import { faceAt, finishOf, UNPAINTED, type Face } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
 import { toolOptions } from './tooloptions';
 import { Accumulator } from './accumulate';
@@ -692,7 +692,7 @@ export class ThreeView {
 
   private floorMaterial(r: Room): THREE.MeshStandardMaterial {
     const kind = floorOf(r);
-    const rough = kind.includes('tile') || kind === 'terrazzo' ? 0.55 : kind === 'carpet' ? 1 : kind === 'concrete' ? 0.9 : 0.75;
+    const rough = kind.includes('tile') || kind.startsWith('mosaic') || kind === 'terrazzo' ? 0.55 : kind === 'carpet' || kind === 'mat' ? 1 : kind === 'concrete' ? 0.9 : 0.75;
     return texMat('floor-' + kind, floorTexture(kind), rough, kind);
   }
 
@@ -1359,6 +1359,13 @@ const innerMat = () => texMat('wall-inner', null, 0.92, 'plaster', UNPAINTED);
 const PLASTER = 0.887;
 const paints = new Map<string, THREE.MeshStandardMaterial>();
 function paintMat(color: string) {
+  const f = finishOf(color);
+  if (f) {
+    let m = texMats.get('wall-' + f.id);
+    // the colour only stands in until the photo has loaded: the photo has its own
+    if (!m) texMats.set('wall-' + f.id, m = applyPbr(new THREE.MeshStandardMaterial({ color: f.color, roughness: f.rough }), f.tex));
+    return m;
+  }
   let m = paints.get(color);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });

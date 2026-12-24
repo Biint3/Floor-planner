@@ -179,7 +179,18 @@ export function floorTexture(kind: string): THREE.Texture {
     case 'concrete': return speckleTexture('concrete', '#bab8b3', 2, 120, ['rgba(255,255,255,.10)', 'rgba(0,0,0,.05)', 'rgba(90,85,80,.07)'], [0.06, 0.25], 15);
     case 'carpet': return speckleTexture('carpet', '#b4a89a', 1, 6000, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17);
     case 'vinyl': return woodTexture('#d9d4cb');
-    case 'deck': return deckTexture();
+    case 'deck': case 'hardwood-deck': case 'grey-deck': return deckTexture();
+    case 'pine': return woodTexture('#d6a263');
+    case 'pine-light': return woodTexture('#dbbd98');
+    case 'strip-dark': return woodTexture('#a5704a');
+    case 'herringbone': return woodTexture('#c9ad8c');
+    case 'dark-tile': return tileTexture('#4b4e52', 0.6);
+    case 'hex-tile': return tileTexture('#e9e8e5', 0.2);
+    case 'terracotta': return tileTexture('#bd9067', 0.15);
+    case 'mosaic-white': return tileTexture('#dedddb', 0.05);
+    case 'mosaic-blue': return tileTexture('#33587f', 0.05);
+    case 'pebble': return tileTexture('#b3aca1', 0.05);
+    case 'mat': return speckleTexture('mat', '#3b3a39', 1, 3000, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.2)'], [0.002, 0.005], 45);
     default: return woodTexture();
   }
 }

@@ -8,7 +8,9 @@ import { planStyle } from './planstyle';
 export type FloorKind =
   | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
   | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'deck'
-  | 'travertine' | 'limestone';
+  | 'travertine' | 'limestone'
+  | 'pine' | 'pine-light' | 'strip-oak' | 'strip-dark' | 'herringbone' | 'dark-tile' | 'hex-tile' | 'terracotta'
+  | 'mosaic-white' | 'mosaic-blue' | 'pebble' | 'mat' | 'hardwood-deck' | 'grey-deck';
 
 export interface FloorDef { kind: FloorKind; label: string; da: string; color: string }
 
@@ -16,16 +18,30 @@ export const FLOORS: FloorDef[] = [
   { kind: 'oak', label: 'Oak planks', da: 'Egeplank', color: '#d4ac7c' },
   { kind: 'light-oak', label: 'Light oak', da: 'Lys eg', color: '#e8d2ae' },
   { kind: 'walnut', label: 'Walnut', da: 'Valnød', color: '#8d5d3e' },
+  { kind: 'pine', label: 'Pine boards', da: 'Fyrretræsgulv, lakeret', color: '#d6a263' },
+  { kind: 'pine-light', label: 'Soaped pine', da: 'Fyrretræsgulv, sæbe/lud', color: '#dbbd98' },
   { kind: 'parquet', label: 'Parquet', da: 'Parket', color: '#c99a68' },
+  { kind: 'strip-oak', label: 'Oak strips', da: 'Stavparket, eg', color: '#cb9a62' },
+  { kind: 'strip-dark', label: 'Dark strips', da: 'Stavparket, mørk', color: '#a5704a' },
+  { kind: 'herringbone', label: 'Light herringbone', da: 'Sildeben, lys eg', color: '#c9ad8c' },
   { kind: 'white-tile', label: 'White tiles', da: 'Hvide fliser', color: '#eeeeec' },
   { kind: 'grey-tile', label: 'Grey tiles', da: 'Grå klinker', color: '#a7a49f' },
   { kind: 'travertine', label: 'Travertine', da: 'Travertin', color: '#d6c9b6' },
   { kind: 'limestone', label: 'Limestone', da: 'Kalksten', color: '#cfc8bb' },
+  { kind: 'dark-tile', label: 'Dark tiles', da: 'Mørke klinker', color: '#4b4e52' },
+  { kind: 'hex-tile', label: 'Marble hexagons', da: 'Sekskantede marmorfliser', color: '#e9e8e5' },
+  { kind: 'terracotta', label: 'Terracotta tiles', da: 'Terrakottaklinker', color: '#bd9067' },
+  { kind: 'mosaic-white', label: 'White mosaic', da: 'Hvid mosaik', color: '#dad9d6' },
+  { kind: 'mosaic-blue', label: 'Blue mosaic', da: 'Blå mosaik', color: '#446587' },
+  { kind: 'pebble', label: 'Broken mosaic', da: 'Brudt mosaik', color: '#b3aca1' },
   { kind: 'terrazzo', label: 'Terrazzo', da: 'Terrazzo', color: '#e6e0d6' },
   { kind: 'concrete', label: 'Concrete', da: 'Beton', color: '#b9b7b2' },
   { kind: 'carpet', label: 'Carpet', da: 'Tæppe', color: '#b4a89a' },
+  { kind: 'mat', label: 'Entrance mat', da: 'Måtte', color: '#3b3a39' },
   { kind: 'vinyl', label: 'Vinyl', da: 'Vinyl', color: '#d9d4cb' },
   { kind: 'deck', label: 'Decking', da: 'Terrasse', color: '#a58b6e' },
+  { kind: 'hardwood-deck', label: 'Hardwood decking', da: 'Hårdttræsterrasse', color: '#8a4b30' },
+  { kind: 'grey-deck', label: 'Weathered decking', da: 'Patineret terrasse', color: '#8e8a84' },
 ];
 
 export const FLOOR: Record<FloorKind, FloorDef> = Object.fromEntries(FLOORS.map((d) => [d.kind, d])) as Record<FloorKind, FloorDef>;
@@ -113,6 +129,29 @@ function parquet(id: string): string {
   return `<pattern id="${id}" width="${q * 2}" height="${q * 2}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${s}</pattern>`;
 }
 
+/** Blocks one wide and five long, square to each other. */
+function herringbone(id: string, base: string): string {
+  const r = rng(51), k = 5, n = 2 * k, p = 0.09, W = n * p, g = 0.003;
+  let s = R(0, 0, W, W, shade(base, -45));
+  for (let d = 0; d < n; d++) {
+    const lying = shade(base, (r() - 0.5) * 24), standing = shade(base, (r() - 0.5) * 24);
+    // blocks that run over the edge come back on the other side
+    for (const o of [-W, 0]) s += R(d * p + o + g / 2, d * p + g / 2, k * p - g, p - g, lying) + R(d * p + g / 2, (d + 1) * p + o + g / 2, p - g, k * p - g, standing);
+  }
+  return `<pattern id="${id}" width="${W}" height="${W}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
+/** Hexagons, `w` across. */
+function hexagons(id: string, base: string, w: number, grout: string): string {
+  const r = rng(53), a = w / Math.sqrt(3), H = 3 * a, k = 0.98;
+  let s = R(0, 0, w, H, grout);
+  const hex = (x: number, y: number, fill: string) => { s += `<polygon fill="${fill}" points="${[0, 1, 2, 3, 4, 5].map((i) => { const t = (i * Math.PI) / 3 + Math.PI / 6; return `${(x + a * k * Math.cos(t)).toFixed(4)},${(y + a * k * Math.sin(t)).toFixed(4)}`; }).join(' ')}"/>`; };
+  const one = shade(base, (r() - 0.5) * 8), two = shade(base, (r() - 0.5) * 8);
+  for (const y of [0, H]) for (const x of [0, w]) hex(x, y, one);
+  hex(w / 2, H / 2, two);
+  return `<pattern id="${id}" width="${w}" height="${H}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
 let defsCache = '';
 /** SVG <pattern> definitions for every floor finish (ids `fl-<kind>`). */
 export function floorPatternDefs(): string {
@@ -131,6 +170,20 @@ export function floorPatternDefs(): string {
     speckle('fl-carpet', '#b4a89a', 0.2, 120, ['rgba(255,255,255,.18)', 'rgba(60,45,30,.12)'], [0.002, 0.005], 17),
     planks('fl-vinyl', '#d9d4cb', 0.22, 1.2, 4, 19, 'rgba(90,85,75,.18)'),
     planks('fl-deck', '#a58b6e', 0.14, 2.4, 6, 23, 'rgba(50,35,20,.5)'),
+    planks('fl-pine', '#d6a263', 0.12, 3.6, 6, 27, 'rgba(90,55,20,.35)'),
+    planks('fl-pine-light', '#dbbd98', 0.12, 3.6, 6, 29, 'rgba(100,75,45,.3)'),
+    planks('fl-strip-oak', '#cb9a62', 0.07, 0.45, 8, 31, 'rgba(80,50,20,.25)'),
+    planks('fl-strip-dark', '#a5704a', 0.07, 0.45, 8, 33, 'rgba(60,30,10,.3)'),
+    herringbone('fl-herringbone', '#c9ad8c'),
+    tiles('fl-dark-tile', '#4b4e52', 0.6, '#36383a', 35, 10),
+    hexagons('fl-hex-tile', '#e9e8e5', 0.2, '#c4c2bd'),
+    tiles('fl-terracotta', '#bd9067', 0.15, '#a89a87', 37, 18),
+    tiles('fl-mosaic-white', '#dedddb', 0.05, '#bdbab4', 39, 10),
+    tiles('fl-mosaic-blue', '#33587f', 0.025, '#8b9aa8', 41, 24),
+    speckle('fl-pebble', '#cbc7be', 0.4, 150, ['#dcd6cb', '#bdb5a8', '#8d8a86', '#6b6a69', '#a59a8a', '#efece5'], [0.008, 0.016], 43),
+    speckle('fl-mat', '#3b3a39', 0.2, 120, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.2)'], [0.002, 0.005], 45),
+    planks('fl-hardwood-deck', '#8a4b30', 0.1, 2.4, 6, 47, 'rgba(25,12,6,.6)'),
+    planks('fl-grey-deck', '#8e8a84', 0.1, 2.4, 6, 49, 'rgba(30,30,30,.55)'),
   ].join('');
   return defsCache;
 }
@@ -196,7 +249,7 @@ function photoFloor(kind: FloorKind) {
 
 /** A small square preview of a floor finish, for pickers. */
 export function floorSwatch(kind: FloorKind, size = 26): string {
-  const s = kind === 'concrete' ? 1.2 : kind === 'grey-tile' ? 1.4 : 0.8;
+  const s = kind === 'concrete' ? 1.2 : kind === 'grey-tile' || kind === 'dark-tile' ? 1.4 : kind.startsWith('mosaic') || kind === 'pebble' ? 0.4 : 0.8;
   return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${floorFill(kind)}"/></svg>`;
 }
 
