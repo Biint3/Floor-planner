@@ -321,7 +321,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = sel?.type === 'furniture' && ui.view !== 'walk' && f.furniture.some((x) => x.id === sel.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Click furniture to select it, drag it to move it, drag the round handles to resize it. Walls stop it (Alt passes through).</p>`) + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Click furniture to select it, drag it to move it, drag the round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
@@ -814,7 +814,7 @@ function renderProps(): string {
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
-    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine) · walls stop it, Alt passes through.</p>
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine) · walls stop it; drag on into the next room and it hops over. Alt ignores walls.</p>
   </div>
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
     <p class="muted small">${model ? `Real model <b>${esc(model.name)}</b> for every ${esc(def?.label ?? fu.kind)}${model.yaw ? `, turned ${model.yaw}°` : ''}.` : 'Upload a .glb to use a real model for every item of this type.'}</p>
