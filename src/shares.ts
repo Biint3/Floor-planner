@@ -49,6 +49,8 @@ export function setShares(s: State) {
 if (typeof localStorage !== 'undefined') loadShares();
 
 export const invites = () => state.invites;
+/** Cases of others that this account has joined. */
+export const joinedShares = () => state.shares.filter((s) => !s.mine);
 export const me = () => state.email;
 
 /** The shared case a project is in. */

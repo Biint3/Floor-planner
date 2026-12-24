@@ -4,6 +4,7 @@
 import { caseOf, casesOf, variantLabel, type Case } from './cases';
 import { confirmBox } from './dialogs';
 import { icon } from './icons';
+import { joinAfterSignIn, joining } from './join-ui';
 import type { Project } from './model';
 import { esc, toast } from './plan';
 import { livePeers } from './live';
@@ -169,14 +170,8 @@ export function bindInvites(el: HTMLElement, joined: () => void) {
 const told = new Set<string>();
 /** Say once that there is an invitation. */
 export function tellInvites() {
+  if (joining() || (invites().length && joinAfterSignIn())) { for (const i of invites()) told.add(i.id); return; }
   for (const i of invites()) if (!told.has(i.id)) { told.add(i.id); toast(`${i.owner} invites you to work on “${i.name}”. You find it under My cases.`, 8000); }
 }
 
-/** #invited, the link in the invitation email. */
-export function takeInvitedHash() {
-  if (location.hash !== '#invited') return;
-  history.replaceState(null, '', location.pathname + location.search);
-  if (host.account().email) host.openCases();
-  else { toast('Sign in with the email address that was invited to see the invitation.', 8000); host.signIn(); }
-}
 export const openCaseShare = () => openShare(caseOf(store.project, store.listProjects()));

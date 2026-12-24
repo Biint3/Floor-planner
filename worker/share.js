@@ -225,9 +225,15 @@ export async function handleShare(request, env) {
     // the text holds nothing the sender can choose but their address, so it is no use for spam
     let mailed = true;
     const app = env.APP_NAME || 'the app';
+    // the address in the link fills in the sign-in field; it proves nothing, the code sent to that address does
+    const link = `${url.origin}/#invited=${encodeURIComponent(to)}`;
+    const esc = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     try {
       await sendMail(env, to, `${email} invites you to work together in ${app}`,
-        `${email} wants to share a case with you in ${app}.\n\nOpen ${url.origin}/#invited and sign in with this email address (${to}) to see the invitation. You can join or decline.\nIf you don't know the sender, ignore this email.`);
+        `${email} wants to share a case with you in ${app}.\n\nOpen this link to join:\n${link}\n\nYou sign in with this email address (${to}): a 6-digit code is sent to it, no password.\nIf you don't know the sender, ignore this email.`,
+        `<div style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1d1f24;max-width:460px"><p><b>${esc(email)}</b> wants to share a case with you in ${esc(app)}.</p>
+<p style="margin:24px 0"><a href="${esc(link)}" style="display:inline-block;background:#1d1f24;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600">Open the invitation</a></p>
+<p>You sign in with this email address (${esc(to)}): a 6-digit code is sent to it, no password.</p><p style="color:#6b6f78;font-size:14px">If you don’t know the sender, ignore this email.</p></div>`);
     } catch (e) { console.error('invitation not sent', e && e.code, e && e.message); mailed = false; }
     return answer({ mailed });
   }

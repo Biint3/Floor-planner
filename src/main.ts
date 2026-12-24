@@ -41,7 +41,8 @@ import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers } from './live';
 import { livePointers } from './live-ui';
-import { refreshShareWindow, takeInvitedHash, tellInvites } from './share-ui';
+import { refreshShareWindow, tellInvites } from './share-ui';
+import { initJoin, takeInvitedHash } from './join-ui';
 import { invites, lookNow } from './shares';
 import { askShared, EMBED, SHARED, tellParent } from './embed';
 import { caseUrl, isAddress } from './flat';
@@ -1802,7 +1803,13 @@ addEventListener('hashchange', takeHash);
 takeHash();
 if (!EMBED) {
   sharesChanged();
-  void sync?.ready.then(takeInvitedHash);
+  if (sync) initJoin({
+    ready: sync.ready,
+    account: () => ({ configured: sync.state.configured, email: sync.state.email }),
+    sendCode: (email) => sync.start(email), verify: (email, code) => sync.verify(email, code),
+    show: (p) => { const ok = store.open(p); if (ok) { store.setUI({ view: 'plan' }, 'view'); plan.requestFit(); } return ok; },
+  });
+  takeInvitedHash();
   addEventListener('hashchange', takeInvitedHash);
 }
 requestAnimationFrame(() => plan.requestFit());

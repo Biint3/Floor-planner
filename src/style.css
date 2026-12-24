@@ -1085,6 +1085,18 @@ body.embed .variants, body.embed .case-link { display: none; }
 .places button.on { border-color: #2f6fed; box-shadow: 0 0 0 1px #2f6fed; }
 .places button:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }
 
+/* ---------------- the page an invitation leads to (join-ui.ts) */
+.join-page.modal-backdrop { background: #f4f2ee; backdrop-filter: none; z-index: 170; overflow-y: auto; padding: 20px; align-items: start; }
+.join-box { width: min(420px, 100%); margin-top: min(14vh, 120px); padding: 26px 24px; background: #fff; border-radius: 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .10); }
+.join-box h1 { margin: 0 0 8px; font-size: 21px; line-height: 1.3; overflow-wrap: anywhere; }
+.join-box p { margin: 0 0 16px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.join-box .field { margin: 0 0 8px; }
+.join-box .field input { padding: 12px 13px; font-size: 17px; border-radius: 10px; }
+.join-box .field input.join-code { letter-spacing: .3em; font-size: 22px; text-align: center; }
+.join-box .join-error { margin: 0 0 10px; min-height: 1.4em; color: var(--danger); font-size: 14px; }
+.join-box .btn { width: 100%; justify-content: center; padding: 13px; font-size: 15px; border-radius: 10px; }
+.join-box .btn + .btn { margin-top: 8px; }
+
 /* ---------------- shopping list (shopping-ui.ts) */
 .shop-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shop-box-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
