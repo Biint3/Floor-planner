@@ -269,6 +269,21 @@ export function pointInPoly(p: Pt, poly: Pt[]): boolean {
   return inside;
 }
 
+/** The middle of a room: its centroid, or the roomiest spot when that lies outside it (an L, or around another room). */
+export function polyMiddle(poly: Pt[]): Pt {
+  const c = polyCentroid(poly);
+  if (poly.length < 3 || pointInPoly(c, poly)) return c;
+  const b = bboxOf(poly), N = 24;
+  let best = c, room = 0;
+  for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) {
+    const p = { x: b.minX + ((b.maxX - b.minX) * i) / N, y: b.minY + ((b.maxY - b.minY) * j) / N };
+    if (!pointInPoly(p, poly)) continue;
+    const d = Math.min(...poly.map((a, k) => projectOnSegment(p, a, poly[(k + 1) % poly.length]).d));
+    if (d > room) { room = d; best = p; }
+  }
+  return best;
+}
+
 export interface BBox { minX: number; minY: number; maxX: number; maxY: number }
 
 export function bboxOf(points: Pt[]): BBox {

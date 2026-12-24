@@ -20,10 +20,11 @@ import { backToWall, wallSnap } from './wallsnap';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
-  dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyCentroid,
+  dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyMiddle,
   hiddenOpening, projectOnSegment, snap, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
-  type Floor, type Furniture, type Opening, type Pt, type Surface, type Wall,
+  type Floor, type Furniture, type Opening, type Pt, type Room, type Surface, type Wall,
 } from './model';
+import { roomsFromWalls } from './autorooms';
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
 import { LEAF, openingSvg } from './openingpics';
@@ -52,8 +53,8 @@ type Drag =
   | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
-  | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; move: WallMove; moved: boolean }
-  | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; move: WallMove; moved: boolean }
+  | { kind: 'wall'; id: string; start: Pt; orig: { a: Pt; b: Pt }; linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[]; move: WallMove; before: Wall[]; moved: boolean }
+  | { kind: 'vertex'; points: { w: Wall; end: 'a' | 'b' }[]; move: WallMove; before: Wall[]; moved: boolean }
   | { kind: 'roomVertex'; roomId: string; index: number; orig: Pt[]; moved: boolean }
   | { kind: 'openingEnd'; id: string; start: Pt; resize: OpeningResize; moved: boolean }
   | { kind: 'opening'; id: string; start: Pt; move: OpeningMove; moved: boolean }
@@ -305,7 +306,7 @@ export class PlanView {
     const tags: Box[] = [];
     for (const r of f.rooms) {
       if (r.poly.length < 3) continue;
-      const c = polyCentroid(r.poly);
+      const c = polyMiddle(r.poly);
       const area = polyArea(r.poly);
       const fs1 = px(12), fs2 = px(10);
       const areaText = store.ui.showDimensions ? `${fmtArea(area)}${r.listedArea ? ` (${r.listedArea} m²)` : ''}` : '';
@@ -895,7 +896,7 @@ export class PlanView {
           const q = w[end];
           const points = f.walls.flatMap((o) => (['a', 'b'] as const).filter((k) => dist(o[k], q) < 1e-3).map((k) => ({ w: o, end: k })));
           store.checkpoint();
-          this.drag = { kind: 'vertex', points, move: new WallMove(f, points), moved: false };
+          this.drag = { kind: 'vertex', points, move: new WallMove(f, points), before: copyWalls(f), moved: false };
           return;
         }
       }
@@ -962,7 +963,7 @@ export class PlanView {
       }
       store.checkpoint();
       store.setUI({ selection: { type: 'wall', id: w.id } }, 'select');
-      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), moved: false };
+      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), before: copyWalls(f), moved: false };
       return;
     }
     const room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
@@ -1098,7 +1099,11 @@ export class PlanView {
       // nothing changed – drop the checkpoint we created
       store.undoDiscard();
       if (d.kind === 'furniture' && d.next) store.setUI({ selection: { type: 'furniture', id: d.next } }, 'select');
-    } else if (d && d.kind !== 'pan') store.changed('project');
+    } else if (d && d.kind !== 'pan') {
+      // a wall pulled up to another one can close a room too
+      if (d.kind === 'vertex' || d.kind === 'wall') this.closeRooms(d.before);
+      store.changed('project');
+    }
   }
 
   private onDbl(_e: MouseEvent) {
@@ -1119,11 +1124,15 @@ export class PlanView {
     this.draft = [];
     const f = store.floor;
     if (tool === 'wall' && pts.length >= 2) {
+      const before = copyWalls(f);
       store.mutate(() => {
         for (let i = 0; i < pts.length - 1; i++) {
           f.walls.push(newWall(pts[i], pts[i + 1]));
         }
         splitAtJunctions(f);
+        const made = this.closeRooms(before, toolOptions.wall === 'rail');
+        // its panel is where it gets its name
+        if (made.length) store.ui.selection = { type: 'room', id: made[0].id };
       });
     } else if (tool === 'room' && pts.length >= 3) {
       void this.addRoom(pts);
@@ -1134,6 +1143,13 @@ export class PlanView {
     }
     this.render();
     this.onStep?.();
+  }
+
+  /** Add the rooms that the walls close in now and did not `before`. */
+  private closeRooms(before: Wall[], rail = false): Room[] {
+    const made = roomsFromWalls(store.floor, before, rail);
+    if (made.length) toast(made.length === 1 ? `${made[0].name} added. ${store.ui.tool === 'select' ? 'Click in it' : 'Use the panel on the right'} to name it.` : `${made.length} rooms added: ${made.map((r) => r.name).join(', ')}.`);
+    return made;
   }
 
   /** Ask for the new room's name and add it. */
@@ -1226,6 +1242,8 @@ export function splitAtJunctions(f: Floor) {
     }
   }
 }
+
+const copyWalls = (f: Floor): Wall[] => f.walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
 
 function dedupe(pts: Pt[]): Pt[] {
   return pts.filter((p, i) => i === 0 || dist(p, pts[i - 1]) > 0.01);

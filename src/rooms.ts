@@ -1,16 +1,16 @@
 import {
   polyArea, projectOnSegment, uid, wallsBBox,
-  type Floor, type Pt, type Room,
+  type Floor, type Pt, type Room, type Wall,
 } from './model';
 
 const RES = 0.05;
 
-interface Grid {
+export interface Grid {
   w: number; h: number; ox: number; oy: number; res: number;
   solid: Uint8Array;
 }
 
-function rasterizeWalls(f: Floor, res = RES): Grid | null {
+export function rasterizeWalls(f: Floor, res = RES): Grid | null {
   const bb = wallsBBox(f);
   if (!bb) return null;
   const pad = 0.5;
@@ -18,8 +18,13 @@ function rasterizeWalls(f: Floor, res = RES): Grid | null {
   const w = Math.ceil((bb.maxX - bb.minX + 2 * pad) / res);
   const h = Math.ceil((bb.maxY - bb.minY + 2 * pad) / res);
   if (w * h > 6e6) return null;
+  return { w, h, ox, oy, res, solid: solidCells({ w, h, ox, oy, res }, f.walls) };
+}
+
+/** The cells of a grid that walls stand on. */
+export function solidCells({ w, h, ox, oy, res }: Omit<Grid, 'solid'>, walls: Wall[]): Uint8Array {
   const solid = new Uint8Array(w * h);
-  for (const wall of f.walls) {
+  for (const wall of walls) {
     const r = wall.thickness / 2 + res * 0.55;
     const x0 = Math.max(0, Math.floor((Math.min(wall.a.x, wall.b.x) - r - ox) / res));
     const x1 = Math.min(w - 1, Math.ceil((Math.max(wall.a.x, wall.b.x) + r - ox) / res));
@@ -30,11 +35,11 @@ function rasterizeWalls(f: Floor, res = RES): Grid | null {
       if (projectOnSegment(p, wall.a, wall.b).d <= r) solid[j * w + i] = 1;
     }
   }
-  return { w, h, ox, oy, res, solid };
+  return solid;
 }
 
 /** Label empty regions that are enclosed by walls. Returns a label per cell (0 = wall/outside). */
-function labelRegions(g: Grid): { labels: Int32Array; count: number } {
+export function labelRegions(g: Grid): { labels: Int32Array; count: number } {
   const { w, h, solid } = g;
   const labels = new Int32Array(w * h);
   const stack: number[] = [];
@@ -65,6 +70,11 @@ function labelRegions(g: Grid): { labels: Int32Array; count: number } {
 
 /** Trace the outer boundary of a set of grid cells as a polygon in grid-vertex coords. */
 export function traceOuter(mask: (i: number, j: number) => boolean, w: number, h: number): Pt[] | null {
+  return traceLoops(mask, w, h)[0] ?? null;
+}
+
+/** All boundaries of a set of grid cells, the largest first. */
+export function traceLoops(mask: (i: number, j: number) => boolean, w: number, h: number): Pt[][] {
   const edges = new Map<number, number[]>();
   const key = (x: number, y: number) => y * (w + 1) + x;
   const add = (x1: number, y1: number, x2: number, y2: number) => {
@@ -97,9 +107,7 @@ export function traceOuter(mask: (i: number, j: number) => boolean, w: number, h
     }
     if (loop.length >= 4) loops.push(loop);
   }
-  if (!loops.length) return null;
-  loops.sort((a, b) => polyArea(b) - polyArea(a));
-  return loops[0];
+  return loops.sort((a, b) => polyArea(b) - polyArea(a));
 }
 
 export function removeCollinear(poly: Pt[], eps = 1e-6): Pt[] {
@@ -142,7 +150,11 @@ export function simplifyPoly(poly: Pt[], tol: number): Pt[] {
 
 function regionPolygon(g: Grid, labels: Int32Array, label: number): Pt[] | null {
   const loop = traceOuter((i, j) => labels[j * g.w + i] === label, g.w, g.h);
-  if (!loop) return null;
+  return loop && loopPolygon(g, loop);
+}
+
+/** A traced boundary as a simple outline in metres. */
+export function loopPolygon(g: Omit<Grid, 'solid'>, loop: Pt[]): Pt[] {
   let poly = removeCollinear(loop);
   poly = simplifyPoly(poly, 1.6);
   poly = removeCollinear(poly, 1e-3);

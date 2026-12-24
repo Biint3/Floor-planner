@@ -3,7 +3,7 @@
 // they are when their wall gets longer or shorter. Also measures the free distance on both
 // sides of a wall, for the live dimensions.
 
-import { dist, lerp, pointInPoly, polyCentroid, projectOnSegment, wallDir, wallLen, wallNormal, type Floor, type Opening, type Pt, type Room, type Wall } from './model';
+import { dist, lerp, pointInPoly, polyCentroid, polyMiddle, projectOnSegment, wallDir, wallLen, wallNormal, type Floor, type Opening, type Pt, type Room, type Wall } from './model';
 import { roomAtPoint } from './rooms';
 
 type End = 'a' | 'b';
@@ -173,7 +173,7 @@ export class WallMove {
 
   /** The room as the walls now enclose it, for moves its old outline can't follow. */
   private redetect(r: Room): Pt[] | null {
-    const poly = roomAtPoint(this.f, polyCentroid(r.poly));
+    const poly = roomAtPoint(this.f, polyMiddle(r.poly));
     return poly && !this.f.rooms.some((o) => o !== r && pointInPoly(polyCentroid(o.poly), poly)) ? poly : null;
   }
 }

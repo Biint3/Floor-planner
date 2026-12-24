@@ -9,7 +9,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
-  bboxOf, endpointConnected, pointInPoly, polyArea, polyCentroid, projectOnSegment, wallDir, wallLen, wallNormal,
+  bboxOf, endpointConnected, pointInPoly, polyArea, polyMiddle, projectOnSegment, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
   type BBox, type Floor, type Project, type Pt, type Room, type Wall,
 } from './model';
@@ -454,7 +454,7 @@ export class ThreeView {
       }
       // Room light (used in the evening)
       if (!deck && this.roomLights.length < 14 && polyArea(r.poly) > 2.5) {
-        const c = polyCentroid(r.poly);
+        const c = polyMiddle(r.poly);
         const light = new THREE.PointLight('#ffcf94', 0, 9, 1.6);
         light.position.set(c.x, H - 0.35, c.y);
         g.add(light);
@@ -674,7 +674,7 @@ export class ThreeView {
     } else if (mode === 'interior') {
       const f = store.floor;
       const r = f.rooms.find((x) => x.id === store.ui.interiorRoomId) ?? largestRoom(f);
-      const c = r ? polyCentroid(r.poly) : { x: cx, y: cz };
+      const c = r ? polyMiddle(r.poly) : { x: cx, y: cz };
       // stand back toward one wall and look along the room's longest open view, not into a corner
       let dir = { x: 1, y: -0.66 }, at = c;
       if (r) {
@@ -692,7 +692,7 @@ export class ThreeView {
     } else if (mode === 'walk') {
       const f = store.floor;
       const r = f.rooms.find((x) => x.type === 'entry') ?? f.rooms.find((x) => x.type === 'hall') ?? largestRoom(f);
-      const c = r ? polyCentroid(r.poly) : { x: cx, y: cz };
+      const c = r ? polyMiddle(r.poly) : { x: cx, y: cz };
       this.walkPos.set(c.x, elev + EYE, c.y);
       this.yaw = 0; this.pitch = 0;
       this.applyWalkCamera();
