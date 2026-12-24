@@ -1,3 +1,4 @@
+import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { bikeFootprint, isBike, myBike } from './bikes';
@@ -750,12 +751,7 @@ export class PlanView {
       case 'roomfill': {
         const poly = roomAtPoint(f, p);
         if (!poly) { toast('No enclosed area here – close the walls first, or draw the room with the Room tool.'); return; }
-        const name = prompt('Room name (e.g. Stue, Køkken, Værelse, Bad)', 'Room') ?? 'Room';
-        store.mutate(() => {
-          const r = { id: uid('r'), name, type: roomTypeFromName(name), poly };
-          f.rooms.push(r);
-          store.ui.selection = { type: 'room', id: r.id };
-        });
+        void this.addRoom(poly);
         return;
       }
       case 'door':
@@ -1010,28 +1006,41 @@ export class PlanView {
         splitAtJunctions(f);
       });
     } else if (tool === 'room' && pts.length >= 3) {
-      const name = prompt('Room name (e.g. Stue, Køkken, Værelse, Bad)', 'Room') ?? 'Room';
-      store.mutate(() => {
-        const r = { id: uid('r'), name, type: roomTypeFromName(name), poly: pts };
-        f.rooms.push(r);
-        store.ui.selection = { type: 'room', id: r.id };
-      });
+      void this.addRoom(pts);
     } else if (tool === 'measure' && pts.length === 2) {
       toast(`Distance: ${dist(pts[0], pts[1]).toFixed(3)} m`);
     } else if (tool === 'calibrate' && pts.length === 2) {
-      this.calibrate(pts[0], pts[1]);
+      void this.calibrate(pts[0], pts[1]);
     }
     this.render();
   }
 
-  private calibrate(a: Pt, b: Pt) {
-    const f = store.floor;
+  /** Ask for the new room's name and add it. */
+  private async addRoom(poly: Pt[]) {
+    const id = store.floor.id;
+    const name = await askName({ title: 'New room', label: 'Room name', value: 'Room', placeholder: 'e.g. Stue, Køkken, Værelse, Bad', ok: 'Add room' });
+    const f = store.project.floors.find((x) => x.id === id);
+    if (!name || !f) return;
+    store.mutate(() => {
+      const r = { id: uid('r'), name, type: roomTypeFromName(name), poly };
+      f.rooms.push(r);
+      store.ui.selection = { type: 'room', id: r.id };
+    });
+  }
+
+  private async calibrate(a: Pt, b: Pt) {
+    const id = store.floor.id;
     const measured = dist(a, b);
-    const ans = prompt(`Measured ${measured.toFixed(3)} m. Enter the real length in metres (e.g. a dimension printed on the plan):`, measured.toFixed(2));
-    const real = ans ? parseFloat(ans.replace(',', '.')) : NaN;
-    if (!(real > 0)) return;
-    const k = real / measured;
-    const scaleGeometry = f.walls.length > 0 && confirm('Scale the traced walls, rooms and furniture positions too?\n\nOK = scale everything, Cancel = only the underlay image.');
+    const metres = (v: string) => parseFloat(v.replace(',', '.'));
+    const ans = await ask({
+      title: 'Set the scale', text: `The line measures ${measured.toFixed(3)} m now. How long is it really, for example by a dimension printed on the plan?`,
+      label: 'Real length', unit: 'm', value: measured.toFixed(2), valid: (v) => metres(v) > 0, ok: 'Set scale',
+      check: store.floor.walls.length ? { label: 'Also scale the walls, rooms and furniture positions', on: true } : undefined,
+    });
+    const f = store.project.floors.find((x) => x.id === id);
+    if (!ans || !f || !(measured > 0)) return;
+    const k = metres(ans.value) / measured;
+    const scaleGeometry = ans.checked;
     store.mutate(() => {
       const sp = (p: Pt) => ({ x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k });
       if (f.underlay) {

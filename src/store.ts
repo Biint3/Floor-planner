@@ -201,14 +201,18 @@ export class Store {
     return all.find((p) => p.id === id) ?? all[0] ?? null;
   }
 
+  /** Asks whether to lose changes that could not be stored; `go` opens the other project after all. */
+  onUnsaved?: (go: () => void) => void;
+
   /** Open a project. A stored one is opened as it is stored: opening is not an edit, so it keeps its
    *  `updated` (else an old copy would win over newer work on another device). A new one is saved.
    *  False when it was not opened, to keep changes that could not be stored.
-   *  `sameFloor`: stay on the floor of that name (another variant of the same home). */
-  open(p: Project, sameFloor = false): boolean {
+   *  `sameFloor`: stay on the floor of that name (another variant of the same home).
+   *  `lose`: open it even though the latest changes to the open one could not be stored. */
+  open(p: Project, sameFloor = false, lose = false): boolean {
     if (this.readOnly) return false;
     this.save();
-    if (this.dirty && !confirm(`Your latest changes to “${this.project.name}” could not be saved: this browser’s storage is full. Open the other project anyway and lose them?`)) return false;
+    if (this.dirty && !lose) { this.onUnsaved?.(() => this.open(p, sameFloor, true)); return false; }
     const stored = this.listProjects().find((x) => x.id === p.id);
     const floor = this.floor.name;
     this.project = stored ?? cloneProject(p);

@@ -36,6 +36,7 @@ import { caseUrl, isAddress } from './flat';
 import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
 import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, renderVariants } from './cases-ui';
 import { icon } from './icons';
+import { ask, askName, confirmBox } from './dialogs';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
 
@@ -183,16 +184,21 @@ function renderFloors() {
     '<button class="add-floor" title="Add a floor">+ Floor</button>';
   el.querySelectorAll<HTMLButtonElement>('[data-floor]').forEach((b) => {
     b.onclick = () => { store.setUI({ floorIndex: +b.dataset.floor!, selection: null }, 'floor'); plan.requestFit(); };
-    b.ondblclick = () => {
-      const f = store.project.floors[+b.dataset.floor!];
-      const name = prompt('Floor name', f.name);
-      if (name) store.mutate(() => { f.name = name; }, 'meta');
+    b.ondblclick = async () => {
+      const was = store.project.floors[+b.dataset.floor!];
+      const name = await askName({ title: 'Rename floor', label: 'Floor name', value: was.name, ok: 'Rename' });
+      const f = store.project.floors.find((x) => x.id === was.id);
+      if (name && f) store.mutate(() => { f.name = name; }, 'meta');
     };
   });
-  el.querySelector<HTMLButtonElement>('.add-floor')!.onclick = () => {
-    const name = prompt('New floor name (e.g. Upper, 1. sal, Kælder)', p.floors.length === 1 ? 'Upper' : `Floor ${p.floors.length + 1}`);
-    if (!name) return;
-    const copyWalls = p.floors.length > 0 && confirm('Copy the exterior walls from the current floor as a starting point?');
+  el.querySelector<HTMLButtonElement>('.add-floor')!.onclick = async () => {
+    const outer = store.floor.walls.some((w) => w.exterior);
+    const ans = await ask({
+      title: 'New floor', label: 'Floor name', value: p.floors.length === 1 ? 'Upper' : `Floor ${p.floors.length + 1}`, placeholder: 'e.g. Upper, 1. sal, Kælder', ok: 'Add floor',
+      check: outer ? { label: `Start with the exterior walls of “${store.floor.name}”`, on: true } : undefined,
+    });
+    if (!ans || store.project.id !== p.id) return;
+    const { value: name, checked: copyWalls } = ans;
     store.mutate((pp) => {
       const f = emptyFloor(name);
       if (copyWalls) f.walls = store.floor.walls.filter((w) => w.exterior).map((w) => ({ ...w, id: uid('w'), a: { ...w.a }, b: { ...w.b } }));
@@ -621,9 +627,11 @@ function bindDefaultPanel(side: HTMLElement) {
       if (f.underlay) mv(f.underlay);
     });
   };
-  side.querySelector<HTMLButtonElement>('.del-floor')?.addEventListener('click', () => {
-    if (!confirm(`Delete floor "${f.name}"?`)) return;
-    store.mutate((p) => { p.floors.splice(store.ui.floorIndex, 1); store.ui.floorIndex = Math.max(0, store.ui.floorIndex - 1); }, 'floor');
+  side.querySelector<HTMLButtonElement>('.del-floor')?.addEventListener('click', async () => {
+    if (!(await confirmBox({ title: `Delete the floor “${f.name}”?`, text: 'Everything on it goes too. Undo brings it back.', ok: 'Delete floor', danger: true }))) return;
+    const at = store.project.floors.findIndex((x) => x.id === f.id);
+    if (at < 0 || store.project.floors.length < 2) return;
+    store.mutate((p) => { p.floors.splice(at, 1); store.ui.floorIndex = Math.max(0, store.ui.floorIndex - 1); }, 'floor');
   });
   const op = side.querySelector<HTMLInputElement>('.ul-op');
   if (op) {
@@ -1307,7 +1315,7 @@ document.addEventListener('pointerdown', (e) => {
 
 function menuAction(m: string) {
   switch (m) {
-    case 'new': newCase(); break;
+    case 'new': void newCase(); break;
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
     case 'projects': openCases(); break;
     case 'variant': newVariant(store.project); break;
@@ -1344,9 +1352,9 @@ function menuAction(m: string) {
   }
 }
 
-function newCase() {
+async function newCase(): Promise<boolean> {
   if (designerOpen()) { toast('Close the designer first: keep the look or cancel it.'); return false; }
-  const name = prompt('Name of the new case (a flat’s address, a house, a room)', 'My house')?.trim();
+  const name = await askName({ title: 'New case', label: 'Case name', placeholder: 'A flat’s address, a house, a room…', ok: 'Create case' });
   if (!name) return false;
   if (!store.open(emptyProject(name))) return false;
   store.save(); plan.requestFit();
@@ -1438,7 +1446,7 @@ window.addEventListener('keydown', (e) => {
     if (store.ui.tool !== 'select') store.setUI({ tool: 'select' }, 'tool');
     return;
   }
-  if (e.key === 'Enter') { plan.finishDraft(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); plan.finishDraft(); return; } // else it also answers the name window this may open
   if ((e.key === 'Delete' || e.key === 'Backspace') && store.ui.selection) { e.preventDefault(); deleteSelection(); return; }
   const sel = store.ui.selection;
   if (sel?.type === 'furniture') {
@@ -1537,6 +1545,10 @@ initCases({
   where: () => (sync?.state.email ? `Synced to ${sync.state.email}: the same on every device where you sign in.`
     : `Stored in this browser. ${sync?.state.configured ? 'Sign in with your email (top right) to keep your cases on every device, or use' : 'Use'} “Save plan file” in the menu to back one up.`),
 });
+store.onUnsaved = async (go) => {
+  const yes = await confirmBox({ title: 'Leave without your latest changes?', text: `Your latest changes to “${store.project.name}” could not be saved, because this browser’s storage is full. Opening another plan loses them.`, ok: 'Open anyway', danger: true });
+  if (yes) go();
+};
 store.on(syncAll);
 void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 // Embed mode (embed.ts): a view-only plan and 3D for the Apartment analyzer. It keeps up with the

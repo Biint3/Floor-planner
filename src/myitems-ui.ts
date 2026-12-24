@@ -6,6 +6,7 @@ import { isBike } from './bikes';
 import { uid } from './model';
 import { removeModel, setModel } from './models';
 import { deleteMyItem, guessLike, imageToDataUrl, isMyItem, myItem, pickProductImage, productPhoto, parseDimensions, parseProductPage, proxyFetch, saveMyItem, type MyItem } from './myitems';
+import { confirmBox } from './dialogs';
 import { esc, toast } from './plan';
 import { store } from './store';
 
@@ -138,7 +139,7 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
     root.querySelector<HTMLInputElement>('.url')!.onkeydown = (e) => { if (e.key === 'Enter') { readFields(); void readPage(); } };
     root.querySelector<HTMLButtonElement>('.save')!.onclick = () => { readFields(); void save(); };
     root.querySelector('.del')?.addEventListener('click', async () => {
-      if (!confirm(`Delete “${it.label}” from My items? Placed copies stay as plain blocks.`)) return;
+      if (!(await confirmBox({ title: `Delete “${it.label}” from My items?`, text: 'Copies you have placed stay as plain blocks.', ok: 'Delete', danger: true }))) return;
       deleteMyItem(it.kind);
       await removeModel(it.kind).catch(() => {});
       store.setUI({}, 'models');

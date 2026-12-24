@@ -3,6 +3,7 @@
 
 import { caseOf, casesOf, freeLabel, labelIn, nextLabel, variantLabel, type Case } from './cases';
 import { designerOpen } from './designer-ui';
+import { askName, confirmBox } from './dialogs';
 import { floorOf, FLOOR } from './floors';
 import { addFolder, ARCHIVE, deleteFolder, fileCase, folderList, folderOf, renameFolder } from './folders';
 import { icon } from './icons';
@@ -14,7 +15,7 @@ interface Host {
   bar: HTMLElement;
   fit(): void;
   /** Ask for a name and open a new case; false when cancelled. */
-  newCase(): boolean;
+  newCase(): Promise<boolean>;
   importPlan(): void;
   /** Where the cases are stored, in a sentence. */
   where(): string;
@@ -93,16 +94,21 @@ export function newVariant(p: Project) {
   toast(`${v.variant} is a copy of “${variantLabel(p, c)}”. Change it freely: the others stay as they are.`, 5000);
 }
 
-function deleteVariant(p: Project, c: Case) {
-  if (!confirm(`Delete the variant “${variantLabel(p, c)}” of “${c.name}”?`)) return;
+/** The case as it is now: it may have changed while a window was open. */
+const again = (c: Case) => casesOf(store.listProjects()).find((x) => x.variants.some((v) => c.variants.some((o) => o.id === v.id)));
+
+async function deleteVariant(p: Project, was: Case) {
+  if (!(await confirmBox({ title: `Delete the variant “${variantLabel(p, was)}”?`, text: `The other variants of “${was.name}” stay. This can’t be undone.`, ok: 'Delete variant', danger: true }))) return;
+  const c = again(was);
+  if (!c || c.variants.length < 2 || !c.variants.some((v) => v.id === p.id)) return;
   const i = c.variants.findIndex((v) => v.id === p.id);
   if (p.id === store.project.id && !show(c.variants[i + 1] ?? c.variants[i - 1], true)) return;
   store.deleteProject(p.id);
 }
 
-function deleteCase(c: Case) {
+async function deleteCase(c: Case) {
   const n = c.variants.length;
-  if (!confirm(n > 1 ? `Delete “${c.name}” with all its ${n} variants?` : `Delete “${c.name}”?`)) return;
+  if (!(await confirmBox({ title: `Delete “${c.name}”?`, text: `${n > 1 ? `All its ${n} variants go too. ` : ''}This can’t be undone. To only put it away, use Archive.`, ok: n > 1 ? `Delete ${n} variants` : 'Delete case', danger: true }))) return;
   if (c.variants.some((v) => v.id === store.project.id)) {
     const rest = casesOf(store.listProjects()).filter((x) => x.id !== c.id), where = folderOf(rest);
     const next = rest.find((x) => where.get(x.id) !== ARCHIVE) ?? rest[0];
@@ -133,9 +139,9 @@ function pickCase(at: HTMLElement, not: Case, run: (to: Case) => void) {
   popMenu(at, cases.map((c) => ({ label: c.name, run: () => run(c) })));
 }
 
-function ownCase(p: Project, c: Case) {
+async function ownCase(p: Project, c: Case) {
   const label = variantLabel(p, c), folder = folderOf([c]).get(c.id)!;
-  const name = prompt('Name of the new case', `${c.name} – ${label}`)?.trim();
+  const name = await askName({ title: 'Make it a case of its own', label: 'Name of the new case', value: `${c.name} – ${label}`, ok: 'Create case' });
   if (!name) return;
   store.refile([p.id], (q) => { q.name = name; q.caseId = uid('case'); q.variant = undefined; });
   const now = casesOf(store.listProjects()).find((x) => x.variants.some((v) => v.id === p.id));
@@ -268,8 +274,8 @@ export function openCases() {
   const close = () => { closeMenu(); root.remove(); page = null; document.removeEventListener('keydown', key); back?.focus?.(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
 
-  const askFolder = (then?: (id: string) => void) => {
-    const name = prompt('Folder name', '')?.trim();
+  const askFolder = async (then?: (id: string) => void) => {
+    const name = await askName({ title: 'New folder', label: 'Folder name', placeholder: 'e.g. Flats to visit', ok: 'Create folder' });
     if (!name) return;
     const same = folderList().find((f) => plain(f.name) === plain(name));
     const id = same?.id ?? addFolder(name);
@@ -283,12 +289,12 @@ export function openCases() {
   };
 
   const folderMenu = (at: HTMLElement, id: string, name: string) => popMenu(at, [
-    { label: 'Rename folder', run: () => { const n = prompt('Folder name', name)?.trim(); if (n) { renameFolder(id, n); render(); } } },
+    { label: 'Rename folder', run: async () => { const n = await askName({ title: 'Rename folder', label: 'Folder name', value: name, ok: 'Rename' }); if (n) { renameFolder(id, n); render(); } } },
     { label: 'Delete folder (its cases stay)', danger: true, run: () => { deleteFolder(id); if (folder === id) folder = ''; render(); } },
   ]);
 
   const caseMenu = (at: HTMLElement, c: Case, now: string) => popMenu(at, [
-    { label: 'Rename', run: () => { const n = prompt('Case name', c.name)?.trim(); if (n) renameCase(c, n); } },
+    { label: 'Rename', run: async () => { const n = await askName({ title: 'Rename case', label: 'Case name', value: c.name, ok: 'Rename' }); if (n) renameCase(again(c) ?? c, n); } },
     { label: 'New variant', run: () => { newVariant(latest(c)); close(); } },
     '-',
     { label: 'Move to a folder…', run: () => popMenu(at, [
@@ -362,7 +368,7 @@ export function openCases() {
   $<HTMLInputElement>('.case-search').oninput = (e) => { q = (e.target as HTMLInputElement).value; render(); };
   $('.close').onclick = close;
   root.onpointerdown = (e) => { if (e.target === root) close(); };
-  $('.new').onclick = () => { if (host.newCase()) { if (folder && folder !== ARCHIVE) fileCase(openCase(), folder); close(); } };
+  $('.new').onclick = async () => { if (await host.newCase()) { if (folder && folder !== ARCHIVE) fileCase(openCase(), folder); close(); } };
   $('.import').onclick = () => { close(); host.importPlan(); };
   document.addEventListener('keydown', key);
   document.body.append(root);
