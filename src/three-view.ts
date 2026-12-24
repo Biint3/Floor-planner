@@ -156,8 +156,13 @@ export class ThreeView {
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
     /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
     chairs?: { axis: THREE.Vector3; grab: THREE.Vector3; gap0: number; gap: number };
+    /** the pointer that holds it and where that is now, and how to put the piece back */
+    at: PointerEvent; undo: () => void;
   } | null = null;
-  private down: { x: number; y: number } | null = null;
+  /** Where the pointer went down, and the item under it: letting go there without moving is a click. */
+  private down: { x: number; y: number; id: string | null; slack: number } | null = null;
+  /** A held item is being let go in favour of the camera: this press is for the camera alone. */
+  private toCamera = false;
   private bar: HTMLDivElement;
   /** Rotate, duplicate or delete the selected item (wired up by the app). */
   onItemAction: ((action: 'left' | 'right' | 'dup' | 'del') => void) | null = null;
@@ -739,15 +744,25 @@ export class ThreeView {
     return this.ray.ray.intersectPlane(plane, new THREE.Vector3());
   }
 
+  /** A drag turns the view, also when it starts on furniture. Only the item that is already selected (clicked before)
+   *  follows the pointer, so looking around never moves anything by accident. */
   private bindEdit() {
     const canvas = this.renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.mode === 'walk' || this.mode === 'exterior' || e.button !== 0 || store.readOnly) return;
-      this.down = { x: e.clientX, y: e.clientY };
+      if (this.toCamera || this.mode === 'walk' || this.mode === 'exterior') return;
+      if (!e.isPrimary) {
+        // a second finger: this is a pinch, not a click, and the camera gets both fingers
+        this.down = null;
+        this.dropToCamera();
+        return;
+      }
+      if (e.button !== 0 || store.readOnly) return;
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
       const hit = handle && sel ? { id: sel.id, g: this.items.get(sel.id)!, chair: undefined } : this.pick(e.clientX, e.clientY);
-      if (!hit) return;
+      // a finger is less steady than a mouse
+      this.down = { x: e.clientX, y: e.clientY, id: hit?.id ?? null, slack: e.pointerType === 'touch' ? 10 : 4 };
+      if (!hit || sel?.type !== 'furniture' || sel.id !== hit.id) return;
       const fu = store.floor.furniture.find((x) => x.id === hit.id);
       if (!fu) return;
       // drag on the floor plane of this floor, keeping the grab offset
@@ -756,13 +771,15 @@ export class ThreeView {
       const p = this.floorPoint(e.clientX, e.clientY, plane);
       if (!p) return;
       const stop = new WallStop(store.floor);
+      const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
       this.drag = {
+        at: e, undo: () => { g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
         stop, free: !wallsStop(fu) || stop.stuck(fu),
       };
       // a chair of the already selected table or desk: slide the chairs in or out instead
-      if (!handle && hit.chair && sel?.id === hit.id && hasChairs(fu.kind)) {
+      if (!handle && hit.chair && hasChairs(fu.kind)) {
         const c = hit.chair.userData.chair as { ax: number; az: number };
         const gap = chairGapOf(fu);
         this.drag.chairs = { axis: new THREE.Vector3(c.ax, 0, c.az), grab: hit.g.worldToLocal(p.clone()), gap0: gap, gap };
@@ -776,11 +793,14 @@ export class ThreeView {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
       const d = this.drag;
       if (!d) {
-        if (!e.buttons) canvas.style.cursor = this.pickHandle(e.clientX, e.clientY) ? 'nwse-resize' : this.pick(e.clientX, e.clientY) ? 'pointer' : '';
+        if (!e.buttons) {
+          const over = this.pickHandle(e.clientX, e.clientY) ? null : this.pick(e.clientX, e.clientY)?.id;
+          canvas.style.cursor = over === null ? 'nwse-resize' : !over ? '' : over === store.ui.selection?.id && !store.readOnly ? 'move' : 'pointer';
+        }
         return;
       }
-      if (!d.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 4) return;
-      if (!d.moved && store.ui.selection?.id !== d.id) this.bar.hidden = true;
+      d.at = e;
+      if (!d.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < this.down.slack) return;
       d.moved = true;
       const p = this.floorPoint(e.clientX, e.clientY, d.plane);
       if (!p) return;
@@ -792,11 +812,7 @@ export class ThreeView {
         const delta = d.g.worldToLocal(p.clone()).sub(c.grab).dot(c.axis);
         const step = e.shiftKey ? 0.01 : 0.05;
         c.gap = Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, Math.round((c.gap0 + delta) / step) * step));
-        const dg = c.gap - c.gap0;
-        d.g.traverse((o) => {
-          const k = o.userData.chair as { ax: number; az: number; along: number; px: number; pz: number } | undefined;
-          if (k) o.position.set(k.px + k.ax * (k.along + dg), o.position.y, k.pz + k.az * (k.along + dg));
-        });
+        slideChairs(d.g, c.gap - c.gap0);
         canvas.style.cursor = 'grabbing';
         return;
       }
@@ -827,7 +843,8 @@ export class ThreeView {
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
       const d = this.drag;
-      const click = this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 4;
+      const at = this.down;
+      const click = at && e.type === 'pointerup' && Math.hypot(e.clientX - at.x, e.clientY - at.y) < at.slack;
       this.down = null;
       this.controls.enabled = true;
       canvas.style.cursor = '';
@@ -846,11 +863,27 @@ export class ThreeView {
             }
             store.ui.selection = { type: 'furniture', id: d.id };
           });
-        } else store.setUI({ selection: { type: 'furniture', id: d.id } }, 'select');
-      } else if (click && store.ui.selection) store.setUI({ selection: null }, 'select');
+        }
+      } else if (click && at.id) store.setUI({ selection: { type: 'furniture', id: at.id } }, 'select');
+      else if (click && store.ui.selection) store.setUI({ selection: null }, 'select');
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+  }
+
+  /** Puts a held item back where it was and gives the finger that held it to the camera. */
+  private dropToCamera() {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    d.undo();
+    if (d.chairs) slideChairs(d.g, 0);
+    this.showStop(d, { w: 0, d: 0 }, false);
+    this.controls.enabled = true;
+    const { pointerId, pointerType, clientX, clientY } = d.at;
+    this.toCamera = true;
+    this.renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, clientX, clientY, isPrimary: true, button: 0, buttons: 1 }));
+    this.toCamera = false;
   }
 
   /** Resizing from a handle: the opposite side stays put, as in the plan; walls stop it. */
@@ -998,6 +1031,14 @@ export class ThreeView {
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** Shows the chairs of a table or desk `by` metres further out than they were built. */
+function slideChairs(g: THREE.Group, by: number) {
+  g.traverse((o) => {
+    const k = o.userData.chair as { ax: number; az: number; along: number; px: number; pz: number } | undefined;
+    if (k) o.position.set(k.px + k.ax * (k.along + by), o.position.y, k.pz + k.az * (k.along + by));
+  });
+}
 
 function largestRoom(f: Floor): Room | undefined {
   return [...f.rooms].filter((r) => r.type !== 'deck').sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0];
