@@ -6,6 +6,7 @@ import { confirmBox } from './dialogs';
 import { icon } from './icons';
 import type { Project } from './model';
 import { esc, toast } from './plan';
+import { livePeers } from './live';
 import { answerInvite, invite, invites, me, removePerson, stopSharing, type Person } from './shares';
 import { store } from './store';
 
@@ -26,8 +27,8 @@ let host: Host;
 export const initSharing = (h: Host) => { host = h; };
 
 const COLORS = ['#2f6f9f', '#a3512b', '#4d7a3a', '#7a4b94', '#a33b5b', '#2b7f7a', '#8a6a1f'];
-const color = (email: string) => COLORS[[...email].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
-const face = (p: Pick<Person, 'email'>, title = p.email) => `<i class="face" style="background:${color(p.email)}" title="${esc(title)}">${esc(p.email.slice(0, 2).toUpperCase())}</i>`;
+export const colorOf = (email: string) => COLORS[[...email].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
+const face = (p: Pick<Person, 'email'>, title = p.email) => `<i class="face" style="background:${colorOf(p.email)}" title="${esc(title)}">${esc(p.email.slice(0, 2).toUpperCase())}</i>`;
 
 /** In a line under a case: who else has it. */
 export function sharedLine(c: Case): string {
@@ -38,7 +39,9 @@ export function sharedLine(c: Case): string {
 
 /** The button beside the variants tabs. */
 export function shareButton(c: Case): string {
-  const here = c.share?.people.filter((p) => p.here) ?? [];
+  // the live connection knows best; without it, who asked the server lately
+  const live = c.variants.some((v) => v.id === store.project.id) ? livePeers() : [];
+  const here = (c.share?.people ?? []).flatMap((p) => { const x = live.find((q) => q.email === p.email); return x ? [{ ...p, here: true, open: x.project }] : p.here ? [p] : []; });
   const where = (p: Person) => { const v = c.variants.find((x) => x.id === p.open); return `${p.email} is here now${v && c.variants.length > 1 ? `, in “${variantLabel(v, c)}”` : ''}`; };
   return `<button class="vshare" title="${esc(c.share ? sharedLine(c) : 'Work on this case together with other people')}">${here.slice(0, 4).map((p) => face(p, where(p))).join('')}${icon('people')}<span>${c.share ? 'Shared' : 'Share'}</span></button>`;
 }

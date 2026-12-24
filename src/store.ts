@@ -94,6 +94,15 @@ export class Store {
     return this.project.floors[Math.max(0, i)];
   }
 
+  /** How the open project is drawn: with what others are doing to it right now (live.ts). */
+  display: (p: Project) => Project = (p) => p;
+  /** Run `draw` with the project as it is to be shown. Only for drawing: nothing may be changed in it. */
+  asShown<T>(draw: () => T): T {
+    const own = this.project;
+    this.project = this.display(own);
+    try { return draw(); } finally { this.project = own; }
+  }
+
   on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit(reason: string) { for (const l of this.listeners) l(reason); }
 

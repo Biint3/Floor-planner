@@ -16,6 +16,9 @@
   // Email sign-in and sync (worker/sync.js). The database is created on the first deploy (wrangler
   // 4.45+ provisions a D1 binding without an id); its tables are created on first use.
   "d1_databases": [{ "binding": "SYNC_DB", "database_name": "floor-planner-sync" }],
+  // What people in a shared case see of each other live (worker/room.js). It stores nothing.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "CaseRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaseRoom"] }],
   // The sign-in codes are sent by Resend (resend.com): add the secret RESEND_API_KEY in the dashboard
   // (Worker > Settings > Variables and Secrets, type Secret, so deploys keep it). MAIL_FROM must be on a
   // domain verified in Resend.

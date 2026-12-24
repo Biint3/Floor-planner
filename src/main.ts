@@ -34,6 +34,8 @@ import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, s
 import { store, type Tool, type ViewMode } from './store';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
+import { pointAt, withOthers } from './live';
+import { livePointers } from './live-ui';
 import { refreshShareWindow, takeInvitedHash, tellInvites } from './share-ui';
 import { invites, lookNow } from './shares';
 import { askShared, EMBED, SHARED, tellParent } from './embed';
@@ -288,7 +290,30 @@ function placeItemBar() {
   itemBar.style.left = `${Math.max(8 + itemBar.offsetWidth / 2, Math.min(wrap.width - 8 - itemBar.offsetWidth / 2, x))}px`;
   itemBar.style.top = `${Math.max(8, Math.min(wrap.height - h - 8, y))}px`;
 }
-plan.onRender = placeItemBar;
+const drawPointers = livePointers(plan);
+plan.onRender = () => { placeItemBar(); drawPointers(); };
+store.display = withOthers;
+plan.svg.addEventListener('pointermove', (e) => pointAt(plan.toWorld(e.clientX, e.clientY)));
+for (const t of ['pointerleave', 'pointercancel'] as const) plan.svg.addEventListener(t, () => pointAt(null));
+plan.svg.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') pointAt(null); });
+/** Others moved their pointer, or (`changed`) something in the plan. */
+let liveFrame = 0, liveTimer = 0, planChanged = false;
+function drawLive(changed: boolean) {
+  planChanged ||= changed;
+  if (store.ui.view !== 'plan') {
+    if (planChanged && !liveTimer) liveTimer = window.setTimeout(() => {
+      liveTimer = 0;
+      if (store.ui.view !== 'plan' && holding()) { drawLive(true); return; } // a rebuild would drop what is being dragged
+      planChanged = false;
+      if (store.ui.view !== 'plan') store.asShown(() => three?.rebuild());
+    }, 400);
+    return;
+  }
+  liveFrame ||= requestAnimationFrame(() => {
+    liveFrame = 0;
+    if (planChanged) { planChanged = false; plan.render(); } else drawPointers();
+  });
+}
 itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
   b.onclick = () => {
     const sel = store.ui.selection;
@@ -1604,7 +1629,7 @@ function syncAll(reason: string) {
     const t = getThree();
     t.setActive(true);
     clearTimeout(threeTimer);
-    const rebuild = () => t.rebuild();
+    const rebuild = () => store.asShown(() => t.rebuild());
     if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150);
     else if (reason === 'select' && built3d === ui.view) t.updateSelection();
     else { rebuild(); built3d = ui.view; }
@@ -1670,7 +1695,7 @@ void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
 const sync = SHARED ? null : EMBED
   ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
-  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); }, { hold: holding, shares: sharesChanged });
+  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); }, { hold: holding, shares: sharesChanged, draw: drawLive });
 // the open project was deleted in another tab or on another device: say so, once
 let told = '';
 function tellDeleted() {

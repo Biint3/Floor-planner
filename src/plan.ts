@@ -74,6 +74,8 @@ export class PlanView {
   private gUnderlay: SVGGElement;
   private gMain: SVGGElement;
   private gOverlay: SVGGElement;
+  /** What the others have selected (live-ui.ts). */
+  readonly gPeers: SVGGElement;
   private underlayImg: SVGImageElement | null = null;
   s = 60; tx = 0; ty = 0;
   private drag: Drag | null = null;
@@ -109,7 +111,9 @@ export class PlanView {
     this.gUnderlay = document.createElementNS(SVGNS, 'g');
     this.gMain = document.createElementNS(SVGNS, 'g');
     this.gOverlay = document.createElementNS(SVGNS, 'g');
-    this.gWorld.append(this.gUnderlay, this.gMain, this.gOverlay);
+    this.gPeers = document.createElementNS(SVGNS, 'g');
+    this.gPeers.classList.add('live-sel');
+    this.gWorld.append(this.gUnderlay, this.gMain, this.gPeers, this.gOverlay);
     this.svg.append(this.gWorld);
     el.append(this.svg);
     this.bind();
@@ -168,6 +172,11 @@ export class PlanView {
   }
 
   render() {
+    store.asShown(() => this.draw());
+    this.onRender?.();
+  }
+
+  private draw() {
     const f = store.floor;
     const { s } = this;
     this.gWorld.setAttribute('transform', `matrix(${s} 0 0 ${s} ${this.tx} ${this.ty})`);
@@ -306,7 +315,6 @@ export class PlanView {
       this.shown = key;
       if (photo) void this.unveil(key); else this.el.classList.remove('opening');
     }
-    this.onRender?.();
   }
 
   /** The piece about to be placed, under the pointer. */

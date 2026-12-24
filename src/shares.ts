@@ -76,6 +76,8 @@ interface Host {
   email(): string | null;
   sync(): Promise<void>;
   open(): Project;
+  /** Others' changes are announced over the live connection (live.ts): no need to ask often. */
+  live(): boolean;
   /** Shares, people or invitations changed. */
   changed(): void;
 }
@@ -106,7 +108,7 @@ export function refreshShares(): Promise<void> {
 /** How long until the next look: seconds while someone else is in the open case too. */
 function pause(): number {
   const s = host?.email() ? shareOf(host.open()) : undefined;
-  return !s ? 60000 : s.people.some((p) => p.here) ? 2500 : 8000;
+  return !s ? 60000 : host!.live() ? 10000 : s.people.some((p) => p.here) ? 2500 : 8000;
 }
 function tick() {
   clearTimeout(timer);
