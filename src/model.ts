@@ -195,6 +195,8 @@ export interface Project {
   shopping?: import('./shopping').ShoppingState;
   /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
   caseId?: string;
+  /** The home as it is today, before any plans: always the first variant of its case. */
+  asIs?: boolean;
   /** The variant's label within its case; the name is the case's, the same for all its variants. */
   variant?: string;
   /** When the design was made (ms), to keep a case's variants in order. */

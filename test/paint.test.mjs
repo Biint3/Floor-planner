@@ -93,3 +93,12 @@ test('only real colours are drawn', () => {
   assert.deepEqual(colors(f), {});
   assert.ok(!paintSvg(f).includes('script'));
 });
+
+test('a wall can have a finish instead of a colour', () => {
+  const f = house();
+  paintRoom(f, f.rooms[0], 'metro');
+  assert.equal(paintOf(face(f, 'left', 'living')), 'metro');
+  assert.match(paintSvg(f), /fill="#eeeeec"/);
+  f.rooms[0].paint = 'no-such-finish';
+  assert.doesNotMatch(paintSvg(f), /polygon/);
+});

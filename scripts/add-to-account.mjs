@@ -4,6 +4,10 @@
 //   node scripts/add-to-account.mjs project.json [more.json] [--base https://floor-planner.example.workers.dev]
 //   node scripts/add-to-account.mjs studio.json --variant-of <case> --variant "Studio" [--base …]
 //
+//   node scripts/add-to-account.mjs today.json --variant-of <case> --as-is [--base …]
+//
+// --as-is is for the home as it is today ("Current state", unless --variant says otherwise): it goes first in its case,
+// and does not count as the case's latest edit, so the Apartment analyzer keeps showing the plan it showed.
 // --variant-of puts the project in an existing case (src/cases.ts) as one of its variants: <case> is the id of one
 // of the case's projects, or the case's name. Without it a project is a case of its own, unless its name is the
 // address of a flat that is there already.
@@ -14,12 +18,12 @@
 import { readFile } from 'node:fs/promises';
 
 const args = process.argv.slice(2);
-const at = args.indexOf('--base');
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
-const base = (at >= 0 ? args.splice(at, 2)[1] : process.env.FLOOR_PLANNER_URL || '').replace(/\/$/, '');
-const variantOf = option('--variant-of'), variant = option('--variant');
-if (!base || !args.length || (variant && args.length > 1) || args.some((a) => a.startsWith('--'))) {
-  console.error('usage: node scripts/add-to-account.mjs project.json [...] [--variant-of <case id or name>] [--variant <label>] --base https://<floor planner address>  (or set FLOOR_PLANNER_URL)');
+const base = (option('--base') || process.env.FLOOR_PLANNER_URL || '').replace(/\/$/, '');
+const flag = args.indexOf('--as-is'), asIs = flag >= 0 && !!args.splice(flag, 1);
+const variantOf = option('--variant-of'), variant = option('--variant') || (asIs ? 'Current state' : undefined);
+if (!base || !args.length || (variant && args.length > 1) || (asIs && !variantOf) || args.some((a) => a.startsWith('--'))) {
+  console.error('usage: node scripts/add-to-account.mjs project.json [...] [--variant-of <case id or name>] [--variant <label>] [--as-is] --base https://<floor planner address>  (or set FLOOR_PLANNER_URL)');
   process.exit(2);
 }
 const headers = process.env.SYNC_TOKEN ? { authorization: `Bearer ${process.env.SYNC_TOKEN}` } : {};
@@ -54,7 +58,8 @@ for (const file of args) {
   const p = JSON.parse(await readFile(file, 'utf8'));
   if (!p || !Array.isArray(p.floors)) throw new Error(`${file} is not a floor planner project`);
   if (!p.id) p.id = 'proj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  p.updated = Date.now();
+  p.updated = asIs ? into.updated - 1 : Date.now();
+  if (asIs) p.asIs = true;
   const k = `project:${p.id}`;
   const cur = list.docs.find((d) => d.k === k);
   const old = cur && !cur.del ? await read(k) : null;
@@ -63,7 +68,7 @@ for (const file of args) {
     if (p.id !== (into.caseId || into.id)) p.caseId = into.caseId || into.id;
   } else if (old?.caseId && !p.caseId) { p.name = old.name; p.caseId = old.caseId; }
   p.variant = variant || p.variant || old?.variant;
-  p.created ??= old?.created ?? Date.now();
+  p.created ??= old?.created ?? (asIs ? into.created : Date.now());
   const q = `sync/doc?k=${encodeURIComponent(k)}` + (cur ? `&base=${cur.u}` : '&new=1');
   await call(q, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(p) });
   console.log(`${cur && !cur.del ? 'Replaced' : 'Added'} "${p.name}"${p.variant ? `, variant "${p.variant}"` : ''} (${k}).`);

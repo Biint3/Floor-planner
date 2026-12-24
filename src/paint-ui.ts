@@ -3,7 +3,8 @@
 
 import { esc, toast } from './plan';
 import type { Room, Wall } from './model';
-import { facesOf, ownPaints, paintFace, paintName, paintOf, paintRoom, PAINTS, roomFaces, UNPAINTED, wholeFace, type Face } from './paint';
+import { facesOf, finishOf, FINISHES, ownPaints, paintFace, paintName, paintOf, paintRoom, PAINTS, plainColor, roomFaces, UNPAINTED, wholeFace, type Face } from './paint';
+import { PBR } from './pbr';
 import { isOutdoor } from './railings';
 import { store } from './store';
 import { toolOptions } from './tooloptions';
@@ -11,9 +12,10 @@ import { toolOptions } from './tooloptions';
 /** The colours to pick from, with `now` marked (undefined: none, or several). */
 export function paintPicker(now: string | null | undefined): string {
   const own = ownPaints(store.project.floors);
-  if (now && !own.includes(now) && !PAINTS.some((p) => p.color === now)) own.push(now);
+  if (now && !finishOf(now) && !own.includes(now) && !PAINTS.some((p) => p.color === now)) own.push(now);
   const sw = (c: string | null, label: string) => `<button class="paint-sw${c === now ? ' on' : ''}${c ? '' : ' bare'}" data-paint="${c ?? ''}" style="--p:${c ?? UNPAINTED}" title="${label}" aria-label="${label}" aria-pressed="${c === now}"></button>`;
-  return `<div class="paints">${sw(null, paintName(null))}${PAINTS.map((p) => sw(p.color, p.label)).join('')}${own.map((c) => sw(c, `Own colour ${c}`)).join('')}<label class="paint-own" title="Pick any colour"><input type="color" value="${now ?? '#aab59c'}" aria-label="Pick any colour"><span aria-hidden="true">+</span></label></div>`;
+  return `<div class="paints">${sw(null, paintName(null))}${PAINTS.map((p) => sw(p.color, p.label)).join('')}${own.map((c) => sw(c, `Own colour ${c}`)).join('')}<label class="paint-own" title="Pick any colour"><input type="color" value="${now ? plainColor(now) : '#aab59c'}" aria-label="Pick any colour"><span aria-hidden="true">+</span></label></div>
+    <div class="paints finishes">${FINISHES.map((x) => `<button class="paint-sw${x.id === now ? ' on' : ''}" data-paint="${x.id}" style="--p:${x.color} url(${import.meta.env.BASE_URL}tex/${x.tex}_c.webp) 0 0 / ${Math.round((PBR[x.tex].size / x.sample) * 34)}px" title="${x.label} · ${x.da}" aria-label="${x.label}" aria-pressed="${x.id === now}"></button>`).join('')}</div>`;
 }
 
 export function bindPaints(root: HTMLElement, pick: (color: string | null) => void) {
@@ -58,7 +60,7 @@ export function wallPaintBox(w: Wall): string {
   const label = (i: number) => (names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : `${names[i]} ${names.slice(0, i + 1).filter((n) => n === names[i]).length}`);
   const face = faces[shown.face], now = paintOf(face);
   return `<div class="field paint-box"><span>Paint · <b>${paintName(now)}</b></span>
-    ${faces.length > 1 ? `<div class="seg paint-side" role="group" aria-label="Side of the wall">${faces.map((x, i) => `<button data-face="${i}" class="${i === shown.face ? 'on' : ''}" aria-pressed="${i === shown.face}"><i style="background:${paintOf(x) ?? UNPAINTED}"></i>${esc(label(i))}</button>`).join('')}</div>` : ''}
+    ${faces.length > 1 ? `<div class="seg paint-side" role="group" aria-label="Side of the wall">${faces.map((x, i) => `<button data-face="${i}" class="${i === shown.face ? 'on' : ''}" aria-pressed="${i === shown.face}"><i style="background:${plainColor(paintOf(x))}"></i>${esc(label(i))}</button>`).join('')}</div>` : ''}
     ${paintPicker(now)}
     ${face.room && !isOutdoor(face.room) ? `<div class="btn-row"><button class="btn small paint-all">Paint all of ${esc(face.room.name)} like this</button></div>` : ''}</div>`;
 }

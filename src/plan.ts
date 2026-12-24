@@ -34,7 +34,7 @@ import { newWall, pickedOpening, toolOptions, wallThickness } from './tooloption
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { railSvg } from './railings';
-import { faceBand, faceNear, paintSvg, UNPAINTED } from './paint';
+import { faceBand, faceNear, paintSvg, plainColor } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
 
 /** Finishes that cover the upholstery, not the wood or cabinet of a drawn symbol. */
@@ -658,7 +658,7 @@ export class PlanView {
     }
     if (tool === 'paint' && cur) {
       // what a click would paint, in its colour
-      const at = this.paintAt(cur), fill = toolOptions.paint ?? UNPAINTED;
+      const at = this.paintAt(cur), fill = plainColor(toolOptions.paint);
       s += `<g class="paint-aim">${paintTargets(at.face, at.room).map((x) => faceBand(store.floor, x, `fill="${fill}" stroke-width="${px(1.5)}"`, px(3))).join('')}</g>`;
     }
     if (tool === 'furniture' && cur) {
