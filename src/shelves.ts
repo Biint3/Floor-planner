@@ -49,8 +49,9 @@ export const SHELVES: Shelf[] = [
   ] },
   { id: 'bath', label: 'Bath', icon: '🛁', groups: [
     ['Bathroom', ['toilet', 'vanity', 'shower', 'bathtub']],
+    ['Sauna', ['sauna-bench-corner', 'sauna-bench', 'sauna-bench-low', 'sauna-heater', 'sauna-pillar', 'sauna-stove', 'sauna-bucket', 'sauna-headrest', 'sauna-light', 'sauna-gauge', 'sauna-timer', 'towels']],
     ['Laundry', ['washer', 'dryer']],
-    ['Towels & soap', ['towels', 'soap', 'storage-basket']],
+    ['Towels & soap', ['soap', 'storage-basket']],
   ] },
   { id: 'utility', label: 'Entry & laundry', icon: '🧺', groups: [
     ['Entry', ['coat-hooks', 'shoe-rack', 'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'pram']],
@@ -107,6 +108,8 @@ const SYNONYMS: Record<string, string> = {
   'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator', 'unit-fridge': 'refrigerator mini fridge undercounter',
   'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
+  'sauna-bench': 'seat tier steam aspen', 'sauna-bench-corner': 'seat tier steam l-shaped aspen', 'sauna-bench-low': 'stool step seat', 'sauna-heater': 'oven stove stones electric kiuas saunaovn', 'sauna-pillar': 'oven stove stones electric tower kiuas saunaovn', 'sauna-stove': 'oven heater stones fire kiuas saunaovn',
+  'sauna-bucket': 'pail water løyly', 'sauna-headrest': 'pillow neck', 'sauna-light': 'light wall lamp', 'sauna-gauge': 'hygrometer temperature humidity', 'sauna-timer': 'hourglass clock',
   'coat-hooks': 'coat rack hanger',
   'cube-shelf': 'bookcase kallax shelving room divider rumdeler', 'shelf-system': 'bookcase string ladder shelving wall unit reolsystem', 'floating-shelf': 'wall shelf væghylde lack', 'picture-ledge': 'photo shelf', 'console-table': 'hallway table entry sidebord',
   'coffee-oval': 'fluted drum ellipse sofabord', 'lounge-chair': 'armchair easy chair leather lænestol hvilestol',

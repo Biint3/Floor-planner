@@ -40,6 +40,8 @@ const FRAME = [OAK, L('Black', 'paint', '#26272a'), L('White', 'paint', '#f4f3f0
 const POTS = [L('Sand clay', 'clay', '#cfc2ad'), L('Terracotta', 'clay', '#b5694a'), L('White glaze', 'ceramic', '#f3f1ec'), L('Concrete', 'concrete', '#b5b3ae'), L('Basket', 'wicker', '#b48a52'), L('Black', 'clay', '#2b2b2d')];
 const VASES = [L('Sand clay', 'clay', '#d8cbb6'), L('White glaze', 'ceramic', '#f3f1ec'), L('Terracotta', 'clay', '#b5694a'), L('Sage glaze', 'ceramic', '#8f9c86'), L('Black', 'clay', '#2b2b2d')];
 
+const SAUNA_WOOD = [L('Aspen', 'light', '#d9bd95'), L('Heat-treated aspen', 'walnut', '#6e4a33'), L('Alder', 'oak', '#c69a66'), L('Cedar', 'teak', '#8a4f2b'), L('Black', 'black-oak', '#2f2c29')];
+
 /** The first one is how the piece looks when nothing is picked. */
 const LOOKS: Record<string, Look[]> = {
   bowl: [L('Sand', 'clay', '#c9bda8'), ...VASES.slice(1, 5), BRASS], candle: [], mug: [L('Cream', 'ceramic', '#e9e4da'), L('Sage', 'ceramic', '#8f9c86'), L('Terracotta', 'ceramic', '#b5694a'), L('Blue', 'ceramic', '#5c7288'), L('Black', 'ceramic', '#2b2b2d')],
@@ -77,6 +79,8 @@ const LOOKS: Record<string, Look[]> = {
   fridge: [STEEL, GLOSS_WHITE, GLOSS_BLACK, L('Cream enamel', 'gloss', '#eadfc3')], stove: [GLOSS_WHITE, STEEL, GLOSS_BLACK], dishwasher: [STEEL, GLOSS_WHITE, GLOSS_BLACK],
   washer: [GLOSS_WHITE, L('Graphite', 'gloss', '#5a5d61')], dryer: [GLOSS_WHITE, L('Graphite', 'gloss', '#5a5d61')],
   toilet: [L('White porcelain', 'ceramic', '#f8f8f6'), L('Matt black', 'paint', '#2a2a2b')], bathtub: [L('White enamel', 'ceramic', '#f8f8f6'), L('Matt black', 'paint', '#2a2a2b'), L('Sand', 'paint', '#cfc3b0')],
+  ...Object.fromEntries(['sauna-bench', 'sauna-bench-corner', 'sauna-bench-low', 'sauna-heater', 'sauna-pillar', 'sauna-bucket', 'sauna-headrest', 'sauna-light', 'sauna-gauge', 'sauna-timer'].map((k) => [k, SAUNA_WOOD])),
+  'sauna-stove': [L('Cast iron', 'iron', '#26272a'), L('Grey soapstone', 'stone', '#8b8c89')],
   shower: [BLACK_METAL, CHROME, BRASS],
   pendant: [L('Opal glass', 'opal', '#f4f1ea'), BRASS, L('Black', 'black-metal', '#2a2b2e'), L('Sage enamel', 'gloss', '#8f9c86')], 'floor-lamp': SHADE,
   radiator: [L('White', 'paint', '#f6f5f2'), L('Anthracite', 'paint', '#3c3f43'), L('Sand', 'paint', '#cdbfa9')], 'wood-stove': [L('Cast iron', 'iron', '#26272a'), L('Grey soapstone', 'stone', '#8b8c89'), L('White', 'gloss', '#efede8')],

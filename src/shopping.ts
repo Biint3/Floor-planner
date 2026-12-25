@@ -59,7 +59,7 @@ export interface Line {
 }
 
 /** What a home usually comes with. */
-const HOME = new Set(['toilet', 'vanity', 'shower', 'bathtub', 'radiator', 'wood-stove', 'kitchen-run', 'kitchen-tall', 'island', 'fridge', 'stove', 'dishwasher', 'utility-counter']);
+const HOME = new Set(['toilet', 'vanity', 'shower', 'bathtub', 'radiator', 'wood-stove', 'sauna-heater', 'sauna-pillar', 'sauna-stove', 'kitchen-run', 'kitchen-tall', 'island', 'fridge', 'stove', 'dishwasher', 'utility-counter']);
 const partOfHome = (f: Furniture) => !!f.fixed || HOME.has(f.kind) || isUnit(f.kind);
 /** Never on the list: bikes and cars are not furniture, and columns and stairs are the building;
  *  what a table was only shown with (`style`, see unpack.ts) nobody asked for. */

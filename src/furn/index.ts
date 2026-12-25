@@ -19,6 +19,7 @@ import * as lights from './lights';
 import * as living from './living';
 import { OBJECT_BUILD, styled } from './objects';
 import { elevation, type Piece } from './piece';
+import * as sauna from './sauna';
 import * as shelving from './shelving';
 import * as structure from './structure';
 import * as utility from './utility';
@@ -33,6 +34,8 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
   'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
+  'sauna-bench': sauna.bench, 'sauna-bench-corner': sauna.cornerBench, 'sauna-bench-low': sauna.lowBench, 'sauna-heater': sauna.heater, 'sauna-pillar': sauna.pillarHeater, 'sauna-stove': sauna.saunaStove,
+  'sauna-bucket': sauna.bucket, 'sauna-headrest': sauna.headrest, 'sauna-light': sauna.saunaLight, 'sauna-gauge': sauna.gauge, 'sauna-timer': sauna.sandTimer,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
   'coffee-oval': living.coffeeOval, 'lounge-chair': living.loungeChair,
   'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,

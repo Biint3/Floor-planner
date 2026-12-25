@@ -6,6 +6,7 @@
 // the ceiling, whatever its height.
 
 import type { FurnitureDef } from './furniture';
+import { hasSaunaBack } from './sauna';
 
 const living = (d: Omit<FurnitureDef, 'cat'>): FurnitureDef => ({ ...d, cat: 'Living' });
 const light = (d: Omit<FurnitureDef, 'cat'>): FurnitureDef => ({ ...d, cat: 'Lighting' });
@@ -69,7 +70,7 @@ const BY_KIND = new Map(HOMEWARE.map((u) => [u.kind, u]));
 export const isHomeware = (kind: string) => BY_KIND.has(kind);
 /** Pieces whose height is set like their width: made to measure, or sold in many sizes. */
 const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', 'curtains', 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
-export const hasOwnHeight = (kind: string) => OWN_HEIGHT.has(kind);
+export const hasOwnHeight = (kind: string) => OWN_HEIGHT.has(kind) || hasSaunaBack(kind);
 /** These reach up to the ceiling until a height is set. */
 export const toCeiling = (kind: string) => kind === 'slat-panel' || kind === 'curtains';
 /** Pictures to choose between (drawn in furn/wallpieces.ts). */

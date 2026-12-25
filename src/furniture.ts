@@ -6,6 +6,7 @@ import { homeSymbol, HOMEWARE, isHomeware } from './homeware';
 import { isObject, objectSymbol, OBJECTS } from './objects';
 import type { BikeMount, Furniture } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
+import { isSauna, SAUNA, saunaSymbol } from './sauna';
 import { SHOP_ITEMS, shopItem } from './shops';
 import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
@@ -88,6 +89,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'vanity', label: 'Vanity', da: 'Håndvask', w: 0.8, d: 0.5, h: 0.85, cat: 'Bath' },
   { kind: 'shower', label: 'Shower', da: 'Bruseniche', w: 0.9, d: 0.9, h: 2.0, cat: 'Bath' },
   { kind: 'bathtub', label: 'Bathtub', da: 'Badekar', w: 1.7, d: 0.75, h: 0.55, cat: 'Bath' },
+  ...SAUNA,
   { kind: 'washer', label: 'Washer', da: 'Vaskemaskine', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
   { kind: 'dryer', label: 'Dryer', da: 'Tørretumbler', w: 0.6, d: 0.6, h: 0.85, cat: 'Entry & utility' },
   { kind: 'utility-counter', label: 'Utility counter', da: 'Bryggerbord', w: 1.2, d: 0.6, h: 0.9, cat: 'Entry & utility' },
@@ -121,7 +123,7 @@ const KIND_COLOR: Record<string, string> = {
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', 'sofa-corner': '#b9b7b2', 'sofa-chaise-left': '#b9b7b2', 'sofa-chaise-right': '#b9b7b2', armchair: '#e8e2d8', 'lounge-chair': '#7b4a3a', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
-  'balcony-bbq': '#2c2d30', 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',
+  'balcony-bbq': '#2c2d30', ...Object.fromEntries(SAUNA.map((s) => [s.kind, s.kind === 'sauna-stove' ? '#26272a' : '#d9bd95'])), 'unit-hood': '#c3c7ca', 'unit-microwave': '#c3c7ca', 'unit-hob': '#2c2e32', 'column-steel': '#2a2b2e',
 };
 const CAT_COLOR: Record<FurnitureCat, string> = {
   Living: '#e7dccd', Lighting: '#f1e7d5', Decor: '#d9cdb8', Dining: '#c89a64', Kitchen: '#f1efea', 'Kitchen units': '#f1efea', Bedroom: '#e9e0d1', Bath: '#ffffff',
@@ -211,6 +213,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
   if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
   if (isHomeware(kind)) return homeSymbol(kind, w, d);
+  if (isSauna(kind)) return saunaSymbol(kind, w, d);
   if (isObject(kind)) return objectSymbol(kind, w, d);
   if (isMyItem(kind)) {
     const like = myItem(kind)?.like;

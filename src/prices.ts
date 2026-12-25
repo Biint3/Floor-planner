@@ -23,6 +23,8 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   'bed-double': [4500, 13000, 'w'], 'bed-single': [2000, 6000, 'w'], 'bunk-bed': [2000, 5500], 'bed-wall': [15000, 40000, 'w'], nightstand: [250, 1000],
   wardrobe: [1500, 5000, 'w'], 'wardrobe-corner': [3500, 9000, 'w'], 'wardrobe-angled': [2500, 6000], dresser: [900, 3000, 'w'], desk: [800, 2500, 'w'], 'office-chair': [600, 2500],
   toilet: [1500, 4500], vanity: [1800, 5500, 'w'], shower: [2500, 8000], bathtub: [3000, 9000],
+  'sauna-bench': [3000, 9000, 'w'], 'sauna-bench-corner': [6000, 18000, 'w'], 'sauna-bench-low': [600, 2000, 'w'], 'sauna-heater': [2500, 8000], 'sauna-pillar': [5000, 13000], 'sauna-stove': [5000, 14000],
+  'sauna-bucket': [200, 900], 'sauna-headrest': [150, 500], 'sauna-light': [150, 700], 'sauna-gauge': [150, 600], 'sauna-timer': [80, 300],
   washer: [3000, 6500], dryer: [3500, 7000], 'utility-counter': [4000, 9000, 'w'], 'drying-rack': [50, 300], 'shoe-rack': [200, 900, 'w'], 'coat-hooks': [100, 500], pram: [3000, 9000],
   'bike-rack-floor': [500, 1500], 'bike-stand': [100, 300], 'bike-hook-wall': [50, 200], 'bike-rail-wall': [300, 900], 'bike-bracket-wall': [200, 700], 'bike-hoist': [200, 700], 'repair-stand': [600, 2000],
   pegboard: [300, 900, 'w'], 'helmet-rail': [150, 500], 'wall-shelf': [100, 500, 'w'], 'charging-station': [500, 1500], 'floor-pump': [200, 600], 'gear-locker': [1000, 3000, 'w'], 'bike-shelter': [5000, 15000],
