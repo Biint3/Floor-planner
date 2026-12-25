@@ -275,6 +275,25 @@ def slats():
     save('slats', c, blur(h, 1.2), 0.62 * h + 0.98 * (1 - h), 6)
 
 
+def panelling(key, wood, base, seed, contrast=0.7, vary=0.05, warm=0.05, rough=0.6):
+    """Tongue-and-groove boards lying along U, 16 of 10 cm to the tile: rounded edges with a dark groove between them.
+    A board is as long as the wall, so its grain closes on itself and shows no joint."""
+    rng = np.random.default_rng(seed)
+    size, W = 1.6, N // 16
+    x = np.arange(W) + 0.5
+    edge = np.minimum(x, W - x) * size / N                  # to the middle of the groove (m)
+    face = np.clip((edge - 0.0018) / 0.0055, 0, 1)          # 0 in the groove, 1 on the flat of the board
+    round_ = np.sqrt(1 - (1 - face) ** 2)
+    c, h = np.zeros((N, N, 3)), np.zeros((N, N))
+    for i in range(16):
+        col = board(wood, rng, N, W, size / N, rgb(base), contrast, vary, warm, stretch=wood.size / size)
+        c[:, i * W:(i + 1) * W] = col * (0.2 + 0.8 * round_ ** 0.8)[None, :, None]
+        h[:, i * W:(i + 1) * W] = round_[None]
+    c, h = c.transpose(1, 0, 2), h.T
+    g = c.mean(-1)
+    save(key, c, blur(h, 0.7) * 1.6 + (g - blur(g, 4)) * 0.35, rough + (1 - h) * 0.25)
+
+
 OAK, WALNUT, FINE = ('veneer-oak', 1.83), ('veneer-walnut', 1.8), ('veneer-white-oak', 0.9)
 ALL = {
     # boards 12 cm wide, long, with knots
@@ -299,6 +318,8 @@ ALL = {
     'wall-grey': lambda: tiles('wall-grey', 3, 6, '#bdb7ae', '#a29d95', 39, gap=3, bond=0.5, vary=0.015, mottle=0.03, scale=(2, 120), rough=0.5),
     'wall-slate': lambda: tiles('wall-slate', 3, 3, '#5a5650', '#3c3a37', 45, gap=3, vary=0.06, mottle=0.11, scale=(2, 200), rough=0.5),
     'limewash': limewash, 'wallpaper': wallpaper, 'slats': slats,
+    'panel': lambda: panelling('panel', Wood(*OAK), '#dcc8a8', 61, warm=0.025),
+    'panel-dark': lambda: panelling('panel-dark', Wood(*WALNUT), '#80563b', 67, contrast=0.9, vary=0.06, warm=0.025),
 }
 for name in sys.argv[1:] or ALL:
     ALL[name]()

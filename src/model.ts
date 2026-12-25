@@ -64,6 +64,8 @@ export interface Room {
   floor?: import('./floors').FloorKind;
   /** Colour of its walls; unset: white. */
   paint?: string;
+  /** Colour or boards on its ceiling (see paint.ts); unset: white. */
+  ceiling?: string;
   /** Area as printed in the source brochure, for comparison. */
   listedArea?: number;
   /** What the user asked the interior designer to include (true) or leave out (false). */
