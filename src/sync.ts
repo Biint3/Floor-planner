@@ -9,6 +9,7 @@ import { store } from './store';
 import { isMyItem, loadMyItems, myItem, showForeignItems } from './myitems';
 import { myBike, reloadMyBikes, showForeignBikes } from './bikes';
 import { clean } from './clean';
+import { messageCame, typingCame } from './chat';
 import { agreedNow, connectLive, liveOn, startLive } from './live';
 import { mergePlans, samePlan, thin } from './merge';
 import { forgetShares, lookNow, refreshShares, shareOf, startShares } from './shares';
@@ -203,7 +204,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
     addEventListener('focus', () => void refreshShares());
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     startLive({
-      email: () => sync.state.email, agreed: agreedOn, draw: live.draw, people: live.shares,
+      email: () => sync.state.email, agreed: agreedOn, draw: live.draw, people: live.shares, chat: messageCame, typing: typingCame,
       // a sync under way may have looked before the change was there, and one while something is held skips the plans
       async fetch() {
         for (const until = Date.now() + 60000; Date.now() < until;) {

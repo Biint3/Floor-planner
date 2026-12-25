@@ -50,6 +50,7 @@ import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers } from './live';
 import { livePointers } from './live-ui';
+import { chatLook, startChat } from './chat-ui';
 import { refreshShareWindow, tellInvites } from './share-ui';
 import { initJoin, takeInvitedHash } from './join-ui';
 import { invites, lookNow } from './shares';
@@ -1851,9 +1852,10 @@ const holding = () => {
   return Date.now() - touched < (typed ? 60000 : 8000);
 };
 function sharesChanged() {
-  renderVariants(); refreshCases(); refreshShareWindow(); tellInvites();
+  renderVariants(); refreshCases(); refreshShareWindow(); tellInvites(); chatLook();
   $('.projects-btn').classList.toggle('news', invites().length > 0);
 }
+if (!EMBED && !SHARED) startChat($('.canvas-wrap'), renderVariants);
 
 initShopping({ thumb: (f) => thumb(f.kind, f.w, f.d, undefined, f.color, { mat: f.mat, finish: f.finish, accent: f.accent }), fillThumbs, caseTitle });
 initCases({

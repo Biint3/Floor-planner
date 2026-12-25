@@ -1,6 +1,6 @@
 // The live side of a shared case (share.js): one room per share, a Durable Object that passes on what each person in it
-// is doing (pointer, selection, the changes not saved yet) to the others. It stores nothing: plans are saved through
-// /api/sync as always, and without the room the app still shows others' changes a little later.
+// is doing (pointer, selection, the changes not saved yet) to the others, and says when there is a new chat message. It
+// stores nothing: plans are saved through /api/sync as always, messages by share.js, and without the room the app still shows others' changes a little later.
 //
 // share.js lets only people of the case in and says who they are, so nobody can pass for someone else.
 
@@ -26,6 +26,7 @@ export class CaseRoom {
       for (const ws of email ? this.ctx.getWebSockets(email) : this.ctx.getWebSockets()) ws.close(4001, 'Not shared any more');
       return new Response('ok');
     }
+    if (url.pathname === '/chat') { this.tell(null, { t: 'chat' }); return new Response('ok'); }
     const here = this.others(null);
     if (here.length >= MAX_PEOPLE) return new Response('Full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());

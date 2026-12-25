@@ -3,6 +3,7 @@
 
 import { caseOf, casesOf, variantLabel, type Case } from './cases';
 import { confirmBox } from './dialogs';
+import { unreadIn } from './chat';
 import { icon } from './icons';
 import { joinAfterSignIn, joining } from './join-ui';
 import type { Project } from './model';
@@ -29,7 +30,7 @@ export const initSharing = (h: Host) => { host = h; };
 
 const COLORS = ['#2f6f9f', '#a3512b', '#4d7a3a', '#7a4b94', '#a33b5b', '#2b7f7a', '#8a6a1f'];
 export const colorOf = (email: string) => COLORS[[...email].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
-const face = (p: Pick<Person, 'email'>, title = p.email) => `<i class="face" style="background:${colorOf(p.email)}" title="${esc(title)}">${esc(p.email.slice(0, 2).toUpperCase())}</i>`;
+export const face = (p: Pick<Person, 'email'>, title = p.email) => `<i class="face" style="background:${colorOf(p.email)}" title="${esc(title)}">${esc(p.email.slice(0, 2).toUpperCase())}</i>`;
 
 /** In a line under a case: who else has it. */
 export function sharedLine(c: Case): string {
@@ -46,6 +47,17 @@ export function shareButton(c: Case): string {
   const where = (p: Person) => { const v = c.variants.find((x) => x.id === p.open); return `${p.email} is here now${v && c.variants.length > 1 ? `, in “${variantLabel(v, c)}”` : ''}`; };
   return `<button class="vshare" title="${esc(c.share ? sharedLine(c) : 'Work on this case together with other people')}">${here.slice(0, 4).map((p) => face(p, where(p))).join('')}${icon('people')}<span>${c.share ? 'Shared' : 'Share'}</span></button>`;
 }
+
+/** How many messages are waiting, as a red number. */
+const count = (n: number) => (n ? `<i class="chat-count">${n > 99 ? '99+' : n}</i>` : '');
+/** Beside it, in a shared case: the chat of the people in it (chat-ui.ts). */
+export function chatButton(c: Case): string {
+  if (!c.share) return '';
+  const n = unreadIn(c.share);
+  return `<button class="vchat" title="Write with the others in this case" aria-label="Chat${n ? `, ${n} not read` : ''}">${icon('chat')}<span>Chat</span>${count(n)}</button>`;
+}
+/** In the list of cases. */
+export const chatCount = (c: Case) => { const n = c.share ? unreadIn(c.share) : 0; return n ? `<span class="case-chat">${icon('chat')}${n > 99 ? '99+' : n} new message${n === 1 ? '' : 's'}</span>` : ''; };
 
 let win: { render(): void } | null = null;
 export const refreshShareWindow = () => win?.render();
@@ -106,7 +118,7 @@ export function openShare(of: Case) {
     });
     $('.share-note').textContent = !acc.configured ? 'Sharing needs the app’s sync, which can’t be reached right now.'
       : !acc.email ? 'To share a case, sign in with your email first. The people you invite sign in with theirs, and the case is then in both accounts.'
-        : `Everyone here can change the case and all its variants, and sees the others’ changes within seconds.${may ? ' Your other cases stay private.' : ''}`;
+        : `Everyone here can change the case and all its variants, and sees the others’ changes within seconds. “Chat” beside the Share button is for all of you: who joins later can read it from the start.${may ? ' Your other cases stay private.' : ''}`;
     const row = $('.btn-row');
     row.replaceChildren();
     if (acc.configured && !acc.email) row.append(button('Sign in', 'primary', () => { close(); host.signIn(); }));

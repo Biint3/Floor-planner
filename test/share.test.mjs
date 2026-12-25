@@ -128,6 +128,40 @@ test('who is here: only for the others in the case', async () => {
   assert.deepEqual(p.map((x) => [x.email, x.state, x.here, x.open]), [['anna@example.com', 'owner', false, undefined], ['bo@example.com', 'in', true, 'a']]);
 });
 
+test('chat: only people in the case read and write it, and what is not read is counted', async () => {
+  const say = (who, text, key) => who.post('share/chat', { id: share, text, key });
+  const chat = async (who, q = '') => (await who.call(`share/chat?id=${share}${q}`)).j;
+  const unread = async (who) => (await who.shares()).shares.find((s) => s.id === share).chat.unread;
+  const first = (await say(anna, ' Shall we move the sofa? <3 ', 'k1')).j.message;
+  assert.equal(first.text, 'Shall we move the sofa? <3');
+  assert.equal(first.email, 'anna@example.com');
+  assert.equal((await say(anna, 'Shall we move the sofa? <3', 'k1')).j.message.n, first.n); // sent again: still one
+  assert.deepEqual((await chat(bo)).messages, [first]);
+  assert.deepEqual([await unread(anna), await unread(bo)], [0, 1]);
+  assert.equal((await bo.post('share/read', { id: share, n: 1e9 })).status, 200);
+  assert.equal(await unread(bo), 0);
+  const second = (await say(anna, 'Or the table?')).j.message;
+  assert.equal(await unread(bo), 1);
+  assert.deepEqual((await chat(bo, `&after=${first.n}`)).messages, [second]);
+  assert.deepEqual((await chat(bo, `&before=${second.n}`)).messages, [first]);
+
+  assert.equal((await say(eve, 'hi')).status, 404);
+  assert.equal((await eve.call(`share/chat?id=${share}`)).status, 404);
+  assert.equal((await eve.post('share/read', { id: share, n: 1 })).status, 404);
+  assert.equal((await raw(`share/chat?id=${share}`)).status, 401);
+  await anna.post('share', { caseId: 'a', name: 'Cabin', docs: ['a'], email: 'eve@example.com' });
+  assert.equal((await eve.call(`share/chat?id=${share}`)).status, 404); // invited, not joined
+  await anna.post('share/remove', { id: share, email: 'eve@example.com' });
+
+  assert.equal((await say(bo, '   ')).status, 400);
+  assert.equal((await say(bo, 'x'.repeat(4001))).status, 413);
+  for (let i = 0; i < 60; i++) await say(bo, `no. ${i}`);
+  const page = await chat(anna);
+  assert.deepEqual([page.messages.length, page.more, page.messages.at(-1).text], [50, true, 'no. 59']);
+  const next = await chat(anna, `&after=${second.n}`);
+  assert.deepEqual([next.messages[0].text, next.messages.at(-1).text, next.more], ['no. 0', 'no. 49', true]);
+});
+
 test('taken out: the case goes from the account, and coming back brings it again', async () => {
   const before = (await bo.list()).a.u;
   await anna.post('share/remove', { id: share, email: 'bo@example.com' });
@@ -146,8 +180,10 @@ test('taken out: the case goes from the account, and coming back brings it again
   assert.equal((await bo.get(own)).j.name, 'Late change (my copy)');
 });
 
-test('stop sharing: the owner keeps everything', async () => {
+test('stop sharing: the owner keeps everything, and the chat is gone', async () => {
   await anna.post('share/stop', { id: share });
+  assert.equal((await anna.call(`share/chat?id=${share}`)).status, 404);
+  assert.equal((await env.SYNC_DB.prepare('SELECT COUNT(*) AS n FROM share_chat WHERE share = ?').bind(share).first()).n, 0);
   assert.equal(await anna.live(), 'a,a2,b1,bo1,secret');
   assert.deepEqual((await bo.live()).split(',').filter((k) => ['a', 'b1', 'bo1'].includes(k)), []);
   assert.deepEqual((await bo.shares()).shares, []);

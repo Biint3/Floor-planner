@@ -23,7 +23,7 @@ export interface Peer {
   patch: Patch;
   settling: Patch[];
 }
-type Said = { k: 'at'; p: string; f: string; at: Pt | null; sel: Selection } | { k: 'edit'; p: string; saved: boolean; patch: Patch };
+type Said = { k: 'at'; p: string; f: string; at: Pt | null; sel: Selection } | { k: 'edit'; p: string; saved: boolean; patch: Patch } | { k: 'typing' };
 
 interface Host {
   email(): string | null;
@@ -35,6 +35,10 @@ interface Host {
   draw(plan: boolean): void;
   /** Someone came or went. */
   people(): void;
+  /** There is a new chat message. */
+  chat(): void;
+  /** Someone is writing one. */
+  typing(email: string): void;
 }
 let host: Host | null = null;
 let ws: WebSocket | null = null, room = '', tries = 0, retry = 0;
@@ -70,6 +74,8 @@ export function pointAt(q: Pt | null) {
   pointer = q && { x: +q.x.toFixed(3), y: +q.y.toFixed(3) };
   soon();
 }
+/** This person is writing a chat message. */
+export const sayTyping = () => { if (peers.size) say({ k: 'typing' }); };
 /** A plan and the server agree on a new version. */
 export function agreedNow(id: string) {
   if (id !== store.project.id || !peers.size) return;
@@ -107,6 +113,7 @@ function selected(sel: Selection): Selection {
 }
 
 function heard(x: Peer, m: Said) {
+  if (m.k === 'typing') { host!.typing(x.email); return; }
   if (m.k === 'at') {
     const moved = x.project !== m.p;
     if (moved) { x.patch = {}; x.settling = []; }
@@ -136,6 +143,7 @@ function receive(text: string) {
   const add = (p: { id: string; email: string }) => peers.set(p.id, { id: p.id, email: String(p.email), at: null, sel: null, patch: {}, settling: [] });
   if (m.t === 'people') { peers.clear(); m.people.forEach(add); again(); host!.people(); }
   else if (m.t === 'join') { add(m); again(); host!.people(); void refreshShares(); }
+  else if (m.t === 'chat') host!.chat();
   else if (m.t === 'leave') { if (peers.delete(m.id)) { host!.draw(true); host!.people(); } }
   else if (m.t === 'say') { const x = peers.get(m.id); if (x && m.m) heard(x, m.m); }
 }

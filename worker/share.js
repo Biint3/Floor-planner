@@ -9,6 +9,9 @@
 //   POST /api/share/answer  { id, join }          the invited account joins or declines
 //   POST /api/share/remove  { id, email }         the owner takes someone out, or someone leaves
 //   POST /api/share/stop    { id }                the owner stops sharing: only the owner keeps the case
+//   GET  /api/share/chat?id=<share>[&after=<n>|&before=<n>]   messages of the case's chat, oldest first
+//   POST /api/share/chat    { id, text, key }     writes one; `key` makes sending it again harmless
+//   POST /api/share/read    { id, n }             this account has read up to message n
 //
 // An invitation is for one email address: only who signs in with it (a code sent to that address) can join.
 // A new variant (its caseId is the shared case's) joins the case by itself, whoever makes it. A project the owner
@@ -19,6 +22,9 @@ import { allowed, canSend, docRow, fail, foreign, json, normEmail, randomHex, re
 
 const MAX_PEOPLE = 20;
 const MAX_INVITES_PER_HOUR = 20;
+const MAX_TEXT = 4000; // characters in a chat message
+const MAX_MESSAGES_PER_HOUR = 500; // per account
+const PAGE = 50; // messages in one answer
 const HERE = 30 * 1000; // someone is "here" this long after their page last asked
 
 let ready = null;
@@ -32,6 +38,10 @@ function tables(db) {
       // state: owner, in (joined) or invited
       db.prepare('CREATE TABLE IF NOT EXISTS share_people (share TEXT, email TEXT, state TEXT, seen INTEGER, open TEXT, PRIMARY KEY (share, email))'),
       db.prepare('CREATE INDEX IF NOT EXISTS share_people_email ON share_people (email)'),
+      // the chat of a case, and how far each person has read it
+      db.prepare('CREATE TABLE IF NOT EXISTS share_chat (n INTEGER PRIMARY KEY AUTOINCREMENT, share TEXT, email TEXT, at INTEGER, text TEXT, key TEXT, UNIQUE (share, email, key))'),
+      db.prepare('CREATE INDEX IF NOT EXISTS share_chat_share ON share_chat (share, n)'),
+      db.prepare('CREATE TABLE IF NOT EXISTS share_read (share TEXT, email TEXT, n INTEGER, PRIMARY KEY (share, email))'),
     ])).catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -110,15 +120,21 @@ export const sharing = {
   },
 };
 
+const pick = (c) => c && { last: c.last ?? 0, unread: c.unread };
+
 /** Everything an account may know about its shared cases. */
 async function overview(db, email, now) {
   const mine = "SELECT share FROM share_people WHERE email = ? AND state != 'invited'";
-  const [shares, people, docs, invites] = (await db.batch([
+  const [shares, people, docs, invites, chats] = (await db.batch([
     db.prepare(`SELECT id, owner, case_id FROM shares WHERE id IN (${mine}) ORDER BY created, id`).bind(email),
     db.prepare(`SELECT share, email, state, seen, open FROM share_people WHERE share IN (${mine}) ORDER BY state = 'owner' DESC, email`).bind(email),
     db.prepare(`SELECT x.share, x.k, d.u, d.del FROM share_docs x JOIN docs d ON d.email = x.owner AND d.k = x.k WHERE x.share IN (${mine}) ORDER BY x.k`).bind(email),
     db.prepare(`SELECT s.id, s.owner, s.name FROM share_people p JOIN shares s ON s.id = p.share WHERE p.email = ? AND p.state = 'invited'
       AND EXISTS (SELECT 1 FROM share_docs x JOIN docs d ON d.email = x.owner AND d.k = x.k WHERE x.share = s.id AND d.del = 0) ORDER BY s.created`).bind(email),
+    // counting stops at 100: it is asked every few seconds
+    db.prepare(`SELECT p.share, (SELECT MAX(c.n) FROM share_chat c WHERE c.share = p.share) AS last,
+      (SELECT COUNT(*) FROM (SELECT 1 FROM share_chat c WHERE c.share = p.share AND c.n > COALESCE(r.n, 0) AND c.email != p.email LIMIT 100)) AS unread
+      FROM share_people p LEFT JOIN share_read r ON r.share = p.share AND r.email = p.email WHERE p.email = ? AND p.state != 'invited'`).bind(email),
   ])).map((r) => r.results);
   return {
     email,
@@ -128,6 +144,7 @@ async function overview(db, email, now) {
       return {
         id: s.id, caseId: s.case_id, owner: s.owner, mine: s.owner === email,
         docs: ds.filter((d) => !d.del).map((d) => d.k.slice('project:'.length)),
+        chat: { last: 0, unread: 0, ...pick(chats.find((c) => c.share === s.id)) },
         // changes whenever any of its projects does
         v: `${ds.length}:${Math.max(0, ...ds.map((d) => d.u))}`,
         people: people.filter((p) => p.share === s.id).map((p) => {
@@ -164,6 +181,48 @@ async function putOut(env, id, email = null) {
   try { await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(`https://room/out${email ? `?email=${encodeURIComponent(email)}` : ''}`); } catch (e) { console.error('room', e && e.message); }
 }
 
+/** Tells everyone who has the case open that there is a message; what it says they ask for themselves. */
+async function ring(env, id) {
+  if (!env.ROOMS) return;
+  try { await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch('https://room/chat'); } catch (e) { console.error('room', e && e.message); }
+}
+
+/** The chat of a shared case, for someone who is in it. */
+async function chat(request, url, db, env, email, now) {
+  const inCase = (id) => db.prepare("SELECT 1 AS yes FROM share_people WHERE share = ? AND email = ? AND state != 'invited'").bind(id, email).first();
+  const lost = () => fail(404, 'This case is no longer shared with you.');
+  if (request.method === 'GET') {
+    const id = url.searchParams.get('id') || '', after = url.searchParams.get('after');
+    if (!(await inCase(id))) return lost();
+    const from = Number(after ?? url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+    if (!Number.isSafeInteger(from)) return fail(400, 'Bad number');
+    const rows = await all(db.prepare(`SELECT n, email, at, text FROM share_chat WHERE share = ? AND n ${after === null ? '< ? ORDER BY n DESC' : '> ? ORDER BY n'} LIMIT ?`).bind(id, from, PAGE + 1));
+    const more = rows.length > PAGE, messages = rows.slice(0, PAGE);
+    if (after === null) messages.reverse();
+    const read = await db.prepare('SELECT n FROM share_read WHERE share = ? AND email = ?').bind(id, email).first();
+    return json(200, { messages, more, read: read?.n ?? 0 });
+  }
+  if (request.method !== 'POST') return fail(404, 'Not found');
+  const body = (await request.json().catch(() => null)) || {};
+  const id = String(body.id || '');
+  if (!(await inCase(id))) return lost();
+  if (url.pathname.endsWith('/read')) {
+    if (!Number.isSafeInteger(body.n)) return fail(400, 'Bad number');
+    // never past the last message, or later ones would count as read
+    await db.prepare(`INSERT INTO share_read (share, email, n) SELECT ?1, ?2, MIN(?3, COALESCE((SELECT MAX(n) FROM share_chat WHERE share = ?1), 0)) WHERE true
+      ON CONFLICT (share, email) DO UPDATE SET n = MAX(n, excluded.n)`).bind(id, email, body.n).run();
+    return json(200, { ok: true });
+  }
+  const text = typeof body.text === 'string' ? body.text.trim() : '', key = String(body.key || '').slice(0, 60) || randomHex(8);
+  if (!text) return fail(400, 'The message is empty.');
+  if (text.length > MAX_TEXT) return fail(413, `A message can be ${MAX_TEXT} characters at most.`);
+  if (!(await underLimit(db, 'chat:' + email, MAX_MESSAGES_PER_HOUR, now))) return fail(429, 'Too many messages. Try again in an hour.');
+  await db.prepare('INSERT OR IGNORE INTO share_chat (share, email, at, text, key) VALUES (?, ?, ?, ?, ?)').bind(id, email, now, text, key).run();
+  const message = await db.prepare('SELECT n, email, at, text FROM share_chat WHERE share = ? AND email = ? AND key = ?').bind(id, email, key).first();
+  await ring(env, id);
+  return json(200, { message });
+}
+
 /** Handles /api/share*; returns null for any other path. */
 export async function handleShare(request, env) {
   const url = new URL(request.url);
@@ -197,6 +256,7 @@ export async function handleShare(request, env) {
     if (!p) return fail(404, 'This case is not shared with you.');
     return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(`https://room/join?email=${encodeURIComponent(email)}`, { headers: { upgrade: 'websocket' } });
   }
+  if (path === '/api/share/chat' || path === '/api/share/read') return chat(request, url, db, env, email, now);
   if (request.method !== 'POST') return fail(404, 'Not found');
   const body = (await request.json().catch(() => null)) || {};
   const id = String(body.id || '');
@@ -258,6 +318,7 @@ export async function handleShare(request, env) {
     await db.batch([
       ...(p?.state === 'in' ? await gone(db, id, now, { email: out }) : []),
       db.prepare('DELETE FROM share_people WHERE share = ? AND email = ?').bind(id, out),
+      db.prepare('DELETE FROM share_read WHERE share = ? AND email = ?').bind(id, out),
     ]);
     await putOut(env, id, out);
     return answer();
@@ -268,6 +329,8 @@ export async function handleShare(request, env) {
       ...(await gone(db, id, now)),
       db.prepare('DELETE FROM share_people WHERE share = ?').bind(id),
       db.prepare('DELETE FROM share_docs WHERE share = ?').bind(id),
+      db.prepare('DELETE FROM share_chat WHERE share = ?').bind(id),
+      db.prepare('DELETE FROM share_read WHERE share = ?').bind(id),
       db.prepare('DELETE FROM shares WHERE id = ?').bind(id),
     ]);
     await putOut(env, id);
