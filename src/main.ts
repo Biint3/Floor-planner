@@ -57,6 +57,7 @@ import { invites, lookNow } from './shares';
 import { askShared, EMBED, SHARED, tellParent } from './embed';
 import { caseUrl, isAddress } from './flat';
 import { caseKey, caseOf, casesOf, freeLabel, variantLabel } from './cases';
+import { initSheet, PHONE, setSheet, sheetSize } from './sheet';
 import { caseTitle, initCases, newVariant, openCases, refreshCases, renameCase, renderVariants } from './cases-ui';
 import { icon } from './icons';
 import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingBox, shoppingRow } from './shopping-ui';
@@ -120,6 +121,7 @@ document.querySelector('#app')!.innerHTML = `
       <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="mirror" title="Mirror, left to right">${icon('mirror')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
     </div>
     <div class="overlay tool-bar" hidden></div>
+    <div class="overlay place-hint" hidden><span></span><button>Cancel</button></div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run<span class="walk-stairs"> · walk onto stairs to change floor</span></div>
     <div class="overlay empty-hint" hidden>
@@ -128,7 +130,7 @@ document.querySelector('#app')!.innerHTML = `
       <button class="btn primary hint-import">${icon('import')} Import floor plan</button> <button class="btn hint-wall">${icon('wall')} Draw walls</button>
     </div>
   </div>
-  <button class="sheet-grab" aria-label="Show or hide the panel"><i></i></button>
+  <button class="sheet-grab" aria-label="Show or hide the panel"><i></i><span></span></button>
   <aside class="side"></aside>
 </main>
 <nav class="views tabbar">${VIEWS.filter((v) => v.id !== 'walk').map((v) => `<button data-view="${v.id}">${icon(v.id === 'plan' ? 'room' : v.id === '3d' ? 'cube' : v.id === 'interior' ? 'furniture' : 'home')}<span>${v.label}</span></button>`).join('')}</nav>
@@ -136,6 +138,7 @@ document.querySelector('#app')!.innerHTML = `
 <div class="tool-tip" hidden></div>
 `;
 
+const COARSE = window.matchMedia('(pointer: coarse)').matches;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const plan = new PlanView($('#plan'));
 if (!SHARED) loadMyItems();
@@ -173,12 +176,26 @@ document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
 const openImportWizard = async (done: () => void) => (await import('./import/wizard')).openImportWizard(done);
 $('.import-btn').onclick = () => openImportWizard(() => plan.requestFit());
 $('.projects-btn').onclick = () => openCases();
-// On a phone the side panel is a sheet under the canvas: the grab bar opens and closes it
+// On a phone the side panel is a sheet under the canvas (sheet.ts)
 if (!EMBED) initSideWidth($('.main'), $('.side'));
-const PHONE = window.matchMedia('(max-width: 760px)');
-const setSheet = (open: boolean) => { document.body.classList.toggle('sheet-open', open); };
-$('.sheet-grab').onclick = () => setSheet(!document.body.classList.contains('sheet-open'));
-setSheet(true);
+/** On a phone: a piece was picked in the furniture list, and the next tap in the plan places it. */
+let toPlace = false;
+if (!EMBED) initSheet(() => {
+  const ui = store.ui;
+  // the list was closed without picking anything
+  if (!sheetSize() && ui.view === 'plan' && ui.tool === 'furniture' && !toPlace) { store.setUI({ tool: 'select' }, 'tool'); return; }
+  if (sheetSize() && ui.view === 'plan' && ui.selection) plan.reveal(boundsOf(store.floor, itemsOf(ui.selection)));
+  renderPhone();
+});
+/** What the phone layout says: what is in the closed sheet, and where a picked piece goes. */
+function renderPhone() {
+  const ui = store.ui, sel = selectionLabel();
+  $('.sheet-grab span').textContent = ui.view === 'plan' ? '' : sel ? `Edit ${sel}` : 'Light, place and options';
+  const hint = $('.place-hint');
+  hint.hidden = !(PHONE.matches && ui.view === 'plan' && ui.tool === 'furniture' && toPlace && !sheetSize());
+  if (!hint.hidden) hint.querySelector('span')!.textContent = `Tap where it goes: ${myBike(ui.furnitureBikeId ?? undefined)?.name ?? DEF[ui.furnitureKind]?.label ?? 'item'}`;
+}
+$('.place-hint button').onclick = () => store.setUI({ tool: 'select' }, 'tool');
 $('.furnish-top').onclick = () => {
   if (!store.floor.rooms.length) { toast('Import a plan or draw rooms first.'); return; }
   if (store.ui.view !== 'plan') store.setUI({ view: 'plan', selection: null }, 'view');
@@ -383,7 +400,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = ui.view !== 'walk' && (sel?.type === 'furniture' ? f.furniture : sel?.type === 'opening' && ui.view !== 'exterior' ? f.openings : []).some((x) => x.id === sel!.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
@@ -398,6 +415,7 @@ function renderSide() {
   side.querySelectorAll<HTMLButtonElement>('.side-tabs button').forEach((b) => {
     b.onclick = () => {
       const t = b.dataset.tab as SideTab;
+      if (PHONE.matches && !sheetSize()) setSheet(1);
       if (t === 'furniture') store.setUI({ tool: 'furniture' }, 'tool');
       else if (t === 'rooms') store.setUI({ tool: 'select', selection: null }, 'tool');
       else store.setUI({ tool: 'select' }, 'tool');
@@ -513,7 +531,7 @@ function renderCatalog(): string {
     <div class="cat-body">
       <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
       <div class="cat-list">
-        <p class="drag-hint">Drag an item onto the plan, or pick it and click where it should go. Wall items snap to the nearest wall, kitchen units line up along it.</p>
+        <p class="drag-hint">${PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item onto the plan, or pick it and click where it should go.'} Wall items snap to the nearest wall, kitchen units line up along it.</p>
         ${recent.length ? `<section class="cat-recent"><div class="cat"><span>🕘 Recently used</span></div><div class="fu-grid">${recent.join('')}</div></section>` : ''}
         ${sections}
         <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
@@ -573,7 +591,7 @@ function bindCatalog(side: HTMLElement) {
     };
   });
   side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
-    b.onclick = () => { store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null }, 'furniture-kind'); };
+    b.onclick = () => { toPlace = true; store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null, ...(PHONE.matches ? { selection: null } : {}) }, 'furniture-kind'); };
     b.ondragstart = (e) => {
       e.dataTransfer!.setData('application/x-fp-kind', b.dataset.kind!);
       if (b.dataset.bike) e.dataTransfer!.setData('application/x-fp-bike', b.dataset.bike);
@@ -1798,10 +1816,11 @@ function syncAll(reason: string) {
   $('.empty-hint').hidden = EMBED || !(isPlan && !f.walls.length && !f.underlay && ui.tool === 'select');
 
   if (PHONE.matches) {
-    // the 3D views get the whole screen; the plan and a new selection bring the sheet back (before the views measure themselves)
-    if (reason === 'view') setSheet(ui.view === 'plan');
-    else if (reason === 'select' && ui.selection) setSheet(true);
-    else if (reason === 'tool' && ui.tool === 'paint') setSheet(false); // the wall to paint is behind it
+    // the plan and the 3D views get the screen; the sheet opens when asked for (before the views measure themselves)
+    if (ui.tool !== 'furniture') toPlace = false;
+    if (reason === 'view' || (reason === 'tool' && ui.tool !== 'furniture' && ui.tool !== 'select') || reason === 'furniture-kind') { if (sheetSize()) setSheet(0); }
+    else if (reason === 'tool' && ui.tool === 'furniture' && !toPlace && !sheetSize()) setSheet(1);
+    renderPhone();
   }
   if (reason === 'tool') plan.setTool(ui.tool);
   renderToolBar();

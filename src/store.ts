@@ -139,6 +139,14 @@ export class Store {
   /** Drop the most recent checkpoint (used when a drag ended without changes). */
   undoDiscard() { this.undoStack.pop(); }
 
+  /** Take back a drag that was called off: the last checkpoint goes, and with it what was `changed` since. */
+  dropStep(changed: boolean) {
+    const s = this.undoStack.pop();
+    if (!s || !changed) return;
+    this.project = this.back(s);
+    this.changed('undo');
+  }
+
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
 
