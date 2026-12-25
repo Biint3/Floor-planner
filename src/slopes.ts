@@ -10,6 +10,8 @@ import { pointInPoly, wallLen, wallNormal, type Floor, type Furniture, type Pt, 
 
 export interface SlopeZone {
   wall: Wall;
+  /** All walls it rises from, when several stand in one line. */
+  walls: string[];
   /** Inner face of the wall (the low edge of the slope). */
   a: Pt;
   b: Pt;
@@ -18,7 +20,7 @@ export interface SlopeZone {
   knee: number;
   /** Height gained per metre away from the wall (tan of the pitch). */
   rise: number;
-  /** Horizontal distance until the ceiling reaches the full room height. */
+  /** Horizontal distance until the ceiling reaches the full room height, or meets the slope from the other side. */
   run: number;
   H: number;
 }
@@ -43,12 +45,41 @@ export function slopeZones(f: Floor): SlopeZone[] {
     if (knee >= f.height - 0.01) continue;
     const n0 = wallNormal(w), n = { x: n0.x * side, y: n0.y * side };
     const o = w.thickness / 2;
-    out.push({
-      wall: w, n, knee, rise, run: (f.height - knee) / rise, H: f.height,
+    const z: SlopeZone = {
+      wall: w, walls: [w.id], n, knee, rise, run: (f.height - knee) / rise, H: f.height,
       a: { x: w.a.x + n.x * o, y: w.a.y + n.y * o }, b: { x: w.b.x + n.x * o, y: w.b.y + n.y * o },
-    });
+    };
+    if (!out.some((q) => joined(q, z))) out.push(z);
   }
+  // slopes that face each other meet in a ridge
+  const run = out.map((z) => Math.min(z.run, ...out.map((o) => meeting(z, o))));
+  out.forEach((z, i) => { z.run = run[i]; });
   return out;
+}
+
+const along = (z: SlopeZone, p: Pt) => (p.x - z.a.x) * -z.n.y + (p.y - z.a.y) * z.n.x;
+const away = (z: SlopeZone, p: Pt) => (p.x - z.a.x) * z.n.x + (p.y - z.a.y) * z.n.y;
+
+/** Makes `q` longer by `z` when that is the same slope, from the next wall in line. */
+function joined(q: SlopeZone, z: SlopeZone): boolean {
+  if (q.n.x * z.n.x + q.n.y * z.n.y < 0.9999 || Math.abs(q.knee - z.knee) > 0.001 || Math.abs(q.rise - z.rise) > 0.001 || Math.abs(away(q, z.a)) > 0.02 || Math.abs(away(q, z.b)) > 0.02) return false;
+  const all = [q.a, q.b, z.a, z.b].map((p) => ({ p, s: along(q, p) })), [s0, s1] = [all[0].s, all[1].s].sort((a, b) => a - b), [t0, t1] = [all[2].s, all[3].s].sort((a, b) => a - b);
+  if (t0 > s1 + 0.05 || t1 < s0 - 0.05) return false;
+  all.sort((a, b) => a.s - b.s);
+  const back = along(q, q.b) < 0;
+  q.a = all[back ? 3 : 0].p; q.b = all[back ? 0 : 3].p;
+  q.walls.push(...z.walls);
+  return true;
+}
+
+/** How far from its wall slope `z` meets the one that faces it. */
+function meeting(z: SlopeZone, o: SlopeZone): number {
+  if (z.n.x * o.n.x + z.n.y * o.n.y > -0.999) return Infinity;
+  const apart = away(z, { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 });
+  const [s0, s1] = [along(z, z.a), along(z, z.b)].sort((a, b) => a - b), [t0, t1] = [along(z, o.a), along(z, o.b)].sort((a, b) => a - b);
+  if (apart < 0.5 || Math.min(s1, t1) - Math.max(s0, t0) < 0.5 * Math.min(s1 - s0, t1 - t0)) return Infinity;
+  const d = (o.knee - z.knee + apart * o.rise) / (z.rise + o.rise);
+  return d > 0.05 ? d : Infinity;
 }
 
 /** Ceiling height above a point of the floor plan. */

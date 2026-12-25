@@ -32,6 +32,7 @@ import { putDown, shownAt } from './unpack';
 import { roomsFromWalls } from './autorooms';
 import { roomAtPoint } from './rooms';
 import { headroom, slopeZones, type SlopeZone } from './slopes';
+import { chimneysIn, chimneySvg } from './chimneys';
 import { LEAF, openingSvg } from './openingpics';
 import { doorLeaves, OpeningMove, OpeningResize } from './openings';
 import { newWall, pickedOpening, toolOptions, wallThickness } from './tooloptions';
@@ -320,6 +321,8 @@ export class PlanView {
       if (w && !hiddenOpening(w, o)) out.push(openingSvg(w, o, chosen.has(o.id)));
     }
 
+    // Chimneys of the stoves on the floors below
+    for (const c of chimneysIn(store.project, store.project.floors.indexOf(f))) out.push(chimneySvg(c, esc));
     out.push(...late);
 
     // Room labels
@@ -447,14 +450,14 @@ export class PlanView {
     const pts = (...ps: Pt[]) => ps.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ');
     zones.forEach((z, i) => {
       const a2 = at(z, z.a, z.run), b2 = at(z, z.b, z.run);
-      const on = z.wall.id === selWall;
+      const on = !!selWall && z.walls.includes(selWall), top = z.knee + z.run * z.rise;
       s += `<linearGradient id="slope-g${i}" gradientUnits="userSpaceOnUse" x1="${z.a.x}" y1="${z.a.y}" x2="${a2.x}" y2="${a2.y}"><stop offset="0" stop-color="#2f3b55" stop-opacity="${on ? 0.42 : 0.32}"/><stop offset="1" stop-color="#2f3b55" stop-opacity="0.02"/></linearGradient>`;
       s += `<polygon class="slope-band${on ? ' on' : ''}" points="${pts(z.a, z.b, b2, a2)}" fill="url(#slope-g${i})"/>`;
       // hatch where you cannot stand upright (below 1.5 m)
       const d15 = Math.min(z.run, Math.max(0, (1.5 - z.knee) / z.rise));
       if (d15 > 0.01) s += `<polygon class="slope-hatch" points="${pts(z.a, z.b, at(z, z.b, d15), at(z, z.a, d15))}" fill="url(#slope-hatch)"/>`;
       for (const h of [1.0, 1.5, 2.0]) {
-        if (h <= z.knee + 0.05 || h >= z.H - 0.05) continue;
+        if (h <= z.knee + 0.05 || h >= top - 0.05) continue;
         const d = (h - z.knee) / z.rise;
         const p1 = at(z, z.a, d), p2 = at(z, z.b, d);
         s += `<line class="slope-line${h === 1.5 ? ' key' : ''}" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`;
@@ -472,7 +475,7 @@ export class PlanView {
       const lab = (p: Pt, text: string, cls: string) => `<text class="${cls}" transform="translate(${p.x} ${p.y}) rotate(${ang})" font-size="${px(9.5)}" text-anchor="middle" dy="${px(3.3)}">${text}</text>`;
       s += lab(at(z, m, Math.min(z.run * 0.5, Math.max(px(12), z.run * 0.25))), `Skråvæg · ${z.knee.toFixed(2)} m`, 'slope-title');
       for (const h of [1.5, 2.0]) {
-        if (h <= z.knee + 0.05 || h >= z.H - 0.05) continue;
+        if (h <= z.knee + 0.05 || h >= z.knee + z.run * z.rise - 0.05) continue;
         const d = (h - z.knee) / z.rise;
         const q = { x: z.a.x + (z.b.x - z.a.x) * 0.82, y: z.a.y + (z.b.y - z.a.y) * 0.82 };
         if (d * this.s > 14) s += lab(at(z, q, d), `${h.toFixed(1)} m`, 'slope-h');

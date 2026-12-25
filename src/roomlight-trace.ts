@@ -17,6 +17,8 @@ export interface TraceJob {
   sky: { up: V3; horizon: V3; ground: V3 };
   /** Outlines of the rooms (x, z), when the walls close them in: points outside have no say in the light inside. */
   rooms: [number, number][][] | null;
+  /** Sloped ceilings, as planes y = c + a · x + b · z: what is above one is not in the rooms. */
+  slopes?: { a: number; b: number; c: number }[];
   /** Brings the rooms to the brightness of a good photograph (0: leave as it is). */
   adapt: number;
   /** Light on a white wall to bring them to; less in the evening. */
@@ -93,22 +95,26 @@ export class Tracer {
       this.pos.set(p, i * 3);
       const free = !this.solid[this.cell(p[0], p[1], p[2])];
       const home = !job.rooms || job.rooms.some((r) => inside(r, p[0], p[2])) || job.rooms.every((r) => edge(r, p[0], p[2]) > 0.45);
-      this.ok[i] = free && home ? 1 : 0;
+      this.ok[i] = free && home && p[1] < this.ceiling(p[0], p[2]) - 0.06 ? 1 : 0;
     }
     this.across = [Math.max(1, Math.ceil((max[0] - min[0]) / VOXEL)), Math.max(1, Math.ceil((max[2] - min[2]) / VOXEL))];
     this.away = this.keepOff();
   }
+
+  private ceiling(x: number, z: number) { return Math.min(Infinity, ...(this.job.slopes ?? []).map((s) => s.c + s.a * x + s.b * z)); }
 
   /** Light is read between points, and those on the far side of a wall must have no say. So next to a wall it is read a
    *  whole step away from it. Walls are what is solid above the doors, or nearly all the way up. */
   private keepOff(): Float32Array {
     const { min, max, res, rooms } = this.job, [w, d] = this.across, out = new Float32Array(w * d * 2);
     if (!rooms) return out;
-    const sx = (max[0] - min[0]) / w, sz = (max[2] - min[2]) / d, H = max[1] - min[1], levels = [Math.min(2.25, H - 0.3), H - 0.12, 1.9, 1.2, 0.35].map((y) => min[1] + y);
+    const sx = (max[0] - min[0]) / w, sz = (max[2] - min[2]) / d, H = max[1] - min[1], usual = [Math.min(2.25, H - 0.3), H - 0.12, 1.9, 1.2, 0.35];
+    // under a slope it is the height there that counts, below the rafters
+    const levels = (x: number, z: number) => { const h = this.ceiling(x, z) - min[1]; return (h < H ? [Math.min(2.25, h - 0.3), h - 0.34, Math.min(1.9, h - 0.45), Math.min(1.2, h * 0.5), 0.35] : usual).map((y) => min[1] + y); };
     const far = Math.max((max[0] - min[0]) / res[0], (max[2] - min[2]) / res[2]), n = Math.ceil(far / VOXEL) + 1;
     const wall = new Uint8Array(w * d), room = new Uint8Array(w * d);
     for (let k = 0, i = 0; k < d; k++) for (let l = 0; l < w; l++, i++) {
-      const x = min[0] + (l + 0.5) * sx, z = min[2] + (k + 0.5) * sz, full = levels.map((y) => { const c = this.cell(x, y, z); return c >= 0 && this.solid[c] > 0; });
+      const x = min[0] + (l + 0.5) * sx, z = min[2] + (k + 0.5) * sz, full = levels(x, z).map((y) => { const c = this.cell(x, y, z); return c >= 0 && this.solid[c] > 0; });
       wall[i] = (full[0] && full[1]) || full.filter(Boolean).length > 2 ? 1 : 0;
       room[i] = !wall[i] && rooms.some((p) => inside(p, x, z)) ? 1 : 0;
     }

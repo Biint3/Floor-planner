@@ -1172,3 +1172,8 @@ body.embed .variants, body.embed .case-link { display: none; }
 .things-more { margin: 10px 0; }
 .things-more summary { cursor: pointer; padding: 4px 0; }
 .things-more .things-add { margin-top: 6px; }
+
+/* ---------- Chimneys that come up from the floor below ---------- */
+.plan-svg .chimney-plate { fill: #8f9296; stroke: #4b4e52; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plan-svg .chimney-pipe { fill: #2a2b2e; }
+.plan-svg .chimney-hole { fill: #0d0d0e; stroke: #5d6064; stroke-width: 1; vector-effect: non-scaling-stroke; }
