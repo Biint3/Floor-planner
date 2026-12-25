@@ -35,6 +35,7 @@ import { DEFAULT_MODEL } from './import/defaults';
 import {
   type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type StairOpts, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
+import { bindSizeBox, openSizePop, sizeBox } from './roomsize-ui';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
 import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
@@ -313,6 +314,7 @@ function placeGroupBar(items: Ref[]) {
   itemBar.style.top = `${Math.max(56, Math.min(wrap.height - h - 60, y))}px`;
 }
 const drawPointers = livePointers(plan);
+plan.onDim = (room, key, at) => openSizePop(plan, $('.canvas-wrap'), room, key, at);
 plan.onRender = () => { placeItemBar(); drawPointers(); };
 store.display = withOthers;
 plan.svg.addEventListener('pointermove', (e) => pointAt(plan.toWorld(e.clientX, e.clientY)));
@@ -840,6 +842,7 @@ function renderProps(): string {
     return `<div class="panel">${head('Room')}
       <label class="field"><span>Name</span><input class="p-name" value="${esc(r.name)}"></label>
       <label class="field"><span>Type</span><select class="p-type">${ROOM_TYPES.map((t) => `<option value="${t}" ${t === r.type ? 'selected' : ''}>${ROOM_TYPE_LABEL[t].en} · ${ROOM_TYPE_LABEL[t].da}</option>`).join('')}</select></label>
+      ${sizeBox(r)}
       <div class="grid2"><label class="field"><span>Area</span><input disabled value="${fmtArea(polyArea(r.poly))}"></label>
       <label class="field"><span>Brochure area (m²)</span><input class="p-listed" type="number" step="0.1" value="${r.listedArea ?? ''}"></label></div>
       ${(() => { const low = lowArea(f, r.poly); return low > 0.05 ? `<p class="muted small">Sloped ceiling: <b>${fmtArea(low)}</b> has less than 1.5 m headroom, so <b>${fmtArea(Math.max(0, polyArea(r.poly) - low))}</b> is usable at full height.</p>` : ''; })()}
@@ -848,7 +851,7 @@ function renderProps(): string {
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
       <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
       <div class="btn-row"><button class="btn small primary p-furnish" title="Furnish this room in a style you choose">✦ Furnish room…</button><button class="btn small ghost danger p-del">Delete room</button></div>
-      <p class="muted small">Drag the square handles to reshape the outline.</p></div>`;
+      <p class="muted small">Drag the square handles on the corners to reshape only the floor, without its walls.</p></div>`;
   }
   const fu = f.furniture.find((x) => x.id === sel.id);
   if (!fu) return '';
@@ -1121,6 +1124,7 @@ function bindProps(side: HTMLElement) {
       if (!n) toast('This room has no outer sides.');
     });
     bindRoomPaint(side, r);
+    bindSizeBox(side, r, plan, renderSide);
     q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {
@@ -1842,7 +1846,7 @@ addEventListener('blur', () => { pressed = false; });
 const holding = () => {
   if (pressed || plan.dragging || designerOpen()) return true;
   const el = document.activeElement;
-  if (!el?.matches('.side input:not([type=checkbox]), .side select, .side textarea, .title, .vedit')) return false;
+  if (!el?.matches('.size-pop input, .side input:not([type=checkbox]), .side select, .side textarea, .title, .vedit')) return false;
   const typed = el instanceof HTMLInputElement && el.value !== el.defaultValue && !el.matches('.title'); // not taken over yet
   return Date.now() - touched < (typed ? 60000 : 8000);
 };

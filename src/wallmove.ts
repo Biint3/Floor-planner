@@ -94,13 +94,14 @@ export class WallMove {
   private butts: { w: Wall; end: End; host: Wall; orig: Pt }[] = [];
   private openings: { o: Opening; w: Wall; t: number }[] = [];
 
-  constructor(private f: Floor, moving: { w: Wall; end: End }[]) {
+  /** `stay`: ends that stay where they are, even when the wall they touch moves away. */
+  constructor(private f: Floor, moving: { w: Wall; end: End }[], stay: { w: Wall; end: End }[] = []) {
     for (const w of f.walls) this.was.set(w, frame(w));
     const walls = [...this.was];
     this.rooms = f.rooms.map((r) => ({ r, poly: r.poly, sides: outlineSides(r.poly, walls) }));
     const hosts = new Set(moving.map((m) => m.w));
     for (const w of f.walls) for (const end of ['a', 'b'] as const) {
-      if (moving.some((m) => m.w === w && m.end === end)) continue;
+      if ([...moving, ...stay].some((m) => m.w === w && m.end === end)) continue;
       for (const host of hosts) {
         if (host === w || Math.abs(dot(wallNormal(host), wallDir(w))) < 0.3) continue;
         if (projectOnSegment(w[end], host.a, host.b).d <= host.thickness / 2 + 0.02) { this.butts.push({ w, end, host, orig: { ...w[end] } }); break; }
