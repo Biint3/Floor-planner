@@ -38,9 +38,11 @@ import { doorLeaves, OpeningMove, OpeningResize } from './openings';
 import { newWall, pickedOpening, toolOptions, wallThickness } from './tooloptions';
 import { GroupMove } from './groupmove';
 import { hasRef, inBox, itemsOf, selectionOf, toggled, type Ref } from './selection';
-import { store, type Tool } from './store';
+import { store, type Selection, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
 import { measuresOf, resizeRoom, roomSides, sizeText, type Measure, type MeasureEnd } from './roomsize';
+import { PHONE } from './sheet';
+import { overlaps, placeTags, type Box } from './roomtags';
 import { putFloors, sizeOptions } from './roomsize-ui';
 import { railSvg } from './railings';
 import { faceBand, faceNear, paintSvg, plainColor } from './paint';
@@ -55,7 +57,9 @@ const ACCENT = '#2f6fed';
 /** Tools that draw from point to point. */
 const isDrawing = (t: Tool) => t === 'wall' || t === 'room' || t === 'measure' || t === 'calibrate';
 
-interface Box { x: number; y: number; w: number; h: number }
+const COARSE = matchMedia('(pointer: coarse)');
+/** How far a finger may slide and still tap (px). */
+const SLACK = 8;
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
@@ -128,7 +132,21 @@ export class PlanView {
   onStep: (() => void) | null = null;
   /** The last distance measured with the tool in use (m). */
   measured: number | null = null;
-  get dragging() { return !!this.drag; }
+  get dragging() { return !!this.drag || !!this.pinch; }
+  /** Fingers on the plan, by pointer (px). */
+  private fingers = new Map<number, Pt>();
+  /** Two fingers zoom and move the plan: how far apart they were, the zoom then, and the point between them (m). */
+  private pinch: { d: number; s: number; at: Pt } | null = null;
+  /** What went down with a finger, until it lifts. `tap`: it does something only if it lifts in place. */
+  private press: { e: PointerEvent; moved: boolean; tap: boolean } | null = null;
+  /** The last tap, and what was selected before it: a second one there zooms in. */
+  private lastTap: { x: number; y: number; at: number; sel: Selection } | null = null;
+  private gliding = 0;
+  /** The view that shows the whole plan, as last set: it follows the size of the canvas on a phone. */
+  private fitted = '';
+  private drawnAt = { s: 0, time: 0 };
+  /** Handles are made for fingers. */
+  private get thumbs() { return COARSE.matches || (PHONE.matches && !store.readOnly); }
   /** How many points are drawn so far. */
   get steps() { return this.draft.length; }
 
@@ -152,7 +170,7 @@ export class PlanView {
     this.svg.append(this.gWorld);
     el.append(this.svg);
     this.bind();
-    new ResizeObserver(() => { if (this.needsFit) this.fit(); else this.render(); }).observe(el);
+    new ResizeObserver(() => { if (this.needsFit || (PHONE.matches && this.view() === this.fitted)) this.fit(); else this.render(); }).observe(el);
   }
 
   // ------------------------------------------------------------ coords
@@ -162,10 +180,13 @@ export class PlanView {
     return { x: (cx - r.left - this.tx) / this.s, y: (cy - r.top - this.ty) / this.s };
   }
 
-  fit() {
+  private view() { return [this.s, this.tx, this.ty].join(); }
+
+  /** The view that shows the whole floor. */
+  private whole(): { s: number; tx: number; ty: number } | null {
     const f = store.floor;
     const r = this.el.getBoundingClientRect();
-    if (r.width < 10) return;
+    if (r.width < 10) return null;
     let bb = floorBBox(f);
     if (f.underlay && f.underlay.visible && (!bb || f.walls.length === 0)) {
       const u = f.underlay;
@@ -173,15 +194,54 @@ export class PlanView {
     }
     if (!bb) bb = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
     const H = r.height - this.covered;
-    const pad = Math.min(96, Math.max(28, Math.min(r.width, H) * 0.1));
     const w = Math.max(1, bb.maxX - bb.minX), h = Math.max(1, bb.maxY - bb.minY);
-    this.s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (H - pad * 2) / h)));
-    this.tx = r.width / 2 - ((bb.minX + bb.maxX) / 2) * this.s;
+    const cx = (bb.minX + bb.maxX) / 2, cy = (bb.minY + bb.maxY) / 2;
+    if (PHONE.matches && !store.readOnly) {
+      // as large as it goes between the switches at the top and the edges, with the dimensions in view
+      const walls = store.ui.showDimensions ? wallsBBox(f) : null, side = 14, top = 54, low = 20;
+      let right = side, above = top, s = 1;
+      for (let i = 0; i < 3; i++) {
+        s = Math.max(8, Math.min(400, Math.min((r.width - side - right) / w, (H - above - low) / h)));
+        if (walls) { right = Math.max(side, 66 - (bb.maxX - walls.maxX) * s); above = Math.max(top, top + 64 - (walls.minY - bb.minY) * s); }
+      }
+      return { s, tx: (side + r.width - right) / 2 - cx * s, ty: (above + H - low) / 2 - cy * s };
+    }
+    const pad = Math.min(96, Math.max(28, Math.min(r.width, H) * 0.1));
+    const s = Math.max(8, Math.min(400, Math.min((r.width - pad * 2) / w, (H - pad * 2) / h)));
     // a little lower than centre: the layer switches float over the top of the canvas
-    this.ty = H / 2 + 14 - ((bb.minY + bb.maxY) / 2) * this.s;
+    return { s, tx: r.width / 2 - cx * s, ty: H / 2 + 14 - cy * s };
+  }
+
+  fit() {
+    const to = this.whole();
+    if (!to) return;
+    cancelAnimationFrame(this.gliding);
+    Object.assign(this, to);
     this.needsFit = false;
+    this.fitted = this.view();
     this.render();
     this.onZoom?.();
+  }
+
+  /** Move to another view smoothly; a finger or another change stops it. */
+  private glide(to: { s: number; tx: number; ty: number }, done?: () => void) {
+    cancelAnimationFrame(this.gliding);
+    const from = { s: this.s, tx: this.tx, ty: this.ty }, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 220;
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / ms), q = 1 - (1 - k) ** 3;
+      for (const i of ['s', 'tx', 'ty'] as const) this[i] = k === 1 ? to[i] : from[i] + (to[i] - from[i]) * q;
+      if (k < 1) { this.shift(); this.gliding = requestAnimationFrame(step); }
+      else { done?.(); this.render(); this.onZoom?.(); }
+    };
+    this.gliding = requestAnimationFrame(step);
+  }
+
+  /** Bring part of the plan into view when it is not (m). */
+  reveal(b: { x0: number; y0: number; x1: number; y1: number } | null) {
+    if (!b || this.view() === this.fitted) return;
+    const along = (lo: number, hi: number, from: number, to: number) => (hi - lo > to - from ? (lo > to - 60 || hi < from + 60 ? (from + to - lo - hi) / 2 : 0) : lo < from ? from - lo : hi > to ? to - hi : 0);
+    const dx = along(this.tx + b.x0 * this.s, this.tx + b.x1 * this.s, 16, this.el.clientWidth - 16), dy = along(this.ty + b.y0 * this.s, this.ty + b.y1 * this.s, 56, this.el.clientHeight - 16);
+    if (dx || dy) this.glide({ s: this.s, tx: this.tx + dx, ty: this.ty + dy });
   }
 
   /** Height at the bottom of the view that the bar of a tool covers (px). */
@@ -190,8 +250,7 @@ export class PlanView {
   /** Something covers the bottom of the view: a plan that is all in view and would go under it makes room,
    *  and goes back when the cover goes, unless the view was changed since. */
   cover(h: number) {
-    const view = () => [this.s, this.tx, this.ty];
-    if (this.moved && view().join() === this.moved.to) {
+    if (this.moved && this.view() === this.moved.to) {
       [this.s, this.tx, this.ty] = this.moved.from;
       this.render(); this.onZoom?.();
     }
@@ -202,12 +261,13 @@ export class PlanView {
     const at = (x: number, y: number) => [this.tx + x * this.s, this.ty + y * this.s];
     const [x0, y0] = at(bb.minX, bb.minY), [x1, y1] = at(bb.maxX, bb.maxY);
     if (x0 < 0 || y0 < 0 || x1 > this.el.clientWidth || y1 > H || y1 < H - h - 12) { this.render(); return; }
-    const from = view();
+    const from = [this.s, this.tx, this.ty];
     this.fit();
-    this.moved = { from, to: view().join() };
+    this.moved = { from, to: this.view() };
   }
 
   zoomBy(k: number, cx?: number, cy?: number) {
+    cancelAnimationFrame(this.gliding);
     const r = this.svg.getBoundingClientRect();
     const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2;
     const w = this.toWorld(px, py);
@@ -235,8 +295,11 @@ export class PlanView {
     this.onRender?.();
   }
 
-  private draw() {
-    const f = store.floor;
+  /** The plan as it is drawn, at another place or zoom. Quick: names keep the size they were drawn at. */
+  private shift() { this.place(); this.onRender?.(); }
+
+  /** Put the drawing where the view is. */
+  private place() {
     const { s } = this;
     this.gWorld.setAttribute('transform', `matrix(${s} 0 0 ${s} ${this.tx} ${this.ty})`);
     // Paper grid: 1 m major lines, 25 cm minor lines when zoomed in enough
@@ -244,6 +307,13 @@ export class PlanView {
     const minor = s * 0.25 >= 9 ? s * 0.25 : s >= 9 ? s : 0;
     st.backgroundSize = `${s * 5}px ${s * 5}px, ${s * 5}px ${s * 5}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
     st.backgroundPosition = `${this.tx}px ${this.ty}px`;
+  }
+
+  private draw() {
+    const f = store.floor;
+    const { s } = this;
+    this.place();
+    this.drawnAt = { s, time: performance.now() };
     this.renderUnderlay(f);
     const px = (v: number) => v / s; // screen px → world
     const sel = store.ui.selection;
@@ -308,7 +378,6 @@ export class PlanView {
         (isColumn(fu.kind) ? late : out).push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap, fu)}</g>`);
         if (isStairs(fu.kind)) late.push(`<g class="fu stair-over" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${fu.kind === 'stairs-spiral' ? `<circle r="${Math.min(fu.w, fu.d) / 2}" class="over-line"/>` : `<rect x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" class="over-line"/>`}${stairArrow(fu)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
-        if (fu.name) out.push(this.label(fu.name, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 0.12));
         if (fu.fixed && isSel && !isBike(fu.kind)) {
           // a small lock in the corner of the selected piece: part of the home, kept by the designer
           const r = px(7), a = (fu.rot * Math.PI) / 180;
@@ -339,22 +408,30 @@ export class PlanView {
     out.push(...late);
 
     // Room labels
-    const tags: Box[] = [];
-    this.nameTags = [];
-    for (const r of f.rooms) {
-      if (r.poly.length < 3) continue;
-      const c = polyMiddle(r.poly);
-      const area = polyArea(r.poly);
-      const fs1 = px(12), fs2 = px(10);
-      const areaText = store.ui.showDimensions ? `${fmtArea(area)}${r.listedArea ? ` (${r.listedArea} m²)` : ''}` : '';
+    const areaOf = (r: Room) => (store.ui.showDimensions ? fmtArea(polyArea(r.poly)) : '');
+    const names = placeTags(f.rooms.filter((r) => r.poly.length >= 3).map((r) => ({
+      id: r.id, poly: r.poly, middle: polyMiddle(r.poly), name: r.name, area: areaOf(r) && `${areaOf(r)}${r.listedArea ? ` (${r.listedArea} m²)` : ''}`, first: chosen.has(r.id),
+    })), px(1), textWidth, this.sideText(f));
+    const tags = names.map((t) => t.box);
+    this.nameTags = names.map(({ id, box }) => ({ id, box }));
+    for (const { id, at: c, box, size, area } of names) {
+      const r = f.rooms.find((x) => x.id === id)!;
       // a white label behind the name and area, so they read on any floor
-      const wPx = Math.max(textWidth(r.name, 650, 12), areaText ? textWidth(areaText, 400, 10) : 0) + 16;
-      const hPx = areaText ? 36 : 22;
-      tags.push({ x: c.x - px(wPx / 2), y: c.y - px(15), w: px(wPx), h: px(hPx) });
-      this.nameTags.push({ id: r.id, box: tags[tags.length - 1] });
-      out.push(`<rect class="room-tag" x="${c.x - px(wPx / 2)}" y="${c.y - px(15)}" width="${px(wPx)}" height="${px(hPx)}" rx="${px(6)}"/>`);
-      out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${fs1}" text-anchor="middle">${esc(r.name)}</text>`);
-      if (areaText) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
+      out.push(`<rect class="room-tag" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${px(6)}"/>`);
+      out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${px(size)}" text-anchor="middle">${esc(r.name)}</text>`);
+      if (area) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${px(10)}" text-anchor="middle">${areaOf(r)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
+    }
+
+    // Names of things, where they cover no other name
+    const lines = [...tags];
+    for (const fu of f.furniture) {
+      if (!fu.name || !(store.ui.showFurniture || isStructure(fu.kind)) || (!chosen.has(fu.id) && outOfSight(f, fu))) continue;
+      const off = Math.max(fu.w, fu.d) / 2 + 0.12, w = px(fu.name.length * 6.2 + 10), h = px(16);
+      const spots = [fu.y + off, fu.y - off].map((y) => ({ y, box: { x: fu.x - w / 2, y: y - h / 2, w, h } }));
+      const spot = spots.find((q) => !lines.some((b) => overlaps(b, q.box))) ?? (chosen.has(fu.id) ? spots[0] : undefined);
+      if (!spot) continue;
+      lines.push(spot.box);
+      out.push(this.label(fu.name, fu.x, spot.y));
     }
 
     // Dimensions
@@ -366,7 +443,7 @@ export class PlanView {
     }
     if (sel?.type === 'wall') {
       const w = f.walls.find((x) => x.id === sel.id);
-      if (w) for (const p of [w.a, w.b]) out.push(`<circle class="handle" cx="${p.x}" cy="${p.y}" r="${px(5)}"/>`);
+      if (w) for (const p of [w.a, w.b]) out.push(`<circle class="handle" cx="${p.x}" cy="${p.y}" r="${px(this.thumbs ? 8 : 5)}"/>`);
       if (w && !(this.drag?.kind === 'vertex' && this.drag.moved)) {
         const m = lerp(w.a, w.b, 0.5), n = wallNormal(w);
         out.push(this.label(`${wallLen(w).toFixed(2)} m`, m.x + n.x * px(18), m.y + n.y * px(18)));
@@ -376,7 +453,7 @@ export class PlanView {
     if (sel?.type === 'opening' && !store.readOnly) {
       const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
       if (o && w) {
-        const d = wallDir(w), rot = (Math.atan2(d.y, d.x) * 180) / Math.PI, k = px(9);
+        const d = wallDir(w), rot = (Math.atan2(d.y, d.x) * 180) / Math.PI, k = px(this.thumbs ? 13 : 9);
         for (const p of openingEnds(w, o)) out.push(`<rect class="rs-handle" x="${-k / 2}" y="${-k / 2}" width="${k}" height="${k}" rx="${px(2)}" transform="translate(${p.x} ${p.y}) rotate(${rot})" style="cursor:${resizeCursor(1, 0, rot)}"><title>Drag to change the width</title></rect>`);
       }
     }
@@ -384,7 +461,8 @@ export class PlanView {
     if (sel?.type === 'room') {
       const r = f.rooms.find((x) => x.id === sel.id);
       if (r) out.push(this.roomSizes(r, tags));
-      if (r) for (const p of r.poly) out.push(`<rect class="handle sq" x="${p.x - px(4)}" y="${p.y - px(4)}" width="${px(8)}" height="${px(8)}"/>`);
+      const k = px(this.thumbs ? 12 : 8);
+      if (r && this.roomy(r)) for (const p of r.poly) out.push(`<rect class="handle sq" x="${p.x - k / 2}" y="${p.y - k / 2}" width="${k}" height="${k}"/>`);
     }
     if (sel?.type === 'furniture') {
       const fu = f.furniture.find((x) => x.id === sel.id);
@@ -578,9 +656,15 @@ export class PlanView {
       return [{ m, a, b, box, text }];
     });
   }
+  /** With fingers, a room that looks small has no handles: moving the plan would catch them. */
+  private roomy(r: Room): boolean {
+    if (!this.thumbs) return true;
+    const xs = r.poly.map((p) => p.x), ys = r.poly.map((p) => p.y);
+    return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * this.s > 110;
+  }
   /** The sides of a room that can be dragged, with the measure that changes. */
   private roomGrips(r: Room): { m: Measure; end: MeasureEnd; at: Pt; n: Pt }[] {
-    const all = measuresOf(r);
+    const all = this.roomy(r) ? measuresOf(r) : [];
     return roomSides(r).flatMap((s, i) => {
       const m = all.find((x) => x.lo === i || x.hi === i);
       return m && dist(s.p, s.q) * this.s > 44 ? [{ m, end: m.lo === i ? 'lo' as const : 'hi' as const, at: lerp(s.p, s.q, 0.5), n: s.n }] : [];
@@ -608,6 +692,8 @@ export class PlanView {
   private dimLine(a: Pt, b: Pt, offN: number, text: string): string {
     const L = dist(a, b);
     if (L < 0.3) return '';
+    // between walls close together there is no space for the number
+    if (L * this.s < textWidth(text, 400, 9) + 2) text = '';
     const dx = (b.x - a.x) / L, dy = (b.y - a.y) / L;
     const nx = -dy, ny = dx;
     const A = { x: a.x + nx * offN, y: a.y + ny * offN }, B = { x: b.x + nx * offN, y: b.y + ny * offN };
@@ -622,6 +708,12 @@ export class PlanView {
       <line x1="${A.x - (dx - nx) * tk}" y1="${A.y - (dy - ny) * tk}" x2="${A.x + (dx - nx) * tk}" y2="${A.y + (dy - ny) * tk}"/>
       <line x1="${B.x - (dx - nx) * tk}" y1="${B.y - (dy - ny) * tk}" x2="${B.x + (dx - nx) * tk}" y2="${B.y + (dy - ny) * tk}"/>
       <text x="${m.x}" y="${m.y}" font-size="${fs}" text-anchor="middle" dy="${-3 / this.s}" transform="rotate(${rot} ${m.x} ${m.y})">${text}</text></g>`;
+  }
+
+  /** Where the overall depth is written: beside the walls, so over a terrace there. */
+  private sideText(f: Floor): Box[] {
+    const bb = store.ui.showDimensions ? wallsBBox(f) : null, px = 1 / this.s;
+    return bb ? [{ x: bb.maxX + 40 * px, y: (bb.minY + bb.maxY) / 2 - 18 * px, w: 16 * px, h: 36 * px }] : [];
   }
 
   private dimensions(f: Floor): string {
@@ -654,21 +746,29 @@ export class PlanView {
   /** Resize handles on the corners and edge midpoints, and a rotation knob above the back. */
   private furnitureHandles(fu: Furniture): string {
     const px = (v: number) => v / this.s;
-    const hw = fu.w / 2, hd = fu.d / 2, k = px(9);
+    const hw = fu.w / 2, hd = fu.d / 2, k = px(this.thumbs ? 13 : 9);
     let s = `<g class="fu-handles" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">`;
     s += `<rect class="fu-outline" x="${-hw}" y="${-hd}" width="${fu.w}" height="${fu.d}"/>`;
-    const knobY = -hd - px(26);
-    s += `<line class="rot-stem" x1="0" y1="${-hd}" x2="0" y2="${knobY}"/><circle class="rot-knob" cx="0" cy="${knobY}" r="${px(7)}"/>`;
+    const knobY = -hd - px(this.knobOff);
+    s += `<line class="rot-stem" x1="0" y1="${-hd}" x2="0" y2="${knobY}"/><circle class="rot-knob" cx="0" cy="${knobY}" r="${px(this.thumbs ? 10 : 7)}"/>`;
     if (hasChairs(fu.kind)) {
       // round grip on the front chairs: drag it to tuck the chairs in or pull them out
       const cy = hd + chairGapOf(fu) + CHAIR_GRIP;
       s += `<circle class="chair-grip" cx="${chairGripX(fu)}" cy="${cy}" r="${px(7)}" style="cursor:${resizeCursor(0, 1, fu.rot)}"><title>Drag to tuck the chairs in or pull them out</title></circle>`;
     }
-    for (const [hx, hy] of HANDLES) {
+    for (const [hx, hy] of this.handlesOf(fu)) {
       const cur = resizeCursor(hx, hy, fu.rot);
       s += `<rect class="rs-handle" x="${hx * hw - k / 2}" y="${hy * hd - k / 2}" width="${k}" height="${k}" rx="${px(2)}" style="cursor:${cur}"/>`;
     }
     return s + '</g>';
+  }
+
+  private get knobOff() { return this.thumbs ? 34 : 26; }
+  /** The resize handles there is space for: with fingers they must not cover the piece itself. */
+  private handlesOf(fu: Furniture): [number, number][] {
+    if (!this.thumbs) return HANDLES;
+    const w = fu.w * this.s, d = fu.d * this.s;
+    return HANDLES.filter(([hx, hy]) => (hx && hy ? Math.max(w, d) >= 34 : (hx ? d : w) >= 60));
   }
 
   /** A point's distance along the item's own y axis (towards its front). */
@@ -678,15 +778,17 @@ export class PlanView {
   }
 
   /** Which furniture handle (if any) is under the pointer. */
-  private hitHandle(fu: Furniture, p: Pt): { hx: number; hy: number } | 'rotate' | 'chairs' | null {
+  private hitHandle(fu: Furniture, p: Pt, finger = false): { hx: number; hy: number } | 'rotate' | 'chairs' | null {
     const a = (-fu.rot * Math.PI) / 180;
     const dx = p.x - fu.x, dy = p.y - fu.y;
     const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-    const tol = 9 / this.s;
-    if (Math.hypot(lx, ly - (-fu.d / 2 - 26 / this.s)) < tol * 1.2) return 'rotate';
+    const tol = (finger ? 18 : 9) / this.s;
+    if (Math.hypot(lx, ly - (-fu.d / 2 - this.knobOff / this.s)) < tol * 1.2) return 'rotate';
     if (hasChairs(fu.kind) && Math.hypot(lx - chairGripX(fu), ly - (fu.d / 2 + chairGapOf(fu) + CHAIR_GRIP)) < tol * 1.2) return 'chairs';
-    for (const [hx, hy] of HANDLES) if (Math.abs(lx - hx * fu.w / 2) < tol && Math.abs(ly - hy * fu.d / 2) < tol) return { hx, hy };
-    return null;
+    // a finger reaches further out than in, so that the middle of a small piece still moves it
+    const near = (v: number, h: number, half: number) => { const out = h ? v * h - half : Math.abs(v); return out < tol && out > (h && finger ? -Math.min(tol, half * 0.45) : -tol); };
+    const hits = this.handlesOf(fu).filter(([hx, hy]) => near(lx, hx, fu.w / 2) && near(ly, hy, fu.d / 2)).map(([hx, hy]) => ({ hx, hy, d: Math.hypot(lx - hx * fu.w / 2, ly - hy * fu.d / 2) }));
+    return (finger ? hits.sort((q, r) => q.d - r.d) : hits)[0] ?? null;
   }
 
   private furnitureDims(fu: Furniture): string {
@@ -802,14 +904,14 @@ export class PlanView {
     });
   }
 
-  private hitOpening(p: Pt): Opening | null {
+  private hitOpening(p: Pt, reach = 4): Opening | null {
     const f = store.floor;
     for (const o of f.openings) {
       const w = f.walls.find((x) => x.id === o.wallId);
       if (!w || hiddenOpening(w, o)) continue;
       const L = wallLen(w);
       const pr = projectOnSegment(p, w.a, w.b);
-      if (pr.d <= w.thickness / 2 + 4 / this.s && Math.abs(pr.t * L - o.t * L) <= o.width / 2) return o;
+      if (pr.d <= w.thickness / 2 + reach / this.s && Math.abs(pr.t * L - o.t * L) <= o.width / 2) return o;
       // a door can also be picked up by its open leaf
       const d = wallDir(w), n = wallNormal(w), side = o.side ?? 1;
       const x = (p.x - w.a.x) * d.x + (p.y - w.a.y) * d.y, y = ((p.x - w.a.x) * n.x + (p.y - w.a.y) * n.y) * side - w.thickness / 2;
@@ -891,14 +993,17 @@ export class PlanView {
       if (e.ctrlKey || Math.abs(e.deltaY) > 0 && !e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY) * 0.5 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 4) {
         this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
       } else {
-        this.tx -= e.deltaX; this.ty -= e.deltaY; this.render();
+        this.tx -= e.deltaX; this.ty -= e.deltaY; this.shift();
       }
     }, { passive: false });
 
     svg.addEventListener('pointerdown', (e) => this.onDown(e));
     svg.addEventListener('pointermove', (e) => this.onMove(e));
     svg.addEventListener('pointerup', (e) => this.onUp(e));
-    svg.addEventListener('pointercancel', () => { this.dropBox(); if (this.touchDrawing) { this.touchDrawing = false; this.cursor = null; this.renderOverlay(); } });
+    svg.addEventListener('pointercancel', (e) => {
+      this.fingers.delete(e.pointerId);
+      if (e.pointerType === 'touch') { this.pinch = null; this.letGo(); this.render(); } else this.dropBox();
+    });
     // on a Mac, Ctrl + click also asks for the menu
     svg.addEventListener('contextmenu', (e) => { if (e.ctrlKey && !store.readOnly) e.preventDefault(); });
     svg.addEventListener('dblclick', (e) => this.onDbl(e));
@@ -919,14 +1024,94 @@ export class PlanView {
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') { this.spaceDown = false; svg.style.cursor = ''; } });
   }
 
+  /** A pointer that has to be sure before it changes anything: a finger, or any pointer in the phone layout. One finger
+   *  moves the plan, a tap selects or places, and only what is selected already can be dragged (as in 3D). */
+  private careful(e: PointerEvent) { return e.pointerType === 'touch' || (PHONE.matches && e.button <= 0); }
+
+  /** Let go of what is held, and put it back where it was. */
+  private letGo() {
+    const d = this.drag;
+    this.drag = null; this.press = null; this.blocked = null; this.snapInfo = null;
+    if (this.touchDrawing) { this.touchDrawing = false; this.cursor = null; }
+    if (d && 'moved' in d) store.dropStep(d.moved);
+  }
+
+  /** Where two fingers are: the middle, and how far apart (px). */
+  private spread() {
+    const [a, b] = [...this.fingers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+  }
+  private startPinch() {
+    const m = this.spread();
+    this.pinch = { d: m.d, s: this.s, at: this.toWorld(m.x, m.y) };
+  }
+  private movePinch(k: { d: number; s: number; at: Pt }) {
+    const m = this.spread(), r = this.svg.getBoundingClientRect();
+    this.s = Math.max(5, Math.min(800, (k.s * m.d) / k.d));
+    this.tx = m.x - r.left - k.at.x * this.s;
+    this.ty = m.y - r.top - k.at.y * this.s;
+    this.keepInView();
+    // names grow and shrink with the plan until it is drawn again: now and then on the way, and at the end
+    const z = this.s / this.drawnAt.s;
+    if ((z > 1.2 || z < 0.83) && performance.now() - this.drawnAt.time > 160) this.render(); else this.shift();
+    this.onZoom?.();
+  }
+
+  /** The plan can't be moved out of sight. */
+  private keepInView() {
+    const bb = floorBBox(store.floor);
+    if (!bb) return;
+    const hold = (t: number, lo: number, hi: number, size: number) => { const k = Math.min(80, (hi - lo) * this.s, size / 2); return Math.max(k - hi * this.s, Math.min(size - k - lo * this.s, t)); };
+    this.tx = hold(this.tx, bb.minX, bb.maxX, this.el.clientWidth);
+    this.ty = hold(this.ty, bb.minY, bb.maxY, this.el.clientHeight);
+  }
+
+  /** A second tap on the same spot zooms in there, or back out when it is close already. */
+  private doubleTap(e: PointerEvent): boolean {
+    const last = this.lastTap, now = e.timeStamp, sel = store.ui.selection;
+    this.lastTap = { x: e.clientX, y: e.clientY, at: now, sel };
+    if (!last || now - last.at > 380 || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 28) return false;
+    const p = this.toWorld(e.clientX, e.clientY), whole = this.whole();
+    if (!whole || (store.ui.tool !== 'select' && store.ui.tool !== 'pan') || this.wellAt(p)) return false;
+    this.letGo();
+    this.lastTap = null;
+    if (!store.readOnly && last.sel !== sel) store.setUI({ selection: last.sel }, 'select');
+    if (this.s > whole.s * 2.4) this.glide(whole, () => { this.fitted = this.view(); });
+    else {
+      const s = Math.min(800, this.s * 2.2), r = this.svg.getBoundingClientRect();
+      this.glide({ s, tx: e.clientX - r.left - p.x * s, ty: e.clientY - r.top - p.y * s });
+    }
+    return true;
+  }
+
   private onDown(e: PointerEvent) {
-    const p = this.toWorld(e.clientX, e.clientY);
-    const tool = store.ui.tool;
+    cancelAnimationFrame(this.gliding);
     this.svg.setPointerCapture(e.pointerId);
-    if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan' || store.readOnly) {
-      this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
+    if (e.pointerType === 'touch') {
+      if (e.isPrimary) { this.fingers.clear(); this.pinch = null; }
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.fingers.size > 1) {
+        // a second finger: whatever the first one was doing, this is about the view
+        if (this.fingers.size === 2) { this.letGo(); this.lastTap = null; this.startPinch(); }
+        return;
+      }
+    }
+    const p = this.toWorld(e.clientX, e.clientY);
+    const tool = store.ui.tool, careful = this.careful(e);
+    const pan = (): Drag => ({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty });
+    this.press = careful ? { e, moved: false, tap: false } : null;
+    if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan' || store.readOnly) { this.drag = pan(); return; }
+    if (careful && !isDrawing(tool) && tool !== 'area' && !(tool === 'select' && this.takeSelected(p, e))) {
+      this.press!.tap = true;
+      this.drag = pan();
       return;
     }
+    if (!(careful && this.drag)) this.use(p, e);
+  }
+
+  /** What a press does with the tool in use. */
+  private use(p: Pt, e: PointerEvent) {
+    const tool = store.ui.tool;
     const f = store.floor;
     switch (tool) {
       case 'select':
@@ -983,10 +1168,11 @@ export class PlanView {
     store.mutate(() => { f.furniture.push(item); putDown(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
-  private selectDown(p: Pt, e: PointerEvent) {
+  /** Take hold of a handle of what is selected, or of several selected things. */
+  private takeHandle(p: Pt, e: PointerEvent): boolean {
     const f = store.floor;
     const sel = store.ui.selection;
-    const tol = 8 / this.s;
+    const finger = this.careful(e), tol = (finger ? 16 : 8) / this.s;
     // Handles of the current selection
     if (sel?.type === 'wall') {
       const w = f.walls.find((x) => x.id === sel.id);
@@ -996,7 +1182,7 @@ export class PlanView {
           const points = f.walls.flatMap((o) => (['a', 'b'] as const).filter((k) => dist(o[k], q) < 1e-3).map((k) => ({ w: o, end: k })));
           store.checkpoint();
           this.drag = { kind: 'vertex', points, move: new WallMove(f, points), before: copyWalls(f), moved: false };
-          return;
+          return true;
         }
       }
     }
@@ -1004,18 +1190,18 @@ export class PlanView {
       const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
       if (o && w) {
         // a finger needs more room; a narrow one keeps its middle for moving it
-        const reach = Math.min((e.pointerType === 'touch' ? 16 : 8) / this.s, o.width * 0.3);
+        const reach = Math.min((finger ? 16 : 8) / this.s, o.width * 0.3);
         const ds = openingEnds(w, o).map((q) => dist(p, q)), i = ds[0] <= ds[1] ? 0 : 1;
         if (ds[i] < reach) {
           store.checkpoint();
           this.drag = { kind: 'openingEnd', id: o.id, start: p, resize: new OpeningResize(f, o, i ? 'b' : 'a', p), moved: false };
-          return;
+          return true;
         }
       }
     }
     if (sel?.type === 'furniture') {
       const fu = f.furniture.find((x) => x.id === sel.id);
-      const h = fu && this.hitHandle(fu, p);
+      const h = fu && this.hitHandle(fu, p, finger);
       if (fu && h) {
         store.checkpoint();
         this.drag = h === 'rotate'
@@ -1023,22 +1209,76 @@ export class PlanView {
           : h === 'chairs'
           ? { kind: 'fuChairs', id: fu.id, off: this.localY(fu, p) - (fu.d / 2 + chairGapOf(fu)), moved: false }
           : { kind: 'fuResize', id: fu.id, hx: h.hx, hy: h.hy, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot }, moved: false };
-        return;
+        return true;
       }
     }
     if (sel?.type === 'room') {
       const r = f.rooms.find((x) => x.id === sel.id);
       if (r) {
-        const idx = r.poly.findIndex((q) => dist(q, p) < tol);
-        if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, orig: [...r.poly], moved: false }; return; }
-        const more = (e.pointerType === 'touch' ? 9 : 2) / this.s;
+        const idx = this.roomy(r) ? r.poly.findIndex((q) => dist(q, p) < tol) : -1;
+        if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, orig: [...r.poly], moved: false }; return true; }
+        const more = (finger ? 9 : 2) / this.s;
         const grip = this.roomGrips(r).find((g) => { const d = { x: p.x - g.at.x, y: p.y - g.at.y }; return Math.abs(d.x * g.n.x + d.y * g.n.y) < 5 / this.s + more && Math.abs(d.y * g.n.x - d.x * g.n.y) < 15 / this.s + more; });
-        if (grip) { store.checkpoint(); this.drag = { kind: 'roomSide', roomId: r.id, m: grip.m, end: grip.end, start: p, from: structuredClone(store.project.floors.map(({ underlay: _, ...x }) => x)), size: grip.m.size, moved: false }; return; }
+        if (grip) { store.checkpoint(); this.drag = { kind: 'roomSide', roomId: r.id, m: grip.m, end: grip.end, start: p, from: structuredClone(store.project.floors.map(({ underlay: _, ...x }) => x)), size: grip.m.size, moved: false }; return true; }
         const dim = this.roomDims(r, this.nameTags.map((x) => x.box)).find(({ box }) => inside(box, p, more));
-        if (dim) { this.drag = { kind: 'dim', roomId: r.id, key: dim.m.key, start: p }; return; }
+        if (dim) { this.drag = { kind: 'dim', roomId: r.id, key: dim.m.key, start: p }; return true; }
       }
     }
-    if (this.severalDown(p, e)) return;
+    return this.severalDown(p, e);
+  }
+
+  /** Press on what is selected already, or on its handles, to drag it. */
+  private takeSelected(p: Pt, e: PointerEvent): boolean {
+    if (this.takeHandle(p, e)) return true;
+    const f = store.floor, sel = store.ui.selection, near = 10;
+    if (sel?.type === 'opening') {
+      const o = this.hitOpening(p, near);
+      if (o?.id === sel.id) { this.holdOpening(o, p); return true; }
+    } else if (sel?.type === 'wall') {
+      const w = f.walls.find((x) => x.id === sel.id);
+      if (w && projectOnSegment(p, w.a, w.b).d <= w.thickness / 2 + near / this.s) { this.holdWall(w, p); return true; }
+    } else if (sel?.type === 'furniture') {
+      const fu = f.furniture.find((x) => x.id === sel.id);
+      if (!fu || (!store.ui.showFurniture && !isStructure(fu.kind))) return false;
+      const pile = this.furnitureAt(p);
+      // a small piece can be taken hold of beside it too
+      if (pile.includes(fu) || dist(p, fu) < 16 / this.s) { this.holdFurniture(fu, p, pile); return true; }
+    }
+    return false;
+  }
+
+  private holdOpening(o: Opening, p: Pt) {
+    store.setUI({ selection: { type: 'opening', id: o.id } }, 'select');
+    store.checkpoint();
+    this.drag = { kind: 'opening', id: o.id, start: p, move: new OpeningMove(store.floor, o, p), moved: false };
+  }
+
+  /** A second click on the selected piece without moving selects the next piece below (onUp). */
+  private holdFurniture(fu: Furniture, p: Pt, pile: Furniture[]) {
+    const again = store.ui.selection?.type === 'furniture' && store.ui.selection.id === fu.id, at = pile.indexOf(fu);
+    store.setUI({ selection: { type: 'furniture', id: fu.id } }, 'select');
+    store.checkpoint();
+    this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false, shown: again && at >= 0 ? shownAt(fu, store.floor.height, p) : -1, next: again && at >= 0 && pile.length > 1 ? pile[(at + 1) % pile.length].id : undefined };
+  }
+
+  private holdWall(w: Wall, p: Pt) {
+    const f = store.floor;
+    const linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[] = [];
+    for (const other of f.walls) {
+      if (other === w) continue;
+      for (const end of ['a', 'b'] as const) {
+        if (dist(other[end], w.a) < 1e-3 || dist(other[end], w.b) < 1e-3) linked.push({ w: other, end, orig: { ...other[end] } });
+      }
+    }
+    store.setUI({ selection: { type: 'wall', id: w.id } }, 'select');
+    store.checkpoint();
+    this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), before: copyWalls(f), moved: false };
+  }
+
+  private selectDown(p: Pt, e: PointerEvent) {
+    const f = store.floor;
+    const sel = store.ui.selection;
+    if (this.takeHandle(p, e)) return;
     // a room's name lies on top of the furniture: clicking it takes the room
     const named = this.nameTags.find((t) => inside(t.box, p));
     if (named && !(sel?.type === 'furniture' && this.furnitureAt(p).some((k) => k.id === sel.id))) {
@@ -1047,36 +1287,17 @@ export class PlanView {
       return;
     }
     const o = this.furnitureAt(p).some((k) => isColumn(k.kind)) ? null : this.hitOpening(p);
-    if (o) {
-      store.checkpoint();
-      store.setUI({ selection: { type: 'opening', id: o.id } }, 'select');
-      this.drag = { kind: 'opening', id: o.id, start: p, move: new OpeningMove(f, o, p), moved: false };
-      return;
-    }
-    // the selected piece can be dragged from any part of it, also from under a table; a second click there without
-    // moving selects the next piece below (onUp)
-    const pile = this.furnitureAt(p), cur = pile.findIndex((k) => store.ui.selection?.type === 'furniture' && store.ui.selection.id === k.id);
-    const fu = pile[Math.max(0, cur)];
-    if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) {
-      store.checkpoint();
-      store.setUI({ selection: { type: 'furniture', id: fu.id } }, 'select');
-      this.drag = { kind: 'furniture', id: fu.id, off: { x: p.x - fu.x, y: p.y - fu.y }, moved: false, shown: cur >= 0 ? shownAt(fu, f.height, p) : -1, next: cur >= 0 && pile.length > 1 ? pile[(cur + 1) % pile.length].id : undefined };
-      return;
-    }
+    if (o) { this.holdOpening(o, p); return; }
+    // the selected piece can be dragged from any part of it, also from under a table
+    const pile = this.furnitureAt(p), fu = pile.find((k) => sel?.type === 'furniture' && sel.id === k.id) ?? pile[0];
+    if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) { this.holdFurniture(fu, p, pile); return; }
     const hw = this.nearestWall(p, 3);
-    if (hw) {
-      const w = hw.w;
-      const linked: { w: Wall; end: 'a' | 'b'; orig: Pt }[] = [];
-      for (const other of f.walls) {
-        if (other === w) continue;
-        for (const end of ['a', 'b'] as const) {
-          if (dist(other[end], w.a) < 1e-3 || dist(other[end], w.b) < 1e-3) linked.push({ w: other, end, orig: { ...other[end] } });
-        }
-      }
-      store.checkpoint();
-      store.setUI({ selection: { type: 'wall', id: w.id } }, 'select');
-      this.drag = { kind: 'wall', id: w.id, start: p, orig: { a: { ...w.a }, b: { ...w.b } }, linked, move: new WallMove(f, [{ w, end: 'a' }, { w, end: 'b' }, ...linked]), before: copyWalls(f), moved: false };
-      return;
+    if (hw) { this.holdWall(hw.w, p); return; }
+    if (this.careful(e)) {
+      // nothing right under the finger: a door or a wall beside it
+      const beside = this.hitOpening(p, 10), wall = beside ? null : this.nearestWall(p, 9);
+      if (beside) { this.holdOpening(beside, p); return; }
+      if (wall) { this.holdWall(wall.w, p); return; }
     }
     const well = this.wellAt(p), room = [...f.rooms].reverse().find((r) => pointInPoly(p, r.poly));
     if (well) {
@@ -1136,6 +1357,16 @@ export class PlanView {
   }
 
   private onMove(e: PointerEvent) {
+    const at = this.fingers.get(e.pointerId);
+    if (at) { at.x = e.clientX; at.y = e.clientY; }
+    if (this.pinch) { if (at) this.movePinch(this.pinch); return; }
+    if (this.press && !this.press.moved && this.drag) {
+      // a finger is never quite still: this may be a tap
+      if (Math.hypot(e.clientX - this.press.e.clientX, e.clientY - this.press.e.clientY) < SLACK) return;
+      this.press.moved = true;
+      if (this.drag.kind === 'dim') this.drag = { kind: 'pan', sx: 0, sy: 0, tx: 0, ty: 0 };
+      if (this.drag.kind === 'pan') Object.assign(this.drag, { sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty });
+    }
     const p = this.toWorld(e.clientX, e.clientY);
     const tool = store.ui.tool;
     const d = this.drag;
@@ -1143,7 +1374,9 @@ export class PlanView {
     if (d) {
       switch (d.kind) {
         case 'pan':
-          this.tx = d.tx + e.clientX - d.sx; this.ty = d.ty + e.clientY - d.sy; this.render(); return;
+          this.tx = d.tx + e.clientX - d.sx; this.ty = d.ty + e.clientY - d.sy;
+          if (this.press) this.keepInView();
+          this.shift(); return;
         case 'furniture': {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
@@ -1278,7 +1511,23 @@ export class PlanView {
   }
 
   private onUp(e: PointerEvent) {
-    this.svg.releasePointerCapture?.(e.pointerId);
+    if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
+    this.fingers.delete(e.pointerId);
+    if (this.pinch) {
+      if (this.fingers.size > 1) { this.startPinch(); return; }
+      // the finger that stays goes on moving the plan
+      const [left] = this.fingers.values();
+      this.pinch = null;
+      if (left) { this.press = { e, moved: true, tap: false }; this.drag = { kind: 'pan', sx: left.x, sy: left.y, tx: this.tx, ty: this.ty }; }
+      this.render();
+      return;
+    }
+    const press = this.press;
+    this.press = null;
+    if (press && !press.moved && this.drag && this.drag.kind !== 'dim') {
+      if (this.doubleTap(e)) return;
+      if (press.tap) { this.drag = null; this.use(this.toWorld(press.e.clientX, press.e.clientY), press.e); }
+    }
     if (this.touchDrawing) {
       this.touchDrawing = false;
       if (isDrawing(store.ui.tool)) { this.drawPoint(e); this.cursor = null; this.renderOverlay(); }
@@ -1286,6 +1535,7 @@ export class PlanView {
     }
     const d = this.drag;
     this.drag = null;
+    if (d?.kind === 'pan') this.onRender?.();
     if (d?.kind === 'vertex' || d?.kind === 'roomVertex') { this.snapInfo = null; this.renderOverlay(); }
     if (this.blocked) { this.blocked = null; this.render(); }
     if (d?.kind === 'dim') {
