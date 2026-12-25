@@ -27,6 +27,7 @@ const ICON: Record<string, string> = {
   people: '<circle cx="7.5" cy="7" r="2.7"/><path d="M2.5 16c0-3 2.2-4.8 5-4.8s5 1.8 5 4.8"/><path d="M12.5 4.6a2.6 2.6 0 0 1 0 4.8M14.5 11.7c1.9.6 3 2.1 3 4.3"/>',
   chevron: '<path d="M6 8l4 4 4-4"/>',
   sparkle: '<path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  mirror: '<path d="M10 3v14" stroke-dasharray="2.2 2"/><path d="M7.5 5v10H2.5z"/><path d="M12.5 5v10h5z" fill="currentColor" fill-opacity=".25"/>',
   rotl: '<path d="M4 4v4h4"/><path d="M4.6 8A6 6 0 1 1 5 13"/>',
   rotr: '<path d="M16 4v4h-4"/><path d="M15.4 8A6 6 0 1 0 15 13"/>',
   copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>',

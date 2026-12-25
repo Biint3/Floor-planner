@@ -2,7 +2,7 @@
 // piece with it when that is moved or turned.
 
 import { bedWallParts, DEF } from './furniture';
-import { footprint } from './corners';
+import { footprint, goesInCorner } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
@@ -203,4 +203,22 @@ export function withRiders(f: Floor, fu: Furniture, change: () => void) {
   const r = new Riders(f, fu);
   change();
   r.follow();
+}
+
+/** Whether a piece has a mirror image: one with a side along each of two walls. A shop's piece with two different sides is sold one way round. */
+export const canMirror = (fu: Pick<Furniture, 'kind' | 'w' | 'd'>) => goesInCorner(fu.kind) && (!shopItem(fu.kind) || Math.abs(fu.w - fu.d) < 0.002);
+
+/** Turns a corner piece into its mirror image, left to right as the plan shows it, on the floor it already covers, with
+ *  what stands on it. The mirror image of an L is the same L turned a quarter, with its two sides swapped. */
+export function mirror(f: Floor, fu: Furniture) {
+  const lying = Math.abs(Math.sin((fu.rot * Math.PI) / 180)) > 0.7072, rot = fu.rot, deg = (a: number) => ((a % 360) + 360) % 360;
+  // along its own width when that runs across the plan, else along its depth
+  const on = thingsOn(f, fu).map((o) => { const p = local(fu, o); return { o, x: lying ? p.x : -p.x, y: lying ? -p.y : p.y }; });
+  const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  for (const { o, x, y } of on) {
+    o.x = +(fu.x + x * c - y * s).toFixed(4); o.y = +(fu.y + x * s + y * c).toFixed(4);
+    o.rot = deg(2 * rot - o.rot + (lying ? 180 : 0));
+  }
+  [fu.w, fu.d] = [fu.d, fu.w];
+  fu.rot = deg(rot + (lying ? -90 : 90));
 }

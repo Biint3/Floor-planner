@@ -33,7 +33,8 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
-import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
+import { icon } from './icons';
+import { baseOf, canMirror, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
 import { selectShown } from './things-ui';
 import { putDown, shownAt, shownOn, tall } from './unpack';
@@ -230,7 +231,7 @@ export class ThreeView {
   private held3d: PointerEvent | null = null;
   private bar: HTMLDivElement;
   /** Rotate, duplicate or delete the selected item, or change the way a door opens (wired up by the app). */
-  onItemAction: ((action: 'left' | 'right' | 'dup' | 'del' | 'flip') => void) | null = null;
+  onItemAction: ((action: 'left' | 'right' | 'dup' | 'del' | 'flip' | 'mirror') => void) | null = null;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -315,6 +316,7 @@ export class ThreeView {
     this.bar.innerHTML =
       `<button data-a="left" title="Turn left (Shift+E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>` +
       `<button data-a="right" title="Turn right (E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>` +
+      `<button data-a="mirror" title="Mirror, left to right in the plan">${icon('mirror')}</button>` +
       `<button data-a="dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>` +
       `<button data-a="flip" title="Change the way it opens"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M14 4l3 3-3 3"/><path d="M20 17H7M10 14l-3 3 3 3"/></svg></button>` +
       `<button data-a="del" class="del" title="Delete (Del)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`;
@@ -1460,6 +1462,8 @@ export class ThreeView {
     if ((!g && !opening) || this.drag?.moved || store.readOnly) { this.bar.hidden = true; return; }
     const door = opening ? familyOf(store.floor.openings.find((o) => o.id === sel!.id)?.kind ?? 'gap') === 'leaf' : false;
     this.bar.querySelectorAll<HTMLElement>('button').forEach((b) => { b.hidden = b.dataset.a !== 'del' && (b.dataset.a === 'flip' ? !door : !!opening); });
+    const piece = g && store.floor.furniture.find((x) => x.id === sel!.id);
+    this.bar.querySelector<HTMLElement>('[data-a=mirror]')!.hidden = !piece || !canMirror(piece);
     let top = opening;
     if (g) {
       const box = new THREE.Box3().setFromObject(g), fu = store.floor.furniture.find((x) => x.id === sel!.id);
