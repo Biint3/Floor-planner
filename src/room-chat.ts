@@ -10,6 +10,7 @@ import { myBikes } from './bikes';
 import { CATALOG, DEF } from './furniture';
 import { baseKind, shopItem } from './shops';
 import { goesInCorner, sofaShapeOf } from './corners';
+import { isSauna } from './sauna';
 import { pointInPoly, polyArea, uid, type Floor, type Furniture, type Room } from './model';
 import { dress, type InteriorStyle } from './styles';
 
@@ -67,7 +68,7 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     : cat === 'Outdoor' ? t === 'deck' || t === 'other'
     : cat === 'Entry & utility' ? !['bath', 'toilet'].includes(t) || t === 'bath'
     : true;
-  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && !isUnit(d.kind) && fits(DEF[baseKind(d.kind)]?.cat ?? d.cat))
+  const catalog = CATALOG.filter((d) => !NOT_OFFERED.has(d.kind) && !isUnit(d.kind) && (isSauna(d.kind) && t === 'other' || fits(DEF[baseKind(d.kind)]?.cat ?? d.cat)))
     .map((d) => `${d.kind} (${d.label}${d.kind.startsWith('c-') ? ', the user\'s own item' : shopItem(d.kind) ? `, a real product from ${shopItem(d.kind)!.shop}: keep its exact size${shopItem(d.kind)!.positions ? `, which can be ${shopItem(d.kind)!.positions!.map((p) => `${p.w}×${p.d} m (${p.name.toLowerCase()})`).join(' or ')}` : ''}` : ''}: ${d.w}×${d.d} m, ${d.h} m tall${d.wall ? ', wall-mounted' : d.against ? ', back against a wall, chairs on the front side only' : goesInCorner(d.kind) ? ', stands in a corner of the room: with rot 0 that is the north-west corner, w runs along the north wall and d along the west wall; rot 90 is the north-east corner, 180 south-east, -90 south-west' : sofaShapeOf(d.kind) ? `, d is the length of the chaise, which with rot 0 is at the ${sofaShapeOf(d.kind) === 'left' ? 'west' : 'east'} end; the floor in front of the rest of the sofa is free` : d.ceiling ? ', hangs from the ceiling' : d.onTop ? ', stands on a table or shelf: set "z" to that surface\'s height' : ''})`);
   return [
     'You are an interior designer. Furnish the room below in a floor-planning app. Reply with only one JSON object (no prose, no code fences) so the app can place the pieces.',

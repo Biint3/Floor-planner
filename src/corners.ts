@@ -4,6 +4,7 @@
 import type { Furniture, Pt } from './model';
 import { myItem } from './myitems';
 import { robeOutline } from './robeshape';
+import { benchOutline, isSaunaCorner } from './sauna';
 import { baseKind } from './shops';
 import { sofaOutline, sofaShape } from './sofashape';
 import { isAngled, isCornerWardrobe } from './wardrobes';
@@ -11,12 +12,15 @@ import { isAngled, isCornerWardrobe } from './wardrobes';
 /** The shape of an L-shaped sofa, also of one of the user's own; undefined for any other piece. */
 export const sofaShapeOf = (kind: string) => sofaShape(myItem(kind)?.like || baseKind(kind));
 export const isCornerSofa = (kind: string) => sofaShapeOf(kind) === 'corner';
+/** A sauna bench along two walls, also one of the user's own. */
+export const isCornerBench = (kind: string) => isSaunaCorner(myItem(kind)?.like || baseKind(kind));
 /** Stands with its back left corner in a corner of the room, a side along each wall. */
-export const goesInCorner = (kind: string) => isCornerWardrobe(kind) || isCornerSofa(kind);
+export const goesInCorner = (kind: string) => isCornerWardrobe(kind) || isCornerSofa(kind) || isCornerBench(kind);
 
 /** The floor a piece covers when that is not its whole w × d box, in its own frame. */
 export function footprint(kind: string, w: number, d: number): Pt[] | null {
   if (isCornerWardrobe(kind)) return robeOutline(isAngled(kind), w, d);
+  if (isCornerBench(kind)) return benchOutline(w, d);
   const sofa = sofaShapeOf(kind);
   return sofa ? sofaOutline(sofa, w, d) : null;
 }

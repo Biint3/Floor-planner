@@ -6,12 +6,13 @@ import { footprint } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
+import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
 import { baseKind, shopItem } from './shops';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
 const SEAT: Record<string, number> = {
   sofa: 0.45, 'sofa-bed': 0.45, 'sofa-corner': 0.45, 'sofa-chaise-left': 0.45, 'sofa-chaise-right': 0.45, armchair: 0.44, 'lounge-chair': 0.41, 'dining-bench': 0.45, chair: 0.45, stool: 0.73,
-  'bed-double': 0.55, 'bed-single': 0.5, 'bed-wall': 0.55, pouf: 0.38,
+  'bed-double': 0.55, 'bed-single': 0.5, 'bed-wall': 0.55, pouf: 0.38, 'sauna-bench-low': 0.45,
 };
 const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'washer', 'dryer',
   'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
@@ -52,6 +53,7 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z'>): number[] {
     case 'nightstand': return up([0.168, h]);
     case 'unit-open': return up([0.118, 0.118 + 0.77 / 3, 0.118 + 1.54 / 3, h]);
     case 'unit-wall-open': case 'unit-wall-glass': return up([z + 0.018, z + h / 2 + 0.018, z + h]);
+    case 'sauna-bench': case 'sauna-bench-corner': return up(benchSeats(h));
     case 'bed-wall': return [SEAT[kind], ...NICHE];
   }
   if (kind in SEAT) return [SEAT[kind]];
@@ -69,6 +71,12 @@ export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): 
     const { sw, nw, bw } = bedWallParts(f.w), n = X - sw;
     return [{ z: zs[0], x0: -bw / 2, x1: bw / 2, y0: -Y, y1: Y, room: Infinity },
       ...[-1, 1].flatMap((s) => NICHE.map((z, i) => ({ z, x0: s < 0 ? -n : n - nw, x1: s < 0 ? -n + nw : n, y0: -Y, y1: -Y + (i ? 0.31 : 0.42), room: (NICHE[i + 1] ?? 2.2) - z - 0.02 })))].sort((a, b) => a.z - b.z);
+  }
+  if (hasSaunaBack(kind)) {
+    // two steps; in a corner each goes along both walls
+    const { a, u } = benchDepth(kind, f.w, f.d), [lo, hi] = zs, B = (z: number, x0: number, x1: number, y0: number, y1: number): Board => ({ z, x0, x1, y0, y1, room: Infinity });
+    if (!isSaunaCorner(kind)) return [B(lo, -X, X, -Y + u, Y), B(hi, -X, X, -Y, -Y + u)];
+    return [B(lo, -X + u, X, -Y + u, -Y + a), B(lo, -X + u, -X + a, -Y + a, Y), B(hi, -X, X, -Y, -Y + u), B(hi, -X, -X + u, -Y + u, Y)];
   }
   // bookcases have uprights between their compartments
   const bays = kind === 'bookshelf' ? Math.max(1, Math.round(f.w / 0.95)) : kind === 'cube-shelf' ? Math.max(1, Math.round((f.w - 0.04) / 0.36)) : 1, side = kind === 'cube-shelf' ? 0.038 : 0.022;

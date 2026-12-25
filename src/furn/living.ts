@@ -269,7 +269,7 @@ export function basket(g: Parent, x: number, y: number, z: number, w: number, h:
   bar(g, pts, 0.007, wicker(), { closed: true, seg: 60, round: 6 });
 }
 
-const fire = () => picture('fire', 256, 256, (c) => {
+export const fire = () => picture('fire', 256, 256, (c) => {
   const bg = c.createRadialGradient(128, 190, 10, 128, 170, 170); bg.addColorStop(0, '#ffb347'); bg.addColorStop(0.35, '#c2410c'); bg.addColorStop(0.8, '#2a0d05'); bg.addColorStop(1, '#0c0503');
   c.fillStyle = bg; c.fillRect(0, 0, 256, 256);
   c.globalCompositeOperation = 'lighter';
