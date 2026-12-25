@@ -23,6 +23,8 @@ export interface Share {
   docs: string[];
   /** Changes when any of its projects does. */
   v: string;
+  /** The number of the last message in its chat, and how many from others are not read yet (chat.ts). */
+  chat?: { last: number; unread: number };
 }
 export interface Invite { id: string; owner: string; name: string }
 interface State { email: string; shares: Share[]; invites: Invite[] }

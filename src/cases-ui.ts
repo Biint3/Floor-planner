@@ -9,7 +9,8 @@ import { addFolder, ARCHIVE, deleteFolder, fileCase, folderList, folderOf, renam
 import { icon } from './icons';
 import { cloneProject, emptyProject, projectStats, uid, type Project } from './model';
 import { esc, toast } from './plan';
-import { bindInvites, initSharing, inviteCards, openCaseShare, openShare, shareButton, sharedLine } from './share-ui';
+import { toggleChat } from './chat-ui';
+import { bindInvites, initSharing, inviteCards, openCaseShare, chatButton, chatCount, openShare, shareButton, sharedLine } from './share-ui';
 import { stopSharing } from './shares';
 import { store } from './store';
 
@@ -185,7 +186,8 @@ export function renderVariants() {
   bar.innerHTML = `<span class="vlabel">Variants</span><div class="vtabs">${c.variants.map((v) => {
     const on = v.id === store.project.id, name = esc(variantLabel(v, c));
     return `<span class="vtab${on ? ' on' : ''}" data-id="${esc(v.id)}"><button class="vname" ${on ? 'aria-current="true"' : ''} title="${on ? 'Double-click to rename' : `Switch to ${name}`}">${name}</button>${on ? `<button class="vmore" aria-label="More for ${name}" title="Rename, copy, move or delete">${icon('chevron')}</button>` : ''}</span>`;
-  }).join('')}</div><button class="vadd" title="A copy of the open variant to try something else in">${icon('plus')}<span>New variant</span></button>${shareButton(c)}`;
+  }).join('')}</div><button class="vadd" title="A copy of the open variant to try something else in">${icon('plus')}<span>New variant</span></button>${chatButton(c)}${shareButton(c)}`;
+  bar.querySelector<HTMLButtonElement>('.vchat')?.addEventListener('click', toggleChat);
   bar.querySelector<HTMLButtonElement>('.vshare')!.onclick = openCaseShare;
   const tabs = bar.querySelector<HTMLElement>('.vtabs')!, on = tabs.querySelector<HTMLElement>('.on')!;
   tabs.scrollLeft = old;
@@ -373,7 +375,7 @@ export function openCases() {
         return `<article class="case${open ? ' current' : ''}" data-c="${esc(c.id)}" draggable="true">
           <button class="case-pic" aria-label="Open ${esc(c.name)}">${picture(p)}</button>
           <div class="case-text"><button class="case-name" title="${esc(c.name)}">${esc(c.name)}</button>
-            <span class="muted small">${s.area.toFixed(0)} m²${s.bedrooms ? ` · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'}` : ''} · ${ago(c.updated)}</span>${c.share ? `<span class="case-shared" title="${esc(sharedLine(c))}">${icon('people')}<span>${esc(sharedLine(c))}</span></span>` : ''}</div>
+            <span class="muted small">${s.area.toFixed(0)} m²${s.bedrooms ? ` · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'}` : ''} · ${ago(c.updated)}</span>${c.share ? `<span class="case-shared" title="${esc(sharedLine(c))}">${icon('people')}<span>${esc(sharedLine(c))}</span></span>${chatCount(c)}` : ''}</div>
           ${c.variants.length > 1 ? `<div class="case-vars" aria-label="Variants">${c.variants.map((v) => `<button data-v="${esc(v.id)}" class="${v.id === store.project.id ? 'on' : ''}">${esc(variantLabel(v, c))}</button>`).join('')}</div>` : ''}
           ${f && f !== folder || (f && words.length) ? `<span class="case-in">${icon(f === ARCHIVE ? 'archive' : 'folder')}${esc(nameOf(f))}</span>` : ''}
           <button class="icon-btn case-more" aria-label="More for ${esc(c.name)}">${icon('menu')}</button></article>`;
