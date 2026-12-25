@@ -40,6 +40,8 @@ import { GroupMove } from './groupmove';
 import { hasRef, inBox, itemsOf, selectionOf, toggled, type Ref } from './selection';
 import { store, type Tool } from './store';
 import { clearances, WallMove } from './wallmove';
+import { measuresOf, resizeRoom, roomSides, sizeText, type Measure, type MeasureEnd } from './roomsize';
+import { putFloors, sizeOptions } from './roomsize-ui';
 import { railSvg } from './railings';
 import { faceBand, faceNear, paintSvg, plainColor } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
@@ -66,6 +68,10 @@ type Drag =
   | { kind: 'roomVertex'; roomId: string; index: number; orig: Pt[]; moved: boolean }
   | { kind: 'openingEnd'; id: string; start: Pt; resize: OpeningResize; moved: boolean }
   | { kind: 'opening'; id: string; start: Pt; move: OpeningMove; moved: boolean }
+  /** A whole side of a room, with everything in it. `from` is how the floors were. */
+  | { kind: 'roomSide'; roomId: string; m: Measure; end: MeasureEnd; start: Pt; from: Floor[]; size: number; moved: boolean }
+  /** A dimension of the selected room is pressed: letting go there opens it. */
+  | { kind: 'dim'; roomId: string; key: string; start: Pt }
   | { kind: 'underlay'; start: Pt; orig: Pt; moved: boolean }
   /** Several things together. `hit` is what was pressed; a click on it leaves it alone selected, or takes it out. */
   | { kind: 'group'; start: Pt; hit: Ref; move: GroupMove; before: Wall[]; click: 'only' | 'toggle'; moved: boolean }
@@ -111,6 +117,13 @@ export class PlanView {
   onZoom: (() => void) | null = null;
   /** Called after every render, e.g. to place the floating item bar. */
   onRender: (() => void) | null = null;
+  /** Called when a dimension of the selected room is clicked, with its place in the view (px). */
+  onDim: ((roomId: string, key: string, at: Pt) => void) | null = null;
+  /** The side of a room that is about to move. */
+  private marked: { room: string; side: number } | null = null;
+  showSide(m: { room: string; side: number } | null) { if (JSON.stringify(m) !== JSON.stringify(this.marked)) { this.marked = m; this.render(); } }
+  /** The room names as drawn last, so that a click on one selects the room. */
+  private nameTags: { id: string; box: Box }[] = [];
   /** Called when a point is drawn or taken back, or a drawing ends (toolbar-ui.ts). */
   onStep: (() => void) | null = null;
   /** The last distance measured with the tool in use (m). */
@@ -327,6 +340,7 @@ export class PlanView {
 
     // Room labels
     const tags: Box[] = [];
+    this.nameTags = [];
     for (const r of f.rooms) {
       if (r.poly.length < 3) continue;
       const c = polyMiddle(r.poly);
@@ -337,6 +351,7 @@ export class PlanView {
       const wPx = Math.max(textWidth(r.name, 650, 12), areaText ? textWidth(areaText, 400, 10) : 0) + 16;
       const hPx = areaText ? 36 : 22;
       tags.push({ x: c.x - px(wPx / 2), y: c.y - px(15), w: px(wPx), h: px(hPx) });
+      this.nameTags.push({ id: r.id, box: tags[tags.length - 1] });
       out.push(`<rect class="room-tag" x="${c.x - px(wPx / 2)}" y="${c.y - px(15)}" width="${px(wPx)}" height="${px(hPx)}" rx="${px(6)}"/>`);
       out.push(`<text class="room-label" x="${c.x}" y="${c.y}" font-size="${fs1}" text-anchor="middle">${esc(r.name)}</text>`);
       if (areaText) out.push(`<text class="room-area" x="${c.x}" y="${c.y + px(14)}" font-size="${fs2}" text-anchor="middle">${fmtArea(area)}${r.listedArea ? ` <tspan class="listed">(${r.listedArea} m²)</tspan>` : ''}</text>`);
@@ -368,6 +383,7 @@ export class PlanView {
     out.push(this.liveDims(f, tags));
     if (sel?.type === 'room') {
       const r = f.rooms.find((x) => x.id === sel.id);
+      if (r) out.push(this.roomSizes(r, tags));
       if (r) for (const p of r.poly) out.push(`<rect class="handle sq" x="${p.x - px(4)}" y="${p.y - px(4)}" width="${px(8)}" height="${px(8)}"/>`);
     }
     if (sel?.type === 'furniture') {
@@ -539,6 +555,52 @@ export class PlanView {
         const j = (i + 1) % N, m = lerp(r.poly[i], r.poly[j], 0.5);
         s += this.label(text(dist(r.poly[i], r.poly[j]), dist(d.orig[i], d.orig[j])), m.x, m.y);
       }
+    }
+    return s;
+  }
+
+  /** Where the dimensions of a room are drawn: just inside its sides, clear of the names. */
+  private roomDims(r: Room, tags: Box[]): { m: Measure; a: Pt; b: Pt; box: Box; text: string }[] {
+    const px = (v: number) => v / this.s, d = this.drag?.kind === 'roomSide' && this.drag.moved ? this.drag : null;
+    const all = measuresOf(r), square = all.length === 2, taken = [...tags];
+    return all.flatMap((m) => {
+      const k = d?.m.key === m.key ? Math.round((m.size - d.m.size) * 100) / 100 : 0;
+      const text = `${sizeText(m.size)} m${k ? ` (${k > 0 ? '+' : '−'}${Math.abs(k).toFixed(2)})` : ''}`, w = px(textWidth(text, 600, 11.5) + 18), h = px(22);
+      if (m.size < (Math.abs(m.u.x) > 0.7 ? w : h) + px(16)) return [];
+      // the overall size of a room that is not a rectangle goes outside it
+      const off = !square && (m.key === 'w' || m.key === 'd') ? px(-34) : Math.abs(m.into.x) * w / 2 + Math.abs(m.into.y) * h / 2 + px(13), at = (p: Pt): Pt => ({ x: p.x + m.into.x * off, y: p.y + m.into.y * off });
+      const a = at(m.a), b = at(m.b);
+      const boxes = [0.5, 0.35, 0.65, 0.22, 0.78].map((t): Box => { const c = lerp(a, b, t); return { x: c.x - w / 2, y: c.y - h / 2, w, h }; });
+      const free = (q: Box) => !taken.some((o) => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y);
+      const box = boxes.find(free);
+      if (!box) return [];
+      taken.push(box);
+      return [{ m, a, b, box, text }];
+    });
+  }
+  /** The sides of a room that can be dragged, with the measure that changes. */
+  private roomGrips(r: Room): { m: Measure; end: MeasureEnd; at: Pt; n: Pt }[] {
+    const all = measuresOf(r);
+    return roomSides(r).flatMap((s, i) => {
+      const m = all.find((x) => x.lo === i || x.hi === i);
+      return m && dist(s.p, s.q) * this.s > 44 ? [{ m, end: m.lo === i ? 'lo' as const : 'hi' as const, at: lerp(s.p, s.q, 0.5), n: s.n }] : [];
+    });
+  }
+  /** The selected room: its sizes, to click, and a grip on each side. */
+  private roomSizes(r: Room, tags: Box[]): string {
+    if (store.readOnly || r.poly.length < 3) return '';
+    const px = (v: number) => v / this.s, dims = this.roomDims(r, tags);
+    let s = '';
+    const side = this.marked?.room === r.id ? roomSides(r)[this.marked.side] : undefined;
+    if (side) s += `<line class="side-mark" x1="${side.p.x}" y1="${side.p.y}" x2="${side.q.x}" y2="${side.q.y}"/>`;
+    for (const { m, a, b, box, text } of dims) {
+      const t = px(5), v = { x: -m.u.y * t, y: m.u.x * t };
+      s += `<g class="room-dim"><title>Click to type another length</title><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>${[a, b].map((p) => `<line x1="${p.x - v.x}" y1="${p.y - v.y}" x2="${p.x + v.x}" y2="${p.y + v.y}"/>`).join('')}
+        <rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${box.h / 2}"/><text x="${box.x + box.w / 2}" y="${box.y + box.h / 2 + px(4)}" font-size="${px(11.5)}" text-anchor="middle">${text}</text></g>`;
+    }
+    for (const g of this.roomGrips(r)) {
+      const rot = (Math.atan2(g.n.y, g.n.x) * 180) / Math.PI;
+      s += `<g class="side-grip-plan" transform="translate(${g.at.x} ${g.at.y}) rotate(${rot})" style="cursor:${resizeCursor(1, 0, rot)}"><title>Drag to move this whole side</title><rect x="${-px(5)}" y="${-px(15)}" width="${px(10)}" height="${px(30)}" rx="${px(5)}"/><path d="M${-px(1.5)} ${-px(5)}V${px(5)}M${px(1.5)} ${-px(5)}V${px(5)}"/></g>`;
     }
     return s;
   }
@@ -969,9 +1031,21 @@ export class PlanView {
       if (r) {
         const idx = r.poly.findIndex((q) => dist(q, p) < tol);
         if (idx >= 0) { store.checkpoint(); this.drag = { kind: 'roomVertex', roomId: r.id, index: idx, orig: [...r.poly], moved: false }; return; }
+        const more = (e.pointerType === 'touch' ? 9 : 2) / this.s;
+        const grip = this.roomGrips(r).find((g) => { const d = { x: p.x - g.at.x, y: p.y - g.at.y }; return Math.abs(d.x * g.n.x + d.y * g.n.y) < 5 / this.s + more && Math.abs(d.y * g.n.x - d.x * g.n.y) < 15 / this.s + more; });
+        if (grip) { store.checkpoint(); this.drag = { kind: 'roomSide', roomId: r.id, m: grip.m, end: grip.end, start: p, from: structuredClone(store.project.floors.map(({ underlay: _, ...x }) => x)), size: grip.m.size, moved: false }; return; }
+        const dim = this.roomDims(r, this.nameTags.map((x) => x.box)).find(({ box }) => inside(box, p, more));
+        if (dim) { this.drag = { kind: 'dim', roomId: r.id, key: dim.m.key, start: p }; return; }
       }
     }
     if (this.severalDown(p, e)) return;
+    // a room's name lies on top of the furniture: clicking it takes the room
+    const named = this.nameTags.find((t) => inside(t.box, p));
+    if (named && !(sel?.type === 'furniture' && this.furnitureAt(p).some((k) => k.id === sel.id))) {
+      store.setUI({ selection: { type: 'room', id: named.id } }, 'select');
+      this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty };
+      return;
+    }
     const o = this.furnitureAt(p).some((k) => isColumn(k.kind)) ? null : this.hitOpening(p);
     if (o) {
       store.checkpoint();
@@ -1148,6 +1222,19 @@ export class PlanView {
           r.poly[d.index] = this.snapPoint(p, null, e.shiftKey, { corner: r.poly[d.index] });
           d.moved = true; store.changed('drag'); return;
         }
+        case 'dim': return;
+        case 'roomSide': {
+          if (!d.moved && dist(p, d.start) < 3 / this.s) return;
+          const step = e.shiftKey ? 0.01 : 0.05, by = ((p.x - d.start.x) * d.m.u.x + (p.y - d.start.y) * d.m.u.y) * (d.end === 'hi' ? 1 : -1);
+          const size = +snap(d.m.size + by, step).toFixed(4), r = d.from[store.ui.floorIndex]?.rooms.find((x) => x.id === d.roomId);
+          if (size === d.size || !r) return;
+          const res = resizeRoom(d.from, store.ui.floorIndex, d.roomId, d.m.key, size, sizeOptions(r, d.m, d.end));
+          // as far as it goes: something is in the way
+          if (!res.ok) { if (this.refused !== res.why) toast(this.refused = res.why); return; }
+          this.refused = '';
+          putFloors(res.floors);
+          d.size = size; d.moved = true; store.changed('drag'); return;
+        }
         case 'openingEnd': {
           if (!d.moved && dist(p, d.start) < 3 / this.s) return;
           d.resize.to(p, e.shiftKey ? 0.01 : 0.05);
@@ -1201,6 +1288,10 @@ export class PlanView {
     this.drag = null;
     if (d?.kind === 'vertex' || d?.kind === 'roomVertex') { this.snapInfo = null; this.renderOverlay(); }
     if (this.blocked) { this.blocked = null; this.render(); }
+    if (d?.kind === 'dim') {
+      if (dist(this.toWorld(e.clientX, e.clientY), d.start) < 6 / this.s) this.onDim?.(d.roomId, d.key, { x: d.start.x * this.s + this.tx, y: d.start.y * this.s + this.ty });
+      return;
+    }
     if (d?.kind === 'box') {
       const items = d.to ? d.items : d.hit ? toggled(d.base, d.hit) : d.base;
       store.setUI({ selection: selectionOf(items) }, 'select');
@@ -1223,6 +1314,8 @@ export class PlanView {
     }
   }
 
+  /** Why a side could not be dragged further, so that it is said once. */
+  private refused = '';
   /** The opening last pressed, and when (ms). */
   private lastWell: { id: string; at: number } | null = null;
 
@@ -1339,6 +1432,8 @@ export class PlanView {
 const HANDLES: [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
 /** The two ends of a door or window, on the middle line of its wall. */
+const inside = (b: Box, p: Pt, more = 0) => p.x >= b.x - more && p.x <= b.x + b.w + more && p.y >= b.y - more && p.y <= b.y + b.h + more;
+
 function openingEnds(w: Wall, o: Opening): [Pt, Pt] {
   const h = o.width / 2 / wallLen(w);
   return [lerp(w.a, w.b, o.t - h), lerp(w.a, w.b, o.t + h)];
