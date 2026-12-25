@@ -16,7 +16,7 @@ const TOP = ['table-lamp', 'vase-twigs', 'book-stack', 'plant-small', 'photo-fra
 function ideas(kind: string): string[] {
   const k = baseKind(kind);
   if (/^(kitchen|unit|island|utility|dishwasher)/.test(k)) return KITCHEN;
-  if (k === 'desk') return DESK;
+  if (k === 'desk' || k === 'secretary') return DESK;
   if (/shelf|ledge|trolley/.test(k)) return SHELF;
   if (/^dining-(table|round|wall)|^coffee|^tray/.test(k)) return TABLE;
   if (/^(bed|sofa|armchair|pouf)/.test(k)) return BED;

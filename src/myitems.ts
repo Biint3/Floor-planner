@@ -223,6 +223,7 @@ const LIKE: [RegExp, string][] = [
   [/sofa|couch/i, 'sofa'],
   [/lænestol|armchair|lounge ?chair|hvilestol|loungestol/i, 'armchair'],
   [/spisebord|dining ?table|bord.*(?:spise|køkken)/i, 'dining-table'],
+  [/sekret(?:ä|æ|a)r|secretary|chatol/i, 'secretary'],
   [/skrivebord|desk/i, 'desk'],
   [/kontorstol|office ?chair|gaming ?chair|skrivebordsstol/i, 'office-chair'],
   [/barstol|bar ?stool|taburet|stool/i, 'stool'],
