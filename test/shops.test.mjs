@@ -43,3 +43,13 @@ test('the fold-out desk is 25 cm deep folded and 54 open, with room for a laptop
   assert.ok(folded.every((b) => b.room < 0.1));
   assert.ok(open.some((b) => b.room === Infinity && Math.abs(b.y1 - b.y0 - 0.34) < 1e-6));
 });
+
+test('the GULLABERG desk folds out from 41 to 91 cm, and BRYTNING has a shelf over its desk top', () => {
+  const kind = 's-ikea-gullaberg-folding-desk-white', desk = shopItem(kind);
+  assert.deepEqual(desk.positions.map((p) => [p.w, p.d]), [[0.84, 0.41], [0.84, 0.91]]);
+  const free = desk.positions.map((p) => surfacesOf({ kind, w: p.w, d: p.d }).filter((b) => b.z === 0.75 && b.room === Infinity));
+  assert.deepEqual(free.map((l) => l.length), [0, 1]);
+  assert.ok(Math.abs(free[1][0].y1 - free[1][0].y0 - 0.5) < 1e-6);
+  const b = shopItem('s-ikea-brytning-desk-unit-green');
+  assert.deepEqual([...new Set(surfacesOf({ kind: b.kind, w: b.w, d: b.d }).map((t) => t.z))], [0.75, 0.885]);
+});
