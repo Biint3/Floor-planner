@@ -39,6 +39,8 @@ export interface ShopItem extends FurnitureDef {
   opensToFront?: boolean;
   /** Heights of its shelf boards above its underside, where they are not those of the piece it is `like` (surfaces.ts). */
   boards?: number[];
+  /** Where things can stand on it at this size, when its boards are not all as wide and deep as the piece itself. */
+  tops?: (w: number, d: number) => Top[];
   /** Finish as the shop names it. */
   finish: string;
   /** Anything worth knowing about the size, such as an adjustable height. */
@@ -57,12 +59,29 @@ export const MITTZON_MODULE = 0.12;
 /** Thickness of the metal leg frame on each side of the LUND desk: 100 cm overall, with a top of 96. */
 export const LUND_FRAME = 0.02;
 
+/** A level that things can stand on, as in surfaces.ts: in the item's own frame, back at -y, and how high a thing fits there. */
+export interface Top { z: number; x0: number; x1: number; y0: number; y1: number; room: number }
+
 /**
- * The fold-out desk SoBuy FWT104: how deep the cabinet is, how far from the back its leaf is hinged, and the tops of its
- * boards: bottom, two shelves, desk height, top. The shop gives 25 cm, a leaf of 34 cm that reaches 54, 75 and 85; the
- * heights of the lower three are ours.
+ * Desks with a leaf that folds out to the front: how deep they are folded and open, how far from the back the leaf is
+ * hinged, and the tops of their boards, the last two being the desk and the shelf over it.
  */
-export const FOLD_DESK = { body: 0.25, hinge: 0.2, boards: [0.065, 0.29, 0.515, 0.75, 0.85] };
+export interface FoldOut { body: number; open: number; hinge: number; boards: number[] }
+/** SoBuy FWT104: a leaf of 34 cm between the sides. The heights of its lower three boards are ours. */
+export const FOLD_DESK: FoldOut = { body: 0.25, open: 0.54, hinge: 0.2, boards: [0.065, 0.29, 0.515, 0.75, 0.85] };
+/** IKEA GULLABERG: a leaf of 50 cm hung on its front, held up by two gates. */
+export const GULLABERG: FoldOut = { body: 0.41, open: 0.91, hinge: 0.41, boards: [0.75, 0.85] };
+/** Whether a fold-out desk of this depth has its leaf up. */
+export const unfolded = (o: FoldOut, d: number) => d > o.body + 0.05;
+const foldTops = (o: FoldOut) => (w: number, d: number): Top[] => {
+  const x = { x0: -w / 2, x1: w / 2 }, back = -d / 2, n = o.boards.length, inside = back + o.hinge;
+  const all = o.boards.map((z, i): Top => ({ z, ...x, y0: back, y1: i === n - 1 ? back + Math.min(d, o.body) : inside, room: i === n - 1 ? Infinity : o.boards[i + 1] - z - 0.024 }));
+  if (unfolded(o, d)) all.splice(n - 1, 0, { z: o.boards[n - 2], ...x, y0: inside, y1: d / 2, room: Infinity });
+  return all;
+};
+
+/** The unit on top of the BRYTNING desk: its size, and how high its shelf is above the desk. */
+export const BRYTNING_UNIT = { w: 0.73, d: 0.19, h: 0.18, shelf: 0.135, desk: 0.75 };
 
 /** An extension leaf of the Lewis table, and how many are in at this size. */
 export const LEWIS_LEAF = 0.4;
@@ -110,14 +129,52 @@ export const SHOP_ITEMS: ShopItem[] = [
     kind: 's-kodustaar-fold-desk-70-green', shop: 'Kodustaar', label: 'Fold-out desk', da: 'Klapskrivebord', finish: 'Green',
     url: 'https://kodustaar.ee/lahtikaiv-arvutilaud-roheline/',
     buy: { ee: { price: 154.87, read: '2026-12-25', url: 'https://kodustaar.ee/lahtikaiv-arvutilaud-roheline/' } },
-    positions: [{ name: 'Folded', w: 0.7, d: FOLD_DESK.body }, { name: 'Open', w: 0.7, d: 0.54 }], opensToFront: true,
-    boards: FOLD_DESK.boards,
+    positions: [{ name: 'Folded', w: 0.7, d: FOLD_DESK.body }, { name: 'Open', w: 0.7, d: FOLD_DESK.open }], opensToFront: true,
+    tops: foldTops(FOLD_DESK),
     w: 0.7, d: FOLD_DESK.body, h: 0.85, cat: 'From shops', like: 'desk', color: '#8fa08c',
     note: 'The desk top is at 75 cm and folds down in front of the shelves; a shelf above it is at 85 cm. It carries 25 kg on the desk top.',
     symbol: (w, d) => {
       const b = Math.min(d, FOLD_DESK.body);
-      return (d > b + 0.05 ? `<rect x="${-w / 2 + 0.015}" y="${-d / 2 + FOLD_DESK.hinge}" width="${w - 0.03}" height="${d - FOLD_DESK.hinge}" class="m-c"/>` : '') +
+      return (unfolded(FOLD_DESK, d) ? `<rect x="${-w / 2 + 0.015}" y="${-d / 2 + FOLD_DESK.hinge}" width="${w - 0.03}" height="${d - FOLD_DESK.hinge}" class="m-c"/>` : '') +
         `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${b}" class="m-cd"/>`;
+    },
+  },
+  {
+    kind: 's-ikea-gullaberg-folding-desk-white', shop: 'IKEA', label: 'GULLABERG folding desk', da: 'Skrivebord med foldeben', finish: 'White',
+    url: 'https://www.ikea.com/dk/da/p/gullaberg-skrivebord-med-foldeben-hvid-40609680/',
+    buy: {
+      dk: { price: 1600, read: '2026-12-25' },
+      es: { price: 199, read: '2026-12-25', url: 'https://www.ikea.com/es/es/p/gullaberg-escritorio-alas-abatibles-blanco-40609680/' },
+      ee: { price: 199, read: '2026-12-25', url: 'https://www.ikea.com/ee/et/p/gullaberg-klapplaud-valge-40609680/' },
+    },
+    positions: [{ name: 'Folded', w: 0.84, d: GULLABERG.body }, { name: 'Open', w: 0.84, d: GULLABERG.open }], opensToFront: true,
+    tops: foldTops(GULLABERG),
+    w: 0.84, d: GULLABERG.body, h: 0.85, cat: 'From shops', like: 'desk', color: '#f4f4f2',
+    note: 'The desk top is at 75 cm and the shelf over it at 85 cm. The leaf carries 20 kg, the shelf 50 kg.',
+    symbol: (w, d) => {
+      const b = Math.min(d, GULLABERG.body), lw = w * 0.92;
+      return (unfolded(GULLABERG, d) ? `<rect x="${-lw / 2}" y="${-d / 2 + b}" width="${lw}" height="${d - b}" class="m-ceramic"/>` : '') +
+        `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${b}" class="m-ceramic"/>`;
+    },
+  },
+  {
+    // the desk (506.097.50) with its add-on unit (906.097.48); not found in Spain (2026-12-25)
+    kind: 's-ikea-brytning-desk-unit-green', shop: 'IKEA', label: 'BRYTNING desk with add-on unit', da: 'Arbejdsbord med tilbygningsdel', finish: 'Green',
+    url: 'https://www.ikea.com/dk/da/p/brytning-arbejdsbord-med-tilbygningsdel-gron-s49621121/',
+    buy: { dk: { price: 949, read: '2026-12-25' }, ee: { price: 119, read: '2026-12-25', url: 'https://www.ikea.com/ee/et/p/brytning-lisamooduliga-kirjutuslaud-roheline-s49621121/' } },
+    tops: (w, d) => {
+      const u = BRYTNING_UNIT, z = u.desk, X = w / 2, U = (u.w / 2) * (w / 1.1), back = -d / 2, front = back + u.d + 0.01;
+      return [
+        { z, x0: -X, x1: X, y0: front, y1: d / 2, room: Infinity },
+        { z, x0: -X, x1: -U, y0: back, y1: front, room: Infinity }, { z, x0: U, x1: X, y0: back, y1: front, room: Infinity },
+        { z: z + u.shelf, x0: -U + 0.015, x1: U - 0.015, y0: back + 0.015, y1: back + u.d, room: Infinity },
+      ];
+    },
+    w: 1.1, d: 0.53, h: 0.93, cat: 'From shops', like: 'desk', color: '#7b8c80',
+    note: 'The desk is 75 cm high, with 64 cm of room under the drawer; the unit on it makes it 93 cm. The unit is loose and can stand anywhere on the desk.',
+    symbol: (w, d) => {
+      const u = BRYTNING_UNIT, uw = u.w * (w / 1.1);
+      return `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" class="m-c"/><rect x="${-uw / 2}" y="${-d / 2 + 0.01}" width="${uw}" height="${u.d}" class="m-cd"/>`;
     },
   },
   {

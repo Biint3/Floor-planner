@@ -8,7 +8,7 @@ import { paxCorner } from './furn/corner-wardrobe';
 import { defaultColor } from './furniture';
 import type { Furniture } from './model';
 import { applyPbr } from './pbr';
-import { FOLD_DESK, lewisLeaves, LUND_FRAME, MITTZON_MODULE } from './shops';
+import { BRYTNING_UNIT, FOLD_DESK, GULLABERG, lewisLeaves, LUND_FRAME, MITTZON_MODULE, unfolded } from './shops';
 import { buildShopHome } from './three-shop-home';
 
 type Size = { w: number; d: number; h: number };
@@ -145,7 +145,7 @@ const FOLD_GREEN = '#8fa08c';
  */
 function foldDesk(g: THREE.Group, { w, d, h }: Size) {
   const green = paint(FOLD_GREEN, 0.5), inside = paint('#82937f', 0.6), metal = steel(), pad = paint('#3a3d3a', 0.9);
-  const t = 0.015, D = FOLD_DESK.body, back = -d / 2, mid = back + D / 2, inner = w - 2 * t, hinge = back + FOLD_DESK.hinge, open = d > D + 0.05;
+  const t = 0.015, D = FOLD_DESK.body, back = -d / 2, mid = back + D / 2, inner = w - 2 * t, hinge = back + FOLD_DESK.hinge, open = unfolded(FOLD_DESK, d);
   for (const s of [-1, 1]) {
     block(g, t, h - t - 0.004, D, green, s * (w - t) / 2, 0.004, mid, 0.0015);
     for (const z of [0.03, D - 0.03]) block(g, t, 0.004, 0.03, pad, s * (w - t) / 2, 0, back + z, 0.001);
@@ -172,6 +172,133 @@ function foldDesk(g: THREE.Group, { w, d, h }: Size) {
     block(g, 0.016, 0.004, 0.22, metal, x, desk - t - 0.004, hinge + 0.12, 0.001);
     strut([desk - t - 0.15, hinge + 0.014], [desk - t - 0.006, hinge + 0.2], 0.005);
   }
+}
+
+/** A square post that narrows to its foot over the lowest `taper` metres. */
+function taperedLeg(g: THREE.Group, w: number, d: number, h: number, m: THREE.Material, x: number, y: number, z: number, taper = 0.26, foot = 0.62) {
+  block(g, w, h - taper, d, m, x, y + taper, z, 0.001);
+  const geo = new THREE.BoxGeometry(w, taper, d), p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { p.setX(i, p.getX(i) * foot); p.setZ(i, p.getZ(i) * foot); }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y + taper / 2, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+
+/**
+ * IKEA GULLABERG folding desk, after its product photos and size drawing: a narrow white table on tapered legs with an
+ * open compartment under its top, and a leaf of 50 cm on its front. Open, two gates swing out of the front legs and
+ * carry the leaf; folded, they close in front of the table and the leaf hangs over them.
+ */
+function gullabergDesk(g: THREE.Group, { w, d, h }: Size) {
+  const white = paint('#f2f2f0', 0.42), inside = paint('#e6e7e5', 0.55), metal = steel(), pad = paint('#8f9294', 0.8);
+  const o = GULLABERG, open = unfolded(o, d), t = 0.02, back = -d / 2, front = back + o.body, desk = o.boards[0], under = h - t;
+  const legW = 0.05, legD = 0.036, lx = w / 2 - 0.012 - legW / 2, zb = back + 0.012 + legD / 2, zf = front - 0.03 - legD / 2, inner = 2 * lx - legW;
+  block(g, w, t, o.body, white, 0, under, (back + front) / 2, 0.003); // top
+  for (const s of [-1, 1]) {
+    for (const z of [zb, zf]) { taperedLeg(g, legW, legD, under - 0.004, white, s * lx, 0.004, z); block(g, 0.026, 0.004, 0.02, pad, s * lx, 0, z, 0.001); }
+    block(g, 0.018, under - desk + 0.045, zf - zb - legD, white, s * (lx + 0.01), desk - 0.045, (zb + zf) / 2, 0.0015); // side of the compartment
+    block(g, 0.02, 0.05, zf - zb - legD, white, s * lx, 0.29, (zb + zf) / 2, 0.002); // low rail
+  }
+  block(g, inner + 0.01, 0.018, front - back - 0.03, inside, 0, desk - 0.018, (back + front) / 2 - 0.004, 0.0015); // its bottom, level with the leaf
+  block(g, inner + 0.01, under - desk, 0.012, inside, 0, desk, zb, 0.0015);
+  block(g, inner, 0.05, 0.02, white, 0, 0.29, zb, 0.002); // low rail at the back
+  // the two gates, on pins at the inside of the front legs
+  const reach = inner / 2 - 0.002, gw = 0.042, gt = 0.024, high = desk - t - 0.003;
+  for (const s of [-1, 1]) {
+    const gate = new THREE.Group();
+    gate.position.set(s * (inner / 2 - (open ? gt / 2 + 0.002 : 0)), 0, zf + legD / 2 + (open ? 0.004 : gt / 2 - 0.006));
+    gate.rotation.y = open ? -Math.PI / 2 : s > 0 ? Math.PI : 0; // its length along x, turned to the front or to the middle
+    const rail = (y: number) => block(gate, reach - gw * 1.6, 0.05, gt * 0.85, white, (reach - gw * 0.6) / 2, y, 0, 0.002);
+    block(gate, gw * 0.8, high - 0.28, gt, white, gw * 0.4, 0.28, 0, 0.002);
+    rail(0.29); rail(high - 0.075);
+    taperedLeg(gate, gw, gt, high - 0.004, white, reach - gw / 2, 0.004, 0);
+    block(gate, 0.024, 0.004, 0.014, pad, reach - gw / 2, 0, 0, 0.001);
+    for (const y of [0.315, high - 0.05]) for (const z of [-1, 1]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.002, 16).rotateX(Math.PI / 2), metal);
+      b.position.set(reach - gw / 2, y, z * (gt / 2 + 0.0006));
+      gate.add(b);
+    }
+    g.add(gate);
+    for (const y of [0.36, high - 0.12]) block(g, 0.004, 0.045, 0.012, metal, s * (inner / 2 - 0.001), y, zf + legD / 2, 0.001); // gate hinges
+  }
+  // the leaf
+  const lw = w * 0.92, leaf = open ? d - o.body : 0.5;
+  if (open) block(g, lw, t, leaf - 0.002, white, 0, desk - t, front + leaf / 2 + 0.001, 0.003);
+  else block(g, lw, leaf - 0.003, t * 0.9, white, 0, desk - leaf, front - t * 0.45, 0.003);
+  for (const s of [-1, 1]) block(g, 0.07, 0.0015, 0.03, metal, s * lw * 0.3, desk - 0.0002, front - 0.014, 0.0005);
+}
+
+/** BRYTNING's black handle: a flat strap bowed out between two pointed ends that are screwed to the front. */
+function brytningPull(g: THREE.Group, x: number, y: number, z: number) {
+  const black = paint('#1c1d1e', 0.45), t = 0.0025, high = 0.012, reach = 0.02, half = 0.027;
+  const arc = (r: number) => Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return new THREE.Vector2(-Math.cos(a) * (half - r), Math.sin(a) ** 0.6 * (reach - r)); });
+  const strap = new THREE.ExtrudeGeometry(new THREE.Shape([...arc(0), ...arc(t).reverse()]), { depth: high, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, high / 2, 0);
+  const add = (geo: THREE.BufferGeometry, dx: number) => {
+    const m = new THREE.Mesh(geo, black);
+    m.position.set(x + dx, y, z);
+    m.castShadow = true;
+    g.add(m);
+  };
+  add(strap, 0);
+  for (const s of [-1, 1]) {
+    const tip = new THREE.Shape([[0, -0.007], [s * 0.007, -0.0055], [s * 0.014, 0], [s * 0.007, 0.0055], [0, 0.007]].map(([u, v]) => new THREE.Vector2(u, v)));
+    add(new THREE.ExtrudeGeometry(tip, { depth: 0.0025, bevelEnabled: false }), s * (half - 0.002));
+    add(new THREE.CylinderGeometry(0.0028, 0.0034, 0.0025, 12).rotateX(Math.PI / 2).translate(0, 0, 0.0035), s * (half + 0.0045));
+  }
+}
+
+/**
+ * IKEA BRYTNING desk with its add-on unit, after its product photos and size drawing: a green desk with a chamfered top,
+ * one wide drawer, grooved side panels and low rails, and on its back a small unit with a drawer and a raised edge.
+ */
+function brytningDesk(g: THREE.Group, { w, d, h }: Size) {
+  const c = '#7b8c80', green = paint(c, 0.48), groove = paint('#56665b', 0.7), black = paint('#1c1d1e', 0.6), dark = paint('#3c4840', 0.9);
+  const u = BRYTNING_UNIT, desk = u.desk, t = 0.024, under = desk - t, leg = 0.045, lx = w / 2 - 0.02 - leg / 2, zb = -d / 2 + 0.02 + leg / 2, zf = d / 2 - 0.02 - leg / 2, inner = 2 * lx - leg, side = zf - zb - leg;
+  // top, its upper edge cut at an angle
+  block(g, w, t - 0.007, d, green, 0, under, 0, 0.001);
+  const cut = 0.007, plate = new THREE.Shape([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => new THREE.Vector2(x, z)));
+  slab(g, plate, 2 * cut + 0.0004, green, desk - 2 * cut - 0.0004, cut); // its lower half is inside the board
+  for (const s of [-1, 1]) {
+    for (const z of [zb, zf]) { block(g, leg, under - 0.004, leg, green, s * lx, 0.004, z, 0.002); block(g, 0.03, 0.004, 0.03, black, s * lx, 0, z, 0.001); }
+    // side panel of upright boards with a groove between them, and the low rail
+    const x = s * (lx + 0.006), n = 6;
+    block(g, 0.014, 0.285, side, green, x, under - 0.285, 0, 0.001);
+    for (let i = 1; i < n; i++) block(g, 0.0012, 0.283, 0.0028, groove, x + s * 0.007, under - 0.284, -side / 2 + (side * i) / n, 0.0004);
+    block(g, 0.018, 0.055, side, green, s * lx, 0.2, 0, 0.002);
+    for (const z of [zb, zf]) for (const y of [0.2275, under - 0.24, under - 0.05]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.002, 16).rotateZ(Math.PI / 2), black);
+      b.position.set(s * (lx + leg / 2 + 0.0004), y, z);
+      g.add(b);
+    }
+  }
+  block(g, inner, 0.055, 0.018, green, 0, 0.2, zb, 0.002); // low rail
+  block(g, inner, 0.075, 0.016, green, 0, under - 0.285, zb, 0.002); // rail behind the knees
+  // the drawer: front, body, and the slot over it
+  const fh = 0.076, fy = 0.64;
+  block(g, inner, under - fy, 0.004, dark, 0, fy, zf - 0.016);
+  block(g, inner - 0.006, fh, 0.016, green, 0, fy + 0.004, zf + leg / 2 - 0.014, 0.0025);
+  block(g, inner - 0.02, 0.06, side, green, 0, fy + 0.006, -0.004, 0.001);
+  for (const s of [-1, 1]) brytningPull(g, s * inner * 0.27, fy + 0.046, zf + leg / 2 - 0.005);
+  // the unit
+  const uw = u.w * (w / 1.1), uz = -d / 2 + 0.01 + u.d / 2, b = 0.014, uh = h - desk;
+  for (const s of [-1, 1]) {
+    // side with its upper front corner cut off
+    const o = new THREE.Shape([[-u.d / 2, 0], [u.d / 2, 0], [u.d / 2, uh * 0.76], [u.d / 2 - 0.04, uh], [-u.d / 2, uh]].map(([z, y]) => new THREE.Vector2(z, y)));
+    const geo = new THREE.ExtrudeGeometry(o, { depth: b - 0.002, bevelThickness: 0.001, bevelSize: 0.001, bevelOffset: -0.001, bevelSegments: 1 }).translate(0, 0, -b / 2 + 0.001).rotateY(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, green);
+    m.position.set(s * (uw - b) / 2, desk, uz);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
+  const iw = uw - 2 * b, shelf = u.shelf, low = 0.042;
+  block(g, iw, uh - low, 0.012, green, 0, desk + low, uz - u.d / 2 + 0.006, 0.0015); // back
+  block(g, iw, 0.012, u.d - 0.004, green, 0, desk + shelf - 0.012, uz, 0.0015);
+  block(g, iw, 0.012, u.d - 0.012, green, 0, desk + low, uz - 0.004, 0.0015);
+  block(g, iw, shelf - low - 0.024, 0.004, dark, 0, desk + low + 0.012, uz + u.d / 2 - 0.026);
+  block(g, iw - 0.005, shelf - low - 0.027, 0.014, green, 0, desk + low + 0.0135, uz + u.d / 2 - 0.013, 0.002);
+  for (const s of [-1, 1]) brytningPull(g, s * iw * 0.27, desk + (low + shelf) / 2 + 0.004, uz + u.d / 2 - 0.005);
 }
 
 /** Mesh of a surface given by u, v in 0..1, with texture coordinates in metres. */
@@ -340,6 +467,8 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
   's-foreverhome-lund-desk-100-oak-white': lundDesk,
   's-kodustaar-fold-desk-70-green': foldDesk,
+  's-ikea-gullaberg-folding-desk-white': gullabergDesk,
+  's-ikea-brytning-desk-unit-green': brytningDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
   's-nimara-lewis-table-round-100-oak': lewisTable,
   's-ikea-pax-corner-grimo-white': paxCorner(true),

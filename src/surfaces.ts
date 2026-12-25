@@ -7,7 +7,7 @@ import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
 import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
-import { baseKind, FOLD_DESK, shopItem } from './shops';
+import { baseKind, shopItem } from './shops';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
 const SEAT: Record<string, number> = {
@@ -27,7 +27,8 @@ export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
 export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z'>): number[] {
-  const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, own = shopItem(f.kind)?.boards;
+  const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, item = shopItem(f.kind);
+  const own = item?.boards ?? (item?.tops && [...new Set(item.tops(item.w, item.d).map((t) => t.z))]);
   if (own) return own.map((v) => +(z + v).toFixed(3));
   const up = (list: number[]) => list.map((v) => +v.toFixed(3));
   switch (kind) {
@@ -67,6 +68,8 @@ export interface Board { z: number; x0: number; x1: number; y0: number; y1: numb
 export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): Board[] {
   const kind = kindOf(f.kind), zs = boardsOf(f), h = f.h ?? DEF[f.kind]?.h ?? 0, X = f.w / 2, Y = f.d / 2;
   const roomAt = (i: number) => (i + 1 < zs.length ? zs[i + 1] - zs[i] - 0.024 : Infinity);
+  const tops = shopItem(f.kind)?.tops;
+  if (tops) return tops(f.w, f.d).map((t) => ({ ...t, z: +((f.z ?? 0) + t.z).toFixed(3) }));
   if (kind === 'bed-wall') {
     const { sw, nw, bw } = bedWallParts(f.w), n = X - sw;
     return [{ z: zs[0], x0: -bw / 2, x1: bw / 2, y0: -Y, y1: Y, room: Infinity },
@@ -77,12 +80,6 @@ export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): 
     const { a, u } = benchDepth(kind, f.w, f.d), [lo, hi] = zs, B = (z: number, x0: number, x1: number, y0: number, y1: number): Board => ({ z, x0, x1, y0, y1, room: Infinity });
     if (!isSaunaCorner(kind)) return [B(lo, -X, X, -Y + u, Y), B(hi, -X, X, -Y, -Y + u)];
     return [B(lo, -X + u, X, -Y + u, -Y + a), B(lo, -X + u, -X + a, -Y + a, Y), B(hi, -X, X, -Y, -Y + u), B(hi, -X, -X + u, -Y + u, Y)];
-  }
-  if (f.kind === 's-kodustaar-fold-desk-70-green') {
-    // the desk height board goes on in the leaf when that is open; everything else is in the cabinet
-    const inside = -Y + FOLD_DESK.hinge, last = zs.length - 1;
-    const all = zs.map((z, i): Board => ({ z, x0: -X, x1: X, y0: -Y, y1: i === last ? -Y + Math.min(f.d, FOLD_DESK.body) : inside, room: roomAt(i) }));
-    return f.d > FOLD_DESK.body + 0.05 ? [...all.slice(0, last), { ...all[last - 1], y0: inside, y1: Y, room: Infinity }, all[last]] : all;
   }
   // bookcases have uprights between their compartments
   const bays = kind === 'bookshelf' ? Math.max(1, Math.round(f.w / 0.95)) : kind === 'cube-shelf' ? Math.max(1, Math.round((f.w - 0.04) / 0.36)) : 1, side = kind === 'cube-shelf' ? 0.038 : 0.022;
