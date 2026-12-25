@@ -21,7 +21,7 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   'unit-corner': [1800, 4500], 'unit-open': [700, 2000, 'w'], 'unit-worktop': [700, 3500, 'w'], 'unit-wall': [600, 1800, 'w'], 'unit-wall-glass': [800, 2300, 'w'], 'unit-wall-open': [400, 1300, 'w'],
   'unit-wall-corner': [1000, 2500], 'unit-hood': [1000, 5000], 'unit-larder': [2500, 6000, 'w'], 'unit-tall-oven': [6500, 15000], 'unit-tall-fridge': [6000, 13000], 'unit-hob': [2000, 6000], 'unit-microwave': [800, 3000],
   'bed-double': [4500, 13000, 'w'], 'bed-single': [2000, 6000, 'w'], 'bunk-bed': [2000, 5500], 'bed-wall': [15000, 40000, 'w'], nightstand: [250, 1000],
-  wardrobe: [1500, 5000, 'w'], 'wardrobe-corner': [3500, 9000, 'w'], 'wardrobe-angled': [2500, 6000], dresser: [900, 3000, 'w'], desk: [800, 2500, 'w'], 'office-chair': [600, 2500],
+  wardrobe: [1500, 5000, 'w'], 'wardrobe-corner': [3500, 9000, 'w'], 'wardrobe-angled': [2500, 6000], dresser: [900, 3000, 'w'], desk: [800, 2500, 'w'], secretary: [1000, 5000, 'w'], 'office-chair': [600, 2500],
   toilet: [1500, 4500], vanity: [1800, 5500, 'w'], shower: [2500, 8000], bathtub: [3000, 9000],
   'sauna-bench': [3000, 9000, 'w'], 'sauna-bench-corner': [6000, 18000, 'w'], 'sauna-bench-low': [600, 2000, 'w'], 'sauna-heater': [2500, 8000], 'sauna-pillar': [5000, 13000], 'sauna-stove': [5000, 14000],
   'sauna-bucket': [200, 900], 'sauna-headrest': [150, 500], 'sauna-light': [150, 700], 'sauna-gauge': [150, 600], 'sauna-timer': [80, 300],

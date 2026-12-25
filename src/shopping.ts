@@ -6,6 +6,7 @@
 // A shop's product has the shop's own price in the chosen country; the rest has a rough range (prices.ts), or the
 // price you fill in yourself.
 
+import { caseDepth } from './secretary';
 import { isBike } from './bikes';
 import { chairsWith, DEF } from './furniture';
 import { currentLook } from './looks';
@@ -110,7 +111,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     l.qty += n;
     add(l.rooms, room);
     // an extendable table is one product in every position it stands in
-    const s = shop?.positions ? shop : f;
+    const s = shop?.positions ? shop : f.kind === 'secretary' ? { w: f.w, d: caseDepth(f) } : f;
     add(l.sizes, `${cm(s.w)} × ${cm(s.d)} cm`);
     add(l.finishes, shop ? shop.finish : currentLook(f)?.name);
     const like = shop?.like ?? (mine?.like && DEF[mine.like] ? mine.like : f.kind);

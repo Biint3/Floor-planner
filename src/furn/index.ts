@@ -20,6 +20,7 @@ import * as living from './living';
 import { OBJECT_BUILD, styled } from './objects';
 import { elevation, type Piece } from './piece';
 import * as sauna from './sauna';
+import { secretary } from './secretary';
 import * as shelving from './shelving';
 import * as structure from './structure';
 import * as utility from './utility';
@@ -32,7 +33,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
   'kitchen-run': (p) => dining.kitchenRun(p), 'utility-counter': (p) => dining.kitchenRun(p, true), 'kitchen-tall': dining.kitchenTall, island: dining.island, fridge: dining.fridge, stove: dining.cooker, dishwasher: dining.dishwasher,
   'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
-  'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, 'office-chair': bedroom.officeChair,
+  'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, secretary, 'office-chair': bedroom.officeChair,
   toilet: bath.toilet, vanity: bath.vanity, shower: bath.shower, bathtub: bath.bathtub, washer: bath.frontLoader, dryer: bath.frontLoader,
   'sauna-bench': sauna.bench, 'sauna-bench-corner': sauna.cornerBench, 'sauna-bench-low': sauna.lowBench, 'sauna-heater': sauna.heater, 'sauna-pillar': sauna.pillarHeater, 'sauna-stove': sauna.saunaStove,
   'sauna-bucket': sauna.bucket, 'sauna-headrest': sauna.headrest, 'sauna-light': sauna.saunaLight, 'sauna-gauge': sauna.gauge, 'sauna-timer': sauna.sandTimer,

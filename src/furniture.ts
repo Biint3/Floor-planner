@@ -7,6 +7,7 @@ import { isObject, objectSymbol, OBJECTS } from './objects';
 import type { BikeMount, Furniture } from './model';
 import { isMyItem, myItem, myItemSymbol } from './myitems';
 import { isSauna, SAUNA, saunaSymbol } from './sauna';
+import { secretarySymbol } from './secretary';
 import { SHOP_ITEMS, shopItem } from './shops';
 import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
@@ -84,6 +85,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'wardrobe-angled', label: 'Angled corner wardrobe', da: 'Hjørneskab, skrå front', w: 0.95, d: 0.95, h: 2.1, cat: 'Bedroom' },
   { kind: 'dresser', label: 'Dresser', da: 'Kommode', w: 1.0, d: 0.5, h: 0.85, cat: 'Bedroom' },
   { kind: 'desk', label: 'Desk', da: 'Skrivebord', w: 1.4, d: 0.7, h: 0.75, cat: 'Bedroom' },
+  { kind: 'secretary', label: 'Secretary desk (sekretär)', da: 'Sekretær', w: 0.85, d: 0.45, h: 0.98, cat: 'Bedroom' },
   { kind: 'office-chair', label: 'Desk chair', da: 'Kontorstol', w: 0.6, d: 0.6, h: 1.0, cat: 'Bedroom' },
   { kind: 'toilet', label: 'Toilet', da: 'Toilet', w: 0.4, d: 0.65, h: 0.8, cat: 'Bath' },
   { kind: 'vanity', label: 'Vanity', da: 'Håndvask', w: 0.8, d: 0.5, h: 0.85, cat: 'Bath' },
@@ -337,6 +339,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
     case 'desk':
       // desk chair drawn first, so a tucked-in chair disappears under the top
       return r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
+    case 'secretary': return secretarySymbol(w, d, own?.down);
     case 'toilet':
       return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +
         `<ellipse cx="0" cy="${y0 + 0.18 + (d - 0.2) / 2}" rx="${w / 2 - 0.02}" ry="${(d - 0.2) / 2}" class="m-ceramic"/>` +

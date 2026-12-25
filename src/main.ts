@@ -5,7 +5,7 @@ import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
-import { canMirror, mirror, placesFor, Riders, standsOn, thingsOn, toRoom, withRiders } from './surfaces';
+import { canMirror, mirror, placesFor, Riders, setSecretary, standsOn, thingsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
@@ -908,6 +908,7 @@ function renderProps(): string {
     else extra += `<label class="field"><span>${zLabel[fu.kind] ?? (def.ceiling ? 'Bottom above floor (m)' : 'Height above floor (m)')}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
   if (hasMotif(fu.kind) || shopItem(fu.kind)?.like === 'wall-art') extra += `<label class="field"><span>Picture</span><select class="p-motif">${MOTIFS.map((m, i) => `<option value="${i}" ${i === (fu.motif ?? 0) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`;
+  if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
   const tall = isStructure(fu.kind) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
@@ -1186,6 +1187,7 @@ function bindProps(side: HTMLElement) {
       if (s.opensToFront) { const back = toRoom(fu, { x: 0, y: (p.d - fu.d) / 2 }); fu.x = +back.x.toFixed(4); fu.y = +back.y.toFixed(4); }
       fu.w = p.w; fu.d = p.d;
     })));
+    side.querySelectorAll<HTMLButtonElement>('.p-secretary button').forEach((b) => (b.onclick = () => store.mutate(() => setSecretary(f, fu, b.dataset.down === '1'))));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));

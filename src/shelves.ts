@@ -38,10 +38,10 @@ export const SHELVES: Shelf[] = [
   { id: 'bedroom', label: 'Bedroom', icon: '🛏', groups: [
     ['Beds', ['bed-double', 'bed-single', 'bunk-bed', 'bed-wall']],
     ['Wardrobes & drawers', ['wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'nightstand']],
-    ['Desk & chair', ['desk', 'office-chair']],
+    ['Desk & chair', ['desk', 'secretary', 'office-chair']],
   ] },
   { id: 'office', label: 'Office', icon: '💻', groups: [
-    ['Desks', ['desk']],
+    ['Desks', ['desk', 'secretary']],
     ['Desk chairs', ['office-chair']],
     ['Storage', ['bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'wall-shelf', 'trolley']],
     ['Desk lamps', ['desk-lamp', 'table-lamp', 'dome-lamp']],
@@ -106,7 +106,7 @@ const SYNONYMS: Record<string, string> = {
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
   'dining-round': 'table', 'kitchen-tall': 'cupboard', fridge: 'refrigerator freezer', stove: 'oven hob range', 'unit-hob': 'cooktop stove', 'unit-hood': 'extractor fan',
   'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator', 'unit-fridge': 'refrigerator mini fridge undercounter',
-  'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', 'office-chair': 'office chair',
+  'bunk-bed': 'kids', nightstand: 'bedside table', wardrobe: 'closet cupboard', 'wardrobe-corner': 'closet cupboard hjørneskab garderobeskab l-shaped walk-in', 'wardrobe-angled': 'closet cupboard hjørnegarderobe garderobeskab diagonal', dresser: 'chest of drawers', desk: 'writing table work', secretary: 'sekretär sekretar sekretær bureau writing table cabinet slant front fold-down chatol kirjutuslaud kirjutuskapp escritorio secreter', 'office-chair': 'office chair',
   toilet: 'wc', vanity: 'sink basin washbasin', bathtub: 'bath tub', washer: 'washing machine laundry', dryer: 'tumble laundry', 'drying-rack': 'clothes airer laundry',
   'sauna-bench': 'seat tier steam aspen', 'sauna-bench-corner': 'seat tier steam l-shaped aspen', 'sauna-bench-low': 'stool step seat', 'sauna-heater': 'oven stove stones electric kiuas saunaovn', 'sauna-pillar': 'oven stove stones electric tower kiuas saunaovn', 'sauna-stove': 'oven heater stones fire kiuas saunaovn',
   'sauna-bucket': 'pail water løyly', 'sauna-headrest': 'pillow neck', 'sauna-light': 'light wall lamp', 'sauna-gauge': 'hygrometer temperature humidity', 'sauna-timer': 'hourglass clock',

@@ -7,6 +7,7 @@ import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
 import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
+import { foldSecretary, SECRETARY, topDepth } from './secretary';
 import { baseKind, shopItem } from './shops';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
@@ -14,10 +15,10 @@ const SEAT: Record<string, number> = {
   sofa: 0.45, 'sofa-bed': 0.45, 'sofa-corner': 0.45, 'sofa-chaise-left': 0.45, 'sofa-chaise-right': 0.45, armchair: 0.44, 'lounge-chair': 0.41, 'dining-bench': 0.45, chair: 0.45, stool: 0.73,
   'bed-double': 0.55, 'bed-single': 0.5, 'bed-wall': 0.55, pouf: 0.38, 'sauna-bench-low': 0.45,
 };
-const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'washer', 'dryer',
+const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'secretary', 'washer', 'dryer',
   'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
 /** Pieces shown with things on them, that can also be shown empty. */
-const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'bookshelf',
+const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'secretary', 'bookshelf',
   'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
 
 const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like && DEF[like] ? like : baseKind(kind); };
@@ -26,7 +27,7 @@ export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
 export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
-export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z'>): number[] {
+export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'>): number[] {
   const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, item = shopItem(f.kind);
   const own = item?.boards ?? (item?.tops && [...new Set(item.tops(item.w, item.d).map((t) => t.z))]);
   if (own) return own.map((v) => +(z + v).toFixed(3));
@@ -51,6 +52,7 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z'>): number[] {
     case 'unit-worktop': return up([z + h]);
     case 'tray-table': return up([h - 0.026]);
     case 'coffee-table': return up([0.166, h]);
+    case 'secretary': return up(f.down ? [SECRETARY.desk, h] : [h]);
     case 'nightstand': return up([0.168, h]);
     case 'unit-open': return up([0.118, 0.118 + 0.77 / 3, 0.118 + 1.54 / 3, h]);
     case 'unit-wall-open': case 'unit-wall-glass': return up([z + 0.018, z + h / 2 + 0.018, z + h]);
@@ -65,7 +67,7 @@ const NICHE = [0.68, 1, 1.38, 1.76];
 
 /** A board things can stand on: where it is in the piece (its own frame, back at -y) and how high a thing fits there. */
 export interface Board { z: number; x0: number; x1: number; y0: number; y1: number; room: number }
-export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): Board[] {
+export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down'>): Board[] {
   const kind = kindOf(f.kind), zs = boardsOf(f), h = f.h ?? DEF[f.kind]?.h ?? 0, X = f.w / 2, Y = f.d / 2;
   const roomAt = (i: number) => (i + 1 < zs.length ? zs[i + 1] - zs[i] - 0.024 : Infinity);
   const tops = shopItem(f.kind)?.tops;
@@ -74,6 +76,11 @@ export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd'>): 
     const { sw, nw, bw } = bedWallParts(f.w), n = X - sw;
     return [{ z: zs[0], x0: -bw / 2, x1: bw / 2, y0: -Y, y1: Y, room: Infinity },
       ...[-1, 1].flatMap((s) => NICHE.map((z, i) => ({ z, x0: s < 0 ? -n : n - nw, x1: s < 0 ? -n + nw : n, y0: -Y, y1: -Y + (i ? 0.31 : 0.42), room: (NICHE[i + 1] ?? 2.2) - z - 0.02 })))].sort((a, b) => a.z - b.z);
+  }
+  if (kind === 'secretary') {
+    // the narrow top, and when it is open the desk in front of the compartments, which has nothing over it
+    const t = -Y + topDepth(f), s = SECRETARY.side, top: Board = { z: h, x0: -X, x1: X, y0: -Y, y1: t, room: Infinity };
+    return f.down ? [{ z: SECRETARY.desk, x0: -X + s, x1: X - s, y0: t, y1: Y, room: Infinity }, top] : [top];
   }
   if (hasSaunaBack(kind)) {
     // two steps; in a corner each goes along both walls
@@ -203,6 +210,14 @@ export function withRiders(f: Floor, fu: Furniture, change: () => void) {
   const r = new Riders(f, fu);
   change();
   r.follow();
+}
+
+/** Opens or closes a secretary desk. What stands on its top stays; what stands on the desk goes on the top when it is closed. */
+export function setSecretary(f: Floor, fu: Furniture, down: boolean) {
+  const on = down ? [] : thingsOn(f, fu).filter((o) => near(baseOf(o), SECRETARY.desk));
+  foldSecretary(fu, down);
+  for (const o of on) o.z = heightOf(fu); // off the desk, so that they are not in each other's way
+  for (const o of on) { const at = freeSpot({ ...f, furniture: f.furniture.filter((x) => x !== o) }, fu, { w: o.w, d: o.d, h: heightOf(o) }); if (at) Object.assign(o, at); }
 }
 
 /** Whether a piece has a mirror image: one with a side along each of two walls. A shop's piece with two different sides is sold one way round. */

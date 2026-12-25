@@ -110,7 +110,8 @@ export interface Furniture {
   /** Columns: with a base and a top. */
   trim?: boolean;
   stairs?: StairOpts;
-  /** Projector screen: pulled down (true, the default) or rolled up into its case. Curtains: drawn (true) or open (the default). */
+  /** Projector screen: pulled down (true, the default) or rolled up into its case. Curtains: drawn (true) or open (the default).
+   *  Secretary desk: its writing surface folded down (true) or closed (the default). */
   down?: boolean;
   /** Tables and shelves: without the lamps, books and vases they are shown with, so there is room for one's own. */
   bare?: boolean;

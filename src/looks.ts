@@ -67,6 +67,7 @@ const LOOKS: Record<string, Look[]> = {
   'bunk-bed': [L('Light ash', 'light', '#d9bd95'), OAK, WHITE, L('Dusty blue', 'paint', '#7f97a8')],
   'coffee-table': [...WOODS.slice(0, 4), TEAK, MARBLE], 'coffee-oval': [WALNUT, TEAK, OAK, BLACK_OAK, MARBLE], 'coffee-round': [...WOODS.slice(0, 4), TEAK, MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE], 'dining-wall': [...WOODS, MARBLE],
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
+  secretary: [WALNUT, TEAK, OAK, PALE, BLACK_OAK, WHITE],
   column: COLUMN, 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
   'stairs-l': WOODS_TEAK, 'stairs-u': WOODS_TEAK, 'stairs-spiral': [...WOODS, BLACK_METAL],
   chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
