@@ -35,6 +35,8 @@ export interface ShopItem extends FurnitureDef {
   pack?: number;
   /** An extendable piece: every position it can stand in, from closed to fully extended (w and d are the closed one). */
   positions?: { name: string; w: number; d: number }[];
+  /** Its positions reach out to the front: its back stays where it is when it goes from one to the other. */
+  opensToFront?: boolean;
   /** Heights of its shelf boards above its underside, where they are not those of the piece it is `like` (surfaces.ts). */
   boards?: number[];
   /** Finish as the shop names it. */
@@ -51,6 +53,16 @@ export interface ShopItem extends FurnitureDef {
 
 /** Depth of the white plug-in module along the back of a MITTZON desk (its table top is the rest). */
 export const MITTZON_MODULE = 0.12;
+
+/** Thickness of the metal leg frame on each side of the LUND desk: 100 cm overall, with a top of 96. */
+export const LUND_FRAME = 0.02;
+
+/**
+ * The fold-out desk SoBuy FWT104: how deep the cabinet is, how far from the back its leaf is hinged, and the tops of its
+ * boards: bottom, two shelves, desk height, top. The shop gives 25 cm, a leaf of 34 cm that reaches 54, 75 and 85; the
+ * heights of the lower three are ours.
+ */
+export const FOLD_DESK = { body: 0.25, hinge: 0.2, boards: [0.065, 0.29, 0.515, 0.75, 0.85] };
 
 /** An extension leaf of the Lewis table, and how many are in at this size. */
 export const LEWIS_LEAF = 0.4;
@@ -76,6 +88,36 @@ export const SHOP_ITEMS: ShopItem[] = [
         `<rect x="${-w / 2}" y="${-d / 2 + m}" width="${w}" height="${d - m}" class="m-wood-l"/>` +
         `<rect x="${w / 2 - 0.36}" y="${-d / 2 + m / 2 - 0.035}" width="0.26" height="0.07" rx="0.035" class="m-steel"/>` +
         `<rect x="-0.005" y="${-d / 2 + 0.012}" width="0.13" height="${m - 0.024}" rx="0.01" class="m-steel"/>`;
+    },
+  },
+  {
+    // made by Mebel Partner (EAN 5907698687788). The shop's address says "lund-iii", its page "LUND IV"
+    kind: 's-foreverhome-lund-desk-100-oak-white', shop: 'Forever Home', label: 'LUND desk', da: 'Skrivebord', finish: 'Oak laminate, white',
+    url: 'https://foreverhome.ee/pood/kirjutuslauad/kirjutuslaud-lund-iii',
+    buy: { ee: { price: 165, read: '2026-12-25', url: 'https://foreverhome.ee/pood/kirjutuslauad/kirjutuslaud-lund-iii' } },
+    w: 1, d: 0.45, h: 0.75, cat: 'From shops', like: 'desk', color: '#d2a468',
+    note: 'Two drawers, with 59 cm of room for your legs under them. The top is 96 cm wide between the white metal legs.',
+    symbol: (w, d) => {
+      // the top between the two leg frames, whose front legs slant out under it
+      const t = LUND_FRAME;
+      let s = `<rect x="${-w / 2 + t}" y="${-d / 2}" width="${w - 2 * t}" height="${d}" class="m-wood-l"/>`;
+      for (const x of [-w / 2, w / 2 - t]) s += `<rect x="${x}" y="${-d / 2}" width="${t}" height="${d}" class="m-ceramic"/>`;
+      return s;
+    },
+  },
+  {
+    // sold by Kodustaar, made by SoBuy (FWT104-GR), whose other sellers give the folded depth and the size of the leaf
+    kind: 's-kodustaar-fold-desk-70-green', shop: 'Kodustaar', label: 'Fold-out desk', da: 'Klapskrivebord', finish: 'Green',
+    url: 'https://kodustaar.ee/lahtikaiv-arvutilaud-roheline/',
+    buy: { ee: { price: 154.87, read: '2026-12-25', url: 'https://kodustaar.ee/lahtikaiv-arvutilaud-roheline/' } },
+    positions: [{ name: 'Folded', w: 0.7, d: FOLD_DESK.body }, { name: 'Open', w: 0.7, d: 0.54 }], opensToFront: true,
+    boards: FOLD_DESK.boards,
+    w: 0.7, d: FOLD_DESK.body, h: 0.85, cat: 'From shops', like: 'desk', color: '#8fa08c',
+    note: 'The desk top is at 75 cm and folds down in front of the shelves; a shelf above it is at 85 cm. It carries 25 kg on the desk top.',
+    symbol: (w, d) => {
+      const b = Math.min(d, FOLD_DESK.body);
+      return (d > b + 0.05 ? `<rect x="${-w / 2 + 0.015}" y="${-d / 2 + FOLD_DESK.hinge}" width="${w - 0.03}" height="${d - FOLD_DESK.hinge}" class="m-c"/>` : '') +
+        `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${b}" class="m-cd"/>`;
     },
   },
   {

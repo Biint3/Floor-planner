@@ -7,6 +7,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { shopItem, soldSize } = await vite.ssrLoadModule('/src/shops.ts');
+const { surfacesOf } = await vite.ssrLoadModule('/src/surfaces.ts');
 
 test('the MITTZON desk is 140 x 80 cm as standard, and its other sizes are real too', () => {
   const desk = shopItem('s-ikea-mittzon-desk-120x60-oak-white');
@@ -26,4 +27,19 @@ test('the Lewis table stands closed, with one leaf or with two', () => {
   // seams in the plan: one down the middle when closed, else one on each side of every leaf
   assert.deepEqual(table.positions.map((p) => table.symbol(p.w, p.d).match(/<line/g).length), [1, 2, 3]);
   for (const p of table.positions) assert.doesNotMatch(table.symbol(p.w, p.d), /NaN/);
+});
+
+test('the LUND desk is 100 x 45 cm, sold in Estonia, and counts as a desk', () => {
+  const desk = shopItem('s-foreverhome-lund-desk-100-oak-white');
+  assert.deepEqual([desk.w, desk.d, desk.h, desk.like], [1, 0.45, 0.75, 'desk']);
+  assert.deepEqual(Object.keys(desk.buy), ['ee']);
+  assert.equal(soldSize(desk, 1, 0.45).url, desk.url);
+});
+
+test('the fold-out desk is 25 cm deep folded and 54 open, with room for a laptop only when open', () => {
+  const kind = 's-kodustaar-fold-desk-70-green', desk = shopItem(kind);
+  assert.deepEqual(desk.positions.map((p) => [p.w, p.d]), [[0.7, 0.25], [0.7, 0.54]]);
+  const [folded, open] = desk.positions.map((p) => surfacesOf({ kind, w: p.w, d: p.d }).filter((b) => b.z === 0.75));
+  assert.ok(folded.every((b) => b.room < 0.1));
+  assert.ok(open.some((b) => b.room === Infinity && Math.abs(b.y1 - b.y0 - 0.34) < 1e-6));
 });

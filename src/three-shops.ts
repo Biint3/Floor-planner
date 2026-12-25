@@ -8,7 +8,7 @@ import { paxCorner } from './furn/corner-wardrobe';
 import { defaultColor } from './furniture';
 import type { Furniture } from './model';
 import { applyPbr } from './pbr';
-import { lewisLeaves, MITTZON_MODULE } from './shops';
+import { FOLD_DESK, lewisLeaves, LUND_FRAME, MITTZON_MODULE } from './shops';
 import { buildShopHome } from './three-shop-home';
 
 type Size = { w: number; d: number; h: number };
@@ -16,6 +16,10 @@ type Size = { w: number; d: number; h: number };
 /** IKEA's oak veneer: honey-coloured, with the grain along the width of the top. */
 let oakVeneer: THREE.Material | undefined;
 const ikeaOak = () => (oakVeneer ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#d2aa72', roughness: 0.6 }), 'veneer-light', { color: '#ffe6b8' }));
+
+/** The LUND desk's laminate: a warm golden oak, matched to its photos. */
+let lundLaminate: THREE.Material | undefined;
+const lundOak = () => (lundLaminate ??= applyPbr(new THREE.MeshStandardMaterial({ color: '#cd9d5f', roughness: 0.55 }), 'veneer-light', { exact: new THREE.Color(1.3, 1.14, 0.86) }));
 
 /** The Lewis table's two oaks, matched to its photos: a light natural top, and darker, redder slats. */
 const lewisOaks = new Map<string, THREE.Material>();
@@ -75,6 +79,99 @@ function mittzonDesk(g: THREE.Group, { w, d, h }: Size) {
     block(g, 0.018, 0.015, 0.003, white, hx, under - 0.045, hz + 0.027, 0.001);
   }
   block(g, w - 0.17, 0.03, 0.03, white, 0, under - 0.032, 0.02, 0.003); // cross rail
+}
+
+/** A drawer front lying in the x-y plane, `t` thick from z backwards, with a half-moon cut out of its top edge to pull it by. */
+function moonFront(g: THREE.Group, w: number, h: number, t: number, m: THREE.Material, x: number, y: number, z: number) {
+  const s = new THREE.Shape(), k = 0.05, dip = 0.024; // half the width of the cut-out, and its depth
+  s.moveTo(-w / 2, h); s.lineTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h);
+  s.lineTo(k, h);
+  s.bezierCurveTo(k * 0.72, h, k * 0.62, h - dip, 0, h - dip);
+  s.bezierCurveTo(-k * 0.62, h - dip, -k * 0.72, h, -k, h);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: t - 0.002, bevelThickness: 0.001, bevelSize: 0.001, bevelOffset: -0.001, bevelSegments: 1, curveSegments: 12 });
+  const uv = geo.getAttribute('uv'), pos = geo.getAttribute('position');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getY(i) + x + y, pos.getX(i) + x * 3); // grain along the width
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z - t + 0.001);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+
+/**
+ * LUND desk by Mebel Partner, after its product photos and sizes: an oak laminate box of 96 cm with a wide and a small
+ * drawer, hung between two white metal frames. Each frame is bent like a table on its side: upright at the back, its
+ * front leg slanting out from two thirds of the depth to the front edge at the floor.
+ */
+function lundDesk(g: THREE.Group, { w, d, h }: Size) {
+  const oak = lundOak(), white = paint('#f4f4f2', 0.42), dark = paint('#1d1a17', 0.95), bolt = steel(), glide = paint('#8f9294', 0.7);
+  const t = 0.015, f = LUND_FRAME, clear = 0.59, bw = w - 2 * f, inner = bw - 2 * t, tall = h - clear - 2 * t, back = -d / 2, front = d / 2;
+  block(g, bw, t, d, oak, 0, h - t, 0, 0.001); // top
+  block(g, bw, t, d, oak, 0, clear, 0, 0.001); // bottom
+  block(g, inner, tall, t, oak, 0, clear + t, back + t / 2, 0.001);
+  for (const s of [-1, 1]) block(g, t, tall, d - 0.02, oak, s * (bw - t) / 2, clear + t, -0.01, 0.001);
+  // the drawers: both fronts cover the sides of the box, the wide one on the left
+  const wide = bw * 0.665, gap = 0.003;
+  block(g, inner, tall, 0.004, dark, 0, clear + t, front - 0.05); // the dark inside, seen through gaps and cut-outs
+  for (const [from, to] of [[-bw / 2, -bw / 2 + wide], [-bw / 2 + wide, bw / 2]]) moonFront(g, to - from - gap, tall - 2 * gap, t, oak, (from + to) / 2, clear + t + gap, front - 0.001);
+  // leg frames
+  const bar = 0.036, rear = back + bar / 2, head = back + d * 0.62, foot = front - bar / 2, high = h - bar;
+  for (const s of [-1, 1]) {
+    const x = s * (w - f) / 2, out = s * (w / 2 + 0.0008);
+    block(g, f, h - 0.004, bar, white, x, 0.004, rear, 0.003);
+    block(g, f, bar, head - rear + bar, white, x, high, (rear + head) / 2, 0.003);
+    const lean = Math.atan2(head - foot, high), leg = new THREE.Group();
+    leg.position.set(x, 0.004, foot);
+    leg.rotation.x = lean;
+    board(leg, f, (high + bar * 0.5) / Math.cos(lean), bar * 0.98, white, 0, 0, 0, 'y', 0.003);
+    g.add(leg);
+    for (const z of [rear, foot]) block(g, f * 0.8, 0.006, bar * 0.8, glide, x, 0, z, 0.001);
+    const slant = (y: number) => foot + ((head - foot) * y) / high;
+    for (const [y, z] of [[h - bar / 2, rear], [h - bar / 2, head], [clear + 0.012, rear], [clear + 0.012, slant(clear)]]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.002, 14).rotateZ(Math.PI / 2), bolt);
+      b.position.set(out, y, z);
+      g.add(b);
+    }
+  }
+  block(g, w - 2 * f, 0.022, 0.012, white, 0, clear - 0.022, rear, 0.002); // cross rail under the back of the box
+}
+
+/** The fold-out desk's green, a soft sage. */
+const FOLD_GREEN = '#8fa08c';
+/**
+ * SoBuy FWT104 fold-out desk, after its published sizes: a 25 cm deep open cabinet with five boards between two
+ * sides, and a leaf of 67 x 34 cm hinged between the sides at desk height. Folded, the leaf hangs in front of the
+ * compartments; open, it lies level with the board behind it on two folding brackets.
+ */
+function foldDesk(g: THREE.Group, { w, d, h }: Size) {
+  const green = paint(FOLD_GREEN, 0.5), inside = paint('#82937f', 0.6), metal = steel(), pad = paint('#3a3d3a', 0.9);
+  const t = 0.015, D = FOLD_DESK.body, back = -d / 2, mid = back + D / 2, inner = w - 2 * t, hinge = back + FOLD_DESK.hinge, open = d > D + 0.05;
+  for (const s of [-1, 1]) {
+    block(g, t, h - t - 0.004, D, green, s * (w - t) / 2, 0.004, mid, 0.0015);
+    for (const z of [0.03, D - 0.03]) block(g, t, 0.004, 0.03, pad, s * (w - t) / 2, 0, back + z, 0.001);
+  }
+  block(g, w, t, D, green, 0, h - t, mid, 0.002); // top board
+  block(g, inner, h - 0.06 - t, 0.004, inside, 0, 0.06, back + 0.004, 0.001); // back
+  const [bottom, ...shelves] = FOLD_DESK.boards.slice(0, -2), desk = FOLD_DESK.boards.at(-2)!;
+  block(g, inner, t, D - 0.03, green, 0, bottom - t, mid - 0.012, 0.0015);
+  block(g, inner, bottom - t - 0.004, t, green, 0, 0.004, back + D - 0.05, 0.0015); // plinth
+  for (const y of shelves) block(g, inner, t, FOLD_DESK.hinge - 0.01, green, 0, y - t, back + FOLD_DESK.hinge / 2 - 0.002, 0.0015);
+  block(g, inner, t, FOLD_DESK.hinge, green, 0, desk - t, back + FOLD_DESK.hinge / 2, 0.0015);
+  // the leaf and its hinges
+  const reach = open ? d - FOLD_DESK.hinge : 0.34, lw = inner - 0.004;
+  if (open) block(g, lw, t, reach - 0.002, green, 0, desk - t, hinge + reach / 2 + 0.001, 0.003);
+  else block(g, lw, reach, t, green, 0, desk - reach, hinge + 0.002 + t / 2, 0.003);
+  for (const s of [-1, 1]) {
+    const x = s * (inner / 2 - 0.012), pin = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 12).rotateZ(Math.PI / 2), metal);
+    pin.position.set(s * lw * 0.32, desk - t - 0.003, hinge);
+    g.add(pin);
+    if (!open) continue;
+    // folding bracket: a plate on the side, an arm under the leaf, and the strut that locks between them
+    const strut = (a: [number, number], b: [number, number], r: number) => tube(g, [new THREE.Vector3(x, a[0], a[1]), new THREE.Vector3(x, b[0], b[1])], r, metal);
+    block(g, 0.004, 0.15, 0.02, metal, x, desk - t - 0.17, hinge + 0.012, 0.001);
+    block(g, 0.016, 0.004, 0.22, metal, x, desk - t - 0.004, hinge + 0.12, 0.001);
+    strut([desk - t - 0.15, hinge + 0.014], [desk - t - 0.006, hinge + 0.2], 0.005);
+  }
 }
 
 /** Mesh of a surface given by u, v in 0..1, with texture coordinates in metres. */
@@ -241,6 +338,8 @@ function lewisTable(g: THREE.Group, { w, d, h }: Size) {
 
 const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
+  's-foreverhome-lund-desk-100-oak-white': lundDesk,
+  's-kodustaar-fold-desk-70-green': foldDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
   's-nimara-lewis-table-round-100-oak': lewisTable,
   's-ikea-pax-corner-grimo-white': paxCorner(true),

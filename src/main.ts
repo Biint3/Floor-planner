@@ -909,7 +909,7 @@ function renderProps(): string {
     </div>
     ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
     ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
-    ${shop.positions ? `<div class="field"><span>Position (length in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span>${esc(p.name)}<br>${Math.round(p.w * 100)}</span></button>`; }).join('')}</div></div>` : ''}
+    ${shop.positions ? `<div class="field"><span>Position (${shop.opensToFront ? 'depth' : 'length'} in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span>${esc(p.name)}<br>${Math.round((shop.opensToFront ? p.d : p.w) * 100)}</span></button>`; }).join('')}</div></div>` : ''}
     <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${shoppingRow(fu)}
     ${fu.kind.startsWith('c-') ? `<div class="btn-row"><button class="btn small p-edit-mine">✎ Edit item (size, photo, shape)</button></div>` : ''}
@@ -1158,7 +1158,10 @@ function bindProps(side: HTMLElement) {
     bindThings(side, fu.id);
     q<HTMLSelectElement>('.p-motif')?.addEventListener('change', (e) => store.mutate(() => { fu.motif = +(e.target as HTMLSelectElement).value; }));
     q('.p-shop-size')?.addEventListener('click', () => sized(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
-    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => sized(() => { const p = shopItem(fu.kind)!.positions![+b.dataset.i!]; fu.w = p.w; fu.d = p.d; })));
+    side.querySelectorAll<HTMLButtonElement>('.p-position button').forEach((b) => (b.onclick = () => sized(() => { const s = shopItem(fu.kind)!, p = s.positions![+b.dataset.i!];
+      if (s.opensToFront) { const back = toRoom(fu, { x: 0, y: (p.d - fu.d) / 2 }); fu.x = +back.x.toFixed(4); fu.y = +back.y.toFixed(4); }
+      fu.w = p.w; fu.d = p.d;
+    })));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
