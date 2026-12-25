@@ -103,10 +103,11 @@ function freeName(f: Floor, base: string): string {
   return `${base} ${n}`;
 }
 
-/** A part of a room that was divided keeps its floor and the paint on its walls. */
+/** A part of a room that was divided keeps its floor the paint on its walls and its ceiling. */
 function inherit(f: Floor, from: Room, to: Room) {
   to.floor = floorOf(from);
   if (from.paint) to.paint = from.paint;
+  if (from.ceiling) to.ceiling = from.ceiling;
   for (const w of f.walls) for (const side of ['+', '-']) {
     const own = w.paint?.[side + from.id];
     if (own) w.paint = { ...w.paint, [side + to.id]: own };

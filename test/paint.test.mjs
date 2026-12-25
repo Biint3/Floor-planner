@@ -110,3 +110,10 @@ test('a wall can have a finish instead of a colour', () => {
   f.rooms[0].paint = 'no-such-finish';
   assert.doesNotMatch(paintSvg(f), /polygon/);
 });
+
+test('a ceiling takes a colour or boards, and nothing else', async () => {
+  const { ceilingOf } = await vite.ssrLoadModule('/src/paint.ts'), r = house().rooms[0];
+  assert.equal(ceilingOf(r), null);
+  for (const c of ['panel', 'panel-dark', '#aabbcc']) assert.equal(ceilingOf({ ...r, ceiling: c }), c);
+  for (const c of ['brick', 'none', 'red', 3]) assert.equal(ceilingOf({ ...r, ceiling: c }), null);
+});

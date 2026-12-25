@@ -7,7 +7,7 @@ import { designOf, finishOf, frameOf, handleOf, leafParts, openingSpan, sashes, 
 import { FRAME, foldRuns } from './openings';
 import { isOutdoor } from './railings';
 import { buildRailing } from './three-rails';
-import { facesOf, flushNext, outerSide, paintOf, type Face, type Side } from './paint';
+import { facesOf, finishOf as wallFinish, flushNext, outerSide, paintOf, type Face, type Side } from './paint';
 import { dist, endpointConnected, pointInPoly, projectOnSegment, wallDir, wallLen, wallNormal, wallSolidSpans, type Floor, type Opening, type Pt, type Wall } from './model';
 
 export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; cap: THREE.Material; glass: THREE.Material; paint: (color: string) => THREE.Material }
@@ -154,7 +154,12 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
   const g = new THREE.Group(), wd = white();
   for (const side of [1, -1]) {
     if (side === outer || free) continue;
-    for (const [a, b] of spans) if (b - a > 0.1) board(g, b - a, 0.085, 0.014, wd, (a + b) / 2, 0, side * (z + 0.007), 'x', 0.004);
+    const here = faces.filter((x) => x.side === side), boards = (x: Face) => { const l = wallFinish(paintOf(x)); return l?.boards ? l : null; };
+    const skirting = (a: number, b: number, h: number, t: number, m: Mat) => { if (b - a > 0.1) board(g, b - a, h, t, m, (a + b) / 2, 0, side * (z + t / 2), 'x', 0.004); };
+    for (const [a, b] of spans) {
+      if (!here.some(boards)) skirting(a, b, 0.085, 0.014, wd);
+      else for (const x of here) { const l = boards(x), at = [Math.max(a, x.s0), Math.min(b, x.s1)] as const; if (l) skirting(...at, 0.045, 0.016, surface(l.boards!, l.color)); else skirting(...at, 0.085, 0.014, wd); }
+    }
   }
   for (const h of holes) {
     const [y0, y1] = heights(h.o);

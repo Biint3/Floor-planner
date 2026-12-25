@@ -24,7 +24,7 @@ import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
 import { boardTexture, logTexture, brickTexture, floorTexture } from './textures';
-import { ceilingAt, slopeZones } from './slopes';
+import { ceilingAt, slopeZones, type SlopeZone } from './slopes';
 import { atticOf, type Attic } from './attic';
 import { atticRoof, chimneyTop, isUnder, liningMat, planesOf, ROOF, trimWall, underRoof } from './three-attic';
 import { chimneysIn, FLUE, startingOn } from './chimneys';
@@ -40,7 +40,7 @@ import { putDown, shownAt, shownOn, tall } from './unpack';
 import { applyPbr, pbrBusy } from './pbr';
 import { modelsBusy } from './models';
 import { buildWall, faceGeometry, faceSpan, placeAtWall } from './three-walls';
-import { faceAt, finishOf, outerSide, UNPAINTED, type Face } from './paint';
+import { ceilingOf, faceAt, finishOf, outerSide, UNPAINTED, type Face } from './paint';
 import { paintClick, paintTargets } from './paint-ui';
 import { OpeningEdit } from './three-openings';
 import { familyOf } from './joinery';
@@ -722,9 +722,12 @@ export class ThreeView {
           const cg = new THREE.ShapeGeometry(shapeFromPoly(r.poly, false));
           cg.rotateX(Math.PI / 2);
           cg.translate(0, H - 0.001, 0);
-          const ceil = new THREE.Mesh(attic ? underRoof(cg, attic) : cutWells(cg, above), attic && store.project.roofInside === 'wood' ? liningMat() : this.ceiling);
+          const own = ceilingOf(r), along = own ? alongRoom(r.poly) : null;
+          if (along) { const at = cg.attributes.position, uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) * along.x + at.getZ(i) * along.y, at.getZ(i) * along.x - at.getX(i) * along.y); }
+          const ceil = new THREE.Mesh(attic ? underRoof(cg, attic) : cutWells(cg, above), own ? paintMat(own) : attic && store.project.roofInside === 'wood' ? liningMat() : this.ceiling);
           this.blocksSun(ceil);
           g.add(ceil);
+          if (own) for (const z of slopeZones(f)) { const s = slopeUnder(r.poly, z); if (s) { const m = new THREE.Mesh(s, paintMat(own)); m.receiveShadow = true; g.add(m); } }
         }
       }
       // Room light (used in the evening)
@@ -1622,6 +1625,38 @@ function texturesOf(root: THREE.Object3D): Set<THREE.Texture> {
     for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t?.image) all.add(t);
   });
   return all;
+}
+
+/** The way the boards of a ceiling run: along the longest side of the room. */
+function alongRoom(poly: Pt[]): Pt {
+  let best = { x: 1, y: 0 }, len = 0;
+  poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], l = Math.hypot(b.x - a.x, b.y - a.y); if (l > len + 0.01) { len = l; best = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; } });
+  return best;
+}
+
+/** The part of a sloped ceiling over one room, a hair under the slope itself, its boards along the wall it rises from. */
+function slopeUnder(poly: Pt[], z: SlopeZone): THREE.BufferGeometry | null {
+  const L = Math.hypot(z.b.x - z.a.x, z.b.y - z.a.y), d = { x: (z.b.x - z.a.x) / L, y: (z.b.y - z.a.y) / L };
+  // in the frame of the slope: s along the wall, t away from it
+  let q = poly.map((p) => ({ s: (p.x - z.a.x) * d.x + (p.y - z.a.y) * d.y, t: (p.x - z.a.x) * z.n.x + (p.y - z.a.y) * z.n.y }));
+  for (const over of [(p: { s: number; t: number }) => -p.s, (p: { s: number; t: number }) => p.s - L, (p: { s: number; t: number }) => -p.t, (p: { s: number; t: number }) => p.t - z.run])
+    q = q.flatMap((a, i) => {
+      const b = q[(i + 1) % q.length], u = over(a), v = over(b), out = u <= 0 ? [a] : [];
+      if ((u < 0 && v > 0) || (u > 0 && v < 0)) { const k = u / (u - v); out.push({ s: a.s + (b.s - a.s) * k, t: a.t + (b.t - a.t) * k }); }
+      return out;
+    });
+  if (q.length < 3) return null;
+  const g = new THREE.ShapeGeometry(new THREE.Shape(q.map((p) => new THREE.Vector2(p.s, p.t)))), at = g.attributes.position, uv = g.attributes.uv, up = Math.hypot(1, z.rise);
+  if (g.index!.count === 0) return null;
+  for (let i = 0; i < at.count; i++) {
+    const s = at.getX(i), t = at.getY(i);
+    uv.setXY(i, s, t * up);
+    at.setXYZ(i, z.a.x + d.x * s + z.n.x * t, z.knee + t * z.rise - 0.004, z.a.y + d.y * s + z.n.y * t);
+  }
+  g.computeVertexNormals();
+  // seen from below
+  if (g.attributes.normal.getY(0) > 0) { g.setIndex([...g.index!.array].reverse()); g.computeVertexNormals(); }
+  return g;
 }
 
 function largestRoom(f: Floor): Room | undefined {

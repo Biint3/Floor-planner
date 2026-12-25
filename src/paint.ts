@@ -15,7 +15,7 @@ export const PAINTS: Paint[] = [
   { color: '#7d99ac', label: 'Dusty blue' }, { color: '#2f4256', label: 'Navy' }, { color: '#cdcecb', label: 'Light grey' }, { color: '#46494c', label: 'Charcoal' },
 ];
 /** What a wall can be covered with instead of paint. Its id is stored where a colour would be. */
-export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number }
+export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number; /** Boards lying along the wall: they go on ceilings too, and end at the floor on a batten of this wood (see furn/kit.ts) instead of a white skirting board. */ boards?: 'light' | 'walnut' }
 export const FINISHES: WallFinish[] = [
   { id: 'tile', label: 'White tiles', da: 'Hvide fliser', color: '#edefee', tex: 'wall-tile', rough: 0.2, sample: 0.4 },
   { id: 'tile-dark-grout', label: 'White tiles, dark grout', da: 'Hvide fliser, mørk fuge', color: '#e3e4e3', tex: 'wall-tile-dark', rough: 0.2, sample: 0.4 },
@@ -28,7 +28,11 @@ export const FINISHES: WallFinish[] = [
   { id: 'limewash', label: 'Limewash', da: 'Kalkmaling', color: '#cdbdab', tex: 'limewash', rough: 0.93, sample: 2 },
   { id: 'wallpaper', label: 'Textured wallpaper', da: 'Strukturtapet', color: '#e9dfd2', tex: 'wallpaper', rough: 0.93, sample: 0.4 },
   { id: 'slats', label: 'Wood slats', da: 'Trælameller', color: '#8d7050', tex: 'slats', rough: 0.7, sample: 0.3 },
+  { id: 'panel', label: 'Wood panelling', da: 'Træpanel', color: '#d6c1a0', tex: 'panel', rough: 0.6, sample: 0.4, boards: 'light' },
+  { id: 'panel-dark', label: 'Dark wood panelling', da: 'Mørkt træpanel', color: '#7a5239', tex: 'panel-dark', rough: 0.6, sample: 0.4, boards: 'walnut' },
 ];
+/** What a ceiling can be covered with. */
+export const CEILINGS = FINISHES.filter((f) => f.boards);
 export const finishOf = (v: string | null | undefined) => FINISHES.find((f) => f.id === v);
 /** A plain colour for whatever is on a wall. */
 export const plainColor = (v: string | null | undefined): string => finishOf(v)?.color ?? v ?? UNPAINTED;
@@ -204,9 +208,12 @@ export function paintRoom(f: Floor, room: Room, color: string | null) {
   for (const w of f.walls) for (const side of [1, -1] as const) setOwn(w, keyOf(side, room), null);
 }
 
+/** The colour of a room's ceiling or the id of its finish, null when it is white. */
+export const ceilingOf = (r: Room): string | null => (isColor(r.ceiling) || CEILINGS.some((c) => c.id === r.ceiling) ? r.ceiling! : null);
+
 /** Colours in use in the plan that are not in the list above. */
 export function ownPaints(floors: Floor[]): string[] {
-  const all = floors.flatMap((f) => [...f.rooms.map((r) => r.paint), ...f.walls.flatMap((w) => Object.values(w.paint ?? {}))]);
+  const all = floors.flatMap((f) => [...f.rooms.flatMap((r) => [r.paint, r.ceiling]), ...f.walls.flatMap((w) => Object.values(w.paint ?? {}))]);
   return [...new Set(all.filter(isColor))].filter((c) => !PAINTS.some((p) => p.color === c)).slice(0, 8);
 }
 
