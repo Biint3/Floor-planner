@@ -6,6 +6,8 @@
 
 import { bikeFootprint, defaultBikeZ, myBikes } from './bikes';
 import { wellsOf } from './stairwells';
+import { chimneysIn } from './chimneys';
+import { store } from './store';
 import { STRUCTURE } from './structure';
 import { isBase, isUnit, UNITS } from './units';
 import { isOpenPlanKitchen, roomTypeFromName } from './danish';
@@ -195,7 +197,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   }
   // what stays in the room takes its floor, plus the space to use it
   // (and so does the opening of stairs that come up from the floor below)
-  const fixed = [...f.furniture.filter((fu) => keepOnRefurnish(fu)), ...wellsOf(f).map((w) => w.stairs)].filter((fu) => pointInPoly(fu, room.poly));
+  const fixed = [...f.furniture.filter((fu) => keepOnRefurnish(fu)), ...wellsOf(f).map((w) => w.stairs), ...flues(f)].filter((fu) => pointInPoly(fu, room.poly));
   const placed: BBox[] = [];
   const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6, dryer: 0.6, 'utility-counter': 0.8 };
   for (const fu of fixed) {
@@ -1431,3 +1433,6 @@ export function checkLayout(room: Room, f: Floor, items: Furniture[], label: (fu
   });
   return out;
 }
+
+/** Chimneys that come up through this floor: nothing can stand there. */
+const flues = (f: Floor): Furniture[] => chimneysIn(store.project, store.project.floors.findIndex((x) => x.id === f.id)).map((c) => ({ id: `flue-${c.stove.id}`, kind: 'column', x: c.at.x, y: c.at.y, w: 0.3, d: 0.3, rot: 0 }));

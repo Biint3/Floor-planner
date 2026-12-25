@@ -52,6 +52,7 @@ export const PBR: Record<string, PbrSet> = {
   boards: { size: 1.6 },
   logs: { size: 4.4, tall: 2.2, gain: [1.25, 1.5, 1.9] }, // made by scripts/make-logs.py
   roof: { size: 3 },
+  shingles: { size: 1.92, rough: 1 }, // made by scripts/make-shingles.py
   grass: { size: 2 },
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },
   'veneer-light': { size: 1, turn: true, normal: 0.5, rough: 0.75, gain: [1.5, 1.65, 1.75] },

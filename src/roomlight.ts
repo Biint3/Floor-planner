@@ -178,7 +178,7 @@ const awayTexture = (d: Float32Array, w: number, h: number) => {
 
 /** The most points the light is worked out at. */
 const POINTS = 5000;
-export interface Surroundings { sun: TraceJob['sun']; sky: TraceJob['sky']; rooms: TraceJob['rooms']; adapt: number; target: number; lampPower: number }
+export interface Surroundings { sun: TraceJob['sun']; sky: TraceJob['sky']; rooms: TraceJob['rooms']; slopes?: TraceJob['slopes']; adapt: number; target: number; lampPower: number }
 
 export class RoomLight {
   readonly group = new THREE.Group();
@@ -226,7 +226,7 @@ export class RoomLight {
     const size = box.getSize(new THREE.Vector3());
     const h = Math.max(0.3, Math.cbrt((size.x * size.y * size.z) / POINTS));
     const res = [size.x, size.y, size.z].map((v) => Math.max(2, Math.round(v / h))) as V3;
-    this.next = { id: ++this.id, min: box.min.toArray(), max: box.max.toArray(), res, ...survey(root, s.lampPower), sun: s.sun, sky: s.sky, rooms: s.rooms, adapt: s.adapt, target: s.target };
+    this.next = { id: ++this.id, min: box.min.toArray(), max: box.max.toArray(), res, ...survey(root, s.lampPower), sun: s.sun, sky: s.sky, rooms: s.rooms, slopes: s.slopes, adapt: s.adapt, target: s.target };
     this.start();
   }
   private start() {

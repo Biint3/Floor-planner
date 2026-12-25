@@ -24,7 +24,11 @@ import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
 import { boardTexture, logTexture, brickTexture, floorTexture } from './textures';
-import { slopeZones } from './slopes';
+import { ceilingAt, slopeZones } from './slopes';
+import { atticOf, type Attic } from './attic';
+import { atticRoof, chimneyTop, isUnder, liningMat, planesOf, ROOF, trimWall, underRoof } from './three-attic';
+import { chimneysIn, FLUE, startingOn } from './chimneys';
+import { buildChimney } from './three-chimney';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { backToWall, wallSnap } from './wallsnap';
@@ -572,14 +576,36 @@ export class ThreeView {
     if (up.length) this.root.add(this.buildFloor(p, at + 1, elev[at + 1], mode, false, (fu) => near(fu, up)));
   }
 
+  /** The parts of the chimneys above the rooms of their stoves, on this floor; from the top floor they go out through the roof. */
+  private buildChimneys(g: THREE.Group, p: Project, i: number, mode: ViewMode, attic: Attic | null) {
+    const last = i === p.floors.length - 1, H = p.floors[i].height, up = chimneysIn(p, i), own = last && mode !== '3d' ? startingOn(p, i) : [];
+    if (!up.length && !own.length) return;
+    const foot = footprintPolygon(p.floors[i]), box = foot && bboxOf(foot), out = mode !== '3d' && placeOf(p) !== 'block';
+    for (const c of [...up, ...own]) {
+      const from = own.includes(c) ? H : 0, collars = from ? [] : [{ y: 0.01, slant: 0 }];
+      let top = last ? H : H + SLAB, cap = false;
+      if (last && foot && !pointInPoly(c.at, foot)) { top = H + 0.1; cap = true; } // a terrace: up over the heads of those who sit there
+      else if (last && attic && isUnder(attic, c.at)) {
+        const under = ceilingAt(p.floors[i], c.at), slant = attic.slopes[1].k ? Math.abs(attic.slopes[c.at.x * attic.n.x + c.at.y * attic.n.y < attic.ridge.t ? 0 : 1].k) : 0;
+        top = under;
+        if (out) { top = chimneyTop(attic, c.at); cap = true; collars.push({ y: Math.min(...attic.slopes.map((s) => s.y0 + s.k * (c.at.x * attic.n.x + c.at.y * attic.n.y))) + ROOF, slant }); }
+      } else if (last && out && box) {
+        const half = Math.min(box.maxX - box.minX, box.maxY - box.minY) / 2, side = box.maxX - box.minX >= box.maxY - box.minY ? Math.abs(c.at.y - (box.minY + box.maxY) / 2) : Math.abs(c.at.x - (box.minX + box.maxX) / 2), t = p.roof === 'flat' ? 0 : Math.tan((p.roofPitch * Math.PI) / 180);
+        top = p.roof === 'flat' ? H + 1.2 : Math.max(H + half * t + 0.6, H + (half - side) * t + 1);
+        cap = true; collars.push({ y: H + (p.roof === 'flat' ? 0.1 : (half - side) * t + 0.15), slant: t });
+      }
+      if (top > from + 0.05) g.add(buildChimney(c.at, from, top, { cap, collars }));
+    }
+  }
+
   private buildFloor(p: Project, i: number, e: number, mode: ViewMode, editable = false, only?: (fu: Furniture) => boolean): THREE.Group {
-    const f = p.floors[i], wells = wellsIn(p, i), above = wellsIn(p, i + 1);
+    const f = p.floors[i], wells = wellsIn(p, i), above = wellsIn(p, i + 1), attic = atticOf(p, i);
     const g = new THREE.Group();
     g.position.y = e;
     const H = f.height;
     // moving furniture leaves the walls as they are: only build them again when something about them changed
-    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly)]);
-    const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above);
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover]]);
+    const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above, attic);
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
     this.roomLights.push(...shell.lights);
@@ -593,10 +619,12 @@ export class ThreeView {
       this.openings.show(store.ui.selection?.type === 'opening' ? store.ui.selection.id : null);
     }
 
+    this.buildChimneys(g, p, i, mode, attic);
+
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(fu, isStairs(fu.kind) ? climb(p, i) : H);
+      const fg = buildFurniture(fu, isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -619,7 +647,7 @@ export class ThreeView {
       const lamp = (g: THREE.Object3D) => { const out: THREE.MeshStandardMaterial[] = []; g.traverse((o) => { if (o.userData.lamp) out.push((o as THREE.Mesh).material as THREE.MeshStandardMaterial); }); return out; };
       store.asShown(() => {
         const f = store.floor, p = store.project, i = p.floors.indexOf(f);
-        const shell = this.buildShell(f, x.e, x.mode, wellsIn(p, i), wellsIn(p, i + 1)), glow = lamp(x.shell.g)[0]?.emissiveIntensity ?? 0;
+        const shell = this.buildShell(f, x.e, x.mode, wellsIn(p, i), wellsIn(p, i + 1), atticOf(p, i)), glow = lamp(x.shell.g)[0]?.emissiveIntensity ?? 0;
         for (const m of lamp(shell.g)) m.emissiveIntensity = glow;
         for (const l of shell.lights) l.visible = false;
         x.shell.g.removeFromParent();
@@ -638,7 +666,7 @@ export class ThreeView {
 
   /** Everything on a floor but the furniture, joined by material into a few large pieces. `wells` are the openings for
    *  stairs in the floor, `above` those in the ceiling. */
-  private buildShell(f: Floor, e: number, mode: ViewMode, wells: Well[], above: Well[]): Shell {
+  private buildShell(f: Floor, e: number, mode: ViewMode, wells: Well[], above: Well[], attic: Attic | null): Shell {
     const lights: THREE.PointLight[] = [], faces: THREE.Mesh[] = [];
     const g = new THREE.Group();
     const H = f.height;
@@ -693,8 +721,8 @@ export class ThreeView {
         if (!deck) {
           const cg = new THREE.ShapeGeometry(shapeFromPoly(r.poly, false));
           cg.rotateX(Math.PI / 2);
-          const ceil = new THREE.Mesh(cutWells(cg, above), this.ceiling);
-          ceil.position.y = H - 0.001;
+          cg.translate(0, H - 0.001, 0);
+          const ceil = new THREE.Mesh(attic ? underRoof(cg, attic) : cutWells(cg, above), attic && store.project.roofInside === 'wood' ? liningMat() : this.ceiling);
           this.blocksSun(ceil);
           g.add(ceil);
         }
@@ -703,13 +731,15 @@ export class ThreeView {
       if (!deck && this.roomLights.length + lights.length < 14 && polyArea(r.poly) > 2.5) {
         const c = polyMiddle(r.poly);
         const light = new THREE.PointLight('#ffcf94', 0, 9, 1.6);
-        light.position.set(c.x, H - 0.35, c.y);
+        const under = attic ? ceilingAt(f, c) : H, drop = under < H - 0.02 || (attic && attic.ridge.y < H + 0.05) ? 0.45 : 0; // under a slope it hangs down
+        light.position.set(c.x, under - drop - 0.35, c.y);
         g.add(light);
         lights.push(light);
         if (mode === 'interior' || mode === 'walk') {
           const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 20), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffe2b8', emissiveIntensity: 0 }));
-          lamp.position.set(c.x, H - 0.03, c.y);
+          lamp.position.set(c.x, under - drop - 0.03, c.y);
           lamp.userData.lamp = true;
+          if (drop) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, drop, 8), mat('#2a2a2c', 0.6)); cord.position.set(c.x, under - drop / 2, c.y); g.add(cord); }
           g.add(lamp);
         }
       }
@@ -721,9 +751,11 @@ export class ThreeView {
     if (foot && foot.length >= 3 && (mode === 'interior' || mode === 'walk')) {
       const lg = new THREE.ShapeGeometry(shapeFromPoly(foot, false));
       lg.rotateX(Math.PI / 2);
-      const lid = new THREE.Mesh(cutWells(lg, above), this.ceiling);
+      // under a roof it is not seen, and only keeps the light of the sky out of the rooms
+      const lid = new THREE.Mesh(cutWells(lg, above), attic ? unseen() : this.ceiling);
+      if (attic) lid.userData.lid = true;
       lid.position.y = H + 0.05;
-      this.blocksSun(lid);
+      if (!attic) this.blocksSun(lid);
       g.add(lid);
     }
 
@@ -734,10 +766,18 @@ export class ThreeView {
     for (const w of f.walls) {
       const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && (w.exterior || outerSide(w, foot)) ? 0 : 72);
       if (!wg) continue;
+      if (attic && !w.rail) trimWall(wg, w, H, attic, cap);
       g.add(wg);
       wg.traverse((o) => { if (o.userData.face) faces.push(o as THREE.Mesh); });
     }
-    if (mode !== 'exterior') this.buildSlopes(g, f, mode);
+    if (mode !== 'exterior' && !(attic && mode !== '3d' && store.project.roofInside === 'wood')) this.buildSlopes(g, f, mode);
+    if (attic && mode !== '3d' && !(mode === 'exterior' && placeOf(store.project) === 'block')) {
+      const p = store.project, i = p.floors.indexOf(f), below = i > 0 ? footprintPolygon(p.floors[i - 1]) : null, cover = roofOf(p);
+      const roof = atticRoof(attic, { cover: cover.id, color: cover.color, facade, H, e, open: p.roofInside === 'wood', clear: (q) => !below || !pointInPoly(q, below) });
+      // indoors only the sun is stopped by it, as by the other ceilings
+      if (mode !== 'exterior') roof.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) this.blocksSun(m); });
+      g.add(roof);
+    }
 
     g.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -772,7 +812,7 @@ export class ThreeView {
       : new THREE.MeshStandardMaterial({ color: '#dfe4ee', roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.16, depthWrite: false });
     const edge = new THREE.LineBasicMaterial({ color: '#41506b', transparent: true, opacity: 0.7 });
     for (const z of zones) {
-      const top = (p: Pt) => new THREE.Vector3(p.x + z.n.x * z.run, z.H, p.y + z.n.y * z.run);
+      const top = (p: Pt) => new THREE.Vector3(p.x + z.n.x * z.run, z.knee + z.run * z.rise, p.y + z.n.y * z.run);
       const lo = (p: Pt) => new THREE.Vector3(p.x, z.knee, p.y);
       const v = [lo(z.a), lo(z.b), top(z.b), top(z.a)];
       const geo = new THREE.BufferGeometry().setFromPoints([v[0], v[1], v[2], v[0], v[2], v[3]]);
@@ -810,6 +850,7 @@ export class ThreeView {
       if (!foot || foot.length < 3) return;
       const top = elev[i] + f.height;
       const isTop = i === p.floors.length - 1;
+      if (isTop && atticOf(p, i)) return; // built with its floor
       const bb = bboxOf(foot);
       const rectangular = polyArea(foot) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) > 0.88;
       if (isTop && p.roof !== 'flat' && rectangular) this.root.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade, f.height));
@@ -916,7 +957,7 @@ export class ThreeView {
     if (!open) this.sun.intensity *= 1.5; // rooms are pictured brighter than the outside, and the sun in them with it
     const k = open ? 0.85 + day * 0.35 - night * 0.6 : glow * (1 - night) + 0.05;
     const up = el > 0 ? this.sun.intensity : 0;
-    const key = JSON.stringify([shown.map(({ f }) => ({ ...f, underlay: 0, name: 0 })), mode === '3d', store.ui.showFurniture, p.facade, store.ui.hour, p.north, store.ui.sunDay]);
+    const key = JSON.stringify([shown.map(({ f }) => ({ ...f, underlay: 0, name: 0 })), mode === '3d', store.ui.showFurniture, p.facade, p.roof, p.roofInside, p.floors.map((_, i) => chimneysIn(p, i).map((c) => c.at)), store.ui.hour, p.north, store.ui.sunDay]);
     const go = () => {
       this.homeTimer = 0;
       if (!this.active && !this.held) return;
@@ -925,6 +966,7 @@ export class ThreeView {
         sun: { dir: dir.toArray(), rgb: this.sun.color.clone().multiplyScalar(up).toArray() as [number, number, number] },
         sky: open ? { up: [k, k, k], horizon: [k * 0.9, k * 0.9, k * 0.9], ground: [k * 0.5, k * 0.48, k * 0.45] } : { up: [k * 0.7, k * 0.82, k], horizon: [k * 1.25, k * 1.22, k * 1.15], ground: [k * 0.34, k * 0.36, k * 0.24] },
         rooms: open ? null : shown.flatMap(({ f }) => f.rooms.map((r) => r.poly.map((q): [number, number] => [q.x, q.y]))),
+        slopes: open ? undefined : shown.flatMap(({ i }) => { const a = atticOf(p, i); return a ? planesOf(a, elev[i]) : []; }),
         adapt: open ? 0.6 : 0.62, target: open ? 2 : 3.7 - night * 1.4, lampPower: 0.3 + night * 0.7,
       }, key, this.passing);
       if (this.home.ready) this.reflect();
@@ -1473,7 +1515,7 @@ export class ThreeView {
     this.paths = pathsFrom(store.project, at);
     // something on the stairs changed while one stands on them
     if (this.climbing) { const path = this.paths.find((k) => k.stairs.id === this.climbing!.path.stairs.id); if (path) this.climbing.path = path; else { this.climbing = null; this.walkY = EYE + this.walkElev; } }
-    this.colliders = [...wallBars(f), ...this.paths.flatMap((k) => (k.i === at ? k.under() : k.edges()))];
+    this.colliders = [...wallBars(f), ...this.paths.flatMap((k) => (k.i === at ? k.under() : k.edges())), ...chimneysIn(store.project, at).map((c) => ({ a: c.at, b: c.at, r: FLUE }))];
     for (const fu of f.furniture) {
       if (fu.kind.startsWith('rug') || isStairs(fu.kind) || standsOn(fu.kind)) continue;
       const r = Math.min(fu.w, fu.d) / 2;
@@ -1620,6 +1662,8 @@ function paintMat(color: string) {
 }
 
 const NOWHERE = new THREE.Box3(new THREE.Vector3(9e4, 9e4, 9e4), new THREE.Vector3(9e4, 9e4, 9e4));
+let UNSEEN: THREE.Material | null = null;
+const unseen = () => (UNSEEN ??= new THREE.MeshStandardMaterial({ color: '#c9a77c', transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
 const CEILING_DEPTH = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 /** Stands in for a shape where only the material counts. */
 const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(6, 2));

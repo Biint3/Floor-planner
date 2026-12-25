@@ -61,6 +61,7 @@ import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingB
 import { ask, askName, confirmBox } from './dialogs';
 import { FACADES } from './facades';
 import { bindLocationPanel, locationPanel } from './location-ui';
+import { atticOf, setAttic } from './attic';
 import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
@@ -1416,14 +1417,20 @@ function renderViewPanel(): string {
     <h4>House</h4>
     <div class="stat-grid"><div><b>${s.floors}</b><span>floors</span></div><div><b>${s.bedrooms}</b><span>bedrooms</span></div><div><b>${s.baths}</b><span>baths</span></div><div><b>${s.area.toFixed(0)}</b><span>m² net</span></div></div>
   </div>`;
+  const topFloor = p.floors[p.floors.length - 1], under = atticOf(p, p.floors.length - 1);
   const exterior = `<div class="panel">
     <h4>Exterior</h4>
     <div class="places facades" role="group" aria-label="Facade">${FACADES.map((x) => `<button data-facade="${x.id}" class="${p.facade === x.id ? 'on' : ''}" aria-pressed="${p.facade === x.id}"><img src="${import.meta.env.BASE_URL}facades/${x.id}.webp" width="480" height="300" alt="" decoding="async"><span>${x.label}</span></button>`).join('')}</div>
     <div class="grid2">
       <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${p.roofPitch}"></label>
+      <label class="field"><span>Pitch (°)</span><input class="pitch" type="number" min="5" max="55" step="5" value="${under ? Math.round((Math.atan(under.slopes[0].k) * 180) / Math.PI) : p.roofPitch}"></label>
     </div>
     ${p.roof === 'flat' ? '' : `<label class="field"><span>Roof covering</span><select class="roof-cover">${ROOF_COVERS.map((c) => `<option value="${c.id}" ${roofOf(p) === c ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>`}
+    ${p.roof !== 'gable' ? '' : `<label class="check"><input type="checkbox" class="roof-attic" ${under ? 'checked' : ''}> Rooms right under the roof (${esc(p.floors[p.floors.length - 1].name)})</label>`}
+    ${under ? `<div class="grid2">
+      <label class="field"><span>Low walls (m)</span><input class="roof-knee" type="number" min="0" max="${topFloor.height - 0.1}" step="0.05" value="${topFloor.walls.find((w) => w.slope)?.slope?.knee ?? 1}"></label>
+      <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">White</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
+    </div>` : ''}
   </div>`;
   const light = `<div class="panel light-panel">
     <h4>${icon('sun')} Daylight <span class="hour-label">${hourText(h)}</span></h4>
@@ -1450,7 +1457,14 @@ function bindViewPanel(side: HTMLElement) {
   side.querySelectorAll<HTMLButtonElement>('[data-facade]').forEach((b) => { b.onclick = () => { const facade = b.dataset.facade as Facade; if (facade !== store.project.facade) store.mutate((p) => { p.facade = facade; }); }; });
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
-  side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); }));
+  side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); if (atticOf(p, p.floors.length - 1)) for (const w of p.floors[p.floors.length - 1].walls) if (w.slope) w.slope.pitch = p.roofPitch; }));
+  side.querySelector<HTMLInputElement>('.roof-attic')?.addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked, i = store.project.floors.length - 1;
+    store.mutate((p) => { setAttic(p.floors[i], on, Math.min(1.2, p.floors[i].height - 0.4), p.roofPitch); });
+    if (on && !atticOf(store.project, i)) { store.mutate((p) => { setAttic(p.floors[i], false, 0, 0); }); toast('This needs two long outer walls that face each other.'); }
+  });
+  side.querySelector<HTMLInputElement>('.roof-knee')?.addEventListener('change', (e) => store.mutate((p) => { const f = p.floors[p.floors.length - 1], v = +(e.target as HTMLInputElement).value; for (const w of f.walls) if (w.slope) w.slope.knee = Math.max(0, Math.min(f.height - 0.1, v)); }));
+  side.querySelector<HTMLSelectElement>('.roof-inside')?.addEventListener('change', (e) => store.mutate((p) => { if ((e.target as HTMLSelectElement).value) p.roofInside = 'wood'; else delete p.roofInside; }));
   side.querySelector<HTMLButtonElement>('.paint-walls')?.addEventListener('click', () => { if (store.ui.tool === 'paint') store.setUI({ tool: 'select' }, 'tool'); else startPainting(false); });
   const hour = side.querySelector<HTMLInputElement>('.hour')!;
   const setHour = (h: number) => {

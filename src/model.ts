@@ -184,6 +184,8 @@ export interface Project {
   roofPitch: number;
   /** What the roof is covered with; unset: slate. */
   roofCover?: import('./roof-covers').RoofCover;
+  /** What the rooms under the roof have as a ceiling, where it follows the roof; unset: white. */
+  roofInside?: 'wood';
   /** The surroundings shown outside in 3D (see locations.ts); unset: an open lawn. */
   location?: import('./locations').HomeLocation;
   /** Interior style last used to furnish the home (see styles.ts). */
