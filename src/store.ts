@@ -1,9 +1,10 @@
-import { cloneProject, emptyProject, type Floor, type Project } from './model';
+import { cloneProject, emptyProject, standing, type Floor, type Project } from './model';
 import { EMBED, embedId, SHARED } from './embed';
 import { buildingOf, seenFrom } from './buildings';
-import { caseKey } from './cases';
+import { passOn, pool } from './case-buildings';
+import { caseKey, caseOf } from './cases';
 import { keepSide } from './locations';
-import { mergePlans, thin } from './merge';
+import { mergePlans, same, thin } from './merge';
 import { sampleProject } from './sample';
 import { itemsOf, selectionOf, stillThere, type Ref } from './selection';
 
@@ -180,9 +181,9 @@ export class Store {
     return { ...p, name, variant, caseId, shopping };
   }
 
-  /** Back to the home when the building that was being edited is not there any more. */
+  /** Back to the home when the building that was being edited does not stand here any more. */
   private leaveGone(): boolean {
-    if (!this.ui.building || buildingOf(this.whole, this.ui.building)) return false;
+    if (!this.ui.building || standing(this.whole).some((b) => b.id === this.ui.building)) return false;
     this.ui.building = null; this.ui.floorIndex = 0; this.ui.interiorRoomId = null;
     return true;
   }
@@ -232,7 +233,10 @@ export class Store {
       // changed in another tab too since this one read it: keep that version beside this one
       if (idx >= 0 && this.known && all[idx].updated !== this.savedAt) this.addCopy(all, all[idx], copy);
       const at = all.findIndex((p) => p.id === copy.id);
+      const was = at >= 0 ? all[at] : undefined;
       if (at >= 0) all[at] = copy; else all.unshift(copy);
+      // the buildings on the plot are the same in every variant; this one stays the latest edit of the case
+      if (!was || !same(was.buildings, copy.buildings)) for (const v of caseOf(copy, all).variants) if (v.id !== copy.id && passOn(was, copy, v)) v.updated = Math.max(v.updated + 1, copy.updated - 1);
       localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
       this.inStorage(copy);
       localStorage.setItem(LS_CURRENT, this.whole.id);
@@ -278,6 +282,8 @@ export class Store {
     const stored = this.listProjects().find((x) => x.id === p.id);
     const floor = this.floor.name;
     this.whole = stored ?? cloneProject(p);
+    // a new variant has the buildings of its case
+    if (!stored) for (const v of caseOf(this.whole, this.listProjects()).variants) if (v.id !== this.whole.id) passOn(undefined, v, this.whole);
     this.forgetSteps();
     if (!sameFloor) this.ui.building = null;
     this.leaveGone();
@@ -355,6 +361,14 @@ export class Store {
     try { localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); } catch (e) { console.warn(e); this.emit('save-error'); return; }
     dispatchEvent(new Event('fp:saved'));
     this.emit('projects');
+  }
+
+  /** Plans were put in one case, that of project `id`: all of them get all its buildings. */
+  poolBuildings(id: string) {
+    const p = this.listProjects().find((x) => x.id === id);
+    if (!p) return;
+    const got = new Map(pool(caseOf(p, this.listProjects()).variants).map((x) => [x.id, x]));
+    if (got.size) this.refile([...got.keys()], (x) => { const { buildings, location } = got.get(x.id)!; Object.assign(x, { buildings, location }); });
   }
 
   // ------------------------------------------------------------ sync (sync.ts)

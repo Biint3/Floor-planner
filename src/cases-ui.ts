@@ -106,7 +106,7 @@ export function newVariant(p: Project) {
   if (bare.length) store.refile(bare.map((x) => x.id), (q) => { q.variant = labels.get(q.id); });
   if (!store.open(v, true)) return;
   store.save(); host.fit();
-  toast(`${v.variant} is a copy of “${variantLabel(p, c)}”. Change it freely: the others stay as they are.`, 5000);
+  toast(`${v.variant} is a copy of “${variantLabel(p, c)}”. Change it freely: the others stay as they are.${v.buildings?.length ? ' Only the other buildings on the plot are the same in all of them.' : ''}`, 5000);
 }
 
 /** The case as it is now: it may have changed while a window was open. */
@@ -150,6 +150,7 @@ function moveInto(ps: Project[], from: Case, to: Case) {
     grown.variants.push({ ...p, name: to.name, variant: label });
   }
   store.refile(ps.map((p) => p.id), (p) => { p.variant = labels.get(p.id); p.name = to.name; p.caseId = to.id; });
+  store.poolBuildings(ps[0].id);
   fileCase(casesOf(store.listProjects()).find((c) => c.variants.some((v) => v.id === ps[0].id)) ?? to, folder);
   toast(`${ps.length > 1 ? `“${from.name}” is now part of “${to.name}”.` : `“${labels.get(ps[0].id)}” is now a variant of “${to.name}”.`}${to.share ? ' Everyone in that case sees it.' : ''}`, to.share ? 5000 : undefined);
 }

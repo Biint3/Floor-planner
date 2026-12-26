@@ -1350,6 +1350,11 @@ body.embed .variants, body.embed .case-link { display: none; }
 .building-pop button:hover, .building-pop button.on { background: var(--chip); }
 .building-pop hr { width: calc(100% - 4px); border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
 .building-pop .ic { width: 15px; height: 15px; flex: none; }
+.building-pop .b-row { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.building-pop .b-row > button { flex: 1; }
+.building-pop .b-row.off > button { opacity: .5; cursor: default; background: none; }
+.building-pop p { margin: 6px 10px 2px; max-width: 250px; }
+.b-list button.off { border-style: dashed; color: var(--muted); text-decoration: line-through; }
 .b-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .b-list button { padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; overflow-wrap: anywhere; }
 .b-list button.on { border-color: #2f6fed; box-shadow: 0 0 0 1px #2f6fed; font-weight: 600; }

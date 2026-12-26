@@ -12,7 +12,7 @@ import { caseDepth } from './secretary';
 import { isBike } from './bikes';
 import { chairsWith, DEF } from './furniture';
 import { currentLook } from './looks';
-import { allFloors, pointInPoly, type Furniture, type Project } from './model';
+import { pointInPoly, standing, type Furniture, type Project } from './model';
 import { isMyItem, myItem } from './myitems';
 import { roughPrice } from './prices';
 import { shopItem, soldSize, type Country, type Offer } from './shops';
@@ -145,7 +145,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     for (let i = 0; i < n; i++) share.costs.push(DEF[like] ? roughPrice(like, s, DEF[like], country) : null);
   };
   const names = roomNames(p, NO_ROOM);
-  for (const f of allFloors(p)) for (const fu of f.furniture) {
+  for (const f of [...p.floors, ...standing(p).flatMap((b) => b.floors)]) for (const fu of f.furniture) {
     if (!toBuy(fu)) continue;
     const r = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(fu, r.poly)), room = (r && names.get(r.id)) ?? NO_ROOM;
     put(fu, room);
@@ -193,7 +193,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
   const dear = (a: Line, b: Line) => (b.cost?.high ?? 0) - (a.cost?.high ?? 0) || a.label.localeCompare(b.label);
   // real products first, as they are ready to order; then what is still to be chosen
   const need = split.filter((l) => l.need > 0).sort((a, b) => Number(!!b.shop) - Number(!!a.shop) || dear(a, b));
-  const places = [...p.floors.flatMap((f) => f.rooms.map((r) => ({ name: names.get(r.id)!, floor: f.name }))), ...(p.buildings ?? []).flatMap((b) => b.floors.flatMap((f) => f.rooms.map((r) => ({ name: names.get(r.id)!, floor: '' })))), { name: NO_ROOM, floor: '' }];
+  const places = [...p.floors.flatMap((f) => f.rooms.map((r) => ({ name: names.get(r.id)!, floor: f.name }))), ...standing(p).flatMap((b) => b.floors.flatMap((f) => f.rooms.map((r) => ({ name: names.get(r.id)!, floor: '' })))), { name: NO_ROOM, floor: '' }];
   const order = new Map(places.map((r, i) => [r.name, i]));
   const byRoom = (a: RoomLine, b: RoomLine) => order.get(a.room)! - order.get(b.room)!;
   const known = need.filter((l) => l.from === 'shop' || l.from === 'own');
