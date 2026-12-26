@@ -3,6 +3,7 @@
 // The model is in three-chimney.ts.
 
 import type { Floor, Furniture, Project, Pt } from './model';
+import { baseKind } from './shops';
 
 /** Radius of the insulated pipe above the room of the stove (m). */
 export const FLUE = 0.1;
@@ -13,7 +14,7 @@ const BURNS = new Set(['wood-stove', 'sauna-stove']);
 const flueOf = (f: Furniture): Pt => { const a = (f.rot * Math.PI) / 180; return { x: f.x + 0.02 * Math.sin(a), y: f.y - 0.02 * Math.cos(a) }; };
 
 /** The chimneys of the stoves on floor `i` itself. */
-export const startingOn = (p: Project, i: number): Chimney[] => (p.floors[i]?.furniture ?? []).filter((f) => BURNS.has(f.kind)).map((stove) => ({ stove, from: p.floors[i], at: flueOf(stove) }));
+export const startingOn = (p: Project, i: number): Chimney[] => (p.floors[i]?.furniture ?? []).filter((f) => BURNS.has(baseKind(f.kind))).map((stove) => ({ stove, from: p.floors[i], at: flueOf(stove) }));
 /** The chimneys that come up through floor `i` from the floors below. */
 export const chimneysIn = (p: Project, i: number): Chimney[] => p.floors.slice(0, Math.max(0, i)).flatMap((_, k) => startingOn(p, k));
 

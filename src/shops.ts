@@ -215,6 +215,19 @@ export const SHOP_ITEMS: ShopItem[] = [
     },
   },
   {
+    kind: 's-lanordica-ester-forno-evo-vulcan', shop: 'La Nordica', label: 'Ester Forno Evo stove', da: 'Brændeovn med bageovn', finish: 'Vulcan stone, cast iron',
+    url: 'https://lanordica-extraflame.com/en/products/wood-stoves/ester-forno-evo',
+    buy: { ee: { price: 3370, read: '2026-12-26', shop: 'Kodukolle', url: 'https://kodukolle.ee/toode/kamin-lanordica-ester-forno-evo/' } },
+    w: 0.54, d: 0.478, h: 1.3, cat: 'From shops', like: 'wood-stove', color: '#5b6069',
+    note: 'A wood stove with a 22 litre oven over the fire, 8.2 kW, 317 kg. The pipe is 13 cm and goes out at the top. The glass plate under it is sold separately.',
+    symbol: (w, d) => {
+      // the stone sides with their cut corners, the bowed doors between them and the pipe
+      const s = '<path d="M-0.27 -0.239H0.27V0.092L0.205 0.183H0.187Q0 0.285 -0.187 0.183H-0.205L-0.27 0.092Z" class="m-cd"/><path d="M-0.187 0.183Q0 0.285 0.187 0.183M-0.187 0.16Q0 0.262 0.187 0.16"/>' +
+        '<path d="M-0.27 -0.04H-0.225M0.27 -0.04H0.225"/><circle cx="0" cy="-0.02" r="0.065" class="dark"/>';
+      return `<g transform="scale(${w / 0.54} ${d / 0.478})">${s}</g>`;
+    },
+  },
+  {
     kind: SUNSET_ARC, shop: 'Decorum & Co', label: 'Sunset Arc hammock', da: 'Hængekøjestol', finish: 'Striped cotton, wooden bar',
     url: 'https://decorumandco.co.za/products/sunset-arc-hammock',
     w: 0.86, d: 0.7, h: 1.07, cat: 'From shops', like: 'hammock-chair', color: '#b3323a', ceiling: true, z: 0.4,
