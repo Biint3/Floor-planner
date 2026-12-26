@@ -53,3 +53,10 @@ test('the GULLABERG desk folds out from 41 to 91 cm, and BRYTNING has a shelf ov
   const b = shopItem('s-ikea-brytning-desk-unit-green');
   assert.deepEqual([...new Set(surfacesOf({ kind: b.kind, w: b.w, d: b.d }).map((t) => t.z))], [0.75, 0.885]);
 });
+
+test('the OSKARSHAMN wing chair is 82 x 86 cm, 99 high, and is sat on like an armchair', () => {
+  const kind = 's-ikea-oskarshamn-wing-chair-grey', chair = shopItem(kind);
+  assert.deepEqual([chair.w, chair.d, chair.h, chair.like], [0.82, 0.86, 0.99, 'armchair']);
+  assert.deepEqual(Object.keys(chair.buy), ['dk', 'es', 'ee']);
+  assert.deepEqual([...new Set(surfacesOf({ kind, w: chair.w, d: chair.d }).map((t) => t.z))], [0.44]);
+});

@@ -196,6 +196,24 @@ export const SHOP_ITEMS: ShopItem[] = [
     },
   },
   {
+    kind: 's-ikea-oskarshamn-wing-chair-grey', shop: 'IKEA', label: 'OSKARSHAMN wing chair', da: 'Øreklapstol', finish: 'Tibbleby beige/grey, beech',
+    url: 'https://www.ikea.com/dk/da/p/oskarshamn-laenestol-tibbleby-beige-gra-20523611/',
+    buy: {
+      dk: { price: 1900, read: '2026-12-26' },
+      es: { price: 349, read: '2026-12-26', url: 'https://www.ikea.com/es/es/p/oskarshamn-sillon-orejero-tibbleby-beis-gris-20523611/' },
+      ee: { price: 249, read: '2026-12-26', url: 'https://www.ikea.com/ee/en/p/oskarshamn-wing-chair-tibbleby-beige-grey-20523611/' },
+    },
+    w: 0.82, d: 0.86, h: 0.99, cat: 'From shops', like: 'armchair', color: '#858480',
+    note: 'The seat is 44 cm high, 54 cm wide and 54 cm deep; the armrests are 64 cm high. The cover cannot be taken off. The footstool is sold separately.',
+    symbol: (w, d) => {
+      // the arms and the seat between them, then the headrest with its wings over the back
+      const s = '<path d="M-0.4 0.4Q-0.4 0.42 -0.38 0.42H-0.31Q-0.29 0.42 -0.29 0.4V-0.12H0.29V0.4Q0.29 0.42 0.31 0.42H0.38Q0.4 0.42 0.4 0.4V-0.2Q0.4 -0.36 0.2 -0.36H-0.2Q-0.4 -0.36 -0.4 -0.2Z" class="m-c"/>' +
+        '<rect x="-0.29" y="-0.17" width="0.58" height="0.595" rx="0.05" class="m-cl"/>' +
+        '<path d="M-0.41 -0.215Q-0.41 -0.195 -0.39 -0.195H-0.355Q-0.335 -0.195 -0.335 -0.215Q-0.33 -0.32 -0.22 -0.32H0.22Q0.33 -0.32 0.335 -0.215Q0.335 -0.195 0.355 -0.195H0.39Q0.41 -0.195 0.41 -0.215Q0.41 -0.43 0.24 -0.43H-0.24Q-0.41 -0.43 -0.41 -0.215Z" class="m-cd"/>';
+      return `<g transform="scale(${w / 0.82} ${d / 0.86})">${s}</g>`;
+    },
+  },
+  {
     kind: 's-nimara-lewis-table-round-100-oak', shop: 'Nimara', label: 'Lewis extendable table', da: 'Rundt spisebord med udtræk', finish: 'Oak veneer',
     url: 'https://nimara.dk/products/lewis-lamel-rundt-spisebord-i-egefiner-med-udtraek-og-2-plader-oe100',
     buy: { dk: { price: 2999, read: '2026-12-24' } },
