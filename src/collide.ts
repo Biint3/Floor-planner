@@ -42,7 +42,7 @@ function wallRects(f: Floor): Pt[][] {
   return out;
 }
 
-function overlaps(a: Pt[], b: Pt[]): boolean {
+export function overlaps(a: Pt[], b: Pt[]): boolean {
   for (const poly of [a, b]) {
     for (let i = 0; i < poly.length; i++) {
       const p = poly[i], q = poly[(i + 1) % poly.length];
