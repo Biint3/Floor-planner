@@ -41,7 +41,7 @@ function roomBox(r: RenoRoom): string {
 }
 
 export function renderRenoPanel(): string {
-  const p = store.project, b = renoBudget(p), buffer = p.reno?.buffer ?? DEFAULT_BUFFER;
+  const p = store.whole, b = renoBudget(p), buffer = p.reno?.buffer ?? DEFAULT_BUFFER;
   return `<details class="panel reno-panel" ${panelOpen ? 'open' : ''}>
     <summary><b>🔨 Renovation budget</b>${b.lines.length ? ` <span class="pill">${span(b)} kr</span>` : ''}</summary>
     <p class="muted small">Tick what you would do after buying, for every room here or room by room below. Quantities come from the plan (rooms, windows, walls you mark to take down: select a wall). Prices are rough Copenhagen figures for tradespeople, moms included; hover a job for what it covers. The total shows on the flat's page in the Apartment analyzer.</p>
@@ -63,14 +63,14 @@ export function bindRenoPanel(side: HTMLElement) {
   box.querySelectorAll<HTMLLIElement>('.reno-all li').forEach((li) => {
     const c = li.querySelector<HTMLInputElement>('.rj-on')!, some = c.indeterminate;
     // from some of the rooms, a tick goes to all of them
-    c.onchange = () => store.mutate((p) => setJob(p, jobOf(li), some || c.checked));
+    c.onchange = () => store.mutate(() => setJob(store.whole, jobOf(li), some || c.checked));
   });
   box.querySelectorAll<HTMLDetailsElement>('.reno-room').forEach((d) => {
     const room = d.dataset.room!;
     d.ontoggle = () => { if (d.open) open.add(room); else open.delete(room); };
     d.querySelectorAll<HTMLLIElement>('.reno-jobs li').forEach((li) => {
-      li.querySelector<HTMLInputElement>('.rj-on')!.onchange = (e) => store.mutate((p) => setJob(p, jobOf(li), (e.target as HTMLInputElement).checked, room));
-      li.querySelector<HTMLInputElement>('.rj-qty')!.onchange = (e) => store.mutate((p) => { const { value } = e.target as HTMLInputElement; setQty(p, jobOf(li), room, value.trim() && +value >= 0 ? +value : undefined); });
+      li.querySelector<HTMLInputElement>('.rj-on')!.onchange = (e) => store.mutate(() => setJob(store.whole, jobOf(li), (e.target as HTMLInputElement).checked, room));
+      li.querySelector<HTMLInputElement>('.rj-qty')!.onchange = (e) => store.mutate(() => { const { value } = e.target as HTMLInputElement; setQty(store.whole, jobOf(li), room, value.trim() && +value >= 0 ? +value : undefined); });
     });
     d.querySelector<HTMLButtonElement>('.rx-add')!.onclick = () => store.mutate((p) => { (st(p).extra ??= []).push({ name: '', low: 0, high: 0, ...(room === HOME ? {} : { room }) }); });
   });

@@ -60,3 +60,13 @@ test('the OSKARSHAMN wing chair is 82 x 86 cm, 99 high, and is sat on like an ar
   assert.deepEqual(Object.keys(chair.buy), ['dk', 'es', 'ee']);
   assert.deepEqual([...new Set(surfacesOf({ kind, w: chair.w, d: chair.d }).map((t) => t.z))], [0.44]);
 });
+
+test('bar stools: found as bar stools and high chairs, sat on at the height the shop gives', () => {
+  const seats = { 's-sklum-jolie-stool-75-wheat': 0.75, 's-sklum-jolie-stool-65-wheat': 0.65, 's-ikea-syntorp-stool-white': 0.66, 's-ikea-bergmund-stool-oak-beige': 0.63, 's-ikea-skogsta-stool-black': 0.62 };
+  for (const [kind, z] of Object.entries(seats)) {
+    const s = shopItem(kind);
+    assert.equal(s.like, 'stool', kind);
+    assert.ok(s.buy.es.price > 0, kind);
+    assert.deepEqual([...new Set(surfacesOf({ kind, w: s.w, d: s.d }).map((t) => t.z))], [z], kind);
+  }
+});

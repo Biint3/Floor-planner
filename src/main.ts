@@ -9,7 +9,7 @@ import { bindDress, bindWindowRow, dressRows, windowRow } from './curtains-ui';
 import { dressAt } from './windowfit';
 import { hasMotif, hasOwnHeight, MOTIFS } from './homeware';
 import { canMirror, mirror, mirrorGroup } from './mirror';
-import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
+import { carried, isHob, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { chairsAlong, gather, loosen, looseChairs } from './chairs';
@@ -39,7 +39,7 @@ import { matches, placeWords, recentItems, searchText, stocked } from './shelves
 import { initSideWidth } from './sidewidth';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  type BikeMount, type Furniture, type Floor, type Wall, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, type Furniture, type Floor, type Wall, allFloors, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type StairOpts, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
 import { bindSizeBox, openSizePop, sizeBox } from './roomsize-ui';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
@@ -70,6 +70,7 @@ import { icon } from './icons';
 import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingBox, shoppingRow } from './shopping-ui';
 import { ask, askName, confirmBox } from './dialogs';
 import { FACADES } from './facades';
+import { bindBuildingButton, bindBuildingsPanel, buildingButton, buildingsPanel, initBuildings } from './buildings-ui';
 import { bindLocationPanel, locationPanel } from './location-ui';
 import { placeOf } from './locations';
 import { DOORSTEP, MAX_RAISED, raisedOf } from './terrace';
@@ -191,7 +192,7 @@ const getThree = () => {
 // ------------------------------------------------------------------ top bar
 
 const titleInput = $<HTMLInputElement>('.title');
-titleInput.addEventListener('change', () => renameCase(caseOf(store.project, store.listProjects()), titleInput.value.trim() || 'Untitled house'));
+titleInput.addEventListener('change', () => renameCase(caseOf(store.whole, store.listProjects()), titleInput.value.trim() || 'Untitled house'));
 titleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') titleInput.blur(); });
 
 document.querySelectorAll<HTMLButtonElement>('.views button').forEach((b) => {
@@ -241,9 +242,10 @@ $('.hint-import').onclick = () => openImportWizard(() => plan.requestFit());
 function renderFloors() {
   const el = $('.floors');
   const p = store.project;
-  el.hidden = EMBED && p.floors.length < 2;
-  el.innerHTML = p.floors.map((f, i) => `<button data-floor="${i}" class="${i === store.ui.floorIndex ? 'on' : ''}">${esc(f.name)}</button>`).join('') +
+  el.hidden = EMBED && p.floors.length < 2 && !p.buildings?.length;
+  el.innerHTML = buildingButton() + p.floors.map((f, i) => `<button data-floor="${i}" class="${i === store.ui.floorIndex ? 'on' : ''}">${esc(f.name)}</button>`).join('') +
     '<button class="add-floor" title="Add a floor">+ Floor</button>';
+  bindBuildingButton(el);
   el.querySelectorAll<HTMLButtonElement>('[data-floor]').forEach((b) => {
     b.onclick = () => { store.setUI({ floorIndex: +b.dataset.floor!, selection: null }, 'floor'); plan.requestFit(); };
     b.ondblclick = async () => {
@@ -254,12 +256,12 @@ function renderFloors() {
     };
   });
   el.querySelector<HTMLButtonElement>('.add-floor')!.onclick = async () => {
-    const outer = store.floor.walls.some((w) => w.exterior);
+    const outer = store.floor.walls.some((w) => w.exterior), building = store.ui.building;
     const ans = await ask({
       title: 'New floor', label: 'Floor name', value: p.floors.length === 1 ? 'Upper' : `Floor ${p.floors.length + 1}`, placeholder: 'e.g. Upper, 1. sal, Kælder', ok: 'Add floor',
       check: outer ? { label: `Start with the exterior walls of “${store.floor.name}”`, on: true } : undefined,
     });
-    if (!ans || store.project.id !== p.id) return;
+    if (!ans || store.project.id !== p.id || store.ui.building !== building) return;
     const { value: name, checked: copyWalls } = ans;
     store.mutate((pp) => {
       const f = emptyFloor(name);
@@ -1224,6 +1226,7 @@ function bindProps(side: HTMLElement) {
       const on = (isUnit(fu.kind) ? f.furniture : [fu]).map((x) => new Riders(f, x));
       if (isTvMount(fu.kind)) resizeTv(f, fu, change); else change();
       for (const r of on) r.follow();
+      if (isHob(fu.kind)) putDown(f, fu); // still all of it in the worktop
     });
     q<HTMLInputElement>('.p-fw')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => sized(() => setWidth(f, fu, +b.dataset.w!))));
@@ -1382,8 +1385,8 @@ function renderBikeCheck(): string {
 
 /** Re-size and rename every bike in the project that is linked to one of my bikes. */
 function syncMyBikes(list: MyBike[]) {
-  store.mutate((p) => {
-    for (const fl of p.floors) for (const fu of fl.furniture) {
+  store.mutate(() => {
+    for (const fl of allFloors(store.whole)) for (const fu of fl.furniture) {
       if (!fu.bikeId) continue;
       const m = list.find((x) => x.id === fu.bikeId);
       if (!m) { fu.bikeId = undefined; continue; }
@@ -1468,12 +1471,12 @@ function renderViewPanel(): string {
   const h = store.ui.hour;
   const times: [string, number][] = [['Morning', 8], ['Midday', 13], ['Evening', 19]];
   const house = `<div class="panel">
-    <h4>House</h4>
+    <h4>${esc(store.building?.name ?? 'House')}</h4>
     <div class="stat-grid"><div><b>${s.floors}</b><span>floors</span></div><div><b>${s.bedrooms}</b><span>bedrooms</span></div><div><b>${s.baths}</b><span>baths</span></div><div><b>${s.area.toFixed(0)}</b><span>m² net</span></div></div>
   </div>`;
   const topFloor = p.floors[p.floors.length - 1], under = atticOf(p, p.floors.length - 1);
   const exterior = `<div class="panel">
-    <h4>Exterior</h4>
+    <h4>Exterior${store.building ? ` · ${esc(store.building.name)}` : ''}</h4>
     <div class="places facades" role="group" aria-label="Facade">${FACADES.map((x) => `<button data-facade="${x.id}" class="${p.facade === x.id ? 'on' : ''}" aria-pressed="${p.facade === x.id}"><img src="${import.meta.env.BASE_URL}facades/${x.id}.webp" width="480" height="300" alt="" decoding="async"><span>${x.label}</span></button>`).join('')}</div>
     <div class="grid2">
       <label class="field"><span>Roof</span><select class="roof">${['gable', 'hip', 'flat'].map((r) => `<option ${p.roof === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
@@ -1508,12 +1511,13 @@ function renderViewPanel(): string {
     <h4>${icon('paint')} Wall paint</h4>
     <div class="btn-row"><button class="btn small paint-walls${painting ? ' on' : ''}" aria-pressed="${painting}">${painting ? 'Stop painting' : 'Paint walls…'}</button></div>
   </div>`;
-  if (view === 'exterior') return locationPanel() + exterior + light + camera;
+  if (view === 'exterior') return buildingsPanel() + locationPanel() + exterior + light + camera;
   if (view === '3d') return house + paint + light + camera;
   return paint + light + locationPanel() + camera;
 }
 
 function bindViewPanel(side: HTMLElement) {
+  bindBuildingsPanel(side);
   bindLocationPanel(side);
   side.querySelectorAll<HTMLButtonElement>('[data-facade]').forEach((b) => { b.onclick = () => { const facade = b.dataset.facade as Facade; if (facade !== store.project.facade) store.mutate((p) => { p.facade = facade; }); }; });
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
@@ -1720,10 +1724,10 @@ function menuAction(m: string) {
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
     case 'projects': openCases(); break;
     case 'shopping': openShopping(); break;
-    case 'variant': newVariant(store.project); break;
+    case 'variant': newVariant(store.whole); break;
     case 'import': openImportWizard(() => plan.requestFit()); break;
     case 'json-out': {
-      const blob = new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(store.whole, null, 1)], { type: 'application/json' });
       download(URL.createObjectURL(blob), `${fileName()}.json`);
       break;
     }
@@ -1765,8 +1769,8 @@ async function newCase(): Promise<boolean> {
 
 /** For files saved from the open design: the case, and the variant when there are several. */
 function fileName() {
-  const c = caseOf(store.project, store.listProjects());
-  return `${c.name}${c.variants.length > 1 ? ` ${variantLabel(store.project, c)}` : ''}`.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const c = caseOf(store.whole, store.listProjects());
+  return `${c.name}${c.variants.length > 1 ? ` ${variantLabel(store.whole, c)}` : ''}`.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
 
 /** The link in the top bar to a flat's case in the analyzer. */
@@ -1904,7 +1908,7 @@ function syncAll(reason: string) {
   const ui = store.ui;
   const p = store.project;
   if (reason === 'open') lookNow();
-  if (/^(init|open|meta|projects|sync|undo|redo|import)$/.test(reason)) { renderVariants(); renderFlatLink(); refreshCases(); }
+  if (/^(init|open|meta|projects|sync|undo|redo|import|building)$/.test(reason)) { renderVariants(); renderFlatLink(); refreshCases(); }
   if (document.activeElement !== titleInput) { titleInput.value = caseTitle(); sizeTitle(); }
   const s = projectStats(p);
   $('.subtitle').textContent = `${s.floors} floor${s.floors === 1 ? '' : 's'} · ${s.bedrooms} bedroom${s.bedrooms === 1 ? '' : 's'} · ${s.baths} bath${s.baths === 1 ? '' : 's'}`;
@@ -1933,13 +1937,13 @@ function syncAll(reason: string) {
     else if (reason === 'tool' && ui.tool === 'furniture' && !toPlace && !sheetSize()) setSheet(1);
     renderPhone();
   }
-  if (reason === 'tool') plan.setTool(ui.tool);
+  if (reason === 'tool' || reason === 'building') plan.setTool(ui.tool);
   renderToolBar();
   renderClipBar();
   if (isPlan) {
     three?.setActive(false);
     built3d = '';
-    if (reason === 'floor' || reason === 'open' || reason === 'import') plan.requestFit(); else plan.render();
+    if (reason === 'floor' || reason === 'building' || reason === 'open' || reason === 'import') plan.requestFit(); else plan.render();
   } else {
     const t = getThree();
     t.setActive(true);
@@ -1998,6 +2002,12 @@ function sharesChanged() {
 }
 if (!EMBED && !SHARED) startChat($('.canvas-wrap'), renderVariants);
 
+initBuildings({
+  // the land is known to the 3D views; without them any spot beside the house will do
+  spot: (p, turn) => { try { return getThree().freeSpot(p, turn); } catch (e) { console.warn(e); return null; } },
+  busy: () => { if (designerOpen()) toast('Close the designer first: keep the look or cancel it.'); return designerOpen(); },
+  look: () => { if (store.ui.view === 'exterior') three?.frame(); },
+});
 initShopping({ thumb: (f) => thumb(f.kind, f.w, f.d, undefined, f.color, { mat: f.mat, finish: f.finish, accent: f.accent }), fillThumbs, caseTitle });
 initCases({
   bar: $('.variants'),

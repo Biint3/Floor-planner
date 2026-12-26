@@ -1,8 +1,10 @@
-import { cloneProject, emptyProject, type Floor, type Project } from './model';
+import { cloneProject, emptyProject, standing, type Floor, type Project } from './model';
 import { EMBED, embedId, SHARED } from './embed';
-import { caseKey } from './cases';
+import { buildingOf, seenFrom } from './buildings';
+import { passOn, pool } from './case-buildings';
+import { caseKey, caseOf } from './cases';
 import { keepSide } from './locations';
-import { mergePlans, thin } from './merge';
+import { mergePlans, same, thin } from './merge';
 import { sampleProject } from './sample';
 import { itemsOf, selectionOf, stillThere, type Ref } from './selection';
 
@@ -20,6 +22,8 @@ export type Selection =
 
 export interface UIState {
   view: ViewMode;
+  /** The building being edited: the id of one of the other buildings, or null for the home. */
+  building: string | null;
   floorIndex: number;
   tool: Tool;
   selection: Selection;
@@ -45,9 +49,13 @@ const LS_PROJECTS = 'fp.projects.v1';
 const LS_CURRENT = 'fp.current.v1';
 
 export class Store {
-  project: Project;
+  /** Everything that is open: the home, with the other buildings on its plot. */
+  whole: Project;
+  /** The same as seen from the building that is picked: its floors, facade and roof stand in for those of the home
+   *  (buildings.ts). What only one building has is read and changed through this; what is saved, copied or compared is `whole`. */
+  get project(): Project { return seenFrom(this.whole, this.ui.building); }
   ui: UIState = {
-    view: 'plan', floorIndex: 0, tool: 'select', selection: null,
+    view: 'plan', building: null, floorIndex: 0, tool: 'select', selection: null,
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
     hour: 14, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
   };
@@ -69,7 +77,7 @@ export class Store {
 
   constructor() {
     const saved = EMBED ? null : this.loadCurrent();
-    this.project = EMBED ? this.embedded() : saved ?? sampleProject();
+    this.whole = EMBED ? this.embedded() : saved ?? sampleProject();
     if (saved) this.inStorage(saved);
   }
 
@@ -82,14 +90,14 @@ export class Store {
   /** Embed mode: show the project the hash now asks for (after a hash change or new data). */
   showEmbedded() {
     const p = this.embedded();
-    const same = p.id === this.project.id && p.updated === this.project.updated;
+    const same = p.id === this.whole.id && p.updated === this.whole.updated;
     if (same) return;
-    const fit = p.id !== this.project.id;
-    this.project = p;
+    const fit = p.id !== this.whole.id;
+    this.whole = p;
     this.forgetSteps();
     this.ui.selection = null;
-    if (fit) this.ui.floorIndex = 0;
-    else if (this.ui.floorIndex >= p.floors.length) this.ui.floorIndex = 0;
+    if (fit) { this.ui.floorIndex = 0; this.ui.building = null; }
+    else if (this.ui.floorIndex >= this.project.floors.length) this.ui.floorIndex = 0;
     this.emit(fit ? 'open' : 'sync');
   }
 
@@ -102,9 +110,19 @@ export class Store {
   display: (p: Project) => Project = (p) => p;
   /** Run `draw` with the project as it is to be shown. Only for drawing: nothing may be changed in it. */
   asShown<T>(draw: () => T): T {
-    const own = this.project;
-    this.project = this.display(own);
-    try { return draw(); } finally { this.project = own; }
+    const own = this.whole;
+    this.whole = this.display(own);
+    try { return draw(); } finally { this.whole = own; }
+  }
+
+  /** The other building that is being edited, or null for the home. */
+  get building() { return buildingOf(this.whole, this.ui.building); }
+
+  /** Run `fn` with another building picked (null: the home). Only for drawing. */
+  as<T>(building: string | null, fn: () => T): T {
+    const { building: was, floorIndex } = this.ui;
+    this.ui.building = building; this.ui.floorIndex = 0;
+    try { return fn(); } finally { this.ui.building = was; this.ui.floorIndex = floorIndex; }
   }
 
   on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -117,7 +135,7 @@ export class Store {
 
   /** Snapshot before a mutation so it can be undone. */
   checkpoint() {
-    keepSide(this.project);
+    keepSide(this.whole);
     this.undoStack.push(this.step());
     if (this.undoStack.length > 120) this.undoStack.shift();
     this.redoStack = [];
@@ -132,7 +150,7 @@ export class Store {
 
   /** Signal a change that was already applied (e.g. live drag after a checkpoint). */
   changed(reason = 'project') {
-    this.project.updated = Date.now();
+    this.whole.updated = Date.now();
     this.dirty = true;
     this.scheduleSave();
     this.emit(reason);
@@ -145,22 +163,29 @@ export class Store {
   dropStep(changed: boolean) {
     const s = this.undoStack.pop();
     if (!s || !changed) return;
-    this.project = this.back(s);
+    this.whole = this.back(s);
     this.changed('undo');
   }
 
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
 
-  private step(): Step { return { s: JSON.stringify(this.project), n: this.incoming.length }; }
+  private step(): Step { return { s: JSON.stringify(this.whole), n: this.incoming.length }; }
 
   /** An undo step without what files the design: its case's name and shopping list are shared with the other variants. What others
    *  changed since stays: undo only takes back what was done here. */
   private back({ s, n }: Step): Project {
-    const { name, variant, caseId, shopping } = this.project;
+    const { name, variant, caseId, shopping } = this.whole;
     let p = JSON.parse(s) as Project;
     for (const { from, to } of this.incoming.slice(n)) p = mergePlans(from, p, to);
     return { ...p, name, variant, caseId, shopping };
+  }
+
+  /** Back to the home when the building that was being edited does not stand here any more. */
+  private leaveGone(): boolean {
+    if (!this.ui.building || standing(this.whole).some((b) => b.id === this.ui.building)) return false;
+    this.ui.building = null; this.ui.floorIndex = 0; this.ui.interiorRoomId = null;
+    return true;
   }
 
   private forgetSteps() { this.undoStack = []; this.redoStack = []; this.incoming = []; }
@@ -169,18 +194,18 @@ export class Store {
     const s = this.undoStack.pop();
     if (!s) return;
     this.redoStack.push(this.step());
-    this.project = this.back(s);
+    this.whole = this.back(s);
     this.ui.selection = null;
-    this.changed('undo');
+    this.changed(this.leaveGone() ? 'building' : 'undo');
   }
 
   redo() {
     const s = this.redoStack.pop();
     if (!s) return;
     this.undoStack.push(this.step());
-    this.project = this.back(s);
+    this.whole = this.back(s);
     this.ui.selection = null;
-    this.changed('redo');
+    this.changed(this.leaveGone() ? 'building' : 'redo');
   }
 
   // ------------------------------------------------------------ persistence
@@ -203,15 +228,18 @@ export class Store {
     clearTimeout(this.saveTimer);
     try {
       const all = this.listProjects();
-      const idx = all.findIndex((p) => p.id === this.project.id);
-      const copy = cloneProject(this.project);
+      const idx = all.findIndex((p) => p.id === this.whole.id);
+      const copy = cloneProject(this.whole);
       // changed in another tab too since this one read it: keep that version beside this one
       if (idx >= 0 && this.known && all[idx].updated !== this.savedAt) this.addCopy(all, all[idx], copy);
       const at = all.findIndex((p) => p.id === copy.id);
+      const was = at >= 0 ? all[at] : undefined;
       if (at >= 0) all[at] = copy; else all.unshift(copy);
+      // the buildings on the plot are the same in every variant; this one stays the latest edit of the case
+      if (!was || !same(was.buildings, copy.buildings)) for (const v of caseOf(copy, all).variants) if (v.id !== copy.id && passOn(was, copy, v)) v.updated = Math.max(v.updated + 1, copy.updated - 1);
       localStorage.setItem(LS_PROJECTS, JSON.stringify(all));
       this.inStorage(copy);
-      localStorage.setItem(LS_CURRENT, this.project.id);
+      localStorage.setItem(LS_CURRENT, this.whole.id);
       dispatchEvent(new Event('fp:saved'));
     } catch (e) {
       console.warn('Could not save project (storage full? large underlay images count against the quota)', e);
@@ -223,7 +251,7 @@ export class Store {
   flush() { if (this.dirty) this.save(); }
 
   /** The open project was deleted in another tab or on another device; an edit would store it again. */
-  get deletedElsewhere() { return this.known && !this.dirty && !this.listProjects().some((p) => p.id === this.project.id); }
+  get deletedElsewhere() { return this.known && !this.dirty && !this.listProjects().some((p) => p.id === this.whole.id); }
 
   /** #embed-shared: the designs the page around handed over; this browser's own are not looked at. */
   shared: Project[] = [];
@@ -253,8 +281,12 @@ export class Store {
     if (this.dirty && !lose) { this.onUnsaved?.(() => this.open(p, sameFloor, true)); return false; }
     const stored = this.listProjects().find((x) => x.id === p.id);
     const floor = this.floor.name;
-    this.project = stored ?? cloneProject(p);
+    this.whole = stored ?? cloneProject(p);
+    // a new variant has the buildings of its case
+    if (!stored) for (const v of caseOf(this.whole, this.listProjects()).variants) if (v.id !== this.whole.id) passOn(undefined, v, this.whole);
     this.forgetSteps();
+    if (!sameFloor) this.ui.building = null;
+    this.leaveGone();
     this.ui.floorIndex = sameFloor ? Math.max(0, this.project.floors.findIndex((f) => f.name === floor)) : 0;
     this.ui.selection = null; this.ui.interiorRoomId = null;
     if (!stored) { this.known = false; this.changed('open'); return true; }
@@ -272,7 +304,7 @@ export class Store {
   reloadStored() {
     if (this.readOnly) return;
     if (this.hold()) { clearTimeout(this.reloadTimer); this.reloadTimer = window.setTimeout(() => this.reloadStored(), 500); return; }
-    const p = this.listProjects().find((x) => x.id === this.project.id);
+    const p = this.listProjects().find((x) => x.id === this.whole.id);
     if (!p || this.dirty || p.updated === this.savedAt) { this.emit('projects'); return; }
     this.replaceOpen(p);
     this.emit('sync');
@@ -282,12 +314,13 @@ export class Store {
     clearTimeout(this.saveTimer);
     const floor = this.floor.id, sel = this.ui.selection;
     if (this.undoStack.length || this.redoStack.length) {
-      this.incoming.push({ from: thin(this.project), to: thin(p) });
+      this.incoming.push({ from: thin(this.whole), to: thin(p) });
       if (this.incoming.length > 300) this.forgetSteps();
     }
-    this.project = p;
+    this.whole = p;
+    this.leaveGone();
     // stay on the same floor, with the same thing selected, if they are still there
-    this.ui.floorIndex = Math.max(0, p.floors.findIndex((f) => f.id === floor));
+    this.ui.floorIndex = Math.max(0, this.project.floors.findIndex((f) => f.id === floor));
     if (sel) this.ui.selection = selectionOf(stillThere(this.floor, itemsOf(sel)));
     this.inStorage(p);
   }
@@ -320,9 +353,9 @@ export class Store {
   /** Change what files projects (name, case, variant label) or belongs to the whole case (shopping), the open one or others. Not an undo step: a case's
    *  name is shared by several projects, and undo only knows the open one. */
   refile(ids: string[], fn: (p: Project) => void) {
-    if (ids.includes(this.project.id)) { fn(this.project); this.changed('meta'); this.save(); }
+    if (ids.includes(this.whole.id)) { fn(this.whole); this.changed('meta'); this.save(); }
     const all = this.listProjects();
-    const rest = all.filter((p) => p.id !== this.project.id && ids.includes(p.id));
+    const rest = all.filter((p) => p.id !== this.whole.id && ids.includes(p.id));
     if (!rest.length) return;
     for (const p of rest) { fn(p); p.updated = Date.now(); }
     try { localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); } catch (e) { console.warn(e); this.emit('save-error'); return; }
@@ -330,17 +363,25 @@ export class Store {
     this.emit('projects');
   }
 
+  /** Plans were put in one case, that of project `id`: all of them get all its buildings. */
+  poolBuildings(id: string) {
+    const p = this.listProjects().find((x) => x.id === id);
+    if (!p) return;
+    const got = new Map(pool(caseOf(p, this.listProjects()).variants).map((x) => [x.id, x]));
+    if (got.size) this.refile([...got.keys()], (x) => { const { buildings, location } = got.get(x.id)!; Object.assign(x, { buildings, location }); });
+  }
+
   // ------------------------------------------------------------ sync (sync.ts)
 
   /** Store a project that came from another device; the open one is replaced in place. */
   putProject(p: Project) {
-    if (p.id === this.project.id && this.dirty) throw new Error('Your latest changes could not be saved: this browser’s storage is full.');
+    if (p.id === this.whole.id && this.dirty) throw new Error('Your latest changes could not be saved: this browser’s storage is full.');
     const all = this.listProjects();
     const idx = all.findIndex((x) => x.id === p.id);
     if (idx >= 0) all[idx] = p; else all.push(p);
     localStorage.setItem(LS_PROJECTS, JSON.stringify(all)); // before the open one is replaced: this may fail
-    if (p.id === this.project.id) this.replaceOpen(p);
-    this.emit(p.id === this.project.id ? 'sync' : 'projects');
+    if (p.id === this.whole.id) this.replaceOpen(p);
+    this.emit(p.id === this.whole.id ? 'sync' : 'projects');
   }
 
   /** Delete a project that was deleted on another device. The open one stays on the screen, and is only stored

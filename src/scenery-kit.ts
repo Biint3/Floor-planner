@@ -448,6 +448,16 @@ export class Plants {
     e.list.push({ m: new THREE.Matrix4().compose(V(x, y - 0.03, z), new THREE.Quaternion().setFromAxisAngle(UP, this.r.in(0, 6.28)), V(wide, k, wide)), c, tone: C(BARK[kind]) });
     if (!small && d < 90) this.shadows.push({ x, z, r: kind === 'bush' ? h * 0.7 : h * (kind === 'spruce' ? 0.22 : 0.3) });
   }
+  /** Takes away what `keep` says no to, and sets the rest `lift` higher: where something is built later on. */
+  refit(keep: (x: number, z: number, h: number, small: boolean) => boolean, lift: (x: number, z: number) => number) {
+    for (const [key, e] of this.all) {
+      const small = /^(grass|reeds)/.test(key);
+      e.list = e.list.filter(({ m }) => { const t = m.elements; if (!keep(t[12], t[14], t[5] * e.s.h, small)) return false; t[13] += lift(t[12], t[14]); return true; });
+    }
+    this.shadows = this.shadows.filter((s) => keep(s.x, s.z, s.r * 3, false));
+  }
+  /** How many trees stand near a spot. */
+  treesBy(x: number, z: number, r: number): number { return this.shadows.filter((s) => Math.hypot(s.x - x, s.z - z) < r + s.r * 0.5).length; }
   shade = (x: number, z: number) => {
     let k = 1;
     if (Math.hypot(x, z) < 100) for (const s of this.shadows) { const d = ((x - s.x) ** 2 + (z - s.z) ** 2) / (s.r * s.r); if (d < 4) k *= 1 - 0.42 * Math.exp(-d * 1.4); }

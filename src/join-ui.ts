@@ -110,7 +110,7 @@ function openJoin(invited: string) {
   }
 
   function open(p: Project) {
-    if (p.id !== store.project.id && !host.show(p)) return;
+    if (p.id !== store.whole.id && !host.show(p)) return;
     store.skipUntouched = false;
     end();
     toast(`This is “${p.name}”. What you change here is shared.`, 5000);

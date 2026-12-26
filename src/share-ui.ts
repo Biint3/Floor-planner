@@ -42,7 +42,7 @@ export function sharedLine(c: Case): string {
 /** The button beside the variants tabs. */
 export function shareButton(c: Case): string {
   // the live connection knows best; without it, who asked the server lately
-  const live = c.variants.some((v) => v.id === store.project.id) ? livePeers() : [];
+  const live = c.variants.some((v) => v.id === store.whole.id) ? livePeers() : [];
   const here = (c.share?.people ?? []).flatMap((p) => { const x = live.find((q) => q.email === p.email); return x ? [{ ...p, here: true, open: x.project }] : p.here ? [p] : []; });
   const where = (p: Person) => { const v = c.variants.find((x) => x.id === p.open); return `${p.email} is here now${v && c.variants.length > 1 ? `, in “${variantLabel(v, c)}”` : ''}`; };
   return `<button class="vshare" title="${esc(c.share ? sharedLine(c) : 'Work on this case together with other people')}">${here.slice(0, 4).map((p) => face(p, where(p))).join('')}${icon('people')}<span>${c.share ? 'Shared' : 'Share'}</span></button>`;
@@ -186,4 +186,4 @@ export function tellInvites() {
   for (const i of invites()) if (!told.has(i.id)) { told.add(i.id); toast(`${i.owner} invites you to work on “${i.name}”. You find it under My cases.`, 8000); }
 }
 
-export const openCaseShare = () => openShare(caseOf(store.project, store.listProjects()));
+export const openCaseShare = () => openShare(caseOf(store.whole, store.listProjects()));

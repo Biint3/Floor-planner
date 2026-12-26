@@ -65,6 +65,8 @@ for (const file of args) {
   const old = cur && !cur.del ? await read(k) : null;
   if (into) {
     p.name = into.name;
+    // the buildings on the plot are the same in every variant (src/case-buildings.ts)
+    if (!p.buildings && into.buildings) { p.buildings = into.buildings; p.location ??= into.location; }
     if (p.id !== (into.caseId || into.id)) p.caseId = into.caseId || into.id;
   } else if (old?.caseId && !p.caseId) { p.name = old.name; p.caseId = old.caseId; }
   p.variant = variant || p.variant || old?.variant;

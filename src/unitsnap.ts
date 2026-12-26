@@ -2,6 +2,7 @@
 // corner, and away from the walls (an island) against each other. Corner wardrobes go into corners the same
 // way, and against other wardrobes; corner sofas and sauna benches only go into corners and against walls.
 
+import { isHob } from './surfaces';
 import { goesInCorner, isCornerBench, isCornerSofa } from './corners';
 import { DEF } from './furniture';
 import type { Floor, Furniture, Pt } from './model';
@@ -126,7 +127,8 @@ export function nextTo(f: Floor, fu: Furniture): Placed | null {
 
 /** Changes the width with the left side staying where it is, then closes up to the neighbours. */
 export function setWidth(f: Floor, fu: Furniture, w: number) {
-  const p = at(fu, axes(fu.rot), (w - fu.w) / 2, 0);
+  // a hob has nothing beside it to stay against: it grows to both sides
+  const p = at(fu, axes(fu.rot), isHob(fu.kind) ? 0 : (w - fu.w) / 2, 0);
   fu.w = w;
   Object.assign(fu, (linesUp(fu.kind) && lineUp(f, fu, p, 0.45)) || p);
 }

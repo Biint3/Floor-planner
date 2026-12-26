@@ -17,7 +17,7 @@ const SEAT: Record<string, number> = {
   'bed-double': 0.55, 'bed-single': 0.5, 'bed-wall': 0.55, pouf: 0.38, 'sauna-bench-low': 0.45,
 };
 const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'secretary', 'washer', 'dryer',
-  'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
+  'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-oven-only', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
 /** Pieces shown with things on them, that can also be shown empty. */
 const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'secretary', 'bookshelf',
   'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
@@ -26,6 +26,9 @@ const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like 
 export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
 /** Small things that stand on something. */
 export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
+
+/** Let into a worktop, not only standing on it. */
+export const isHob = (kind: string) => kind === 'unit-hob';
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
 export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'>): number[] {
@@ -158,6 +161,16 @@ export function settle(f: Floor, fu: Furniture): Furniture | null {
   const p = placeFor(f, fu);
   if (p) fu.z = p.z; else delete fu.z;
   return p?.on ?? null;
+}
+
+/** Moves something that stands on a piece so far that all of it is on there, or to the middle when it is too big. */
+export function keepOn(base: Furniture, fu: Furniture) {
+  const q = local(base, fu), b = surfacesOf(base).filter((s) => near(s.z, baseOf(fu))).pop();
+  if (!b) return;
+  const a = ((fu.rot - base.rot) * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const fit = (v: number, lo: number, hi: number, size: number) => (hi - lo <= size ? (lo + hi) / 2 : Math.max(lo + size / 2, Math.min(hi - size / 2, v)));
+  const p = toRoom(base, { x: fit(q.x, b.x0, b.x1, fu.w * c + fu.d * s), y: fit(q.y, b.y0, b.y1, fu.w * s + fu.d * c) });
+  fu.x = +p.x.toFixed(4); fu.y = +p.y.toFixed(4);
 }
 
 /** A free spot for a thing on a piece: on `prefer` when that board has one, else on the best other board. */

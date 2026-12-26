@@ -88,6 +88,10 @@ export const BRYTNING_UNIT = { w: 0.73, d: 0.19, h: 0.18, shelf: 0.135, desk: 0.
 export const LEWIS_LEAF = 0.4;
 export const lewisLeaves = (w: number, d: number) => Math.round(Math.max(0, w - d) / LEWIS_LEAF);
 
+/** The plan drawing of a bar stool, made at its own size (w0 by d0). */
+const stoolSymbol = (w: number, d: number, w0: number, d0: number, s: string) => `<g transform="scale(${w / w0} ${d / d0})">${s}</g>`;
+const jolieUrl = (page: number) => `https://www.sklum.com/es/comprar-taburetes-altos/215870-taburete-alto-con-respaldo-en-tela-chenilla-y-hierro-jolie.html?id_c=${page}`;
+
 export const SHOP_ITEMS: ShopItem[] = [
   {
     // the kind says 120x60, its first standard size: saved designs refer to it
@@ -213,6 +217,54 @@ export const SHOP_ITEMS: ShopItem[] = [
         '<path d="M-0.41 -0.215Q-0.41 -0.195 -0.39 -0.195H-0.355Q-0.335 -0.195 -0.335 -0.215Q-0.33 -0.32 -0.22 -0.32H0.22Q0.33 -0.32 0.335 -0.215Q0.335 -0.195 0.355 -0.195H0.39Q0.41 -0.195 0.41 -0.215Q0.41 -0.43 0.24 -0.43H-0.24Q-0.41 -0.43 -0.41 -0.215Z" class="m-cd"/>';
       return `<g transform="scale(${w / 0.82} ${d / 0.86})">${s}</g>`;
     },
+  },
+  // Sklum's Jolie comes in two heights, with a price and a page each
+  ...([[75, 1, 119.95, 606466, 'a bar of about 105 cm'], [65, 0.89, 114.95, 606456, 'a worktop of about 90 cm']] as const).map(([seat, h, price, page, at]): ShopItem => ({
+    kind: `s-sklum-jolie-stool-${seat}-wheat`, shop: 'Sklum', label: `Jolie bar stool, seat ${seat} cm`, da: 'Barstol', finish: 'Wheat brown chenille, dark wood look',
+    url: jolieUrl(page),
+    buy: { es: { price, read: '2026-12-26', url: jolieUrl(page) } },
+    boards: [seat / 100],
+    w: 0.51, d: 0.54, h, cat: 'From shops', like: 'stool', color: '#a08f7e',
+    note: `The seat is ${seat} cm high, for ${at}; also sold with a seat of ${seat === 75 ? 65 : 75} cm. The legs are iron with a wood look. There is a cream fabric and a lighter wood look too.`,
+    symbol: (w, d) => stoolSymbol(w, d, 0.51, 0.54, [[-0.2, 0.23], [0.2, 0.23], [-0.2, -0.17], [0.2, -0.17]].map(([x, y]) => `<rect x="${x - 0.025}" y="${y - 0.01}" width="0.05" height="0.02" transform="rotate(${x * y > 0 ? -45 : 45} ${x} ${y})" class="m-wood"/>`).join('') +
+      '<circle cx="0" cy="0.03" r="0.232" class="m-cl"/><path d="M-0.255 0.02A0.255 0.255 0 1 1 0.255 0.02A0.044 0.044 0 0 1 0.167 0.02A0.167 0.167 0 1 0 -0.167 0.02A0.044 0.044 0 0 1 -0.255 0.02Z" class="m-c"/>'),
+  })),
+  {
+    // Weight & measurements says 60 x 56 x 101; IKEA's size drawing 68 over the arms, 56 deep, 98 high, as in the photos.
+    // The white one is not sold in Denmark (2026-12-26), only the black one
+    kind: 's-ikea-syntorp-stool-white', shop: 'IKEA', label: 'SYNTORP bar stool', da: 'Barstol', finish: 'Axvall off-white, white steel',
+    url: 'https://www.ikea.com/es/es/p/syntorp-taburete-alto-alta-blanco-axvall-hueso-90605137/',
+    buy: { es: { price: 139, read: '2026-12-26', url: 'https://www.ikea.com/es/es/p/syntorp-taburete-alto-alta-blanco-axvall-hueso-90605137/' }, ee: { price: 129, read: '2026-12-26', url: 'https://www.ikea.com/ee/en/p/syntorp-bar-stool-with-backrest-counter-height-white-axvall-off-white-90605137/' } },
+    boards: [0.66],
+    w: 0.68, d: 0.56, h: 0.98, cat: 'From shops', like: 'stool', color: '#e6e3d8',
+    note: 'The seat is 66 cm high, for a worktop of about 90 cm. The armrests are 87 cm high: under a lower worktop it stands further out. In Denmark only in black (799 kr. on 2026-12-26).',
+    symbol: (w, d) => stoolSymbol(w, d, 0.68, 0.56, '<rect x="-0.225" y="-0.187" width="0.45" height="0.43" rx="0.12" class="m-cl"/>' +
+      '<path d="M-0.25 -0.19Q0 -0.29 0.25 -0.19Q0.27 -0.18 0.245 -0.15Q0 -0.23 -0.245 -0.15Q-0.27 -0.18 -0.25 -0.19Z" class="m-c"/>' +
+      '<rect x="-0.34" y="-0.12" width="0.08" height="0.35" rx="0.04" class="m-c"/><rect x="0.26" y="-0.12" width="0.08" height="0.35" rx="0.04" class="m-c"/>'),
+  },
+  {
+    kind: 's-ikea-bergmund-stool-oak-beige', shop: 'IKEA', label: 'BERGMUND bar stool', da: 'Barstol', finish: 'Oak effect, Tibbleby light beige',
+    url: 'https://www.ikea.com/dk/da/p/bergmund-barstol-passer-til-kokkenhojde-pa-ca-90-cm-egetraesmonstret-tibbleby-lys-beige-s99640527/',
+    buy: {
+      dk: { price: 699, read: '2026-12-26' },
+      es: { price: 89, read: '2026-12-26', url: 'https://www.ikea.com/es/es/p/bergmund-taburete-alto-alta-efecto-roble-tibbleby-beige-claro-s99640527/' },
+      ee: { price: 95, read: '2026-12-26', url: 'https://www.ikea.com/ee/en/p/bergmund-bar-stool-with-backrest-counter-height-oak-effect-tibbleby-light-beige-s99640527/' },
+    },
+    boards: [0.63],
+    w: 0.45, d: 0.48, h: 0.97, cat: 'From shops', like: 'stool', color: '#c3b8a4',
+    note: 'The seat is 62 cm high, for a worktop of about 90 cm. The cover comes off for washing; there are other covers, and legs in white and black.',
+    symbol: (w, d) => stoolSymbol(w, d, 0.45, 0.48, '<rect x="-0.225" y="-0.17" width="0.45" height="0.41" rx="0.03" class="m-c"/><rect x="-0.212" y="-0.24" width="0.424" height="0.1" rx="0.03" class="m-cd"/>'),
+  },
+  {
+    // not found in Denmark (2026-12-26)
+    kind: 's-ikea-skogsta-stool-black', shop: 'IKEA', label: 'SKOGSTA bar stool', da: 'Barstol', finish: 'Solid acacia, black',
+    url: 'https://www.ikea.com/es/es/p/skogsta-taburete-alto-alta-negro-00621009/',
+    buy: { es: { price: 69, read: '2026-12-26', url: 'https://www.ikea.com/es/es/p/skogsta-taburete-alto-alta-negro-00621009/' }, ee: { price: 69, read: '2026-12-26', url: 'https://www.ikea.com/ee/en/p/skogsta-bar-stool-with-backrest-counter-height-black-00621009/' } },
+    boards: [0.62],
+    w: 0.41, d: 0.46, h: 0.91, cat: 'From shops', like: 'stool', color: '#232221',
+    note: 'The seat is 62 cm high, for a worktop of about 90 cm.',
+    symbol: (w, d) => stoolSymbol(w, d, 0.41, 0.46, '<path d="M-0.155 0.2Q0 0.21 0.155 0.2Q0.205 0.19 0.205 0.13C0.205 0.03 0.185 -0.07 0.15 -0.12C0.1 -0.17 0.08 -0.17 0 -0.17C-0.08 -0.17 -0.1 -0.17 -0.15 -0.12C-0.185 -0.07 -0.205 0.03 -0.205 0.13Q-0.205 0.19 -0.155 0.2Z" class="m-c"/>' +
+      '<path d="M-0.17 -0.165Q0 -0.26 0.17 -0.165L0.16 -0.145Q0 -0.225 -0.16 -0.145Z" class="m-cd"/>'),
   },
   {
     kind: 's-lanordica-ester-forno-evo-vulcan', shop: 'La Nordica', label: 'Ester Forno Evo stove', da: 'Brændeovn med bageovn', finish: 'Vulcan stone, cast iron',

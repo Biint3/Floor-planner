@@ -207,7 +207,7 @@ export interface Floor {
   underlay?: Underlay;
 }
 
-export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'grey' | 'logs';
+export type Facade = 'white' | 'redbrick' | 'yellowbrick' | 'blackwood' | 'redwood' | 'grey' | 'logs';
 
 /** Wood finishes the detailed 3D furniture can take. */
 /** Materials a piece can be finished in. */
@@ -232,6 +232,8 @@ export interface Project {
   raised?: number;
   /** The surroundings shown outside in 3D (see locations.ts); unset: an open lawn. */
   location?: import('./locations').HomeLocation;
+  /** The other buildings on the plot (see buildings.ts); the fields above are the home itself. */
+  buildings?: Building[];
   /** Interior style last used to furnish the home (see styles.ts). */
   style?: string;
   /** Where north is on the plan: degrees clockwise from straight up (unset: not known, so no sunlight figures). */
@@ -246,6 +248,8 @@ export interface Project {
   shopping?: import('./shopping').ShoppingState;
   /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
   caseId?: string;
+  /** Buildings on the plot that this variant leaves out, by id: they are the same in all variants (case-buildings.ts). */
+  buildingsOff?: Record<string, true>;
   /** The home as it is today, before any plans: always the first variant of its case. */
   asIs?: boolean;
   /** The variant's label within its case; the name is the case's, the same for all its variants. */
@@ -256,6 +260,23 @@ export interface Project {
   own?: { items: import('./myitems').MyItem[]; bikes: import('./bikes').MyBike[] };
   updated: number;
 }
+
+/** What every building on a plot has of its own. */
+export type BuildingKey = 'floors' | 'facade' | 'roof' | 'roofPitch' | 'roofCover' | 'roofInside' | 'lowRoof' | 'raised';
+/** Another building on the plot of a home: a warehouse, a garage, a guest house. */
+export interface Building extends Pick<Project, BuildingKey> {
+  id: string;
+  name: string;
+  /** Where the point 0,0 of its plan is, in the frame of the surroundings (locations.ts): from the middle of the home,
+   *  y towards the view. */
+  at: Pt;
+  /** How far it is turned there, in degrees, clockwise from above. */
+  turn: number;
+}
+/** The other buildings that stand on the plot in this variant. */
+export const standing = (p: Project): Building[] => (p.buildings ?? []).filter((b) => !p.buildingsOff?.[b.id]);
+/** The floors of the home and of every other building on its plot, left out or not. */
+export const allFloors = (p: Project): Floor[] => [...p.floors, ...(p.buildings ?? []).flatMap((b) => b.floors)];
 
 // ---------------------------------------------------------------- ids
 

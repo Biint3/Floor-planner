@@ -37,6 +37,7 @@ test('search: English, Danish, other words, without accents, and whole shelves',
   assert.ok(find('laenestol').has('armchair') && find('Lænestol').has('armchair'));
   assert.ok(find('koleskab').has('fridge'));
   assert.ok(find('closet').has('wardrobe'));
+  for (const q of ['bar stool', 'high chair', 'barstol', 'taburete']) for (const k of ['stool', 's-sklum-jolie-stool-75-wheat', 's-ikea-skogsta-stool-black']) assert.ok(find(q).has(k), `${q}: ${k}`);
   assert.ok(find('kitchen').has('unit-drawers'));
   assert.ok(!find('bed').has('wardrobe'), '"bed" is not the whole bedroom');
   assert.equal(find('zzz').size, 0);

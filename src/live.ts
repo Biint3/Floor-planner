@@ -57,7 +57,7 @@ const say = (m: Said) => { if (liveOn() && ws!.bufferedAmount < 200000) ws!.send
 function tell() {
   timer = 0;
   if (!liveOn() || !peers.size) return;
-  const p = store.project;
+  const p = store.whole;
   const at: Said = { k: 'at', p: p.id, f: store.floor.id, at: store.ui.view === 'plan' ? pointer : null, sel: store.ui.selection };
   const text = JSON.stringify(at);
   if (text !== said) { said = text; say(at); }
@@ -78,7 +78,7 @@ export function pointAt(q: Pt | null) {
 export const sayTyping = () => { if (peers.size) say({ k: 'typing' }); };
 /** A plan and the server agree on a new version. */
 export function agreedNow(id: string) {
-  if (id !== store.project.id || !peers.size) return;
+  if (id !== store.whole.id || !peers.size) return;
   savedNow = true;
   soon();
 }
@@ -163,7 +163,7 @@ function hangUp() {
 /** Be connected to the open case when it is shared, and to nothing otherwise. */
 export function connectLive() {
   if (!host) return;
-  const s = host.email() && document.visibilityState === 'visible' ? shareOf(store.project) : undefined;
+  const s = host.email() && document.visibilityState === 'visible' ? shareOf(store.whole) : undefined;
   const id = s?.id ?? '';
   if (id === room && (!id || ws || retry)) return;
   if (id !== room) { hangUp(); tries = 0; }

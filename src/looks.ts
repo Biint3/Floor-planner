@@ -5,12 +5,15 @@ import { isBike } from './bikes';
 import { DEF } from './furniture';
 import type { Furniture, Surface, WoodFinish } from './model';
 import { myItem } from './myitems';
+import { DARK_STONE, WHITE_UNDER_DARK } from './units';
 
 export interface Look {
   name: string;
   mat: Surface;
   /** Main colour, also the one the drawn plan uses. */
   color: string;
+  /** Colour of the worktop, when its sample shows that too. */
+  top?: string;
 }
 const L = (name: string, mat: Surface, color: string): Look => ({ name, mat, color });
 
@@ -33,7 +36,8 @@ const LINENS = [L('Natural linen', 'linen', '#ddd3c1'), L('Sage linen', 'linen',
 const ROBE = [WHITE, CASHMERE, SAGE, OAK, WALNUT];
 const COUNTER = [WHITE, CASHMERE, SAGE, MIDNIGHT, OAK, BLACK_OAK];
 /** Fronts with the worktop that goes with them (dining.ts). */
-const KITCHEN = COUNTER.map((l, i) => ({ ...l, name: `${l.name}, ${['marble', 'sandstone', 'oak', 'marble', 'concrete', 'marble'][i]} top` }));
+const KITCHEN: Look[] = COUNTER.map((l, i) => ({ ...l, name: `${l.name}, ${['marble', 'sandstone', 'oak', 'marble', 'concrete', 'marble'][i]} top` }));
+KITCHEN.splice(1, 0, { ...L('White, black top', 'paint', WHITE_UNDER_DARK), top: '#3a3b3d' });
 const SHADE = [L('Natural linen', 'shade', '#f1e7d5'), L('White linen', 'shade', '#faf8f3'), L('Rust linen', 'shade', '#b8694a'), L('Black linen', 'shade', '#33322f')];
 const RACK = [L('Galvanised', 'galvanised', '#b4b9bd'), BLACK_METAL, L('White', 'paint', '#f0efeb')];
 
@@ -79,9 +83,9 @@ const LOOKS: Record<string, Look[]> = {
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE, TEAK], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE, TEAK],
   dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: ROBE, 'wardrobe-corner': ROBE, 'wardrobe-angled': ROBE, vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
   'kitchen-run': KITCHEN, 'kitchen-tall': COUNTER, island: KITCHEN, 'utility-counter': COUNTER,
-  'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-fridge': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
+  'unit-base': KITCHEN, 'unit-drawers': KITCHEN, 'unit-sink': KITCHEN, 'unit-oven': KITCHEN, 'unit-oven-only': KITCHEN, 'unit-dishwasher': KITCHEN, 'unit-fridge': KITCHEN, 'unit-corner': KITCHEN, 'unit-open': KITCHEN,
   'unit-wall': COUNTER, 'unit-wall-glass': COUNTER, 'unit-wall-open': COUNTER, 'unit-wall-corner': COUNTER, 'unit-larder': COUNTER, 'unit-tall-oven': COUNTER, 'unit-tall-fridge': COUNTER,
-  'unit-worktop': [MARBLE, L('Sandstone', 'stone', '#c9bba6'), OAK, L('Concrete', 'concrete', '#b5b3ae'), WALNUT], 'unit-hood': [STEEL, BLACK_METAL, L('White', 'paint', '#f0efeb')], 'unit-microwave': [STEEL, GLOSS_BLACK, GLOSS_WHITE],
+  'unit-worktop': [MARBLE, L('Sandstone', 'stone', '#c9bba6'), OAK, L('Concrete', 'concrete', '#b5b3ae'), WALNUT, L('Black stone', 'stone', DARK_STONE)], 'unit-hood': [STEEL, BLACK_METAL, L('White', 'paint', '#f0efeb')], 'unit-microwave': [STEEL, GLOSS_BLACK, GLOSS_WHITE],
   fridge: [STEEL, GLOSS_WHITE, GLOSS_BLACK, L('Cream enamel', 'gloss', '#eadfc3')], stove: [GLOSS_WHITE, STEEL, GLOSS_BLACK], dishwasher: [STEEL, GLOSS_WHITE, GLOSS_BLACK],
   washer: [GLOSS_WHITE, L('Graphite', 'gloss', '#5a5d61')], dryer: [GLOSS_WHITE, L('Graphite', 'gloss', '#5a5d61')],
   toilet: [L('White porcelain', 'ceramic', '#f8f8f6'), L('Matt black', 'paint', '#2a2a2b')], bathtub: [L('White enamel', 'ceramic', '#f8f8f6'), L('Matt black', 'paint', '#2a2a2b'), L('Sand', 'paint', '#cfc3b0')],
@@ -150,7 +154,8 @@ const TEX: Partial<Record<Surface, string>> = {
 };
 const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'glass', 'black-metal']);
 /** CSS background of a sample of the finish. */
-export function sampleCss(l: { mat?: Surface; color: string }): string {
+export function sampleCss(l: { mat?: Surface; color: string; top?: string }): string {
+  if (l.top) return `background:linear-gradient(${l.top} 42%, ${l.color} 42%)`;
   const layers: string[] = [], blend: string[] = [];
   if (l.mat && SHINY.has(l.mat)) { layers.push('linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 45%, rgba(0,0,0,.22))'); blend.push('normal'); }
   const t = l.mat && TEX[l.mat];

@@ -292,10 +292,10 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
 
   // ---------------------------------------------------------- setup
   const targetSel = $<HTMLSelectElement>('select[name=target]');
-  const theCase = caseOf(store.project, store.listProjects());
+  const theCase = caseOf(store.whole, store.listProjects());
   targetSel.innerHTML = '<option value="project">A new case (one per listing)</option>'
     + `<optgroup label="In this case: ${esc(theCase.name)}"><option value="variant">A new variant</option></optgroup>`
-    + `<optgroup label="In the open variant: ${esc(variantLabel(store.project, theCase))}">`
+    + `<optgroup label="In the open variant: ${esc(variantLabel(store.whole, theCase))}">`
     + store.project.floors.map((f, i) => `<option value="${i}">${esc(f.name)}${f.walls.length ? '' : ' (empty)'}</option>`).join('')
     + '<option value="new">+ New floor…</option></optgroup>';
   // Each brochure gets its own case, unless the open plan is still empty
@@ -653,7 +653,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
     // the address is usually read by now; give it a moment if not
     if (!address && addressJob) await Promise.race([addressJob, new Promise((r) => setTimeout(r, 8000))]);
     if (toVariant) {
-      const c = caseOf(store.project, store.listProjects());
+      const c = caseOf(store.whole, store.listProjects());
       if (!store.open({ ...emptyProject(c.name), caseId: c.id, variant: nextLabel(c) })) return;
     } else if (toProject) {
       const name = ($('input[name=projName]') as HTMLInputElement).value.trim() || address || `Imported plan ${new Date().toLocaleDateString()}`;
@@ -662,7 +662,7 @@ export function openImportWizard(onDone: () => void, opts: { name?: string } = {
     // a case still without a name takes the listing's address
     if (!toProject && address && /^(untitled house|imported plan)/i.test(store.project.name)) {
       const name = address;
-      store.refile(caseOf(store.project, store.listProjects()).variants.map((v) => v.id), (p) => { p.name = name; });
+      store.refile(caseOf(store.whole, store.listProjects()).variants.map((v) => v.id), (p) => { p.name = name; });
     }
     store.mutate((p) => {
       let idx = toProject ? 0 : targetSel.value === 'new' ? -1 : +targetSel.value;
