@@ -32,6 +32,7 @@ const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet',
 const COUCH_L = [L('Light grey wool', 'wool', '#b9b7b2'), GREY_WOOL, OAT, COUCH[5], COGNAC, BLACK_LEATHER];
 const BEDDING = [L('Olive knit', 'knit', '#5d7f3a'), L('Sand knit', 'knit', '#c9b797'), L('Terracotta knit', 'knit', '#b5603f'), L('Dusty blue knit', 'knit', '#6d8aa3'), L('Charcoal knit', 'knit', '#4a4c50')];
 const RUGS = [L('Taupe wool', 'wool', '#a89a8a'), L('Natural wool', 'wool', '#ddd2bf'), L('Terracotta wool', 'wool', '#ad6a4c'), L('Navy wool', 'wool', '#3c4b63'), L('Jute', 'jute', '#b99a68')];
+const LINENS = [L('Natural linen', 'linen', '#ddd3c1'), L('Sage linen', 'linen', '#98a28d'), L('Rust linen', 'linen', '#b0694c'), L('Grey linen', 'linen', '#8e8f8f'), L('Charcoal linen', 'linen', '#47484a')];
 const ROBE = [WHITE, CASHMERE, SAGE, OAK, WALNUT];
 const COUNTER = [WHITE, CASHMERE, SAGE, MIDNIGHT, OAK, BLACK_OAK];
 /** Fronts with the worktop that goes with them (dining.ts). */
@@ -102,7 +103,14 @@ const LOOKS: Record<string, Look[]> = {
   'ceiling-lamp': [BRASS, L('White', 'paint', '#f1f0ec'), BLACK_METAL, OAK], 'ceiling-spot': [L('White', 'paint', '#f1f0ec'), BLACK_METAL, BRASS], 'spot-bar': [BLACK_METAL, L('White', 'paint', '#f1f0ec'), BRASS],
   'led-strip': [L('White', 'paint', '#e9e8e4'), BLACK_METAL], 'ceiling-fan': [OAK, WALNUT, BLACK_OAK, L('White', 'paint', '#f1f0ec')],
   'wall-art': FRAME, 'gallery-wall': FRAME, 'mirror-round': RIM, 'mirror-tall': RIM, 'wall-clock': [L('White', 'paint', '#f2f0ea'), OAK, BRASS, BLACK_METAL],
-  'slat-panel': WOODS_TEAK, curtains: [L('Natural linen', 'linen', '#ddd3c1'), L('White sheer', 'shade', '#faf8f3'), L('Sage linen', 'linen', '#98a28d'), L('Rust linen', 'linen', '#b0694c'), L('Grey linen', 'linen', '#8e8f8f'), L('Charcoal linen', 'linen', '#47484a')],
+  'slat-panel': WOODS_TEAK, curtains: [...LINENS, L('White sheer', 'shade', '#faf8f3'), L('Forest velvet', 'velvet', '#35574a'), L('Midnight velvet', 'velvet', '#2f3f52')],
+  'curtains-sheer': [L('White', 'shade', '#faf8f3'), L('Cream', 'shade', '#efe4cd'), L('Sand', 'shade', '#cdb798'), L('Sage', 'shade', '#a3b096'), L('Blush', 'shade', '#dcb4a3'), L('Smoke', 'shade', '#85888c')],
+  'curtains-cafe': [L('White linen', 'linen', '#f1ece1'), ...LINENS.slice(0, 3), L('Dusty blue linen', 'linen', '#7d95a8'), L('White sheer', 'shade', '#faf8f3')],
+  'blind-roman': [LINENS[0], L('White linen', 'linen', '#f1ece1'), LINENS[1], LINENS[3], LINENS[4], L('Woven bamboo', 'wicker', '#b48a52')],
+  'blind-roller': [L('White', 'linen', '#f0ede6'), L('Light-filtering white', 'shade', '#f6f3ec'), L('Sand', 'linen', '#d3c4aa'), L('Sage', 'linen', '#98a28d'), LINENS[3], L('Charcoal, blackout', 'linen', '#3d3e41')],
+  'blind-venetian': [WHITE, OAK, WALNUT, BLACK_OAK, L('Aluminium', 'metal', '#c9ccce'), L('Black', 'paint', '#26272a')],
+  'blind-pleated': [L('White', 'linen', '#f0ede6'), L('Light-filtering white', 'shade', '#f6f3ec'), L('Sand', 'linen', '#d3c4aa'), L('Sage', 'linen', '#98a28d'), LINENS[3], LINENS[4]],
+  'blind-vertical': [L('White', 'linen', '#f0ede6'), L('Light-filtering white', 'shade', '#f6f3ec'), L('Sand', 'linen', '#d3c4aa'), LINENS[3], LINENS[4]],
   'plant-palm': POTS, 'plant-strelitzia': POTS, 'plant-olive': POTS, 'plant-small': POTS, 'floor-vase': VASES, vase: VASES, 'vase-twigs': VASES,
   'fruit-bowl': [WALNUT, OAK, L('White', 'ceramic', '#f3f1ec'), MARBLE], candles: [BRASS, BLACK_METAL, CHROME], tray: [WALNUT, OAK, BLACK_OAK, MARBLE], beads: [L('Light wood', 'light', '#d9bd95'), WALNUT, L('White', 'paint', '#eeebe4')],
   sculpture: [L('Sandstone', 'clay', '#e2dacb'), L('Terracotta', 'clay', '#b5694a'), L('Black', 'clay', '#2b2b2d'), BRASS], jars: VASES, 'cutting-boards': [OAK, WALNUT, PALE],

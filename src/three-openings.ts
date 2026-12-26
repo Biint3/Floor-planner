@@ -22,6 +22,8 @@ interface Drag {
 const COLOR = '#2f6fed';
 /** How far a window has to be pulled up or down before it leaves its height (m). */
 const LIFT = 0.15;
+/** A curtain or blind hangs close to its window, partly inside the box that catches the pointer: it is in front all the same (m). */
+const BEFORE = 0.15;
 const LOWEST = { window: 0.2, door: 1.8 };
 
 /** Where a point on a wall's plane is: metres from its start. */
@@ -111,7 +113,7 @@ export class OpeningEdit {
   pick(ray: THREE.Raycaster, furniture: number): string | null {
     if (!this.solids.length) return null;
     const wall = (ray.intersectObjects(this.faces, false)[0]?.distance ?? Infinity) + 0.05;
-    const hit = ray.intersectObjects(this.solids, false).find((h) => h.distance < wall && (h.object.userData.soft ? furniture === Infinity : h.distance < furniture));
+    const hit = ray.intersectObjects(this.solids, false).find((h) => h.distance < wall && (h.object.userData.soft ? furniture === Infinity : h.distance < furniture - BEFORE));
     return hit ? (hit.object.userData.opening as string) : null;
   }
 

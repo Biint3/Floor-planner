@@ -15,6 +15,8 @@ import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap } from './tvmount';
 import { putDown } from './unpack';
 import { lineUp, linesUp } from './unitsnap';
+import { isDressing } from './curtains';
+import { dressAt } from './windowfit';
 import { backToWall, wallSnap } from './wallsnap';
 
 export interface Clip {
@@ -73,7 +75,7 @@ export function spotFor(f: Floor, fu: Furniture, p: Pt): Partial<Furniture> | nu
   const def = DEF[fu.kind];
   if (!def) return null;
   return linesUp(fu.kind) ? lineUp(f, fu, p, placeReach(fu)) : isTvMount(fu.kind) ? mountSnap(f, p, fu.w, fu.d) : isTerraceSteps(fu.kind) ? stepsSnap(f, p, fu.w, fu.d)
-    : def.wall || (isBike(fu.kind) && isWallMount(fu.mount)) ? wallSnap(f, p, fu.w, fu.d)
+    : isDressing(fu.kind) ? dressAt(f, fu, p) : def.wall || (isBike(fu.kind) && isWallMount(fu.mount)) ? wallSnap(f, p, fu.w, fu.d)
       : def.against ? backToWall(f, new WallStop(f), { ...fu, x: p.x, y: p.y }, true) : null;
 }
 

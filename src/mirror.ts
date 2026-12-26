@@ -3,6 +3,7 @@
 // and stairs have a left and a right version of their own, so that everything that knows their shape keeps working.
 
 import { goesInCorner } from './corners';
+import { isDressing, setDrape, sideOfDrape } from './curtains';
 import type { Floor, Furniture } from './model';
 import { boundsOf, type Ref } from './selection';
 import { railSide, isBeam, isColumn, isFloorArea, isStairs, isTerraceSteps, turns } from './structure';
@@ -10,7 +11,7 @@ import { allOn, local, Riders, toRoom } from './surfaces';
 
 /** The same from both sides, so there is nothing to mirror; and a clock would run backwards. */
 const EVEN = new Set(['rug', 'rug-round', 'coffee-round', 'pouf', 'stool', 'ceiling-lamp', 'ceiling-spot', 'pendant-globe', 'led-strip', 'projector-screen', 'tv-mount', 'mirror-round', 'mirror-tall', 'wall-clock', 'table-clock']);
-export const canMirror = (fu: Pick<Furniture, 'kind'>) => !EVEN.has(fu.kind) && !isColumn(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind);
+export const canMirror = (fu: Pick<Furniture, 'kind'>) => !EVEN.has(fu.kind) && !isDressing(fu.kind) && !isColumn(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind);
 
 const CHAISE: Record<string, string> = { 'sofa-chaise-left': 'sofa-chaise-right', 'sofa-chaise-right': 'sofa-chaise-left' };
 const OTHER = { left: 'right', right: 'left', both: 'both', none: 'none' } as const;
@@ -18,6 +19,7 @@ const deg = (a: number) => ((a % 360) + 360) % 360;
 
 /** Left becomes right, in the piece's own frame. Not for corner pieces: those also turn. */
 function swapSides(fu: Furniture) {
+  if (isDressing(fu.kind)) { if (sideOfDrape(fu) !== 'both') setDrape(fu, { side: OTHER[sideOfDrape(fu)] as 'left' | 'right' }); return; }
   if (!canMirror(fu)) return;
   if (CHAISE[fu.kind]) fu.kind = CHAISE[fu.kind];
   else if (isStairs(fu.kind)) {
