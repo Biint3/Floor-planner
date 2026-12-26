@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
-const { blockOf, entrances, Frame, PLACES, placeOf, storeyIn, viewSide } = await vite.ssrLoadModule('/src/locations.ts');
+const { blockOf, entrances, facing, Frame, keepSide, PLACES, placeOf, storeyIn, viewSide } = await vite.ssrLoadModule('/src/locations.ts');
 const { blockSite, planBlock } = await vite.ssrLoadModule('/src/scenery-block.ts');
 const { siteFor } = await vite.ssrLoadModule('/src/scenery-places.ts');
 const { footprintPolygon } = await vite.ssrLoadModule('/src/rooms.ts');
@@ -54,6 +54,21 @@ test('it looks out where the windows are, and neighbours join where there are no
   assert.deepEqual(b.joins, [false, true, false, true]);
   assert.ok(b.gap[1] > 2 && !b.gap[3], 'a stairwell at the front door only');
   assert.equal(b.edges.reduce((n, e) => n + e.holes.length, 0), 4);
+});
+
+test('a home stays the way it stands when its windows change', () => {
+  const wide = floor([open('w1', 'bottom', 0.3, 'window', 2), open('s', 'right', 0.5, 'slider', 5)]);
+  assert.equal(viewSide(wide), 1);
+  const p = project({ location: { place: 'pond', turn: 1 } });
+  assert.equal(facing(p), 1);
+  keepSide(p);
+  assert.deepEqual(p.location, { place: 'pond', turn: 1, side: 0 });
+  p.floors = [wide];
+  keepSide(p);
+  assert.equal(facing(p), 1);
+  assert.equal(facing(project({ location: { place: 'pond', side: 'x', turn: 7 } })), 3);
+  const lawn = project(); keepSide(lawn);
+  assert.equal(lawn.location, undefined);
 });
 
 test('the frame of the surroundings goes there and back', () => {

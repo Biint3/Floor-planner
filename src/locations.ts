@@ -3,12 +3,16 @@
 
 import { bboxOf, lerp, pointInPoly, wallNormal, type Floor, type Project, type Pt } from './model';
 import { isGlazed } from './joinery';
+import { footprintPolygon } from './rooms';
 import { apertures } from './sun';
 
 export type Place = 'lawn' | 'lake' | 'pond' | 'block' | 'garden' | 'coast' | 'forest' | 'mountains';
 export interface HomeLocation {
   place: Place;
-  /** Turns the surroundings by this many quarter turns from the side picked by itself. */
+  /** The side of the plan that looks out to the view (0 down, 1 right, 2 up, 3 left), before `turn`. Picked from the
+   *  windows and doors with the place, and kept: a home doesn't turn on its plot when a window is changed later. */
+  side?: number;
+  /** Turns the surroundings by this many quarter turns from that side. */
   turn?: number;
   /** Apartment block: the floor the home is on (0 = ground floor), and how many floors the block has. */
   storey?: number;
@@ -61,6 +65,22 @@ export function viewSide(f: Floor): number {
     sum[nearest(a.normal)] += a.width * (r?.type === 'living' ? 2 : r?.type === 'bath' || r?.type === 'toilet' ? 0.4 : 1) * (a.kind === 'window' ? 1 : 1.5);
   }
   return sum.indexOf(Math.max(...sum));
+}
+
+/** The side a home gets by itself in a place: a villa has its front door to the street, the other places their windows to the view. */
+export function pickSide(f: Floor, place: Place): number {
+  return place === 'garden' ? (entrances(f, footprintPolygon(f))[0]?.side ?? (viewSide(f) + 2) % 4) : viewSide(f);
+}
+
+/** The side that looks out to the view, as the surroundings are drawn. */
+export function facing(p: Project): number {
+  const side = p.location?.side, turn = whole(p.location?.turn, 0, 3, 0);
+  return ((typeof side === 'number' && Number.isInteger(side) && side >= 0 && side < 4 ? side : pickSide(p.floors[0], placeOf(p))) + turn) % 4;
+}
+
+/** Keeps the side of a design saved before sides were kept, ahead of the first change to it. */
+export function keepSide(p: Project) {
+  if (p.location && p.location.side == null && p.floors[0]) p.location.side = pickSide(p.floors[0], placeOf(p));
 }
 
 export interface Entrance { at: Pt; side: number; width: number }
