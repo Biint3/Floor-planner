@@ -1,5 +1,6 @@
 // The panel of a selected door or window: pictures to pick its type, design, finish, handle and the way it opens.
 
+import { icon } from './icons';
 import { designOf, designsFor, familyOf, finishesFor, finishOf, HANDLES, handleOf, openingSpan, TYPES, typeOf } from './joinery';
 import { sampleCss } from './looks';
 import type { Floor, HandleMetal, Opening, OpeningKind, Wall } from './model';
@@ -61,7 +62,7 @@ export function openingPanel(f: Floor, w: Wall, o: Opening, head: (t: string) =>
       ${fam === 'window' ? `<label class="field"><span>Above floor (m)</span><input class="p-sill" type="number" step="0.05" min="0" value="${y0}"></label>` : ''}</div>
     ${chips('op-w', t.widths, o.width)}
     ${peers ? `<div class="btn-row"><button class="btn small op-all">Use this look on ${peers === 1 ? `the other ${ext ? 'outer' : 'inside'} ${ONE[fam]}` : `all ${peers + 1} ${ext ? 'outer' : 'inside'} ${ONE[fam]}s`}</button></div>` : ''}
-    <div class="btn-row"><button class="btn small ghost danger p-del">Delete</button></div>
+    <div class="btn-row"><button class="btn small p-copy" title="Copy, to paste on another wall, floor or design (Ctrl+C)">${icon('copy')} Copy</button><button class="btn small ghost danger p-del">Delete</button></div>
     <p class="muted small">Drag it along its wall, or to another wall. Drag its end handles to change the width (Shift = fine).</p></div>`;
 }
 

@@ -19,12 +19,13 @@ import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { backToWall, wallSnap } from './wallsnap';
+import { spotFor } from './clipboard';
 import { footprint, placeReach } from './corners';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyMiddle,
-  hiddenOpening, projectOnSegment, snap, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
+  hiddenOpening, projectOnSegment, snap, splitAtJunctions, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
   type Floor, type Furniture, type Opening, type Pt, type Room, type Surface, type Wall,
 } from './model';
 import { outOfSight, Riders, settle, standsOn, withRiders } from './surfaces';
@@ -179,6 +180,12 @@ export class PlanView {
   toWorld(cx: number, cy: number): Pt {
     const r = this.svg.getBoundingClientRect();
     return { x: (cx - r.left - this.tx) / this.s, y: (cy - r.top - this.ty) / this.s };
+  }
+
+  /** The middle of what is on screen. */
+  middle(): Pt {
+    const r = this.svg.getBoundingClientRect();
+    return this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
   }
 
   private view() { return [this.s, this.tx, this.ty].join(); }
@@ -1163,7 +1170,7 @@ export class PlanView {
       if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
       Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
     }
-    const ws = linesUp(def.kind) ? lineUp(f, def, p, placeReach(def)) : isTvMount(def.kind) ? mountSnap(f, p, item.w, item.d) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
+    const ws = spotFor(f, item, p);
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
     store.mutate(() => { f.furniture.push(item); putDown(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
@@ -1695,31 +1702,6 @@ function resizeCursor(hx: number, hy: number, rot: number): string {
   const ang = ((Math.atan2(hy, hx) * 180) / Math.PI + rot + 360) % 180;
   const k = Math.round(ang / 45) % 4;
   return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][k];
-}
-
-/** Split walls where another wall's endpoint lands on them so joints stay editable. */
-export function splitAtJunctions(f: Floor) {
-  let changed = true, guard = 0;
-  while (changed && guard++ < 50) {
-    changed = false;
-    for (const w of [...f.walls]) {
-      for (const o of f.walls) {
-        if (o === w) continue;
-        for (const p of [o.a, o.b]) {
-          const pr = projectOnSegment(p, w.a, w.b);
-          const L = wallLen(w);
-          if (pr.d < 0.01 && pr.t * L > 0.05 && (1 - pr.t) * L > 0.05) {
-            const rest = splitWall(f, w, pr.t);
-            w.b = { ...p }; rest.a = { ...p };
-            changed = true;
-            break;
-          }
-        }
-        if (changed) break;
-      }
-      if (changed) break;
-    }
-  }
 }
 
 const copyWalls = (f: Floor): Wall[] => f.walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
