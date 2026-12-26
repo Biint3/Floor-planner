@@ -15,7 +15,7 @@ const item = (kind, more = {}) => ({ id: 'x', kind, x: 0, y: 0, rot: 0, w: 1, d:
 test('every piece has a short set of finishes, each told apart by name and by looks', () => {
   for (const { kind } of CATALOG) {
     const l = looksFor(kind);
-    assert.ok(l.length <= (kind.startsWith('column') || l.some((x) => x.top) ? 7 : 6), kind); // columns are of wood, stone and concrete, kitchens are fronts with a worktop
+    assert.ok(l.length <= (kind === 'curtains' ? 8 : kind.startsWith('column') || l.some((x) => x.top) ? 7 : 6), kind); // columns are of wood, stone and concrete, kitchens are fronts with a worktop, curtains of linen, voile and velvet
     assert.equal(new Set(l.map((x) => x.name)).size, l.length, kind);
     assert.equal(new Set(l.map((x) => x.mat + x.color)).size, l.length, kind);
     for (const x of l) assert.equal(currentLook(item(kind, { color: x.color, mat: x.mat }))?.name, x.name, kind);

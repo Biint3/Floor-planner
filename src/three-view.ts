@@ -41,6 +41,8 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { withHook } from './hammock';
+import { isDressing } from './curtains';
+import { DressMove } from './windowfit';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
@@ -149,7 +151,7 @@ function selectionBox(g: THREE.Group, fu: { kind?: string; w: number; d: number 
     const ring = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
     const dot = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
     for (const hx of [-1, 0, 1]) for (const hy of [-1, 0, 1]) {
-      if (!hx && !hy) continue;
+      if ((!hx && !hy) || (hy && isDressing(fu.kind ?? ''))) continue;
       const corner = hx && hy;
       const k = new THREE.Group();
       const outer = new THREE.Mesh(new THREE.SphereGeometry(corner ? 0.075 : 0.065, 20, 12), ring);
@@ -273,6 +275,7 @@ export class ThreeView {
     /** a small thing: where it was taken hold of, from the middle of its underside, and how high it is */
     grab?: { x: number; y: number; up: number; tall: number };
     /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
+    dress?: DressMove;
     chairs?: { axis: THREE.Vector3; grab: THREE.Vector3; gap0: number; gap: number };
     /** the pointer that holds it and where that is now, and how to put the piece back */
     at: PointerEvent; undo: () => void;
@@ -1532,7 +1535,7 @@ export class ThreeView {
       const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
       if (row) { x = row.x; y = row.y; rot = row.rot; d.free = false; }
       else if (DEF[fu.kind]?.wall) {
-        const s = isTvMount(fu.kind) ? (e.altKey || e.shiftKey ? null : mountSnap(store.floor, { x, y }, fu.w, fu.d)) : wallSnap(store.floor, { x, y }, fu.w, fu.d);
+        const s = isTvMount(fu.kind) ? (e.altKey || e.shiftKey ? null : mountSnap(store.floor, { x, y }, fu.w, fu.d)) : isDressing(fu.kind) ? (d.dress ??= new DressMove(store.floor, fu)).to({ x, y }) : wallSnap(store.floor, { x, y }, fu.w, fu.d);
         if (s) { x = s.x; y = s.y; rot = s.rot; }
       } else if (!e.altKey) {
         // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
@@ -1587,6 +1590,7 @@ export class ThreeView {
               };
               if (d.handle && isTvMount(fu.kind)) resizeTv(store.floor, fu, put); else put();
               if (to.z !== undefined) fu.z = to.z;
+              if (d.dress && !d.handle) Object.assign(fu, d.dress.to(to)); // the size of the window it came to
               d.riders.follow(); putDown(store.floor, fu, true);
             }
             store.ui.selection = { type: 'furniture', id: d.id };

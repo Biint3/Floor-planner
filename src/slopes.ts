@@ -112,7 +112,7 @@ export function itemTop(fu: Furniture): number | null {
   const def = DEF[fu.kind];
   if (!def || def.ceiling || fu.kind.startsWith('rug') || isBike(fu.kind) || isStructure(fu.kind)) return null;
   const z = def.wall ? fu.z ?? def.z ?? 0 : 0;
-  return z + def.h;
+  return z + ((def.wall && fu.h) || def.h);
 }
 
 export interface HeadroomIssue { top: number; ceiling: number }

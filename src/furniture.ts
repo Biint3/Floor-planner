@@ -2,6 +2,7 @@
 // the "back" of each piece is at y = -d/2 (the side that goes against a wall).
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
+import { dressSymbol, isDressing } from './curtains';
 import { hammockSymbol } from './hammock';
 import { homeSymbol, HOMEWARE, isHomeware } from './homeware';
 import { isObject, objectSymbol, OBJECTS } from './objects';
@@ -125,6 +126,7 @@ export const CATALOG: FurnitureDef[] = [
 
 /** Default main colour (upholstery, paint, blanket…) per item; `--c` in the plan symbols. */
 const KIND_COLOR: Record<string, string> = {
+  curtains: '#ddd3c1', 'curtains-sheer': '#faf8f3', 'curtains-cafe': '#f1ece1', 'blind-roman': '#ddd3c1', 'blind-roller': '#f0ede6', 'blind-venetian': '#f0ede6', 'blind-pleated': '#f0ede6', 'blind-vertical': '#f0ede6',
   sofa: '#7b4a3a', 'sofa-bed': '#6f7f8f', 'sofa-corner': '#b9b7b2', 'sofa-chaise-left': '#b9b7b2', 'sofa-chaise-right': '#b9b7b2', armchair: '#e8e2d8', 'lounge-chair': '#7b4a3a', rug: '#a89a8a', 'rug-round': '#c7b9a3',
   'bed-double': '#5d7f3a', 'bed-wall': '#b9a58a', 'bed-single': '#4f7aa0', 'bunk-bed': '#c8a36e', stool: '#3b3d41', 'office-chair': '#3b3d41',
   car: '#3f6c9a', pram: '#3b4a5a', 'dining-bench': '#c89a64', 'gear-locker': '#5f6b7a', 'drying-rack': '#dcdcdc',
@@ -223,7 +225,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
   if (shop) return shop.symbol(w, d);
   if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
-  if (isHomeware(kind)) return homeSymbol(kind, w, d);
+  if (isHomeware(kind)) return isDressing(kind) ? dressSymbol(kind, w, d, own) : homeSymbol(kind, w, d);
   if (isSauna(kind)) return saunaSymbol(kind, w, d);
   if (isObject(kind)) return objectSymbol(kind, w, d);
   if (isMyItem(kind)) {
