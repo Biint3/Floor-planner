@@ -17,6 +17,7 @@ import { isMyItem, myItem } from './myitems';
 import { roughPrice } from './prices';
 import { shopItem, soldSize, type Country, type Offer } from './shops';
 import { isAddress } from './flat';
+import { roomNames } from './roomnames';
 import { isStructure } from './structure';
 import { isUnit } from './units';
 
@@ -110,21 +111,6 @@ const searchUrl = (kind: string, c: Country) => `https://www.ikea.com/${IKEA[c]}
 
 const add = <T>(list: T[], x: T | undefined) => { if (x !== undefined && !list.includes(x)) list.push(x); };
 
-/** The rooms of a plan by id, each with a name of its own: "Bedroom" and "Bedroom 2", or "Hall (1st floor)". */
-function roomNames(p: Project): Map<string, string> {
-  const out = new Map<string, string>(), used = new Set([NO_ROOM]);
-  const all = p.floors.flatMap((f) => f.rooms.map((r) => ({ r, f })));
-  for (const { r, f } of all) {
-    const name = r.name.trim() || 'Room', elsewhere = all.some((o) => o.f !== f && (o.r.name.trim() || 'Room') === name);
-    const base = elsewhere ? `${name} (${f.name})` : name;
-    let label = base;
-    for (let n = 2; used.has(label); n++) label = `${base} ${n}`;
-    used.add(label);
-    out.set(r.id, label);
-  }
-  return out;
-}
-
 type Cost = { low: number; high: number };
 /** The pieces of a line in one room, with a rough price for each. */
 interface Share { room: string; qty: number; have: number; sizes: string[]; finishes: string[]; piece: Furniture; costs: (Cost | null)[] }
@@ -158,7 +144,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     const like = shop?.like ?? (mine?.like && DEF[mine.like] ? mine.like : f.kind);
     for (let i = 0; i < n; i++) share.costs.push(DEF[like] ? roughPrice(like, s, DEF[like], country) : null);
   };
-  const names = roomNames(p);
+  const names = roomNames(p, NO_ROOM);
   for (const f of p.floors) for (const fu of f.furniture) {
     if (!toBuy(fu)) continue;
     const r = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(fu, r.poly)), room = (r && names.get(r.id)) ?? NO_ROOM;

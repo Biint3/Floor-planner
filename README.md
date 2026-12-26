@@ -100,7 +100,14 @@ partitions taken down, a load-bearing wall opened up, wood floors sanded or repl
 windows and radiators, plus your own lines. Quantities come from the plan (rooms, m², windows, and walls you mark:
 select a wall and choose *Take it down* or *Open it up*; marked walls are drawn dashed red). Prices are rough
 Copenhagen figures for tradespeople, moms included, as a low–high range per unit, with a buffer for surprises
-(15 % by default). Code: `src/reno.ts`.
+(15 % by default).
+
+The budget goes by room. Ticking a job in the list at the top does it in every room it fits; under **By room** each
+room folds out with its own sum, where a job can be ticked for that room alone and its quantity changed. m² are the
+room's own, a window belongs to the room inside it, and a radiator is counted for each heated room. What belongs to no
+single room is under *Whole home*: walls that come down, and a kitchen or bathroom when the plan has no such room yet.
+Your own lines go in the room where you add them. The sums by room are before the buffer. Code: `src/reno.ts` (the
+budget) and `src/reno-ui.ts` (the panel).
 
 The Apartment analyzer shows both on the flat's case page (sent with the design's summary, `src/embed.ts`) and
 counts the middle of the renovation budget as cash at purchase.
