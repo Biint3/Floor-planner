@@ -5,7 +5,7 @@
 import { DEF } from './furniture';
 import type { Floor, Furniture } from './model';
 import { uid } from './model';
-import { baseOf, boardsOf, canBeBare, freeSpot, heightOf, hostOf, local, settle, toRoom } from './surfaces';
+import { baseOf, boardsOf, canBeBare, freeSpot, heightOf, hostOf, isHob, keepOn, local, settle, toRoom } from './surfaces';
 import { styleSize } from './furn/objects';
 import { thingsIn } from './three-furniture';
 
@@ -64,6 +64,7 @@ export function duplicateThing(f: Floor, fu: Furniture): Furniture {
  *  only the place in the plan was picked, not the shelf (`aimed`), it goes to one where nothing is in the way. */
 export function putDown(f: Floor, fu: Furniture, aimed = false) {
   const chosen = aimed || !!hostOf(f, fu), on = settle(f, fu);
+  if (on && isHob(fu.kind)) keepOn(on, fu);
   if (!on || !DEF[fu.kind]?.onTop || !unpack(f, on).length || chosen) return;
   delete fu.z;
   settle(f, fu);
