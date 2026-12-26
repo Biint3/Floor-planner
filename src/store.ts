@@ -34,7 +34,8 @@ export interface UIState {
   hour: number;
   /** Day of the year the sun is drawn for (when the project knows where north is). */
   sunDay: number;
-  furnitureKind: string;
+  /** The catalogue item a click in the plan places; null until one is picked, and again once the furniture tool is left. */
+  furnitureKind: string | null;
   /** When placing one of the user's own bikes. */
   furnitureBikeId: string | null;
   interiorRoomId: string | null;
@@ -57,7 +58,7 @@ export class Store {
   ui: UIState = {
     view: 'plan', building: null, floorIndex: 0, tool: 'select', selection: null,
     showFurniture: true, showDimensions: true, showUnderlay: true, bothFloors: false,
-    hour: 14, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: 'sofa', furnitureBikeId: null, interiorRoomId: null,
+    hour: 14, sunDay: Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), furnitureKind: null, furnitureBikeId: null, interiorRoomId: null,
   };
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
@@ -126,7 +127,11 @@ export class Store {
   }
 
   on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  emit(reason: string) { for (const l of this.listeners) l(reason); }
+  emit(reason: string) {
+    // what was picked to place is not kept for the next time the furniture opens
+    if (this.ui.tool !== 'furniture') this.ui.furnitureKind = this.ui.furnitureBikeId = null;
+    for (const l of this.listeners) l(reason);
+  }
 
   setUI(patch: Partial<UIState>, reason = 'ui') {
     Object.assign(this.ui, patch);

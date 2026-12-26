@@ -1587,7 +1587,7 @@ export class ThreeView {
         return;
       }
       if (store.ui.tool === 'furniture') {
-        if (click) this.putPiece(e, { kind: store.ui.furnitureKind, bikeId: store.ui.furnitureBikeId ?? undefined });
+        if (click) this.putPiece(e, { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined });
         return;
       }
       if (this.openings.dragging) {
@@ -1700,7 +1700,7 @@ export class ThreeView {
   }
 
   /** Shows the picked piece where a click would put it; null takes it away. */
-  aimPiece(at: { clientX: number; clientY: number } | null, what: { kind: string; bikeId?: string } = { kind: store.ui.furnitureKind, bikeId: store.ui.furnitureBikeId ?? undefined }) {
+  aimPiece(at: { clientX: number; clientY: number } | null, what: { kind: string; bikeId?: string } = { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined }) {
     const fu = at && this.pieceUnder(at, what);
     if (!fu) {
       if (this.ghost) { this.scene.remove(this.ghost.g); disposeTree(this.ghost.g); this.ghost = null; this.invalidate(true); }
