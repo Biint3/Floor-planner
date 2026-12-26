@@ -43,6 +43,7 @@ export const PBR: Record<string, PbrSet> = {
   'dark-tile': { size: 1.8, normal: 0.7 }, 'hex-tile': { size: 1.4, normal: 0.7 }, terracotta: { size: 1.2, normal: 0.8 },
   'mosaic-white': { size: 0.6, normal: 0.8 }, 'mosaic-blue': { size: 0.6, normal: 0.8 }, pebble: { size: 0.8, normal: 0.8 },
   mat: { size: 0.8 }, lino: { size: 2, normal: 0.3 }, 'hardwood-deck': { size: 1.6 }, 'grey-deck': { size: 1.6 },
+  'rock-tile': { size: 3.6, normal: 0.6 }, // floors and walls, made by scripts/make-rock.py
   // and walls
   'wall-tile': { size: 1.2, normal: 0.6 }, 'wall-tile-dark': { size: 1.2, normal: 0.6 }, 'wall-metro': { size: 1.2, normal: 0.7 }, 'wall-grey': { size: 1.8, normal: 0.6 }, 'wall-slate': { size: 1.8, normal: 0.6 },
   limewash: { size: 3, normal: 0.5 }, wallpaper: { size: 0.8, normal: 0.8 }, slats: { size: 0.64, normal: 1.5 }, panel: { size: 1.6 }, 'panel-dark': { size: 1.6 },
