@@ -112,6 +112,9 @@ don't have yet, with a price for each and a total. Tick *I have it* for what you
 piece; of several of the same you say how many. That belongs to the home: it counts for every variant of the case, and
 for everyone the case is shared with. *Copy list* gives it as text, with links.
 
+The list is grouped by room, in the order of the plan, each room with its own subtotal; click one to fold it up. Things
+that stand in no room come last.
+
 - **Prices** are for the country you pick per case: Denmark (DKK), Spain or Estonia (EUR). Products *From shops* have the
   shop's own price there, with the day it was read, and a link to that country's page. They do not update by
   themselves. Other pieces have a rough range at their size and a link that searches IKEA; click a price to fill in your
