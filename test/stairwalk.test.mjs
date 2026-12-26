@@ -90,3 +90,12 @@ test('one stays on the stairs, whatever the direction, and can turn around on th
   while (!on.off) on = path.move(on, { x: on.p.x, y: on.p.y + 0.05 });
   assert.equal(on.off, 'bottom');
 });
+
+test('a spot to stand is in front of what is in the way, never behind it', async () => {
+  const { standNear } = await vite.ssrLoadModule('/src/stairwalk.ts');
+  const sofa = { a: { x: -1, y: 3 }, b: { x: 1, y: 3 }, r: 0.4 }, any = () => true, from = { x: 0, y: 0 };
+  assert.deepEqual(standNear(from, { x: 0, y: 1.5 }, [sofa], any), { x: 0, y: 1.5 });
+  const q = standNear(from, { x: 0, y: 3.2 }, [sofa], any);
+  assert.ok(q.y > 1.5 && q.y < 2.6, `stands at ${q.y}`);
+  assert.equal(standNear(from, { x: 0, y: 1.5 }, [], () => false), null);
+});

@@ -39,6 +39,17 @@ export function pushOut(p: Pt, bars: Bar[], times = 3): Pt {
   return q;
 }
 
+/** The spot nearest to `to` where one can stand, looking back along the line to `from`: in front of the sofa rather than
+ *  in it, and never through a wall. Null when there is none before `from`. */
+export function standNear(from: Pt, to: Pt, bars: Bar[], inside: (p: Pt) => boolean): Pt | null {
+  const d = Math.hypot(to.x - from.x, to.y - from.y), n = Math.ceil(d / 0.05);
+  for (let i = 0; i < n; i++) {
+    const p = { x: to.x + ((from.x - to.x) * i) / n, y: to.y + ((from.y - to.y) * i) / n }, q = pushOut(p, bars);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 0.06 && inside(q)) return q;
+  }
+  return null;
+}
+
 /** Where someone is on stairs: `s` metres along their middle line, at `p`, `y` above the floor they stand on. */
 export interface OnStairs { s: number; p: Pt; y: number }
 export type End = 'bottom' | 'top';
