@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { boxOf, buildingOf, degrees, hasPlot, heightOf, isClear, cornersOf, tidy, toLand } from './buildings';
-import type { Building, Pt } from './model';
+import { standing, type Building, type Pt } from './model';
 import { DOORSTEP } from './terrace';
 import { store } from './store';
 
@@ -50,12 +50,12 @@ export class PlotEdit {
   hide(on: boolean) { if (this.frame) this.frame.visible = !on; if (this.hover) this.hover.o.visible = !on; }
   knob(): THREE.Object3D | undefined { return this.frame?.children.find((o) => o.userData.knob); }
 
-  private get many() { return this.host.on() && !store.readOnly && hasPlot(store.whole) && !!store.whole.buildings?.length; }
+  private get many() { return this.host.on() && !store.readOnly && hasPlot(store.whole) && !!standing(store.whole).length; }
 
   /** The building under the pointer (null: the home), or undefined. */
   private under(e: PointerEvent): string | null | undefined {
     const ray = this.host.ray(e).ray, hits: { id: string | null; d: number }[] = [];
-    for (const b of [null, ...store.whole.buildings!]) {
+    for (const b of [null, ...standing(store.whole)]) {
       const floors = b ? b.floors : store.whole.floors, box = boxOf(floors), m = b ? this.host.place(b) : new THREE.Matrix4();
       const roof = (b ?? store.whole).roof === 'flat' ? 0.3 : Math.min(box.maxX - box.minX, box.maxY - box.minY) * 0.3;
       const at = ray.clone().applyMatrix4(m.clone().invert()).intersectBox(new THREE.Box3(new THREE.Vector3(box.minX, -0.4, box.minY), new THREE.Vector3(box.maxX, heightOf(floors) + roof, box.maxY)), new THREE.Vector3());

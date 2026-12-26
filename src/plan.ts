@@ -30,7 +30,7 @@ import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyMiddle,
-  hiddenOpening, projectOnSegment, snap, splitAtJunctions, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
+  hiddenOpening, projectOnSegment, snap, standing, splitAtJunctions, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
   type Floor, type Furniture, type Opening, type Pt, type Room, type Surface, type Wall,
 } from './model';
 import { outOfSight, Riders, settle, standsOn, withRiders } from './surfaces';
@@ -344,9 +344,9 @@ export class PlanView {
     }
 
     // The other buildings of the plot: where they stand from here
-    if (store.whole.buildings?.length && hasPlot(store.whole)) {
+    if (standing(store.whole).length && hasPlot(store.whole)) {
       out.push('<g class="neighbours">');
-      for (const b of [null, ...store.whole.buildings]) {
+      for (const b of [null, ...standing(store.whole)]) {
         if ((b?.id ?? null) === (store.building?.id ?? null)) continue;
         const { foot, decks } = outlineOf((b ?? store.whole).floors[0]), to = between(store.whole, b?.id ?? null, store.building?.id ?? null);
         if (!foot) continue;

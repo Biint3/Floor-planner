@@ -227,6 +227,8 @@ export interface Project {
   shopping?: import('./shopping').ShoppingState;
   /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
   caseId?: string;
+  /** Buildings on the plot that this variant leaves out, by id: they are the same in all variants (case-buildings.ts). */
+  buildingsOff?: Record<string, true>;
   /** The home as it is today, before any plans: always the first variant of its case. */
   asIs?: boolean;
   /** The variant's label within its case; the name is the case's, the same for all its variants. */
@@ -250,7 +252,9 @@ export interface Building extends Pick<Project, BuildingKey> {
   /** How far it is turned there, in degrees, clockwise from above. */
   turn: number;
 }
-/** The floors of the home and of every other building on its plot. */
+/** The other buildings that stand on the plot in this variant. */
+export const standing = (p: Project): Building[] => (p.buildings ?? []).filter((b) => !p.buildingsOff?.[b.id]);
+/** The floors of the home and of every other building on its plot, left out or not. */
 export const allFloors = (p: Project): Floor[] => [...p.floors, ...(p.buildings ?? []).flatMap((b) => b.floors)];
 
 // ---------------------------------------------------------------- ids

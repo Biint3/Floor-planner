@@ -9,7 +9,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
-  bboxOf, endpointConnected, pointInPoly, polyArea, polyMiddle, projectOnSegment, SLAB, wallDir, wallLen, wallNormal,
+  bboxOf, endpointConnected, pointInPoly, polyArea, polyMiddle, projectOnSegment, SLAB, standing, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
   type BBox, type Building, type Floor, type Furniture, type Project, type Pt, type Room, type Wall,
 } from './model';
@@ -518,7 +518,7 @@ export class ThreeView {
 
   /** The other buildings of the plot. Kept until one of them, or the building one is in, is changed. */
   private buildOthers(whole: Project, mode: ViewMode) {
-    const ids = mode === '3d' || !hasPlot(whole) || !whole.buildings?.length ? [] : [null, ...whole.buildings.map((b) => b.id)].filter((id) => id !== (store.building?.id ?? null));
+    const ids = mode === '3d' || !hasPlot(whole) || !standing(whole).length ? [] : [null, ...standing(whole).map((b) => b.id)].filter((id) => id !== (store.building?.id ?? null));
     const near = mode === 'exterior', key = ids.length ? JSON.stringify([near, store.ui.showFurniture, this.scenery.middle, this.scenery.angle, ids.map((id) => { const b = buildingOf(whole, id); return b ? { ...b, floors: b.floors.map((f) => ({ ...f, underlay: 0 })), level: this.scenery.levelOf(id) } : [whole.floors.map((f) => ({ ...f, underlay: 0 })), whole.facade, whole.roof, whole.roofPitch, whole.roofCover, whole.roofInside, whole.lowRoof, whole.raised, whole.location]; })]) : '';
     if (key === this.othersKey) return;
     this.othersKey = key;
