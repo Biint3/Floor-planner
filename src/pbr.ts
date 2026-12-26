@@ -20,6 +20,8 @@ export interface PbrSet {
   gain?: [number, number, number];
   /** The photo's grain runs across the picture: turn it, so it runs along V like the others. */
   turn?: boolean;
+  /** Another set this one takes its normal and roughness maps from. */
+  shape?: string;
   /** No normal map. */
   flat?: boolean;
 }
@@ -53,6 +55,7 @@ export const PBR: Record<string, PbrSet> = {
   'brick-yellow': { size: 0.95 },
   boards: { size: 1.6 },
   logs: { size: 4.4, tall: 2.2, gain: [1.25, 1.5, 1.9] }, // made by scripts/make-logs.py
+  'logs-light': { size: 4.4, tall: 2.2, shape: 'logs' }, // the same for inside, by scripts/make-logs-light.py
   roof: { size: 3 },
   spruce: { size: 4.48, tall: 0.56, turn: true, normal: 0.6, rough: 0.8, mean: 0.58 }, // to be tinted, made by scripts/make-boards.py
   shingles: { size: 1.92, rough: 1 }, // made by scripts/make-shingles.py
@@ -107,7 +110,7 @@ function set(key: string) {
   let m = maps.get(key);
   if (!m) {
     const s = PBR[key];
-    const c = load(`${key}_c`, true, s.size, s.turn, s.tall), n = s.flat ? null : load(`${key}_n`, false, s.size, s.turn, s.tall), r = load(`${key}_r`, false, s.size, s.turn, s.tall);
+    const like = s.shape ?? key, c = load(`${key}_c`, true, s.size, s.turn, s.tall), n = s.flat ? null : load(`${like}_n`, false, s.size, s.turn, s.tall), r = load(`${like}_r`, false, s.size, s.turn, s.tall);
     pending++;
     m = { c: c.tex, n: n?.tex ?? null, r: r.tex, ok: Promise.all([c.ok, n?.ok ?? true, r.ok]).then((v) => { pending--; return v.every(Boolean); }) };
     maps.set(key, m);
