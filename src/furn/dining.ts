@@ -1,4 +1,4 @@
-import { hobZones } from '../units';
+import { DARK_STONE, hasDarkTop, hobZones } from '../units';
 import * as THREE from 'three';
 import { chairSpots } from '../chairs';
 import { chairGapOf } from '../furniture';
@@ -162,18 +162,20 @@ export function tap(g: Parent, x: number, y: number, z: number, h = 0.3, reach =
   rod(g, [x + 0.018, y + 0.05, z], [x + 0.075, y + 0.075, z + 0.005], 0.0055, m);
 }
 /** Counter with a real hole for the sink. */
-export function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0) {
+export function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0, st: Mat = steel('#b4b8bc')) {
   const s = roundRect(w, d, 0.004, x0);
   if (sink) s.holes.push(roundRect(sink.w, sink.d, 0.035, sink.x, sink.z, new THREE.Path()));
   slab(g, s, 0.03, m, y, 0.0025);
   if (!sink) return;
-  const st = steel('#b4b8bc');
   loft(g, [{ y: -0.17, w: 0.05, d: 0.05 }, { y: -0.172, w: sink.w * 0.88, d: sink.d * 0.86 }, { y: -0.155, w: sink.w * 0.97, d: sink.d * 0.965 }, { y: 0.004, w: sink.w + 0.006, d: sink.d + 0.006 }], st, sink.x, y, sink.z, { n: 9, seg: 64, top: false }).scale.x = 1;
   // inside faces: the same bowl turned inside out
   const inner = g.children[g.children.length - 1] as THREE.Mesh; const ix = inner.geometry.index!.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
   const n = inner.geometry.getAttribute('normal'); for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   disc(g, 0.04, 0.004, chrome(), sink.x, y - 0.17, sink.z, 32); disc(g, 0.018, 0.006, metal('#55595d', 0.4), sink.x, y - 0.17, sink.z, 24);
 }
+/** Sink and tap that go with the worktop: black ones in a dark top. */
+export const sinkOf = (f: { mat?: string; color?: string }): Mat | undefined => (hasDarkTop(f) ? paint('#2b2c2f', 0.5) : undefined);
+export const tapOf = (f: { mat?: string; color?: string }): Mat | undefined => (hasDarkTop(f) ? blackMetal() : undefined);
 const zones = () => picture('hob', 512, 440, (c) => {
   c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 512, 440);
   c.strokeStyle = 'rgba(214,218,224,.62)'; c.lineWidth = 2.4;
@@ -253,6 +255,7 @@ export function kettle(g: Parent, x: number, y: number, z: number) {
 
 /** The worktop that goes with the fronts (looks.ts names them): it is most of what the plan shows of a kitchen. */
 export const worktop = (f: { mat?: string; color?: string }): Mat => {
+  if (hasDarkTop(f)) return surface('stone', DARK_STONE);
   if (f.mat === 'oak') return concrete();
   if (f.mat === 'paint' && f.color === '#97a38c') return wood('oak');
   if (f.mat === 'paint' && f.color === '#cdc1af') return surface('stone', '#c9bba6');
@@ -270,8 +273,8 @@ function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
   const ov = cooks ? [Math.max(0, Math.min(n - 1, Math.round((hx + w / 2) / u - 0.5)))] : [];
   units(g, w, d - 0.03, 0.77, 0.1, front, zc, { drop: wet ? 0.18 : 0, skip: ov, drawers: n > 2 ? [Math.max(0, ov[0] - 1)] : [] });
   if (cooks) { const ox = -w / 2 + u * (ov[0] + 0.5); oven(g, ox, 0.275, d / 2 - 0.028, u - 0.004); board(g, u - 0.004, 0.17, 0.019, front, ox, 0.102, d / 2 - 0.0345, 'x', 0.0018); }
-  counter(g, w + 0.004, d, 0.87, top, wet ? { x: sx, z: 0.015, w: utility ? 0.44 : 0.48, d: 0.37 } : null);
-  if (wet) tap(g, sx, 0.9, -d / 2 + 0.075, 0.33, 0.2);
+  counter(g, w + 0.004, d, 0.87, top, wet ? { x: sx, z: 0.015, w: utility ? 0.44 : 0.48, d: 0.37 } : null, 0, sinkOf(f));
+  if (wet) tap(g, sx, 0.9, -d / 2 + 0.075, 0.33, 0.2, tapOf(f));
   if (cooks) {
     hob(g, hx, 0.9, hz);
     const mid = (sx + hx) / 2;
