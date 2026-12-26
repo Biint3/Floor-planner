@@ -5,18 +5,20 @@ import { KEEP_KINDS } from './autofurnish';
 import { BIKE, BIKE_COLORS, isBike, MOUNT_LABEL } from './bikes';
 import { chairsAlong } from './chairs';
 import { goesInCorner } from './corners';
+import { closedOf, DRESSINGS, hasSlats, HEADINGS, headingOf, isDressing, isLong, onTrack, opensSideways, setDrape, sideOfDrape, TILTS } from './curtains';
 import { areaFloor, FLOOR, type FloorKind } from './floors';
 import { CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor } from './furniture';
 import { allBikes, changeStructure, hasLook, lookGroups, remount, setAngle, setLook, setSize, shared, turnEach } from './groupprops';
-import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
+import { hasMotif, hasOwnHeight, MOTIFS } from './homeware';
 import { FRAMES, hasFrame, looksFor, sampleCss } from './looks';
-import type { BikeMount, Floor, Furniture, Surface, WoodFinish } from './model';
+import type { BikeMount, DrapeOpts, Floor, Furniture, Surface, WoodFinish } from './model';
 import { esc } from './plan';
 import { shopItem } from './shops';
 import { store } from './store';
 import { COLUMN_TYPES, isBeam, isColumn, isFloorArea, isStructure, isTerraceSteps } from './structure';
 import { setSecretary } from './surfaces';
 import { unitWidths } from './units';
+import { changeDressing } from './windowfit';
 
 export interface GroupHost {
   /** How high a column or stairs go without a height of their own. */
@@ -30,14 +32,20 @@ const frameOf = (fu: Furniture) => fu.finish ?? (fu.kind === 'bed-wall' ? 'white
 const ownColour = (fu: Furniture) => fu.kind.startsWith('c-') && !looksFor(fu.kind).length;
 const lifted = (fu: Furniture) => { const d = DEF[fu.kind]; return !isBike(fu.kind) && !!(d?.wall || d?.ceiling || d?.onTop) && !(d.ceiling && d.z === undefined && fu.z === undefined); };
 const canFix = (fu: Furniture) => !isBike(fu.kind) && !KEEP_KINDS.has(fu.kind);
-const heightNow = (fu: Furniture, f: Floor, host: GroupHost) => +(fu.h ?? (isStructure(fu.kind) ? host.reach(fu, f) : DEF[fu.kind].h)).toFixed(2);
+const heightNow = (fu: Furniture, f: Floor, host: GroupHost) => +(fu.h ?? (isStructure(fu.kind) ? host.reach(fu, f) : isLong(fu.kind) ? f.height - (fu.z ?? 0) : DEF[fu.kind].h)).toFixed(2);
 const CHAIRS: [string, (kind: string) => number][] = [['Tuck in', () => CHAIR_GAP_RANGE.min], ['Normal', (k) => CHAIR_GAP[k]], ['In use', () => 0.45]];
 const chairsAt = (fu: Furniture, i: number) => Math.abs(chairGapOf(fu) - CHAIRS[i][1](fu.kind)) < 0.005;
 /** What can be up or down, open or closed, with the words for `down` false and true. */
 const DOWN: { is: (kind: string) => boolean; label: string; words: [string, string]; now: (fu: Furniture) => boolean }[] = [
   { is: (k) => k === 'projector-screen', label: 'Screens', words: ['▲ Rolled up', '▼ Pulled down'], now: (fu) => fu.down !== false },
-  { is: isCurtain, label: 'Curtains', words: ['Open', 'Drawn'], now: (fu) => !!fu.down },
   { is: (k) => k === 'secretary', label: 'Writing surface', words: ['Closed', 'Folded down'], now: (fu) => !!fu.down },
+];
+/** Options of curtains and blinds, each for the kinds that have it. */
+const DRAPES: { key: keyof DrapeOpts; label: string; is: (fu: Furniture) => boolean; now: (fu: Furniture) => string; opts: [string, string][] }[] = [
+  { key: 'heading', label: 'Top of the curtain', is: (fu) => isLong(fu.kind), now: headingOf, opts: HEADINGS },
+  { key: 'metal', label: 'Rod', is: (fu) => fu.kind.startsWith('curtains') && !onTrack(fu), now: (fu) => fu.drape?.metal ?? 'black', opts: [['black', 'Black'], ['brass', 'Brass'], ['steel', 'Steel'], ['white', 'White']] },
+  { key: 'side', label: 'Opens to', is: (fu) => opensSideways(fu.kind), now: sideOfDrape, opts: [['left', 'The left'], ['both', 'Both sides'], ['right', 'The right']] },
+  { key: 'tilt', label: 'Slats', is: (fu) => hasSlats(fu.kind), now: (fu) => fu.drape?.tilt ?? 'half', opts: TILTS },
 ];
 const mountsOf = (list: Furniture[]) => BIKE[list[0].kind].mounts.filter((m) => list.every((fu) => BIKE[fu.kind].mounts.includes(m)));
 const widthsOf = (list: Furniture[]) => unitWidths(list[0].kind).filter((w) => list.every((fu) => unitWidths(fu.kind).includes(w)));
@@ -89,6 +97,12 @@ export function groupProps(f: Floor, list: Furniture[], host: GroupHost): string
       check('g-trim', 'With a base and a top', list.filter((fu) => fu.trim).length, n));
   }
   for (const d of DOWN) if (every((fu) => d.is(fu.kind))) { const now = shared(list, d.now); rows.push(seg('g-down', d.label, d.words.map((name, i) => ({ v: String(i), name, on: now === !!i })))); }
+  if (every((fu) => isDressing(fu.kind))) {
+    const kind = shared(list, (fu) => fu.kind), sideways = every((fu) => opensSideways(fu.kind)), closed = shared(list, closedOf);
+    rows.push(`<label class="field"><span>Type</span><select class="g-dress">${kind ? '' : '<option value="" selected disabled>Mixed</option>'}${DRESSINGS.map((d) => `<option value="${d.kind}" ${d.kind === kind ? 'selected' : ''}>${d.label} · ${d.da}</option>`).join('')}</select></label>`,
+      `<div class="field"><span>${sideways ? 'Drawn' : 'Pulled down'}</span><div class="btn-row">${([[0, sideways ? 'Open' : 'Up'], [0.5, 'Half'], [1, sideways ? 'Closed' : 'Down']] as const).map(([v, name]) => `<button class="btn small g-closed${closed === v ? ' on' : ''}" data-v="${v}">${name}</button>`).join('')}</div></div>`);
+    for (const o of DRAPES) if (every(o.is)) { const now = shared(list, o.now); rows.push(seg(`g-drape" data-key="${o.key}`, o.label, o.opts.map(([v, name]) => ({ v, name, on: v === now })))); }
+  }
   if (every((fu) => hasMotif(fu.kind) || shopItem(fu.kind)?.like === 'wall-art')) {
     const now = shared(list, (fu) => fu.motif ?? 0);
     rows.push(`<label class="field"><span>Picture</span><select class="g-motif">${now === undefined ? '<option value="" selected disabled>Mixed</option>' : ''}${MOTIFS.map((m, i) => `<option value="${i}" ${i === now ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`);
@@ -126,6 +140,9 @@ export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], h
   click('.g-full button', (b) => each((fu) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= Math.max(0.2, +(host.reach(fu, f) - 0.2).toFixed(2)); }));
   change('.g-trim', (i) => each((fu) => { if (i.checked) fu.trim = true; else delete fu.trim; }));
   click('.g-down button', (b) => each((fu) => { const down = b.dataset.v === '1'; if (fu.kind === 'secretary') setSecretary(f, fu, down); else fu.down = down; }));
+  change('.g-dress', (i) => each((fu) => changeDressing(f, fu, i.value, (x) => !x.color || looksFor(x.kind).some((l) => l.color === x.color && l.mat === x.mat))));
+  click('.g-closed', (b) => each((fu) => setDrape(fu, { closed: +b.dataset.v! })));
+  click('.g-drape button', (b) => each((fu) => setDrape(fu, { [b.parentElement!.dataset.key!]: b.dataset.v })));
   change('.g-motif', (i) => each((fu) => { fu.motif = +i.value; }));
   click('.g-chairs', (b) => each((fu) => { fu.chairGap = CHAIRS[+b.dataset.v!][1](fu.kind); }));
   num('.g-w', 0.1, 30, (v) => setSize(f, list, 'w', v));
