@@ -16,6 +16,7 @@ import {
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
 import { pathsFrom, pushOut, standNear, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
+import { isBike, isWallMount } from './bikes';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
 import { isBeam, isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
@@ -50,7 +51,7 @@ import { icon } from './icons';
 import { toast } from './plan';
 import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
-import { addPiece, pieceAt, type OnWall } from './placing';
+import { addPiece, pieceAt, type OnWall, holdPoint } from './placing';
 import { selectShown } from './things-ui';
 import { putDown, shownAt, shownOn, tall } from './unpack';
 import { applyPbr, pbrBusy } from './pbr';
@@ -279,6 +280,8 @@ export class ThreeView {
     /** set when a resize handle was grabbed */
     handle?: { hx: number; hy: number; turn?: boolean; orig: { x: number; y: number; w: number; d: number; rot: number } };
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
+    /** how far (px) from the pointer the spot is that it is held by, and the middle of a piece that hangs on a wall */
+    foot?: Pt; middle?: Pt;
     /** what stands on it and moves along */
     riders: Riders; lift?: number;
     /** a small thing: where it was taken hold of, from the middle of its underside, and how high it is */
@@ -1458,17 +1461,23 @@ export class ThreeView {
       if (!hit || sel?.type !== 'furniture' || sel.id !== hit.id) return;
       const fu = store.floor.furniture.find((x) => x.id === hit.id);
       if (!fu) return;
-      // drag on the floor plane of this floor, keeping the grab offset
-      const elev = this.elev();
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -elev);
-      const p = this.floorPoint(e.clientX, e.clientY, plane);
+      // dragged over a level plane, keeping the grab offset: the floor for a handle, and for the piece the height it is taken by.
+      // From inside a room that height is often at eye level or above, where the pointer never meets it. The plane then lies as much
+      // lower as it takes to look down on it, and the spot below the pointer goes over it
+      const elev = this.elev(), eye = this.camera.position;
+      const under = handle || !hit.point ? null : new THREE.Vector3().copy(holdPoint(eye, hit.point, elev));
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(under?.y ?? elev)), foot = under && this.onScreen(under);
+      const p = foot ? under : this.floorPoint(e.clientX, e.clientY, plane);
       if (!p) return;
+      const hangs = !handle && this.mode === 'interior' && !isTvMount(fu.kind) && (DEF[fu.kind]?.wall || (isBike(fu.kind) && isWallMount(fu.mount)));
+      const middle = hangs ? this.onScreen(new THREE.Vector3(fu.x, new THREE.Box3().setFromObject(this.items.get(fu.id) ?? hit.g).getCenter(new THREE.Vector3()).y, fu.y)) : null;
       const stop = new WallStop(store.floor);
       const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
       const riders = new Riders(store.floor, fu), along = (handle && !handle.turn ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
       this.drag = {
         riders, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
+        foot: foot ? { x: foot.x - e.clientX, y: foot.y - e.clientY } : undefined, middle: middle ? { x: middle.x - e.clientX, y: middle.y - e.clientY } : undefined,
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
         stop, free: !wallsStop(fu) || stop.stuck(fu),
         grab: standsOn(fu.kind) && hit.point ? { x: hit.point.x - fu.x, y: hit.point.z - fu.y, up: hit.point.y - elev - baseOf(fu), tall: tall(fu) } : undefined,
@@ -1516,25 +1525,20 @@ export class ThreeView {
       d.at = e;
       if (!d.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < this.down.slack) return;
       d.moved = true;
-      const p = this.floorPoint(e.clientX, e.clientY, d.plane);
-      if (!p) return;
+      const p = this.floorPoint(e.clientX + (d.foot?.x ?? 0), e.clientY + (d.foot?.y ?? 0), d.plane);
       const fu = store.floor.furniture.find((x) => x.id === d.id);
       if (!fu) return;
-      if (d.handle?.turn) { this.turnTo(d, { x: p.x, y: p.z }, e); return; }
-      if (d.handle) { this.resizeTo(d, fu, { x: p.x, y: p.z }, e); return; }
-      if (d.chairs) {
-        const c = d.chairs;
-        const delta = d.g.worldToLocal(p.clone()).sub(c.grab).dot(c.axis);
-        const step = e.shiftKey ? 0.01 : 0.05;
-        c.gap = Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, Math.round((c.gap0 + delta) / step) * step));
-        slideChairs(d.g, c.gap - c.gap0);
-        canvas.style.cursor = 'grabbing';
+      // what hangs on a wall goes along the walls one sees
+      const wall = d.middle && this.wallUnder({ clientX: e.clientX + d.middle.x, clientY: e.clientY + d.middle.y }, isDressing(fu.kind));
+      if (wall) {
+        const x = wall.p.x + (wall.n.x * fu.d) / 2, y = wall.p.y + (wall.n.y * fu.d) / 2, to = isBike(fu.kind) ? wallSnap(store.floor, { x, y }, fu.w, fu.d) : null;
+        this.slideTo(d, fu, to ?? { x, y }, e, !!to);
         return;
       }
-      canvas.style.cursor = 'grabbing';
-      if (d.grab) {
+      canvas.style.cursor = d.handle && !d.handle.turn ? 'nwse-resize' : 'grabbing';
+      if (d.grab && !d.handle) {
         // a small thing goes where the pointer aims: along its shelf, to another one, to another piece or the floor
-        const { origin: o, direction: v } = this.ray.ray, elev = this.elev();
+        const { origin: o, direction: v } = this.rayAt(e).ray, elev = this.elev();
         const s = aimAt(store.floor, fu, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, d.grab, d.grab.tall);
         if (!s) return;
         d.lift ??= d.g.position.y;
@@ -1543,36 +1547,18 @@ export class ThreeView {
         d.g.userData.to = { x: s.x, y: s.y, rot: s.rot, z: s.z };
         return;
       }
-      const step = e.shiftKey ? 0.01 : 0.05;
-      let x = Math.round((p.x + d.off.x) / step) * step, y = Math.round((p.z + d.off.z) / step) * step, rot = d.rot;
-      let blocked = false;
-      const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
-      if (row) { x = row.x; y = row.y; rot = row.rot; d.free = false; }
-      else if (DEF[fu.kind]?.wall) {
-        const s = isTvMount(fu.kind) ? (e.altKey || e.shiftKey ? null : mountSnap(store.floor, { x, y }, fu.w, fu.d)) : isDressing(fu.kind) ? (d.dress ??= new DressMove(store.floor, fu)).to({ x, y }) : wallSnap(store.floor, { x, y }, fu.w, fu.d);
-        if (s) { x = s.x; y = s.y; rot = s.rot; }
-      } else if (!e.altKey) {
-        // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
-        const now = d.g.userData.to as { x: number; y: number; rot: number } | undefined, last = now ?? d.start;
-        if (now) rot = now.rot; // a wall may have turned it on the way
-        const box = { x: last.x, y: last.y, w: fu.w, d: fu.d, rot };
-        if (d.free) d.free = d.stop.stuck(box);
-        if (!d.free) { const r = d.stop.move(box, last, { x, y }); x = r.x; y = r.y; blocked = r.blocked; }
-        const back = isTerraceSteps(fu.kind) && !e.shiftKey ? stepsSnap(store.floor, { x, y }, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
-        if (back) { x = back.x; y = back.y; rot = back.rot; blocked = false; d.free = false; }
+      if (!p) return;
+      if (d.handle?.turn) { this.turnTo(d, { x: p.x, y: p.z }, e); return; }
+      if (d.handle) { this.resizeTo(d, fu, { x: p.x, y: p.z }, e); return; }
+      if (d.chairs) {
+        const c = d.chairs;
+        const delta = d.g.worldToLocal(p.clone()).sub(c.grab).dot(c.axis);
+        const step = e.shiftKey ? 0.01 : 0.05;
+        c.gap = Math.max(CHAIR_GAP_RANGE.min, Math.min(CHAIR_GAP_RANGE.max, Math.round((c.gap0 + delta) / step) * step));
+        slideChairs(d.g, c.gap - c.gap0);
+        return;
       }
-      // a washer or dryer goes on another one it is held over
-      const low = machineFor(store.floor, fu, { x, y });
-      if (low) { ({ x, y, rot } = low); blocked = false; }
-      this.showStop(d, fu, blocked);
-      d.lift ??= d.g.position.y;
-      const height = isMachine(fu.kind) ? d.lift + (low ? machineHeight(low) : 0) - baseOf(fu) : d.g.position.y;
-      d.g.position.set(x, height, y);
-      d.g.rotation.y = (-rot * Math.PI) / 180;
-      d.g.userData.to = { x, y, rot };
-      // what stands on it comes along
-      this.takeAlong(d, { x, y, rot });
-      if (isMachine(fu.kind)) for (const id of d.riders.ids) { const o = this.items.get(id); if (o) o.position.y = height; }
+      this.slideTo(d, fu, { x: p.x + d.off.x, y: p.z + d.off.z }, e);
     });
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
@@ -1646,6 +1632,47 @@ export class ThreeView {
     });
   }
 
+  /** Moves a held piece to a point of the plan, or as near as walls and neighbours let it. `put`: it goes right there. */
+  private slideTo(d: NonNullable<ThreeView['drag']>, fu: Furniture, at: Pt & { rot?: number }, e: PointerEvent, put = false) {
+    const step = e.shiftKey ? 0.01 : 0.05;
+    let x = Math.round(at.x / step) * step, y = Math.round(at.y / step) * step, rot = at.rot ?? d.rot;
+    let blocked = false;
+    const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
+    if (row) { x = row.x; y = row.y; rot = row.rot; d.free = false; }
+    else if (DEF[fu.kind]?.wall) {
+      const s = isTvMount(fu.kind) ? (e.altKey || e.shiftKey ? null : mountSnap(store.floor, { x, y }, fu.w, fu.d)) : isDressing(fu.kind) ? (d.dress ??= new DressMove(store.floor, fu)).to({ x, y }) : wallSnap(store.floor, { x, y }, fu.w, fu.d);
+      if (s) { x = s.x; y = s.y; rot = s.rot; }
+    } else if (!e.altKey && !put) {
+      // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
+      const now = d.g.userData.to as { x: number; y: number; rot: number } | undefined, last = now ?? d.start;
+      if (now) rot = now.rot; // a wall may have turned it on the way
+      const box = { x: last.x, y: last.y, w: fu.w, d: fu.d, rot };
+      if (d.free) d.free = d.stop.stuck(box);
+      if (!d.free) { const r = d.stop.move(box, last, { x, y }); x = r.x; y = r.y; blocked = r.blocked; }
+      const back = isTerraceSteps(fu.kind) && !e.shiftKey ? stepsSnap(store.floor, { x, y }, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
+      if (back) { x = back.x; y = back.y; rot = back.rot; blocked = false; d.free = false; }
+    }
+    // a washer or dryer goes on another one it is held over
+    const low = machineFor(store.floor, fu, { x, y });
+    if (low) { ({ x, y, rot } = low); blocked = false; }
+    this.showStop(d, fu, blocked);
+    d.lift ??= d.g.position.y;
+    const height = isMachine(fu.kind) ? d.lift + (low ? machineHeight(low) : 0) - baseOf(fu) : d.g.position.y;
+    d.g.position.set(x, height, y);
+    d.g.rotation.y = (-rot * Math.PI) / 180;
+    d.g.userData.to = { x, y, rot };
+    // what stands on it comes along
+    this.takeAlong(d, { x, y, rot });
+    if (isMachine(fu.kind)) for (const id of d.riders.ids) { const o = this.items.get(id); if (o) o.position.y = height; }
+  }
+
+  /** Where a point in the scene is on screen, or null when it is not in front of the camera. */
+  private onScreen(q: THREE.Vector3): Pt | null {
+    if (q.clone().applyMatrix4(this.camera.matrixWorldInverse).z > -0.1) return null;
+    const v = q.clone().project(this.camera), r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
   /** The side of a wall under a screen point, or the room whose floor is there. Furniture does not get in the way. */
   private paintAt(cx: number, cy: number): { face: Face | null; room: Room | null } {
     const f = store.floor, r = this.renderer.domElement.getBoundingClientRect();
@@ -1684,19 +1711,25 @@ export class ThreeView {
     this.invalidate();
   }
 
-  /** The new piece as it would stand where a screen point is. */
-  private pieceUnder(at: { clientX: number; clientY: number }, what: { kind: string; bikeId?: string }): Furniture | null {
-    const f = store.floor, ray = this.rayAt(at), { origin: o, direction: v } = ray.ray, elev = this.elev(), dist = (h: THREE.Vector3) => h.distanceTo(o);
+  /** The wall under a screen point; furniture does not get in the way. `doors`: doors count as part of it. */
+  private wallUnder(at: { clientX: number; clientY: number }, doors: boolean): OnWall | null {
+    const f = store.floor, ray = this.rayAt(at), { origin: o, direction: v } = ray.ray, dist = (h: THREE.Vector3) => h.distanceTo(o);
     const face = ray.intersectObjects(this.faces, false)[0], away = (w: Wall): Pt => { const n = wallNormal(w), s = n.x * v.x + n.y * v.z > 0 ? -1 : 1; return { x: n.x * s, y: n.y * s }; };
     const w = face && f.walls.find((x) => x.id === (face.object.userData.face as { wall: string }).wall);
     let wall: OnWall | null = face && w ? { t: dist(face.point), p: { x: face.point.x, y: face.point.z }, n: away(w) } : null;
-    // windows are holes in the walls: for a curtain, and for what can't go through one, they count as wall
+    // windows are holes in the walls: nothing goes through one, so they count as wall; for a curtain a door does too
     const id = this.openings.pick(ray, Infinity), op = id && f.openings.find((x) => x.id === id), ow = op && f.walls.find((x) => x.id === op.wallId);
-    if (op && ow && (op.kind === 'window' || isDressing(what.kind))) {
+    if (op && ow && (op.kind === 'window' || doors)) {
       const n = away(ow), k = ow.thickness / 2, t = ((ow.a.x + n.x * k - o.x) * n.x + (ow.a.y + n.y * k - o.z) * n.y) / (v.x * n.x + v.z * n.y);
       if (t > 0 && (!wall || t < wall.t)) wall = { t, p: { x: o.x + v.x * t, y: o.z + v.z * t }, n };
     }
-    return pieceAt(f, what.kind, what.bikeId, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, wall, this.mode === '3d');
+    return wall;
+  }
+
+  /** The new piece as it would stand where a screen point is. */
+  private pieceUnder(at: { clientX: number; clientY: number }, what: { kind: string; bikeId?: string }): Furniture | null {
+    const { origin: o, direction: v } = this.rayAt(at).ray, elev = this.elev(), wall = this.wallUnder(at, isDressing(what.kind));
+    return pieceAt(store.floor, what.kind, what.bikeId, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, wall, this.mode === '3d');
   }
 
   /** Shows the picked piece where a click would put it; null takes it away. */
