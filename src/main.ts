@@ -70,6 +70,7 @@ import { bindLocationPanel, locationPanel } from './location-ui';
 import { placeOf } from './locations';
 import { DOORSTEP, MAX_RAISED, raisedOf } from './terrace';
 import { atticOf, setAttic } from './attic';
+import { LOW_PITCH, lowRoofPlace, SHEETS, type SheetColor } from './lowroof';
 import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
 import { DEFAULT_BUFFER, RENO_JOBS, renoBudget } from './reno';
@@ -1508,6 +1509,10 @@ function renderViewPanel(): string {
       <label class="field"><span>Low walls (m)</span><input class="roof-knee" type="number" min="0" max="${topFloor.height - 0.1}" step="0.05" value="${topFloor.walls.find((w) => w.slope)?.slope?.knee ?? 1}"></label>
       <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">No rafters</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
     </div>` : ''}
+    ${placeOf(p) !== 'block' && p.floors.some((_, i) => lowRoofPlace(p, i)) ? `<div class="grid2">
+      <label class="field"><span>Roof over the lower part</span><select class="low-roof"><option value="">Flat</option>${SHEETS.map((c) => `<option value="${c.id}" ${p.lowRoof?.color === c.id ? 'selected' : ''}>Low slope, ${c.label.toLowerCase()}</option>`).join('')}</select></label>
+      ${p.lowRoof ? `<label class="field"><span>Its pitch (°)</span><input class="low-pitch" type="number" min="${LOW_PITCH.min}" max="${LOW_PITCH.max}" step="1" value="${p.lowRoof.pitch}"></label>` : ''}
+    </div>` : ''}
     ${placeOf(p) === 'block' ? '' : `<label class="field"><span>Floor above the ground (cm)</span><input class="raised" type="number" min="${DOORSTEP * 100}" max="${MAX_RAISED * 100}" step="5" value="${Math.round((raisedOf(p) || DOORSTEP) * 100)}"></label>
     <p class="muted small">Terraces on the ground floor stand as high, with boards down to the ground. Steps are on the <i>Stairs, columns & beams</i> shelf: <i>Terrace steps</i>.</p>`}
   </div>`;
@@ -1537,6 +1542,8 @@ function bindViewPanel(side: HTMLElement) {
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); if (atticOf(p, p.floors.length - 1)) for (const w of p.floors[p.floors.length - 1].walls) if (w.slope) w.slope.pitch = p.roofPitch; }));
+  side.querySelector<HTMLSelectElement>('.low-roof')?.addEventListener('change', (e) => store.mutate((p) => { const color = (e.target as HTMLSelectElement).value as SheetColor | ''; if (color) p.lowRoof = { pitch: p.lowRoof?.pitch ?? LOW_PITCH.usual, color }; else delete p.lowRoof; }));
+  side.querySelector<HTMLInputElement>('.low-pitch')?.addEventListener('change', (e) => store.mutate((p) => { if (p.lowRoof) p.lowRoof.pitch = Math.max(LOW_PITCH.min, Math.min(LOW_PITCH.max, +(e.target as HTMLInputElement).value || LOW_PITCH.usual)); }));
   side.querySelector<HTMLInputElement>('.raised')?.addEventListener('change', (e) => store.mutate((p) => { const v = Math.min(MAX_RAISED, +(e.target as HTMLInputElement).value / 100); if (v > DOORSTEP + 0.005) p.raised = +v.toFixed(3); else delete p.raised; }));
   side.querySelector<HTMLInputElement>('.roof-attic')?.addEventListener('change', (e) => {
     const on = (e.target as HTMLInputElement).checked, i = store.project.floors.length - 1;
