@@ -22,6 +22,7 @@ import { lineUp, linesUp } from './unitsnap';
 import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { withHook } from './hammock';
+import { machineUnder } from './laundry';
 import { isDressing } from './curtains';
 import { dressAt, DressMove } from './windowfit';
 import { backToWall, wallSnap } from './wallsnap';
@@ -402,9 +403,10 @@ export class PlanView {
         const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = chosen.has(fu.id);
         const low = headroom(f, fu, zones);
-        const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
+        const over = machineUnder(f, fu), lifted = !over && ((fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling');
         (isColumn(fu.kind) ? late : isBeam(fu.kind) ? beams : out).push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${hasDarkTop(fu) ? ' dark-top' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap, fu)}</g>`);
         if (isStairs(fu.kind)) late.push(`<g class="fu stair-over" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${fu.kind === 'stairs-spiral' ? `<circle r="${Math.min(fu.w, fu.d) / 2}" class="over-line"/>` : `<rect x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" class="over-line"/>`}${stairArrow(fu)}</g>`);
+        if (over) out.push(`<g class="stack-badge" transform="translate(${fu.x} ${fu.y})"><title>${esc(`${DEF[fu.kind]?.label ?? 'Dryer'} on top of the ${(DEF[over.kind]?.label ?? 'washer').toLowerCase()}`)}</title><rect x="-0.12" y="-0.075" width="0.24" height="0.15" rx="0.05"/><text y="0.04" font-size="0.11" text-anchor="middle">×2</text></g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.fixed && isSel && !isBike(fu.kind)) {
           // a small lock in the corner of the selected piece: part of the home, kept by the designer

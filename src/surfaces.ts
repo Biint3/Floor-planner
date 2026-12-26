@@ -10,6 +10,7 @@ import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
 import { foldSecretary, SECRETARY, topDepth } from './secretary';
 import { baseKind, shopItem } from './shops';
 import { grown, tvsOn } from './tvmount';
+import { besideMachine, isDryer, isMachine, machineFor, machineHeight, machineOver, machineUnder } from './laundry';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
 const SEAT: Record<string, number> = {
@@ -26,6 +27,8 @@ const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like 
 export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
 /** Small things that stand on something. */
 export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
+/** Goes on what is under it when it is put down: small things, and a washer or dryer on another one. */
+export const goesOn = (kind: string) => standsOn(kind) || isMachine(kind);
 
 /** Let into a worktop, not only standing on it. */
 export const isHob = (kind: string) => kind === 'unit-hob';
@@ -127,7 +130,7 @@ export const baseOf = (fu: Pick<Furniture, 'kind' | 'z'>) => fu.z ?? DEF[fu.kind
 export interface Place { z: number; on: Furniture; board: Board }
 /** Where a small piece can stand at the point it is at: every board under or over that point, from low to high. */
 export function placesFor(f: Floor, fu: Furniture): Place[] {
-  return f.furniture.filter((b) => b !== fu && b.id !== fu.id && !standsOn(b.kind) && under(b, fu)).flatMap((b) => {
+  return f.furniture.filter((b) => b !== fu && b.id !== fu.id && !standsOn(b.kind) && !machineOver(f, b) && under(b, fu)).flatMap((b) => {
     const q = local(b, fu);
     return surfacesOf(b).filter((s) => q.x >= s.x0 - 0.001 && q.x <= s.x1 + 0.001 && q.y >= s.y0 - 0.001 && q.y <= s.y1 + 0.001).map((board) => ({ z: board.z, on: b, board }));
   }).filter((p, i, all) => all.findIndex((q) => q.z === p.z && q.on === p.on) === i).sort((a, b) => a.z - b.z);
@@ -155,8 +158,43 @@ export function thingsOn(f: Floor, base: Furniture): Furniture[] {
   const zs = boardsOf(base);
   return zs.length ? f.furniture.filter((x) => x !== base && standsOn(x.kind) && under(base, x) && zs.some((z) => near(z, baseOf(x))) && (hostOf(f, x) ?? base) === base) : [];
 }
+/** Puts a washer or dryer somewhere, at another height too, with what stands on it. */
+function putMachine(f: Floor, fu: Furniture, to: Pt & { rot: number }, z: number) {
+  const on = thingsOn(f, fu), up = z - baseOf(fu);
+  withRiders(f, fu, () => Object.assign(fu, { x: to.x, y: to.y, rot: to.rot }));
+  for (const o of on) o.z = +(baseOf(o) + up).toFixed(3);
+  if (z) fu.z = z; else delete fu.z;
+}
+/** A washer or dryer goes on the one it is held over, else on the floor. */
+function settleMachine(f: Floor, fu: Furniture): Furniture | null {
+  const low = machineFor(f, fu);
+  if (low) putMachine(f, fu, machineUnder(f, fu) === low ? { x: low.x, y: low.y, rot: fu.rot } : low, machineHeight(low));
+  else if (fu.z) putMachine(f, fu, fu, 0);
+  return low;
+}
+/** Makes a pair of what was put on each other: the dryer goes on top, and so does what stood on the lower one. */
+export function finishStack(f: Floor, fu: Furniture) {
+  const low = machineUnder(f, fu);
+  if (!low) return;
+  for (const o of thingsOn(f, low)) o.z = +(baseOf(o) + machineHeight(fu)).toFixed(3);
+  if (isDryer(low.kind) && !isDryer(fu.kind)) { delete fu.z; low.z = machineHeight(fu); }
+}
+/** Puts two machines on each other where `at` stands. */
+export function stackMachines(f: Floor, at: Furniture, other: Furniture) {
+  putMachine(f, other, at, 0);
+  settleMachine(f, other);
+  finishStack(f, other);
+}
+/** Takes the upper machine down, beside the lower one. */
+export function unstackMachines(f: Floor, fu: Furniture) {
+  const up = machineUnder(f, fu) ? fu : machineOver(f, fu), low = up && machineUnder(f, up);
+  if (up && low) putMachine(f, up, { ...besideMachine(f, low, up), rot: low.rot }, 0);
+}
+/** The washer or dryer on another one, and what stands on that. */
+const stackOn = (f: Floor, base: Furniture): Furniture[] => { const up = machineOver(f, base); return up ? [up, ...thingsOn(f, up)] : []; };
 /** Puts a small piece on what is under it, or on the floor. Returns what it stands on. */
 export function settle(f: Floor, fu: Furniture): Furniture | null {
+  if (isMachine(fu.kind)) return settleMachine(f, fu);
   if (!standsOn(fu.kind)) return null;
   const p = placeFor(f, fu);
   if (p) fu.z = p.z; else delete fu.z;
@@ -201,8 +239,10 @@ export function freeSpot(f: Floor, base: Furniture, thing: { w: number; d: numbe
   return crowded && { x: +crowded.x.toFixed(4), y: +crowded.y.toFixed(4), z: crowded.z };
 }
 
+/** Everything that stands on a piece. */
+export const allOn = (f: Floor, base: Furniture): Furniture[] => [...thingsOn(f, base), ...stackOn(f, base)];
 /** What goes along with a piece: what stands on it, and the TVs that hang on a post. */
-export const carried = (f: Floor, base: Furniture): Furniture[] => [...thingsOn(f, base), ...tvsOn(f, base)];
+export const carried = (f: Floor, base: Furniture): Furniture[] => [...allOn(f, base), ...tvsOn(f, base)];
 
 /** The small pieces that stand on another one, or hang on it: they keep their place on it while that moves and turns. */
 export class Riders {
@@ -220,7 +260,7 @@ export class Riders {
     return this.list.map((r) => {
       let q = { x: r.at.x * kx, y: r.at.y * ky };
       // what hangs on the side of a post stays against it
-      if (!standsOn(r.fu.kind)) { const by = grown({ ...this.base, w: b.w ?? this.size.w, d: b.d ?? this.size.d }, this.size, r.turn); q = { x: r.at.x + by.x, y: r.at.y + by.y }; }
+      if (!goesOn(r.fu.kind)) { const by = grown({ ...this.base, w: b.w ?? this.size.w, d: b.d ?? this.size.d }, this.size, r.turn); q = { x: r.at.x + by.x, y: r.at.y + by.y }; }
       return { id: r.fu.id, x: +(b.x + q.x * c - q.y * s).toFixed(4), y: +(b.y + q.x * s + q.y * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 };
     });
   }

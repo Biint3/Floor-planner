@@ -7,6 +7,7 @@ import { WallStop, wallsStop } from './collide';
 import { isDressing } from './curtains';
 import { DEF } from './furniture';
 import { putNew } from './hob';
+import { isMachine, machineFor, machineHeight } from './laundry';
 import { pointInPoly, polyMiddle, uid, type Floor, type Furniture, type Pt } from './model';
 import { noteUsed } from './shelves';
 import { tall } from './unpack';
@@ -53,6 +54,11 @@ export function pieceAt(f: Floor, kind: string, bikeId: string | undefined, sigh
     // not through a wall
     if (!s || (wall && !s.on && (s.z - sight.up) / sight.du > wall.t)) return null;
     return Object.assign(item, { x: s.x, y: s.y, z: s.z });
+  }
+  // a washer or dryer goes on another one whose top is aimed at
+  if (isMachine(kind) && sight.du < 0) {
+    const t = (machineHeight({ kind }) - sight.up) / sight.du, item = newPiece(f, kind, bikeId, at(t))!, low = t > 0 && (!wall || t < wall.t) ? machineFor(f, item, at(t)) : null;
+    if (low) return Object.assign(item, { x: low.x, y: low.y, rot: low.rot, z: machineHeight(low) });
   }
   // lamps are aimed at the ceiling, everything else at the floor
   const level = def.ceiling && sight.du > 0 ? f.height : 0, reach = (level - sight.up) / sight.du, onFloor = Number.isFinite(reach) && reach > 0;

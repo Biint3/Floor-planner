@@ -64,3 +64,12 @@ test('a lamp is aimed at the ceiling; nothing goes outside the rooms, unless tha
   assert.ok(pieceAt(floor(), 'coffee-table', undefined, to(3, -3, 0), null, true));
   assert.equal(pieceAt(floor(), 'coffee-table', undefined, to(3, 0, 2.5), null), null);
 });
+
+test('a dryer goes on the washer whose top is aimed at', () => {
+  const f = floor(), washer = newPiece(f, 'washer', undefined, { x: 3, y: 1.5 });
+  addPiece(f, washer);
+  const h = DEF.washer.h, a = pieceAt(f, 'dryer', undefined, to(washer.x, washer.y, h), null);
+  near(a.z, h); near(a.x, washer.x); near(a.y, washer.y);
+  addPiece(f, a);
+  near(f.furniture.at(-1).z, h);
+});
