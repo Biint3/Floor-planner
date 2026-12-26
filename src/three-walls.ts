@@ -14,6 +14,8 @@ export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; 
 
 const white = () => paint('#f3f1ec', 0.42);
 const finish = (o: Opening, exterior: boolean) => { const l = finishOf(o, exterior); return surface(l.mat, l.color); };
+/** What the opening around a stained window is lined with; other windows and doors have white linings. */
+const lining = (o: Opening): Mat | null => (o.mat === 'stained' && o.color && (o.kind === 'window' || o.kind === 'slider') ? surface(o.mat, o.color) : null);
 const handleMetal = (o: Opening) => surface(handleOf(o).mat, handleOf(o).color);
 
 /** Flat rectangles gathered into one mesh, with texture coordinates in metres. */
@@ -142,11 +144,12 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
   }
   quads(mats.cap).add([x0, H, z], [x1, H, z], [x1, H, -z], [x0, H, -z], x1 - x0, t);
   for (const { o, s: a, e: b } of holes) {
-    const [y0, y1] = heights(o), rev = quads(mats.inner);
-    // an open passage is painted like the walls around it; doors and windows have white linings
-    const gap = o.kind === 'gap' && !outer, m = (s: number, side: Side) => (gap ? lookAt(side, s) : mats.inner);
+    const [y0, y1] = heights(o), lined = lining(o), rev = quads(lined ?? mats.inner);
+    // an open passage is painted like the walls around it; doors and windows have linings
+    const gap = o.kind === 'gap' && !outer, m = (s: number, side: Side) => (gap ? lookAt(side, s) : lined ?? mats.inner);
     across(a, 1, y0, y1, m(a, 1), m(a, -1)); across(b, -1, y0, y1, m(b, 1), m(b, -1));
-    rev.add([a, y1, -z], [b, y1, -z], [b, y1, z], [a, y1, z], b - a, t); if (y0 > 0) rev.add([a, y0, z], [b, y0, z], [b, y0, -z], [a, y0, -z], b - a, t);
+    // (the grain of a lining runs along V)
+    rev.add([a, y1, z], [a, y1, -z], [b, y1, -z], [b, y1, z], t, b - a); if (y0 > 0) rev.add([a, y0, -z], [a, y0, z], [b, y0, z], [b, y0, -z], t, b - a);
   }
   for (const [m, q] of by) out.add(q.mesh(m));
 
@@ -203,7 +206,7 @@ function windowUnit(g: THREE.Group, o: Opening, a: number, b: number, y0: number
     board(g, 0.024, 0.06, 0.008, hm, hx, hy, hz + inS * 0.004, 'y', 0.003); rod(g, [hx, hy + 0.03, hz], [hx, hy + 0.03, hz + inS * 0.03], 0.006, hm); rod(g, [hx, hy + 0.034, hz + inS * 0.03], [hx, hy - 0.07, hz + inS * 0.03], 0.0065, hm);
   }
   // inner sill board, and a metal one outside
-  const wm = white(), din = z + (outer ? outer * zf : 0) - fd / 2, zi = inS * (z + 0.03) - inS * (din + 0.03) / 2;
+  const wm = lining(o) ?? white(), din = z + (outer ? outer * zf : 0) - fd / 2, zi = inS * (z + 0.03) - inS * (din + 0.03) / 2;
   board(g, W + 0.06, 0.022, 0.035, wm, (a + b) / 2, y0 - 0.02, inS * (z + 0.0175), 'x', 0.006);
   board(g, W - 0.002, 0.008, Math.max(0.01, din), wm, (a + b) / 2, y0, zi - inS * 0.015, 'x', 0.002);
   if (outer) { const o = board(g, W + 0.05, 0.006, 0.1, metal('#9aa0a5', 0.45), (a + b) / 2, y0 - 0.004, outer * (z + 0.012), 'x', 0.002); o.rotation.x = outer * 0.1; }
