@@ -14,8 +14,8 @@ export interface WallMaterials { facade: THREE.Material; inner: THREE.Material; 
 
 const white = () => paint('#f3f1ec', 0.42);
 const finish = (o: Opening, exterior: boolean) => { const l = finishOf(o, exterior); return surface(l.mat, l.color); };
-/** What the opening around a stained window is lined with; other windows and doors have white linings. */
-const lining = (o: Opening): Mat | null => (o.mat === 'stained' && o.color && (o.kind === 'window' || o.kind === 'slider') ? surface(o.mat, o.color) : null);
+/** What the opening around a stained window or door is lined with, and a door's frame and trim; the others have white ones. */
+const lining = (o: Opening): Mat | null => (o.mat === 'stained' && o.color && o.kind !== 'gap' ? surface(o.mat, o.color) : null);
 const handleMetal = (o: Opening) => surface(handleOf(o).mat, handleOf(o).color);
 
 /** Flat rectangles gathered into one mesh, with texture coordinates in metres. */
@@ -169,15 +169,15 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
     if (h.o.kind === 'window') windowUnit(g, h.o, h.s, h.e, y0, y1, z, outer, mats.glass);
     else if (h.o.kind === 'slider') slider(g, h.o, h.s, h.e, y1, mats.glass);
     else if (h.o.kind !== 'gap') door(g, h.o, h.s, h.e, y1, z, openAngle, !!w.exterior, mats.glass);
-    if (h.o.kind !== 'gap' && h.o.kind !== 'window') for (const side of [1, -1]) if (side !== outer) casing(g, h.s, h.e, y1, side, z);
+    if (h.o.kind !== 'gap' && h.o.kind !== 'window') for (const side of [1, -1]) if (side !== outer) casing(g, lining(h.o) ?? white(), h.s, h.e, y1, side, z);
   }
   out.add(bake(g));
   return out;
 }
 
 /** Trim around a door opening. */
-function casing(g: THREE.Group, a: number, b: number, h: number, side: number, z: number) {
-  const m = white(), k = 0.07, zz = side * (z + 0.009);
+function casing(g: THREE.Group, m: Mat, a: number, b: number, h: number, side: number, z: number) {
+  const k = 0.07, zz = side * (z + 0.009);
   for (const [x, s] of [[a, -1], [b, 1]]) board(g, k, h + 0.012, 0.018, m, x + s * (k / 2 - 0.012), 0, zz, 'y', 0.004);
   board(g, b - a + 2 * k - 0.024, k, 0.02, m, (a + b) / 2, h - 0.012, zz, 'x', 0.004);
 }
@@ -243,7 +243,7 @@ function levers(l: THREE.Object3D, x: number, m: Mat) {
 }
 
 function door(g: THREE.Group, o: Opening, a: number, b: number, h: number, z: number, angle: number, front: boolean, glass: THREE.Material) {
-  const m = white(), lm = finish(o, front), hm = handleMetal(o), design = designOf(o), fw = FRAME;
+  const m = lining(o) ?? white(), lm = finish(o, front), hm = handleMetal(o), design = designOf(o), fw = FRAME;
   for (const x of [a + fw / 2, b - fw / 2]) board(g, fw, h, z * 2 + 0.004, m, x, 0, 0, 'y', 0.003);
   board(g, b - a - 2 * fw, fw, z * 2 + 0.004, m, (a + b) / 2, h - fw, 0, 'x', 0.003);
   if (front) board(g, b - a - 2 * fw, 0.016, z * 2 - 0.02, paint('#a98d68', 0.6), (a + b) / 2, 0, 0, 'x', 0.004);

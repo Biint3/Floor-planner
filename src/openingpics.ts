@@ -95,7 +95,7 @@ export function frontPic(o: Opening, exterior: boolean, H: number, room = false)
   const at = (x: number, y: number, w: number, ph: number) => [x, h - y - ph, w, ph] as const;
   if (familyOf(o.kind) === 'leaf') {
     const barn = o.kind === 'barn', pairs = o.kind === 'folding' ? foldRuns(FRAME, W - FRAME, o) : null;
-    s += flat(-0.06, -0.06, W + 0.12, h + 0.06, '#fbfaf7') + flat(0, 0, W, h, '#efece5');
+    s += flat(-0.06, -0.06, W + 0.12, h + 0.06, look.mat === 'stained' ? c : '#fbfaf7') + flat(0, 0, W, h, look.mat === 'stained' ? c : '#efece5');
     const x0 = barn ? -0.04 : FRAME, cw = barn ? W + 0.08 : W - 2 * FRAME, lh = barn ? h + 0.03 : h - FRAME, right = o.hinge === 'b';
     const runs: { x: number; w: number; handle: -1 | 0 | 1 }[] = o.kind === 'double' ? [{ x: x0, w: cw / 2, handle: 1 }, { x: x0 + cw / 2, w: cw / 2, handle: -1 }]
       : pairs ? pairs.flatMap((p) => [0, 1].map((i) => ({ x: p.dir > 0 ? p.x + (i * p.width) / 2 : p.x - ((i + 1) * p.width) / 2, w: p.width / 2, handle: i ? (p.dir > 0 ? -1 : 1) : 0 }) as const))
