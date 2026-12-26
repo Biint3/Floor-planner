@@ -226,7 +226,7 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
     if (prev && (prev.w !== it.w || prev.d !== it.d)) store.mutate(() => { for (const fl of allFloors(store.whole)) for (const fu of fl.furniture) if (fu.kind === it.kind) { fu.w = it.w; fu.d = it.d; } });
     store.setUI({ tool: 'furniture', furnitureKind: it.kind, furnitureBikeId: null }, 'furniture-kind');
     store.setUI({}, 'models');
-    toast(`“${it.label}” is under My items. Click in the plan to place it.`);
+    toast(`“${it.label}” is under My items. Click where it goes to place it.`);
     close();
   };
 

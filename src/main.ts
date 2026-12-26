@@ -219,10 +219,10 @@ if (!EMBED) initSheet(() => {
 /** What the phone layout says: what is in the closed sheet, and where a picked piece goes. */
 function renderPhone() {
   const ui = store.ui, sel = selectionLabel();
-  $('.sheet-grab span').textContent = ui.view === 'plan' ? '' : sel ? `Edit ${sel}` : 'Light, place and options';
+  $('.sheet-grab span').textContent = ui.view === 'plan' ? '' : sel ? `Edit ${sel}` : inRooms() ? 'Furnish, paint and light' : 'Light, place and options';
   const hint = $('.place-hint');
-  hint.hidden = !(PHONE.matches && ui.view === 'plan' && ui.tool === 'furniture' && toPlace && !sheetSize());
-  if (!hint.hidden) hint.querySelector('span')!.textContent = `Tap where it goes: ${myBike(ui.furnitureBikeId ?? undefined)?.name ?? DEF[ui.furnitureKind]?.label ?? 'item'}`;
+  hint.hidden = !(ui.tool === 'furniture' && (inRooms() ? !(PHONE.matches && sheetSize()) : PHONE.matches && ui.view === 'plan' && toPlace && !sheetSize()));
+  if (!hint.hidden) hint.querySelector('span')!.textContent = `${COARSE ? 'Tap' : 'Click'} where it goes: ${myBike(ui.furnitureBikeId ?? undefined)?.name ?? DEF[ui.furnitureKind]?.label ?? 'item'}`;
 }
 $('.place-hint button').onclick = () => store.setUI({ tool: 'select' }, 'tool');
 $('.furnish-top').onclick = () => {
@@ -431,12 +431,11 @@ function renderSide() {
   const ui = store.ui;
   const f = store.floor;
   const sel = ui.selection;
+  if (inRooms()) { renderSide3d(side); return; }
   if (ui.view !== 'plan') {
-    // in 3D, an item clicked in the scene shows its properties above the view settings
-    const item = ui.view !== 'walk' && (sel?.type === 'furniture' ? f.furniture : sel?.type === 'opening' && ui.view !== 'exterior' ? f.openings : []).some((x) => x.id === sel!.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? `Drag to look around · ${COARSE ? 'double-tap' : 'double-click'} the floor to move there` : COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
-    if (item) bindProps(side);
+    side.innerHTML = (ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}.</p>`) + renderViewPanel();
     bindViewPanel(side);
+    lastTab = '';
     return;
   }
   const tab: SideTab = ui.tool === 'furniture' ? 'furniture' : sel ? 'item' : 'rooms';
@@ -459,6 +458,66 @@ function renderSide() {
   else if (tab === 'item') bindProps(side);
   else bindDefaultPanel(side);
   side.scrollTop = scroll;
+}
+
+/** The views in which rooms are furnished and painted in 3D. */
+const inRooms = () => store.ui.view === '3d' || store.ui.view === 'interior';
+
+type Tab3d = 'room' | 'furniture' | 'view' | 'item';
+/** The open tab in 3D and Interior, the one before the selected thing's own tab came up, and what that was. */
+let tab3d: Tab3d = 'room', backTo: Tab3d = 'room', tabFor = '';
+
+/** In 3D and Interior: the room one is in, the furniture list, the light and place, and what is selected. */
+function renderSide3d(side: HTMLElement) {
+  const ui = store.ui, sel = ui.selection, f = store.floor;
+  const item = (sel?.type === 'furniture' ? f.furniture : sel?.type === 'opening' ? f.openings : []).some((x) => x.id === sel!.id);
+  // what is newly selected shows its properties; once it is let go, the tab that was open comes back
+  if (item && tabFor !== sel!.id) { if (tab3d !== 'item') backTo = tab3d; tab3d = 'item'; }
+  else if (!item && tab3d === 'item') tab3d = backTo;
+  tabFor = item ? sel!.id : '';
+  if (lastTab === 'furniture') catScroll = side.scrollTop;
+  const scroll = tab3d === 'furniture' ? catScroll : `3d-${tab3d}` === lastTab ? side.scrollTop : 0, name = tab3d === 'furniture' ? tab3d : `3d-${tab3d}`;
+  const tabs: [Tab3d, string, string][] = [['room', 'Room', 'room'], ['furniture', 'Furniture', 'furniture'], ['view', 'View', 'sun']];
+  if (item) tabs.push(['item', selectionLabel(), 'select']);
+  side.innerHTML = `<div class="side-tabs in-3d">${tabs.map(([t, label, ic]) => `<button data-tab="${t}" class="${t === tab3d ? 'on' : ''}">${icon(ic)}<span>${esc(label)}</span></button>`).join('')}</div>
+    <div class="side-body${name !== lastTab ? ' enter' : ''}">${tab3d === 'furniture' ? renderCatalog() : tab3d === 'item' ? renderProps() : tab3d === 'view' ? renderViewPanel() : renderRoom3d()}</div>`;
+  lastTab = name;
+  side.querySelectorAll<HTMLButtonElement>('.side-tabs button').forEach((b) => { b.onclick = () => openTab3d(b.dataset.tab as Tab3d); });
+  if (tab3d === 'furniture') bindCatalog(side);
+  else if (tab3d === 'item') bindProps(side);
+  else if (tab3d === 'view') bindViewPanel(side);
+  else bindRoom3d(side);
+  side.scrollTop = scroll;
+}
+function openTab3d(t: Tab3d) {
+  tab3d = t;
+  if (PHONE.matches && !sheetSize()) setSheet(1);
+  // another tab: what was picked to paint or to put down is put away
+  if (store.ui.tool !== 'select') store.setUI({ tool: 'select' }, 'tool'); else renderSide();
+}
+
+/** The room the Room tab is about: the one one stands in. */
+const roomNow = () => { const rooms = store.floor.rooms.filter((r) => r.poly.length > 2); return rooms.find((r) => r.id === store.ui.interiorRoomId) ?? [...rooms].sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0]; };
+function renderRoom3d(): string {
+  const f = store.floor, r = roomNow(), look = `<p class="muted small hint-3d">${store.ui.view === 'interior' ? `Drag to look around · ${COARSE ? 'double-tap' : 'double-click'} the floor to move there` : COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it.</p>`;
+  if (!r) return `${look}<div class="panel"><h4>${icon('paint')} Wall paint</h4>${f.walls.length ? '<div class="btn-row"><button class="btn small paint-walls">Paint walls…</button></div>' : '<p class="muted small">There are no walls yet. Draw them in the plan first.</p>'}</div>`;
+  const fk = floorOf(r);
+  return `${look}<div class="panel room-3d">
+    ${store.ui.view === '3d' && f.rooms.length > 1 ? `<label class="field"><span>Room</span><select class="r3-room">${f.rooms.filter((x) => x.poly.length > 2).map((x) => `<option value="${x.id}" ${x === r ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<h4>${esc(r.name)}</h4>`}
+    <div class="btn-row"><button class="btn small primary r3-furnish">${icon('furniture')} Add furniture</button></div>
+    ${roomPaintBox(r)}
+    <div class="field"><span>Floor · <b>${FLOOR[fk].label}</b></span>${floorPicker(fk, true)}</div>
+    <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div></div>`;
+}
+function bindRoom3d(side: HTMLElement) {
+  const f = store.floor, r = roomNow();
+  side.querySelector('.paint-walls')?.addEventListener('click', () => startPainting(false));
+  if (!r) return;
+  side.querySelector<HTMLSelectElement>('.r3-room')?.addEventListener('change', (e) => store.setUI({ interiorRoomId: (e.target as HTMLSelectElement).value }, 'select'));
+  side.querySelector<HTMLButtonElement>('.r3-furnish')!.onclick = () => openTab3d('furniture');
+  bindRoomPaint(side, r);
+  side.querySelectorAll<HTMLButtonElement>('.fl').forEach((b) => { b.onclick = () => store.mutate(() => { r.floor = b.dataset.floor as FloorKind; }); });
+  side.querySelector<HTMLButtonElement>('.p-floor-all')!.onclick = () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; });
 }
 
 type SideTab = 'rooms' | 'furniture' | 'item';
@@ -543,7 +602,7 @@ function renderCatalog(): string {
   const item = (c: Tile, place: string, o: { bikeId?: string; name?: string; sub?: string; color?: string } = {}) => {
     const s = shopItem(c.kind), sub = o.sub ?? (s ? s.finish : c.da);
     return `
-    <button class="fu-item ${ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
+    <button class="fu-item ${(ui.tool === 'furniture' || !inRooms()) && ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
       data-search="${esc(searchText(c, `${o.name ?? ''} ${sub} ${s?.shop ?? ''}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(o.name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
       <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}${s ? `<i class="shop-tag">${esc(s.shop)}</i>` : ''}</div>
       <span class="nm">${esc(o.name ?? c.label)}</span><span class="da">${esc(sub)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
@@ -568,7 +627,7 @@ function renderCatalog(): string {
     <div class="cat-body">
       <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
       <div class="cat-list">
-        <p class="drag-hint">${PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item onto the plan, or pick it and click where it should go.'} Wall items snap to the nearest wall, kitchen units line up along it.</p>
+        <p class="drag-hint">${inRooms() ? (PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item into the room, or pick it and click where it should go.') : PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item onto the plan, or pick it and click where it should go.'} Wall items snap to the nearest wall, kitchen units line up along it.</p>
         ${recent.length ? `<section class="cat-recent"><div class="cat"><span>🕘 Recently used</span></div><div class="fu-grid">${recent.join('')}</div></section>` : ''}
         ${sections}
         <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
@@ -628,16 +687,17 @@ function bindCatalog(side: HTMLElement) {
     };
   });
   side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
-    b.onclick = () => { toPlace = true; store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null, ...(PHONE.matches ? { selection: null } : {}) }, 'furniture-kind'); };
+    b.onclick = () => { toPlace = true; store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null, ...(PHONE.matches || inRooms() ? { selection: null } : {}), ...(inRooms() ? { tool: 'furniture' as const } : {}) }, 'furniture-kind'); };
     b.ondragstart = (e) => {
       e.dataTransfer!.setData('application/x-fp-kind', b.dataset.kind!);
       if (b.dataset.bike) e.dataTransfer!.setData('application/x-fp-bike', b.dataset.bike);
+      if (inRooms()) getThree().carry = { kind: b.dataset.kind!, bikeId: b.dataset.bike };
       e.dataTransfer!.effectAllowed = 'copy';
       const t = b.querySelector('.thumb-wrap') as HTMLElement | null;
       if (t) e.dataTransfer!.setDragImage(t, t.offsetWidth / 2, t.offsetHeight / 2);
       document.body.classList.add('dragging-fu');
     };
-    b.ondragend = () => document.body.classList.remove('dragging-fu');
+    b.ondragend = () => { document.body.classList.remove('dragging-fu'); if (three) three.carry = null; };
   });
   side.querySelector('.my-bikes')?.addEventListener('click', openMyBikes);
   side.querySelector('.add-my-item')?.addEventListener('click', () => openMyItemDialog());
@@ -1466,8 +1526,8 @@ function openMyBikes() {
     root.querySelector<HTMLButtonElement>('.save')!.onclick = () => {
       saveMyBikes(list);
       syncMyBikes(list);
-      if (list.length) store.setUI({ tool: 'furniture' }, 'tool');
-      toast(list.length ? 'Saved. Pick a bike under “My bikes” and click in the plan to place it.' : 'Saved.');
+      if (inRooms()) renderSide(); else if (list.length) store.setUI({ tool: 'furniture' }, 'tool');
+      toast(list.length ? 'Saved. Pick a bike under “My bikes” and click where it goes.' : 'Saved.');
       close();
     };
   };
@@ -1518,14 +1578,9 @@ function renderViewPanel(): string {
     <h4>${icon('camera')} Camera</h4>
     <div class="btn-row">${view === '3d' || view === 'exterior' ? '<button class="btn small cam" data-cam="angle">Angle</button><button class="btn small cam" data-cam="top">Top down</button>' : ''}<button class="btn small snap">Save image (PNG)</button></div>
   </div>`;
-  const painting = store.ui.tool === 'paint';
-  const paint = view === 'walk' || !store.floor.walls.length || store.readOnly ? '' : `<div class="panel">
-    <h4>${icon('paint')} Wall paint</h4>
-    <div class="btn-row"><button class="btn small paint-walls${painting ? ' on' : ''}" aria-pressed="${painting}">${painting ? 'Stop painting' : 'Paint walls…'}</button></div>
-  </div>`;
   if (view === 'exterior') return buildingsPanel() + locationPanel() + exterior + light + camera;
-  if (view === '3d') return house + paint + light + camera;
-  return paint + light + locationPanel() + camera;
+  if (view === '3d') return house + light + camera;
+  return light + locationPanel() + camera;
 }
 
 function bindViewPanel(side: HTMLElement) {
@@ -1549,7 +1604,6 @@ function bindViewPanel(side: HTMLElement) {
   });
   side.querySelector<HTMLInputElement>('.roof-knee')?.addEventListener('change', (e) => store.mutate((p) => { const f = p.floors[p.floors.length - 1], v = +(e.target as HTMLInputElement).value; for (const w of f.walls) if (w.slope) w.slope.knee = Math.max(0, Math.min(f.height - 0.1, v)); }));
   side.querySelector<HTMLSelectElement>('.roof-inside')?.addEventListener('change', (e) => store.mutate((p) => { if ((e.target as HTMLSelectElement).value) p.roofInside = 'wood'; else delete p.roofInside; }));
-  side.querySelector<HTMLButtonElement>('.paint-walls')?.addEventListener('click', () => { if (store.ui.tool === 'paint') store.setUI({ tool: 'select' }, 'tool'); else startPainting(false); });
   const hour = side.querySelector<HTMLInputElement>('.hour')!;
   const setHour = (h: number) => {
     store.ui.hour = h;
@@ -1904,6 +1958,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (store.ui.view !== 'plan') {
     if (e.key.toLowerCase() === 'p' && store.ui.view !== 'exterior') { startPainting(false); return; }
+    if (e.key.toLowerCase() === 'u' && inRooms()) { openTab3d('furniture'); return; }
     const v = { '1': 'plan', '2': '3d', '3': 'interior', '4': 'exterior', '5': 'walk' }[e.key];
     if (v) store.setUI({ view: v as ViewMode }, 'view');
     return;
@@ -1919,6 +1974,8 @@ window.addEventListener('keydown', (e) => {
 let threeTimer = 0;
 function syncAll(reason: string) {
   const ui = store.ui;
+  // from the plan with the furniture list open: the list stays open, and nothing is about to be put down
+  if (reason === 'view' && ui.view !== 'plan' && ui.tool === 'furniture') { ui.tool = 'select'; tab3d = 'furniture'; plan.setTool('select'); }
   const p = store.project;
   if (reason === 'open') lookNow();
   if (/^(init|open|meta|projects|sync|undo|redo|import|building)$/.test(reason)) { renderVariants(); renderFlatLink(); refreshCases(); }
@@ -1948,9 +2005,9 @@ function syncAll(reason: string) {
     if (ui.tool !== 'furniture') toPlace = false;
     if (reason === 'view' || (reason === 'tool' && ui.tool !== 'furniture' && ui.tool !== 'select') || reason === 'furniture-kind') { if (sheetSize()) setSheet(0); }
     else if (reason === 'tool' && ui.tool === 'furniture' && !toPlace && !sheetSize()) setSheet(1);
-    renderPhone();
   }
-  if (reason === 'tool' || reason === 'building') plan.setTool(ui.tool);
+  renderPhone();
+  if (reason === 'tool' || reason === 'building' || reason === 'place' || (reason === 'furniture-kind' && !isPlan)) plan.setTool(ui.tool);
   renderToolBar();
   renderClipBar();
   if (isPlan) {
@@ -1964,7 +2021,7 @@ function syncAll(reason: string) {
     const rebuild = () => store.asShown(() => t.rebuild());
     if (reason === 'drag') threeTimer = window.setTimeout(rebuild, 150);
     else if (reason === 'select' && built3d === ui.view) t.updateSelection();
-    else if (reason === 'tool' && built3d === ui.view) { t.aimPaint(null); t.updateSelection(); }
+    else if ((reason === 'tool' || reason === 'furniture-kind') && built3d === ui.view) { t.aimPaint(null); t.aimPiece(null); t.updateSelection(); }
     else { rebuild(); built3d = ui.view; }
   }
   // interior room chips / walk help
@@ -1979,7 +2036,7 @@ function syncAll(reason: string) {
     if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; // on a phone they are one row to swipe through
   }
   $('.walk-help').hidden = ui.view !== 'walk';
-  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint';
+  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint' || ui.tool === 'furniture';
   $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();
