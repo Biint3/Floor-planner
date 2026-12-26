@@ -34,9 +34,9 @@ export const goesOn = (kind: string) => standsOn(kind) || isMachine(kind);
 export const isHob = (kind: string) => kind === 'unit-hob';
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
-export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'>): number[] {
+export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'> & Partial<Pick<Furniture, 'w' | 'd'>>): number[] {
   const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, item = shopItem(f.kind);
-  const own = item?.boards ?? (item?.tops && [...new Set(item.tops(item.w, item.d).map((t) => t.z))]);
+  const own = item?.boards ?? (item?.tops && [...new Set(item.tops(f.w ?? item.w, f.d ?? item.d).map((t) => t.z))]);
   if (own) return own.map((v) => +(z + v).toFixed(3));
   const up = (list: number[]) => list.map((v) => +v.toFixed(3));
   switch (kind) {

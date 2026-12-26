@@ -70,3 +70,20 @@ test('bar stools: found as bar stools and high chairs, sat on at the height the 
     assert.deepEqual([...new Set(surfacesOf({ kind, w: s.w, d: s.d }).map((t) => t.z))], [z], kind);
   }
 });
+
+test('the Fero TV stand slides from 180 to 280 cm, with a lower top and an open middle once it is out', () => {
+  const kind = 's-homary-fero-tv-stand-walnut', tv = shopItem(kind);
+  assert.deepEqual(tv.positions.map((p) => [p.w, p.d]), [[1.8, 0.4], [2.3, 0.4], [2.8, 0.4]]);
+  assert.equal(soldSize(tv, 2.47, 0.4).url, tv.url);
+  for (const [w, d] of [[1.7, 0.4], [2.9, 0.4], [2.3, 0.5]]) assert.equal(soldSize(tv, w, d), undefined);
+  const at = (w) => surfacesOf({ kind, w, d: 0.4 });
+  assert.deepEqual(at(1.8).map((t) => t.z), [0.4]);
+  assert.deepEqual(at(2.8).map((t) => t.z), [0.03, 0.295, 0.4]);
+  for (const p of tv.positions) for (const t of at(p.w)) assert.ok(t.x0 >= -p.w / 2 - 1e-9 && t.x1 <= p.w / 2 + 1e-9 && t.x1 > t.x0);
+});
+
+test('the Fero coffee table is 120 x 60 cm, 35 high', () => {
+  const kind = 's-homary-fero-coffee-table-120-walnut', t = shopItem(kind);
+  assert.deepEqual([t.w, t.d, t.h, t.like], [1.2, 0.6, 0.35, 'coffee-table']);
+  assert.deepEqual(surfacesOf({ kind, w: t.w, d: t.d }).map((b) => b.z), [0.35]);
+});
