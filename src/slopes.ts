@@ -5,6 +5,7 @@
 
 import { DEF } from './furniture';
 import { isBike } from './bikes';
+import { isMachine } from './laundry';
 import { isStructure } from './structure';
 import { pointInPoly, wallLen, wallNormal, type Floor, type Furniture, type Pt, type Wall } from './model';
 
@@ -111,7 +112,7 @@ function samples(fu: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>): Pt[] {
 export function itemTop(fu: Furniture): number | null {
   const def = DEF[fu.kind];
   if (!def || def.ceiling || fu.kind.startsWith('rug') || isBike(fu.kind) || isStructure(fu.kind)) return null;
-  const z = def.wall ? fu.z ?? def.z ?? 0 : 0;
+  const z = def.wall || isMachine(fu.kind) ? fu.z ?? def.z ?? 0 : 0;
   return z + def.h;
 }
 

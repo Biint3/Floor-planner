@@ -5,6 +5,7 @@ import { footprint } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { baseKind } from './shops';
+import { machineOver } from './laundry';
 import { baseOf, hostOf, local, near, standsOn, surfacesOf, toRoom, type Board } from './surfaces';
 
 /** The pointer's line of sight: from a point, in a direction (x and y as in the plan, `up` from the floor). */
@@ -46,7 +47,7 @@ export function aimAt(f: Floor, fu: Furniture, sight: Sight, grab: { x: number; 
   };
   let best: (Spot & { score: number; t: number }) | null = null;
   for (const host of f.furniture) {
-    if (host === fu || host.id === fu.id || standsOn(host.kind)) continue;
+    if (host === fu || host.id === fu.id || standsOn(host.kind) || machineOver(f, host)) continue;
     const boards = surfacesOf(host);
     if (!boards.length) continue;
     // the way it faces goes with the piece it stands on

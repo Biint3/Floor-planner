@@ -6,6 +6,7 @@ import { bake, boxGeo, startGrain, turnedGeo } from './furn/kit';
 import { buildPiece, elevation } from './furn';
 import { asThings, type Thing } from './furn/objects';
 import { PLAN } from './furn/piece';
+import { isMachine } from './laundry';
 import { STYLING, type Noted } from './furn/styling';
 import { DEF, defaultColor } from './furniture';
 import { buildMyItem, myItem } from './myitems';
@@ -105,6 +106,7 @@ export function thingsIn(f: Furniture, floorHeight: number): Thing[] {
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */
 export function buildModel(f: Furniture, floorHeight: number, plan = false): THREE.Group {
   const g = asMade(f, floorHeight, plan);
+  if (f.z && !plan && isMachine(f.kind)) { g.position.y += f.z; if (!f.mirrored) return new THREE.Group().add(g); }
   if (!f.mirrored) return g;
   // in a group of its own: the 3D view stretches the outer one while a piece is resized
   g.scale.x *= -1;

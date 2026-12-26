@@ -6,7 +6,7 @@ import { goesInCorner } from './corners';
 import type { Floor, Furniture } from './model';
 import { boundsOf, type Ref } from './selection';
 import { railSide, isBeam, isColumn, isFloorArea, isStairs, isTerraceSteps, turns } from './structure';
-import { local, Riders, thingsOn, toRoom } from './surfaces';
+import { allOn, local, Riders, toRoom } from './surfaces';
 
 /** The same from both sides, so there is nothing to mirror; and a clock would run backwards. */
 const EVEN = new Set(['rug', 'rug-round', 'coffee-round', 'pouf', 'stool', 'ceiling-lamp', 'ceiling-spot', 'pendant-globe', 'led-strip', 'projector-screen', 'tv-mount', 'mirror-round', 'mirror-tall', 'wall-clock', 'table-clock']);
@@ -43,7 +43,7 @@ function reflect(fu: Furniture, at: { x: number; y: number; rot: number }) {
 export function mirror(f: Floor, fu: Furniture) {
   const lying = goesInCorner(fu.kind) && Math.abs(Math.sin((fu.rot * Math.PI) / 180)) > 0.7072;
   const at = { x: fu.x, y: fu.y, rot: fu.rot + (lying ? 90 : 0) };
-  for (const o of [...thingsOn(f, fu), fu]) reflect(o, at);
+  for (const o of [...allOn(f, fu), fu]) reflect(o, at);
 }
 
 /** Mirrors the furniture of a group as a whole, left to right in the plan, around its middle, with what stands on it. */

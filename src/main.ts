@@ -6,7 +6,8 @@ import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
 import { canMirror, mirror, mirrorGroup } from './mirror';
-import { carried, isHob, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
+import { carried, isHob, placesFor, Riders, setSecretary, settle, stackMachines, standsOn, toRoom, unstackMachines, withRiders } from './surfaces';
+import { isDryer, isMachine, machineOver, machineToPair, machineUnder } from './laundry';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { chairsAlong, gather, loosen, looseChairs } from './chairs';
@@ -942,6 +943,7 @@ function renderProps(): string {
       <p class="muted small">${post ? `Hangs on the ${esc((DEF[post.kind]?.label ?? 'post').toLowerCase())} and moves with it. Drag it around the post, or press Turn for the next side.` : 'Drag it near a post (a column) or a wall, and it hangs itself on it. Shift leaves it free.'}</p>`;
   }
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
+  if (isMachine(fu.kind)) extra += stackRow(f, fu);
   const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind)) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
@@ -1002,6 +1004,14 @@ function renderProps(): string {
     ${model ? '<button class="btn small p-yaw">Turn model 90°</button><button class="btn small ghost p-unglb">Use built-in</button>' : ''}</div>
     ${bike ? '<p class="muted small">Bike models should be modelled along their length with wheels on the ground; they are then hung or hoisted like the built-in bike.</p>' : ''}
   </details>`;
+}
+
+/** A washer and a dryer on top of each other: make the pair, or put them side by side. */
+function stackRow(f: Floor, fu: Furniture): string {
+  const under = machineUnder(f, fu), other = under ?? machineOver(f, fu), label = (o: Furniture) => (DEF[o.kind]?.label ?? 'machine').toLowerCase();
+  if (other) return `<div class="field"><span>Stacked</span><p class="muted small">${under ? 'Stands on' : 'Under'} the ${esc(label(other))}. They move and turn together when you move the lower one.</p><div class="btn-row"><button class="btn small p-stack-other">Select the ${esc(label(other))}</button><button class="btn small p-unstack">Put side by side</button></div></div>`;
+  const kind = isDryer(fu.kind) ? 'washer' : 'dryer', near = machineToPair(f, fu);
+  return `<div class="field"><span>Stack</span><div class="btn-row"><button class="btn small p-stack">${near ? `Stack with the ${esc(label(near))}` : kind === 'dryer' ? '＋ Dryer on top' : '＋ Washer under it'}</button></div><p class="muted small">Or drag one onto the other.</p></div>`;
 }
 
 /** What a small piece stands on: every top or shelf at its place, and the floor. */
@@ -1245,6 +1255,17 @@ function bindProps(side: HTMLElement) {
     side.querySelectorAll<HTMLButtonElement>('.p-stand').forEach((b) => b.addEventListener('click', () => store.mutate(() => {
       if (b.dataset.z) fu.z = +b.dataset.z; else fu.z = 0;
     })));
+    q('.p-stack')?.addEventListener('click', () => store.mutate(() => {
+      let other = machineToPair(f, fu);
+      if (!other) {
+        const d = DEF[isDryer(fu.kind) ? 'washer' : 'dryer'];
+        other = { id: uid('f'), kind: d.kind, x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot, ...(fu.color ? { color: fu.color, mat: fu.mat } : {}) };
+        f.furniture.push(other);
+      }
+      stackMachines(f, fu, other);
+    }));
+    q('.p-unstack')?.addEventListener('click', () => store.mutate(() => unstackMachines(f, fu)));
+    q('.p-stack-other')?.addEventListener('click', () => { const o = machineUnder(f, fu) ?? machineOver(f, fu); if (o) store.setUI({ selection: { type: 'furniture', id: o.id } }, 'select'); });
     bindThings(side, fu.id);
     q<HTMLSelectElement>('.p-motif')?.addEventListener('change', (e) => store.mutate(() => { fu.motif = +(e.target as HTMLSelectElement).value; }));
     q('.p-shop-size')?.addEventListener('click', () => sized(() => { const s = shopItem(fu.kind)!; if (cornered) resizeInCorner(fu, s.w, s.d); else { fu.w = s.w; fu.d = s.d; } }));
@@ -1614,6 +1635,7 @@ function duplicateSelection() {
     }
     const places = riders.places(c), on = carried(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
     f.furniture.push(c, ...on);
+    settle(f, c); // the copy of a machine that stood on another one is on the floor
     store.ui.selection = { type: 'furniture', id: c.id };
   });
 }

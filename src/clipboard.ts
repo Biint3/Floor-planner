@@ -9,7 +9,7 @@ import { DEF } from './furniture';
 import { dist, projectOnSegment, splitAtJunctions, uid, wallLen, type Floor, type Furniture, type Opening, type Pt, type Room, type Wall } from './model';
 import { freeSpot } from './openings';
 import { boundsOf, wallsAround, type Ref } from './selection';
-import { Riders, standsOn } from './surfaces';
+import { Riders, goesOn } from './surfaces';
 import { isTerraceSteps } from './structure';
 import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap } from './tvmount';
@@ -167,7 +167,7 @@ export function pasteClip(f: Floor, c: Clip, at: Pt | null, reach = 0.5): Pasted
     Object.assign(base, spot);
     riders.follow();
   }
-  for (const x of made) if (standsOn(x.kind)) putDown(f, x);
+  for (const x of made) if (goesOn(x.kind)) putDown(f, x);
   out.items.push(...made.map((x) => ({ type: 'furniture' as const, id: x.id })));
   return out;
 }

@@ -41,6 +41,7 @@ import { CHAIR_GAP_RANGE, chairGapOf, DEF } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { withHook } from './hammock';
+import { isMachine, machineFor, machineHeight, withMachine } from './laundry';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
@@ -675,7 +676,7 @@ export class ThreeView {
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
-      try { some.add(buildFurniture(withHook(f, withPost(f, fu)), isTerraceSteps(fu.kind) ? raisedOf(store.project) : isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+      try { some.add(buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), isTerraceSteps(fu.kind) ? raisedOf(store.project) : isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
     }
     for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
     await free();
@@ -769,7 +770,7 @@ export class ThreeView {
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(withHook(f, withPost(f, fu)), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
+      const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -1544,12 +1545,18 @@ export class ThreeView {
         const back = isTerraceSteps(fu.kind) && !e.shiftKey ? stepsSnap(store.floor, { x, y }, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
         if (back) { x = back.x; y = back.y; rot = back.rot; blocked = false; d.free = false; }
       }
+      // a washer or dryer goes on another one it is held over
+      const low = machineFor(store.floor, fu, { x, y });
+      if (low) { ({ x, y, rot } = low); blocked = false; }
       this.showStop(d, fu, blocked);
-      d.g.position.set(x, d.g.position.y, y);
+      d.lift ??= d.g.position.y;
+      const height = isMachine(fu.kind) ? d.lift + (low ? machineHeight(low) : 0) - baseOf(fu) : d.g.position.y;
+      d.g.position.set(x, height, y);
       d.g.rotation.y = (-rot * Math.PI) / 180;
       d.g.userData.to = { x, y, rot };
       // what stands on it comes along
       this.takeAlong(d, { x, y, rot });
+      if (isMachine(fu.kind)) for (const id of d.riders.ids) { const o = this.items.get(id); if (o) o.position.y = height; }
     });
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;

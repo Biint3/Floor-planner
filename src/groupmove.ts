@@ -4,7 +4,7 @@ import { WallStop, wallsStop } from './collide';
 import { dist, pointInPoly, uid, wallDir, wallLen, wallNormal, type Floor, type Furniture, type Opening, type Pt, type Wall } from './model';
 import { freeSpans } from './openings';
 import { boundsOf, wallsAround, type Ref } from './selection';
-import { Riders, standsOn } from './surfaces';
+import { Riders, goesOn } from './surfaces';
 import { putDown } from './unpack';
 import { WallMove } from './wallmove';
 
@@ -82,7 +82,7 @@ export class GroupMove {
   }
 
   /** Let go: small things stand on what is under them now. */
-  drop() { for (const k of this.furniture) if (!k.rides && standsOn(k.fu.kind)) putDown(this.f, k.fu); }
+  drop() { for (const k of this.furniture) if (!k.rides && goesOn(k.fu.kind)) putDown(this.f, k.fu); }
 
   /** As far as walls let all of the furniture go together: along a wall when it is in the way, and over it once
    *  everything fits on the other side. */
@@ -130,7 +130,7 @@ export function copyGroup(f: Floor, items: Ref[]): Ref[] {
   const made = from.map((fu) => ({ fu: { ...structuredClone(fu), id: uid('f'), x: +(fu.x + by.x).toFixed(4), y: +(fu.y + by.y).toFixed(4) }, rides: on.has(fu.id) }));
   f.furniture.push(...made.map((k) => k.fu));
   const own = made.filter((k) => !k.rides).map((k) => k.fu);
-  for (const x of own) if (standsOn(x.kind)) putDown(f, x);
+  for (const x of own) if (goesOn(x.kind)) putDown(f, x);
   return own.map((x) => ({ type: 'furniture', id: x.id }));
 }
 

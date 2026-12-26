@@ -123,6 +123,7 @@ export function frontLoader({ g, w, d, f }: Piece) {
   drum(g, R + 0.03, 0.014, plastic('#e6e7e8'), 0, y, zf + 0.002, 'z', 64);
   const b = add(g, new THREE.SphereGeometry(R * 1.02, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), glassDark(), 0, y, zf + 0.008, Math.PI / 2); b.scale.y = 0.24;
   board(g, 0.022, 0.07, 0.022, plastic('#c5c9cd'), R + 0.01, y - 0.035, zf + 0.024, 'y', 0.006);
+  if (f.bare || f.z) return; // one of two on each other
   if (dry) { basket(g, 0, H + 0.008, -0.03, w * 0.74, 0.16, d * 0.6); ['#e9e3d6', '#7f98a8', '#d9b48c', '#f4f1ea'].forEach((c, i) => folded(g, w * 0.3, d * 0.24, 0.1, fabric(c, 'cotton'), (i % 2 ? 1 : -1) * w * 0.16, H + 0.07 + (i > 1 ? 0.01 : 0), -0.03 + (i > 1 ? 1 : -1) * d * 0.13, 3)); }
   else {
     folded(g, w * 0.42, d * 0.42, 0.13, fabric('#efe9dc', 'boucle'), -w * 0.16, H + 0.008, -0.04, 4); folded(g, w * 0.38, d * 0.36, 0.06, fabric('#8ea3a0', 'boucle'), -w * 0.16, H + 0.138, -0.04, 2);
