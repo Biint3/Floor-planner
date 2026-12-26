@@ -2,7 +2,7 @@
 // both started from (`base`), every wall, opening, room and piece of furniture is merged on its own, value by value.
 // Where both changed the very same value, `mine` stays; what one of them deleted is gone.
 
-import { allFloors, type Project } from './model';
+import { allFloors, type Building, type Project } from './model';
 import { syncHash } from './sync-core';
 
 type Obj = Record<string, unknown>;
@@ -70,6 +70,13 @@ export function mergePlans(base: Project, mine: Project, theirs: Project): Proje
   for (const f of allFloors(p)) { const walls = new Set(f.walls.map((w) => w.id)); f.openings = f.openings.filter((o) => walls.has(o.wallId)); }
   p.updated = mine.updated;
   return p;
+}
+
+/** The same for only the buildings on the plot: what `mine` changed since `base`, put into `theirs`. */
+export function mergeBuildings(base: Building[], mine: Building[], theirs: Building[]): Building[] {
+  const out = mergeLists(base, mine, theirs) as Building[];
+  for (const b of out) for (const f of b.floors) { const walls = new Set(f.walls.map((w) => w.id)); f.openings = f.openings.filter((o) => walls.has(o.wallId)); }
+  return out;
 }
 
 // ------------------------------------------------------------------ without the pictures

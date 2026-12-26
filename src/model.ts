@@ -112,6 +112,8 @@ export interface Furniture {
   /** Columns: with a base and a top. */
   trim?: boolean;
   stairs?: StairOpts;
+  /** Curtains and blinds: how they are made and how far they are closed (see curtains.ts). */
+  drape?: DrapeOpts;
   /** Projector screen: pulled down (true, the default) or rolled up into its case. Curtains: drawn (true) or open (the default).
    *  Secretary desk: its writing surface folded down (true) or closed (the default). */
   down?: boolean;
@@ -136,6 +138,25 @@ export type HungOn = Pick<Furniture, 'kind' | 'w' | 'd' | 'x' | 'y' | 'rot'> & {
   /** Draw a piece of the post too (catalogue pictures). */
   shown?: boolean;
 };
+
+/** Options of curtains and blinds; what is unset is the usual for the type. */
+export interface DrapeOpts {
+  /** 0 open, 1 closed. */
+  closed?: number;
+  /** The top of a curtain. */
+  heading?: 'wave' | 'pleat' | 'eyelet' | 'tabs';
+  /** On a rod, or on a track under the ceiling. */
+  rail?: 'rod' | 'track';
+  metal?: 'black' | 'brass' | 'steel' | 'white';
+  /** The side it is drawn to when open, as you face the window. */
+  side?: 'both' | 'left' | 'right';
+  /** Held to the side with a band. */
+  tied?: boolean;
+  /** Heavy curtains: a sheer one behind them (the usual) or not. */
+  sheer?: boolean;
+  /** Angle of slats. */
+  tilt?: 'open' | 'half' | 'shut';
+}
 
 /** How stairs are made (see structure.ts); what is unset gets the usual for its kind. */
 export interface StairOpts {
@@ -227,6 +248,8 @@ export interface Project {
   shopping?: import('./shopping').ShoppingState;
   /** The case this design is a variant of: the id of the case's first design (see cases.ts). Unset for a first design. */
   caseId?: string;
+  /** Buildings on the plot that this variant leaves out, by id: they are the same in all variants (case-buildings.ts). */
+  buildingsOff?: Record<string, true>;
   /** The home as it is today, before any plans: always the first variant of its case. */
   asIs?: boolean;
   /** The variant's label within its case; the name is the case's, the same for all its variants. */
@@ -250,7 +273,9 @@ export interface Building extends Pick<Project, BuildingKey> {
   /** How far it is turned there, in degrees, clockwise from above. */
   turn: number;
 }
-/** The floors of the home and of every other building on its plot. */
+/** The other buildings that stand on the plot in this variant. */
+export const standing = (p: Project): Building[] => (p.buildings ?? []).filter((b) => !p.buildingsOff?.[b.id]);
+/** The floors of the home and of every other building on its plot, left out or not. */
 export const allFloors = (p: Project): Floor[] => [...p.floors, ...(p.buildings ?? []).flatMap((b) => b.floors)];
 
 // ---------------------------------------------------------------- ids

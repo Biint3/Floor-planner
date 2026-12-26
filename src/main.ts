@@ -4,7 +4,10 @@ import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
-import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
+import { isDressing, isLong } from './curtains';
+import { bindDress, bindWindowRow, dressRows, windowRow } from './curtains-ui';
+import { dressAt } from './windowfit';
+import { hasMotif, hasOwnHeight, MOTIFS } from './homeware';
 import { canMirror, mirror, mirrorGroup } from './mirror';
 import { carried, isHob, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
@@ -497,13 +500,16 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'drape' | 'style' | 'mirrored'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
   const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own, front: facesFront(kind) }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId, undefined, { ...own, kind, w, d } as Furniture)}</g></svg>`;
 }
+
+/** Pictures of the types of curtains and blinds; the one that hangs there in its own colour. */
+const dressThumb = (now?: Furniture) => (kind: string) => { const d = DEF[kind]; return thumb(kind, d.w, d.d, undefined, now?.kind === kind ? now.color : undefined, now?.kind === kind ? { mat: now.mat } : {}); };
 
 /** Swaps the drawn thumbnails that are on screen for pictures of the furniture, as they come into view. */
 const thumbSeen = new IntersectionObserver((es) => {
@@ -890,7 +896,7 @@ function renderProps(): string {
   if (sel.type === 'opening') {
     const o = f.openings.find((x) => x.id === sel.id);
     const w = o && f.walls.find((x) => x.id === o.wallId);
-    return o && w ? openingPanel(f, w, o, head) : '';
+    return o && w ? openingPanel(f, w, o, head) + windowRow(f, o, dressThumb()) : '';
   }
   if (sel.type === 'room') {
     const r = f.rooms.find((x) => x.id === sel.id);
@@ -933,7 +939,7 @@ function renderProps(): string {
       const down = fu.down !== false;
       extra += `<div class="field"><span>Screen</span><div class="seg p-screen"><button data-down="1" class="${down ? 'on' : ''}">▼ Pulled down</button><button data-down="0" class="${down ? '' : 'on'}">▲ Rolled up</button></div></div>`;
     }
-    if (isCurtain(fu.kind)) extra += `<div class="field"><span>Curtains</span><div class="seg p-screen"><button data-down="0" class="${fu.down ? '' : 'on'}">Open</button><button data-down="1" class="${fu.down ? 'on' : ''}">Drawn</button></div></div>`;
+    if (isDressing(fu.kind)) extra += dressRows(f, fu, dressThumb(fu));
     if (standsOn(fu.kind)) extra += standRow(f, fu);
     const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
     if (flush) extra += '<p class="muted small">It sits against the ceiling.</p>';
@@ -959,7 +965,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, loose: fu.loose, floor: fu.floor, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, loose: fu.loose, floor: fu.floor, motif: fu.motif, down: fu.down, drape: fu.drape, style: fu.style, mirrored: fu.mirrored })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -984,7 +990,7 @@ function renderProps(): string {
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="${isBeam(fu.kind) ? 0.05 : 0.2}" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTerraceSteps(fu.kind) ? (raisedOf(store.project) || DOORSTEP).toFixed(2) : isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="${isBeam(fu.kind) ? 0.05 : 0.2}" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : isLong(fu.kind) ? f.height - (fu.z ?? 0) : def.h)).toFixed(2)}">` : `<input disabled value="${isTerraceSteps(fu.kind) ? (raisedOf(store.project) || DOORSTEP).toFixed(2) : isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
@@ -1179,7 +1185,7 @@ function bindProps(side: HTMLElement) {
     }));
   } else if (sel.type === 'opening') {
     const o = f.openings.find((x) => x.id === sel.id), w = o && f.walls.find((x) => x.id === o.wallId);
-    if (o && w) bindOpeningPanel(side, f, w, o);
+    if (o && w) { bindOpeningPanel(side, f, w, o); bindWindowRow(side, f, o); }
   } else if (sel.type === 'room') {
     const r = f.rooms.find((x) => x.id === sel.id)!;
     q<HTMLInputElement>('.p-name')!.onchange = (e) => store.mutate(() => {
@@ -1210,6 +1216,7 @@ function bindProps(side: HTMLElement) {
   } else {
     const fu = f.furniture.find((x) => x.id === sel.id)!;
     bindShoppingRow(side, fu);
+    if (isDressing(fu.kind)) bindDress(side, f, fu);
     const cornered = goesInCorner(fu.kind); // its corner stays in the corner of the room
     // what stands on it, and on the kitchen units that make room, goes along
     const sized = (change: () => void) => store.mutate(() => {
@@ -1297,7 +1304,7 @@ function bindProps(side: HTMLElement) {
       remount(f, fu, spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
     q('.p-snap')?.addEventListener('click', () => {
-      const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d, 3, 3) : wallSnap(f, fu, fu.w, fu.d, 3);
+      const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d, 3, 3) : isDressing(fu.kind) ? dressAt(f, fu, fu) ?? wallSnap(f, fu, fu.w, fu.d, 3) : wallSnap(f, fu, fu.w, fu.d, 3);
       if (!ws) { toast(isTvMount(fu.kind) ? 'No post or wall within 3 m.' : 'No wall within 3 m.'); return; }
       store.mutate(() => Object.assign(fu, ws));
     });

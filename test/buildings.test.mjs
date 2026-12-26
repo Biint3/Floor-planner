@@ -12,7 +12,7 @@ Object.assign(globalThis, {
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const B = await vite.ssrLoadModule('/src/buildings.ts');
-const { allFloors } = await vite.ssrLoadModule('/src/model.ts');
+const { allFloors, standing } = await vite.ssrLoadModule('/src/model.ts');
 const { mergePlans } = await vite.ssrLoadModule('/src/merge.ts');
 const { planDiff, patched, isEmpty } = await vite.ssrLoadModule('/src/livepatch.ts');
 const { roomNames } = await vite.ssrLoadModule('/src/roomnames.ts');
@@ -128,4 +128,67 @@ test('what stands in another building is on the shopping list, under its own roo
   assert.deepEqual([...roomNames(p, 'Other').values()], ['Bath', 'Guest room (Guest house)', 'Bath (Guest house)']);
   assert.ok(JSON.stringify(shoppingList(p, { have: [], prices: {} }, 'dk')).includes('Guest room (Guest house)'));
   assert.equal(b.name, 'Guest house');
+});
+
+const start = (...all) => { m.clear(); m.set('fp.projects.v1', JSON.stringify(all)); m.set('fp.current.v1', all[0].id); return new Store(); };
+const get = (s, id) => s.listProjects().find((p) => p.id === id);
+const shed = (s) => { s.mutate(() => B.addBuilding(s.whole, 'Shed', kind('shed'), { at: { x: 12, y: -9 }, turn: 0 })); s.save(); return s.whole.buildings.at(-1).id; };
+
+test('a building is in every variant, follows what is changed in one, and stays the latest edit there', () => {
+  const s = start(home(), home({ id: 'q', caseId: 'p', updated: 2 }), home({ id: 'other' })), id = shed(s);
+  assert.deepEqual(['p', 'q', 'other'].map((x) => get(s, x).buildings?.length), [1, 1, undefined]);
+  assert.ok(get(s, 'q').updated > 2 && get(s, 'q').updated < get(s, 'p').updated);
+  // changed in the other variant
+  s.open(get(s, 'q'), true);
+  s.ui.building = id;
+  s.mutate((p) => { p.facade = 'grey'; p.floors[0].height = 3; });
+  s.ui.building = null;
+  s.mutate((p) => { p.facade = 'logs'; });
+  s.save();
+  assert.deepEqual([get(s, 'p').facade, get(s, 'p').buildings[0].facade, get(s, 'p').buildings[0].floors[0].height], ['white', 'grey', 3]);
+  // an edit of the home alone leaves the other variant as it was
+  const was = get(s, 'p').updated;
+  s.mutate((p) => { p.facade = 'white'; }); s.save();
+  assert.equal(get(s, 'p').updated, was);
+  // deleted, and brought back
+  s.mutate(() => B.removeBuilding(s.whole, id)); s.save();
+  assert.equal(get(s, 'p').buildings, undefined);
+  s.undo(); s.save();
+  assert.equal(get(s, 'p').buildings[0].facade, 'grey');
+});
+
+test('a variant leaves a building out for itself, and it keeps following along', () => {
+  const s = start(home(), home({ id: 'q', caseId: 'p' })), id = shed(s);
+  s.ui.building = id;
+  s.mutate(() => B.setOff(s.whole, id, true)); s.save();
+  assert.deepEqual([standing(s.whole).length, standing(get(s, 'q')).length], [0, 1]);
+  assert.equal(get(s, 'q').buildingsOff, undefined);
+  s.open(get(s, 'q'), true);
+  s.mutate(() => { s.whole.buildings[0].name = 'Tool shed'; }); s.save();
+  assert.equal(get(s, 'p').buildings[0].name, 'Tool shed');
+  assert.equal(standing(get(s, 'p')).length, 0);
+  s.open(get(s, 'p'), true);
+  assert.equal(shoppingList(s.whole, { have: [], prices: {} }, 'dk').lines?.length ?? 0, 0);
+  s.mutate(() => B.setOff(s.whole, id, false));
+  assert.equal(s.whole.buildingsOff, undefined);
+  assert.equal(standing(s.whole).length, 1);
+});
+
+test('new variants and plans moved into the case get its buildings', () => {
+  const s = start(home(), home({ id: 'far' })); shed(s);
+  s.open({ id: 'new', name: 'Cabin', caseId: 'p', updated: 5, floors: [{ id: 'g', name: 'Ground', height: 2.6, walls: [], openings: [], rooms: [], furniture: [] }] }); s.save();
+  assert.equal(get(s, 'new').buildings.length, 1);
+  assert.equal(get(s, 'new').location.place, 'pond');
+  s.refile(['far'], (p) => { p.caseId = 'p'; });
+  s.poolBuildings('far');
+  assert.equal(get(s, 'far').buildings.length, 1);
+});
+
+test('a variant with another side to the view has the building on the same side of the home', () => {
+  const s = start(home(), home({ id: 'q', caseId: 'p', location: { place: 'pond', turn: 1, side: 1 } })), id = shed(s);
+  const a = s.whole, b = get(s, 'q');
+  near(B.between(a, id, null)({ x: 1, y: 1 }), B.between(b, id, null)({ x: 1, y: 1 }));
+  // other surroundings turn the land in this variant only: nothing moves beside the home
+  s.mutate((p) => B.keepPlaces(p, () => { p.location = { place: 'lake', side: 3, turn: 0 }; })); s.save();
+  assert.deepEqual(get(s, 'q').buildings, b.buildings);
 });

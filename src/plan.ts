@@ -23,6 +23,8 @@ import { lineUp, linesUp } from './unitsnap';
 import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { withHook } from './hammock';
+import { isDressing } from './curtains';
+import { dressAt, DressMove } from './windowfit';
 import { backToWall, wallSnap } from './wallsnap';
 import { spotFor } from './clipboard';
 import { footprint, placeReach } from './corners';
@@ -30,7 +32,7 @@ import { snapDrawing, type Seg, type SnapResult } from './guides';
 import { moveItem, WallStop, wallsStop } from './collide';
 import {
   dist, endpointConnected, floorBBox, fmtArea, lerp, pointInPoly, polyArea, polyMiddle,
-  hiddenOpening, projectOnSegment, snap, splitAtJunctions, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
+  hiddenOpening, projectOnSegment, snap, standing, splitAtJunctions, splitWall, uid, wallDir, wallLen, wallNormal, wallSolidSpans, wallsBBox,
   type Floor, type Furniture, type Opening, type Pt, type Room, type Surface, type Wall,
 } from './model';
 import { outOfSight, Riders, settle, standsOn, withRiders } from './surfaces';
@@ -70,7 +72,7 @@ const SLACK = 8;
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
-  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string; shown?: number; riders?: Riders }
+  | { kind: 'furniture'; id: string; off: Pt; moved: boolean; stop?: WallStop; next?: string; shown?: number; riders?: Riders; dress?: DressMove }
   | { kind: 'fuResize'; id: string; hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number }; moved: boolean; stop?: WallStop; riders?: Riders }
   | { kind: 'fuRotate'; id: string; moved: boolean }
   | { kind: 'fuChairs'; id: string; off: number; moved: boolean }
@@ -344,9 +346,9 @@ export class PlanView {
     }
 
     // The other buildings of the plot: where they stand from here
-    if (store.whole.buildings?.length && hasPlot(store.whole)) {
+    if (standing(store.whole).length && hasPlot(store.whole)) {
       out.push('<g class="neighbours">');
-      for (const b of [null, ...store.whole.buildings]) {
+      for (const b of [null, ...standing(store.whole)]) {
         if ((b?.id ?? null) === (store.building?.id ?? null)) continue;
         const { foot, decks } = outlineOf((b ?? store.whole).floors[0]), to = between(store.whole, b?.id ?? null, store.building?.id ?? null);
         if (!foot) continue;
@@ -793,6 +795,8 @@ export class PlanView {
   private get knobOff() { return this.thumbs ? 34 : 26; }
   /** The resize handles there is space for: with fingers they must not cover the piece itself. */
   private handlesOf(fu: Furniture): [number, number][] {
+    // a curtain is dragged by its middle: only its ends change its size
+    if (isDressing(fu.kind)) return HANDLES.filter(([hx, hy]) => hx && !hy);
     if (!this.thumbs) return HANDLES;
     const w = fu.w * this.s, d = fu.d * this.s;
     return HANDLES.filter(([hx, hy]) => (hx && hy ? Math.max(w, d) >= 34 : (hx ? d : w) >= 60));
@@ -884,10 +888,10 @@ export class PlanView {
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
-        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : isTvMount(def.kind) ? mountSnap(store.floor, cur, def.w, def.d) : isTerraceSteps(def.kind) ? stepsSnap(store.floor, cur, def.w, def.d) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
+        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : isTvMount(def.kind) ? mountSnap(store.floor, cur, def.w, def.d) : isTerraceSteps(def.kind) ? stepsSnap(store.floor, cur, def.w, def.d) : isDressing(def.kind) ? dressAt(store.floor, def, cur) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
-        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
+        s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, (ws as Partial<Furniture> | null)?.w ?? sz.w, sz.d, at.rot)}</g>`;
       }
     }
     if (info?.like) s += `<line class="guide-like" x1="${info.like.a.x}" y1="${info.like.a.y}" x2="${info.like.b.x}" y2="${info.like.b.y}"/>`;
@@ -1409,12 +1413,13 @@ export class PlanView {
           const fu = f.furniture.find((x) => x.id === d.id);
           if (!fu) return;
           d.riders ??= new Riders(f, fu);
+          if (isDressing(fu.kind)) d.dress ??= new DressMove(f, fu);
           const step = e.shiftKey ? 0.001 : standsOn(fu.kind) ? 0.01 : 0.05, to = { x: snap(p.x - d.off.x, step), y: snap(p.y - d.off.y, step) };
           // walls stop the item (hold Alt to pass through)
           if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
           else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
           // kitchen units go against the wall and each other, a wall-facing table against the wall, a TV on a post or wall (Shift or Alt: free)
-          const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d) : isTerraceSteps(fu.kind) ? stepsSnap(f, fu, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
+          const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d) : d.dress ? d.dress.to(to) : isTerraceSteps(fu.kind) ? stepsSnap(f, fu, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
           if (row) { Object.assign(fu, row); this.blocked = null; }
           d.riders.follow(); settle(f, fu);
           d.moved = true; store.changed('drag'); return;

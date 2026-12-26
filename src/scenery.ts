@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { away, between, boxOf, cornersOf, landOf, outlineOf, toLand } from './buildings';
 import { entrances, placeOf, type Frame, type Place } from './locations';
-import { bboxOf, pointInPoly, type Building, type Furniture, type Project, type Pt } from './model';
+import { bboxOf, pointInPoly, standing, type Building, type Furniture, type Project, type Pt } from './model';
 import { roofOf } from './roof-covers';
 import { blockSite } from './scenery-block';
 import { Mass, groundMesh, lit, panes, plain, scanned, setNight, step, tiles, waterMesh } from './scenery-kit';
@@ -40,7 +40,7 @@ export class Scenery {
 
   /** Makes the surroundings if anything they depend on is different. `facade`: what the home's outside walls are made of. */
   update(p: Project, facade: THREE.Material): boolean {
-    const f = p.floors[0], place = placeOf(p), block = place === 'block', raised = raisedOf(p), others = block ? [] : p.buildings ?? [];
+    const f = p.floors[0], place = placeOf(p), block = place === 'block', raised = raisedOf(p), others = block ? [] : standing(p);
     const at = [p.location, raised, others.map((b) => [b.id, b.at, b.turn, b.raised, outlineOf(b.floors[0])]), f.walls.map((w) => [w.a, w.b, w.thickness, w.exterior, !!w.rail]), f.openings.map((o) => [o.wallId, o.t, o.width, o.kind, block && [o.sill, o.height, o.style]]), f.rooms.filter((r) => r.type === 'deck' || r.type === 'entry').map((r) => r.poly)];
     const key = JSON.stringify([place, at, block && [p.facade, p.roof, p.roofPitch, p.roofCover, p.name, p.floors.map((x) => [x.name, x.height, x.walls.some((w) => w.slope)])]]);
     if (key === this.key) { this.keepPieces(p); return false; }

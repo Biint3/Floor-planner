@@ -4,7 +4,7 @@
 // building has it, so that everything that edits or draws "the home" works on it without knowing of the others.
 
 import { facing, Frame, keepSide, placeOf } from './locations';
-import { bboxOf, projectOnSegment, SLAB, uid, wallsBBox, type BBox, type Building, type BuildingKey, type Floor, type Furniture, type Opening, type Project, type Pt } from './model';
+import { bboxOf, projectOnSegment, SLAB, standing, uid, wallsBBox, type BBox, type Building, type BuildingKey, type Floor, type Furniture, type Opening, type Project, type Pt } from './model';
 import { detectRooms, footprintPolygon } from './rooms';
 
 const KEYS = new Set<string | symbol>(['floors', 'facade', 'roof', 'roofPitch', 'roofCover', 'roofInside', 'lowRoof', 'raised'] satisfies BuildingKey[]);
@@ -81,10 +81,10 @@ const apart = (a: Pt[], b: Pt[]) => {
   return clear(a, b) || clear(b, a);
 };
 /** Whether something with these corners (on the land) stands clear of the home and the other buildings. */
-export function isClear(p: Project, corners: Pt[], except: string | null = null): boolean {
+export function isClear(p: Project, corners: Pt[], except: string | null = null, others = standing(p)): boolean {
   const land = landOf(p);
   return apart(cornersOf(boxOf(p.floors)).map((q) => land.in(q)), corners) &&
-    (p.buildings ?? []).every((b) => b.id === except || apart(cornersOf(boxOf(b.floors)).map((q) => toLand(b, q)), corners));
+    others.every((b) => b.id === except || apart(cornersOf(boxOf(b.floors)).map((q) => toLand(b, q)), corners));
 }
 /** The home gets other surroundings: the other buildings stay where they are beside it, though the land is turned under them. */
 export function keepPlaces(p: Project, change: () => void) {
@@ -184,6 +184,12 @@ export function addBuilding(p: Project, name: string, plan: Plan, at: { at: Pt; 
 export function removeBuilding(p: Project, id: string) {
   p.buildings = p.buildings?.filter((b) => b.id !== id);
   if (!p.buildings?.length) delete p.buildings;
+  setOff(p, id, false);
+}
+/** Leaves a building out of this variant, or takes it back in. */
+export function setOff(p: Project, id: string, off: boolean) {
+  if (off) (p.buildingsOff ??= {})[id] = true;
+  else if (p.buildingsOff) { delete p.buildingsOff[id]; if (!Object.keys(p.buildingsOff).length) delete p.buildingsOff; }
 }
 
 /** A copy with ids of its own, so that what others do to the one never touches the other. */
@@ -203,7 +209,8 @@ export function spots(p: Project, plan: Plan, turn = 0): { at: Pt; turn: number;
     const r = (a * Math.PI) / 180, sx = Math.sin(r), sy = Math.cos(r);
     const at = { x: (hb.minX + hb.maxX) / 2 + sx * ((hb.maxX - hb.minX) / 2 + size + gap), y: (hb.minY + hb.maxY) / 2 + sy * ((hb.maxY - hb.minY) / 2 + size + gap) };
     const b = { at, turn } as Building, corners = cornersOf(box).map((q) => toLand(b, q));
-    if (isClear(p, corners)) out.push({ at, turn, corners });
+    // clear of those this variant leaves out too: they stand there in the others
+    if (isClear(p, corners, null, p.buildings ?? [])) out.push({ at, turn, corners });
   }
   return out;
 }

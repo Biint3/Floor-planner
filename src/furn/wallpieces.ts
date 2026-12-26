@@ -1,4 +1,4 @@
-// Pieces on the wall: pictures, mirrors, a clock, slatted panels and curtains. The back is at z = -d/2, the
+// Pieces on the wall: pictures, mirrors, a clock and slatted panels. The back is at z = -d/2, the
 // front faces +z.
 
 import * as THREE from 'three';
@@ -131,7 +131,7 @@ export function clock(g: Parent, R: number, d: number, rim: Mat, face = '#f8f6f0
   drum(g, R * 0.045, 0.005, m, 0, 0, z + 0.003, 'z', 20);
 }
 
-// ---------------------------------------------------------------- panels and curtains
+// ---------------------------------------------------------------- panels
 
 /** Oak slats on black felt, 4 cm apart. */
 export function slatPanel(p: Piece) {
@@ -139,34 +139,4 @@ export function slatPanel(p: Piece) {
   board(g, w, h, d * 0.4, paint('#1d1d1e', 0.98), 0, 0, -d * 0.3);
   const n = Math.max(1, Math.round(w / 0.04)), s = w / n;
   for (let i = 0; i < n; i++) add(g, boxGeo(s * 0.675, h, d * 0.6, { r: 0.0012, grain: 'y' }), m, -w / 2 + s * (i + 0.5), h / 2, d * 0.2);
-}
-
-/** Hanging cloth from x0 to x1, gathered in folds: `full` is how much wider the cloth is than the space it takes. */
-function hanging(g: Parent, x0: number, x1: number, y0: number, y1: number, z: number, deep: number, m: Mat, seed: number, pitch = 0.1) {
-  const w = x1 - x0, n = Math.max(2, Math.round(w / pitch)), r = rng(seed), ph = [r() * 6, r() * 6];
-  add(g, surfaceGeo(n * 10, 7, (u, v) => {
-    const k = u * n * Math.PI * 2, drop = 1 - v, a = deep * (0.62 + 0.38 * drop) * (0.85 + 0.15 * Math.sin(u * 7 + ph[0]));
-    const flow = drop * 0.012 * Math.sin(u * 5 + ph[1]);
-    return [x0 + u * w + Math.sin(k * 2) * pitch * 0.09 * (0.6 + 0.4 * drop) + flow, y0 + (y1 - y0) * v, z + Math.sin(k) * a / 2 + Math.sin(k * 0.5 + ph[0]) * a * 0.12];
-  }, [w * 1.8, y1 - y0]), m);
-}
-/** Curtains on a rod, floor to ceiling: heavy ones at the sides with a sheer between them, or drawn across. */
-export function curtains(p: Piece) {
-  const { w, d, f, col } = p, y0 = f.z ?? 0, h = f.h ?? p.floorHeight - y0 - 0.06, g = sub(p.g, 0, y0, 0);
-  const m = skin(() => fabric(col, 'linen')), rail = blackMetal(), top = h - 0.03, zr = d * 0.12, sheer = voile();
-  rod(g, [-w / 2, h - 0.015, zr], [w / 2, h - 0.015, zr], 0.01, rail);
-  for (const s of [-1, 1]) { drum(g, 0.016, 0.02, rail, s * (w / 2 - 0.01), h - 0.015, zr, 'x', 20); rod(g, [s * (w / 2 - 0.06), h - 0.015, zr], [s * (w / 2 - 0.06), h - 0.015, -d / 2], 0.006, rail); }
-  if (PLAN.on) rod(g, [-w / 2, h - 0.03, -d * 0.2], [w / 2, h - 0.03, -d * 0.2], 0.006, rail);
-  const cloth = f.mat === 'shade' ? voile(f.color) : m;
-  if (f.down === true) { hanging(g, -w / 2 + 0.02, -0.004, 0.012, top, zr, d * 0.62, cloth, 3); hanging(g, 0.004, w / 2 - 0.02, 0.012, top, zr, d * 0.62, cloth, 5); return; }
-  const side = Math.min(0.5, w * 0.17);
-  hanging(g, -w / 2 + 0.02, -w / 2 + side, 0.012, top, zr, d * 0.7, cloth, 3, 0.075); hanging(g, w / 2 - side, w / 2 - 0.02, 0.012, top, zr, d * 0.7, cloth, 5, 0.075);
-  if (f.mat !== 'shade') hanging(g, -w / 2 + 0.05, w / 2 - 0.05, 0.02, top - 0.01, -d * 0.26, d * 0.3, sheer, 8, 0.12);
-}
-/** Thin cloth that lets the daylight through. */
-const voiles = new Map<string, Mat>();
-function voile(c = '#fbf9f4'): Mat {
-  let m = voiles.get(c);
-  if (!m) { m = Object.assign(new THREE.MeshStandardMaterial({ color: tint(c, 0.1), roughness: 0.95, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }), { userData: { noShadow: true } }); voiles.set(c, m); }
-  return m;
 }
