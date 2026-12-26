@@ -1336,3 +1336,10 @@ body.embed .variants, body.embed .case-link { display: none; }
 .size-pop .ok { align-self: stretch; }
 .size-why { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: #b3261e; }
 @media (max-width: 760px) { .size-pop .unit-input input { font-size: 16px; } .size-pop .seg button { padding: 8px 11px; } }
+
+/* curtains and blinds */
+.dress-row button { font-size: 10.5px; line-height: 1.2; padding: 5px 3px 6px; justify-content: flex-start; }
+.dress-row .fu-thumb { width: 100%; height: 46px; background: #e4e1da; border-radius: 6px; }
+.dress-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg.p-dr, .seg.p-dr-long { display: flex; flex-wrap: wrap; }
+.seg.p-dr button, .seg.p-dr-long button { flex: 1 1 auto; justify-content: center; padding-inline: 7px; }

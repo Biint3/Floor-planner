@@ -67,7 +67,9 @@ export const SHELVES: Shelf[] = [
   { id: 'decor', label: 'Decor', icon: '🪴', groups: [
     ['Pictures & clocks', ['wall-art', 'gallery-wall', 'wall-clock']],
     ['Mirrors', ['mirror-round', 'mirror-tall']],
-    ['Curtains & wall panels', ['curtains', 'slat-panel']],
+    ['Curtains', ['curtains', 'curtains-sheer', 'curtains-cafe']],
+    ['Blinds', ['blind-roman', 'blind-roller', 'blind-venetian', 'blind-pleated', 'blind-vertical']],
+    ['Wall panels', ['slat-panel']],
     ['Rugs', ['rug', 'rug-round']],
     ['Plants', ['plant', 'plant-palm', 'plant-strelitzia', 'plant-olive', 'plant-small', 'plant-trailing', 'cactus']],
     ['Vases & bowls', ['vase', 'vase-twigs', 'floor-vase', 'bowl', 'fruit-bowl']],
@@ -118,7 +120,8 @@ const SYNONYMS: Record<string, string> = {
   'table-lamp': 'light bedside desk sengelampe', 'dome-lamp': 'light mushroom desk svampelampe', 'reading-lamp': 'light floor lamp gulvlampe', 'wall-lamp': 'light sconce', 'pendant-globe': 'light ceiling lamp ball glass loftlampe', 'pendant-woven': 'light ceiling lamp rattan bamboo wicker loftlampe', 'pendant-linear': 'light ceiling lamp bar dining led loftlampe',
   'ceiling-lamp': 'light flush plafond', 'ceiling-spot': 'light spotlight downlight', 'spot-bar': 'light spotlight track rail', 'led-strip': 'light cove', 'ceiling-fan': 'light ventilator',
   'wall-art': 'picture print poster painting frame plakat ramme', 'gallery-wall': 'pictures prints posters paintings frames plakater', 'mirror-round': 'mirror', 'mirror-tall': 'mirror full length arch', 'wall-clock': 'clock ur', 'slat-panel': 'acoustic panel slats lamella akustikpanel trælameller',
-  curtains: 'drapes sheer blinds window', 'plant-palm': 'plant kentia areca', 'plant-strelitzia': 'plant banana', 'plant-olive': 'plant tree', 'plant-small': 'plant herb potteplante', 'floor-vase': 'pampas dried', 'vase-twigs': 'branches flowers', vase: 'flowers', 'book-stack': 'coffee table books', 'book-row': 'books',
+  curtains: 'drapes window cortinas kardinad gardin mørklægning blackout', 'curtains-sheer': 'drapes net voile window cortinas visillos kardinad gardin', 'curtains-cafe': 'drapes short half kitchen window cortinas kardinad gardin',
+  'blind-roman': 'blinds shade window estor persiana rulood gardin', 'blind-roller': 'blinds shade window blackout estor persiana rulood gardin mørklægning', 'blind-venetian': 'blinds slats shutters window persiana ribakardin gardin træpersienne', 'blind-pleated': 'blinds shade honeycomb cellular duette window plisse estor rulood gardin', 'blind-vertical': 'blinds slats window persiana lamellid gardin', 'plant-palm': 'plant kentia areca', 'plant-strelitzia': 'plant banana', 'plant-olive': 'plant tree', 'plant-small': 'plant herb potteplante', 'floor-vase': 'pampas dried', 'vase-twigs': 'branches flowers', vase: 'flowers', 'book-stack': 'coffee table books', 'book-row': 'books',
   'fruit-bowl': 'bowl', candles: 'candle holder', tray: 'decor', beads: 'decor garland', sculpture: 'art figure ornament figur', jars: 'kitchen utensils containers', 'cutting-boards': 'chopping board kitchen skærebræt', cushion: 'pillow throw pillow', basket: 'storage laundry vasketøjskurv', pram: 'stroller baby', 'balcony-bbq': 'grill barbecue',
 };
 

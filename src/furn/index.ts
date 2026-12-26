@@ -5,11 +5,13 @@ import { DEF, defaultColor } from '../furniture';
 import { isBeam, isFloorArea, isStairs, isTerraceSteps, STRUCTURE } from '../structure';
 import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
+import { DRESSINGS } from '../curtains';
 import { hasOwnHeight } from '../homeware';
 import * as acc from './accessories';
 import * as bath from './bath';
 import * as bedroom from './bedroom';
 import { angledWardrobe, cornerWardrobe } from './corner-wardrobe';
+import * as drapes from './curtains';
 import { STYLING } from './decor';
 import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
@@ -44,7 +46,8 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,
   'table-lamp': lights.tableLamp, 'dome-lamp': lights.domeLamp, 'reading-lamp': lights.readingLamp, 'wall-lamp': lights.wallLamp, 'pendant-globe': lights.globePendant, 'pendant-woven': lights.wovenPendant, 'pendant-linear': lights.linearPendant,
   'ceiling-lamp': lights.ceilingLamp, 'ceiling-spot': lights.ceilingSpot, 'spot-bar': lights.spotBar, 'led-strip': lights.ledStrip, 'ceiling-fan': lights.ceilingFan,
-  'wall-art': wall.wallArt, 'gallery-wall': wall.galleryWall, 'mirror-round': wall.mirrorRound, 'mirror-tall': wall.mirrorTall, 'wall-clock': wall.wallClock, 'slat-panel': wall.slatPanel, curtains: wall.curtains,
+  'wall-art': wall.wallArt, 'gallery-wall': wall.galleryWall, 'mirror-round': wall.mirrorRound, 'mirror-tall': wall.mirrorTall, 'wall-clock': wall.wallClock, 'slat-panel': wall.slatPanel,
+  curtains: drapes.curtains, 'curtains-sheer': drapes.curtains, 'curtains-cafe': drapes.cafe, 'blind-roman': drapes.romanBlind, 'blind-roller': drapes.rollerBlind, 'blind-venetian': drapes.venetianBlind, 'blind-pleated': drapes.pleatedBlind, 'blind-vertical': drapes.verticalBlind,
   'plant-palm': acc.palm, 'plant-strelitzia': acc.strelitzia, 'plant-olive': acc.olive, 'plant-small': acc.smallPlant, 'floor-vase': acc.floorVase, vase: acc.vasePiece, 'vase-twigs': acc.vaseTwigs, 'book-stack': acc.bookStack, 'book-row': acc.bookRow,
   'fruit-bowl': acc.fruitBowl, candles: acc.candles, tray: acc.trayPiece, beads: acc.beads, sculpture: acc.sculpture, jars: acc.jars, 'cutting-boards': acc.cuttingBoards, cushion: acc.cushion, basket: acc.basketPiece,
   ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : isBeam(s.kind) ? structure.beam : isTerraceSteps(s.kind) ? structure.terraceSteps : isFloorArea(s.kind) ? structure.floorArea : structure.column])),
@@ -54,7 +57,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
 
 /** Pieces whose picked colour goes to their upholstery, bedding, fronts or bodywork; all others take it on their main surface. */
 const OWN_COLOR = new Set(['sofa', 'sofa-bed', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'armchair', 'lounge-chair', 'rug', 'rug-round', 'bed-double', 'bed-single', 'bunk-bed', 'bed-wall', 'stool', 'office-chair', 'kitchen-run', 'utility-counter', 'kitchen-tall', 'island',
-  'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', 'pouf', 'curtains', 'cushion', ...UNIT_FRONTS]);
+  'wardrobe', 'wardrobe-corner', 'wardrobe-angled', 'dresser', 'sideboard', 'pram', 'balcony-bbq', 'car', 'pouf', 'cushion', ...DRESSINGS.map((d) => d.kind), ...UNIT_FRONTS]);
 export const pickFor = (f: Furniture) => (OWN_COLOR.has(f.kind) ? undefined : f.color);
 
 export { elevation };

@@ -5,6 +5,7 @@
 // Small pieces (`onTop`) stand on what is under them, see surfaces.ts. Ceiling pieces without a `z` sit against
 // the ceiling, whatever its height.
 
+import { DRESSINGS, isLong } from './curtains';
 import type { FurnitureDef } from './furniture';
 import { hasSaunaBack } from './sauna';
 
@@ -44,7 +45,7 @@ export const HOMEWARE: FurnitureDef[] = [
   decor({ kind: 'mirror-tall', label: 'Tall mirror', da: 'Højt spejl', w: 0.6, d: 0.04, h: 1.7, wall: true, z: 0.1 }),
   decor({ kind: 'wall-clock', label: 'Wall clock', da: 'Vægur', w: 0.3, d: 0.05, h: 0.3, wall: true, z: 1.75 }),
   decor({ kind: 'slat-panel', label: 'Slatted wood panel', da: 'Lamelpanel', w: 1.2, d: 0.022, h: 2.4, wall: true, z: 0 }),
-  decor({ kind: 'curtains', label: 'Curtains', da: 'Gardiner', w: 2.2, d: 0.14, h: 2.4, wall: true, z: 0 }),
+  ...DRESSINGS,
 
   decor({ kind: 'plant-palm', label: 'Palm', da: 'Palme', w: 1.1, d: 1.1, h: 1.8 }),
   decor({ kind: 'plant-strelitzia', label: 'Bird of paradise', da: 'Strelitzia', w: 1.0, d: 1.0, h: 1.7 }),
@@ -69,15 +70,13 @@ export const HOMEWARE: FurnitureDef[] = [
 const BY_KIND = new Map(HOMEWARE.map((u) => [u.kind, u]));
 export const isHomeware = (kind: string) => BY_KIND.has(kind);
 /** Pieces whose height is set like their width: made to measure, or sold in many sizes. */
-const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', 'curtains', 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
+const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', ...DRESSINGS.map((d) => d.kind), 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
 export const hasOwnHeight = (kind: string) => OWN_HEIGHT.has(kind) || hasSaunaBack(kind);
 /** These reach up to the ceiling until a height is set. */
-export const toCeiling = (kind: string) => kind === 'slat-panel' || kind === 'curtains';
+export const toCeiling = (kind: string) => kind === 'slat-panel' || isLong(kind);
 /** Pictures to choose between (drawn in furn/wallpieces.ts). */
 export const MOTIFS = ['Hills', 'Shapes', 'Leaf', 'Sea', 'Arches', 'Brush', 'Lines', 'Sun'];
 export const hasMotif = (kind: string) => kind === 'wall-art' || kind === 'gallery-wall';
-/** Curtains: how their two positions are called. `down` in the item, like a projector screen. */
-export const isCurtain = (kind: string) => kind === 'curtains';
 
 const n3 = (v: number) => +v.toFixed(4);
 const r = (x: number, y: number, w: number, h: number, extra = '', rx = 0) => `<rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(rx)}" ${extra}/>`;
@@ -128,12 +127,6 @@ export function homeSymbol(kind: string, w: number, d: number): string {
     }
     case 'wall-art': case 'gallery-wall': case 'mirror-round': case 'mirror-tall': case 'wall-clock': return r(x0, y0, w, d, 'class="m-wood-d"');
     case 'slat-panel': return r(x0, y0, w, d, 'class="m-wood"');
-    case 'curtains': {
-      const n = Math.max(4, Math.round(w / 0.09)), s = w / n;
-      let p = `M${n3(x0)} 0`;
-      for (let i = 0; i < n; i++) p += `q${n3(s / 2)} ${n3((i % 2 ? 1 : -1) * d * 0.7)} ${n3(s)} 0`;
-      return `<path d="${p}" fill="none" class="m-c"/>`;
-    }
     case 'plant-palm': return leaves(R, 14, 0.09) + c(0, 0, R * 0.12, 'class="m-leaf2"');
     case 'plant-strelitzia': return c(0, 0, R * 0.4, 'class="m-pot"') + leaves(R, 9, 0.2);
     case 'plant-olive': return c(0, 0, R * 0.42, 'class="m-pot"') + leaves(R * 0.95, 18, 0.12);

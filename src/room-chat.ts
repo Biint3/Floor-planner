@@ -3,6 +3,8 @@
 // now, the furniture we can draw), the user pastes Claude's JSON reply back, and the designer's own
 // checks test it before anything is placed. Problems go back to Claude as a short fix-up message.
 
+import { isDressing } from './curtains';
+import { dressAt } from './windowfit';
 import { STRUCTURE } from './structure';
 import { isUnit } from './units';
 import { checkLayout, roomFrame, type RoomFrame } from './autofurnish';
@@ -98,7 +100,8 @@ export function buildRoomPrompt(room: Room, f: Floor, current: Furniture[], styl
     'GEOMETRY: x, y is the centre of the piece. w is its width along its back, d its depth. rot is 0, 90, 180 or -90: 0 = back against the north wall (faces south), 90 = back to the east wall (faces west), 180 = back to the south wall, -90 = back to the west wall. A piece against a wall touches it: e.g. a 0.9 m deep sofa on the north wall has y = 0.45 and rot 0.',
     '',
     'REPLY FORMAT:',
-    '{"items": [{"kind": "sofa", "x": 1.6, "y": 0.45, "w": 2.2, "d": 0.9, "rot": 0, "keep": "optional id of a piece in the room now", "color": "#optional hex", "z": "optional: height above the floor of wall, ceiling and table-top pieces", "down": "optional, projector-screen only: true = pulled down, false = rolled up", "bike_id": "optional", "mount": "optional, bikes only", "why": "short reason"}], "notes": ["one line per decision the user should know"]}',
+    '{"items": [{"kind": "sofa", "x": 1.6, "y": 0.45, "w": 2.2, "d": 0.9, "rot": 0, "keep": "optional id of a piece in the room now", "color": "#optional hex", "z": "optional: height above the floor of wall, ceiling and table-top pieces", "down": "optional, projector-screen: true = pulled down, false = rolled up; curtains and blinds: true = closed, false = open", "bike_id": "optional", "mount": "optional, bikes only", "why": "short reason"}], "notes": ["one line per decision the user should know"]}',
+    'Curtains and blinds go at a window or glass door; the app gives them its size.',
     'A projector screen hangs on a wall like other wall pieces (back to that wall); a ceiling projector usually sits 2.5–4 m in front of it, lens facing it.',
     'List every piece that should be in the room (except the ones that stay where they are).',
   ].filter((l) => l !== null && l !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
@@ -143,7 +146,7 @@ export function parseRoomReply(text: string, room: Room, f: Floor, current: Furn
     if (typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color)) fu.color = o.color;
     if (typeof o.z === 'number' && isFinite(o.z) && (def.wall || def.ceiling || def.onTop)) fu.z = Math.max(0, Math.min(f.height, o.z));
     if (def.z !== undefined && fu.z === undefined) fu.z = def.z;
-    if (kind === 'projector-screen' && typeof o.down === 'boolean') fu.down = o.down;
+    if ((kind === 'projector-screen' || isDressing(kind)) && typeof o.down === 'boolean') fu.down = o.down;
     if (kind.startsWith('bike-') && kind in DEF) {
       const id = typeof o.bike_id === 'string' && bikes.some((x) => x.id === o.bike_id) ? o.bike_id : undefined;
       if (id) fu.bikeId = id;
@@ -158,6 +161,8 @@ export function parseRoomReply(text: string, room: Room, f: Floor, current: Furn
       if (hw * 2 <= b.maxX - b.minX) fu.x = +nudge(fu.x, b.minX + hw, b.maxX - hw).toFixed(3);
       if (hd * 2 <= b.maxY - b.minY) fu.y = +nudge(fu.y, b.minY + hd, b.maxY - hd).toFixed(3);
     }
+    // curtains and blinds take the size of the window they are at
+    if (isDressing(kind) && !keep) Object.assign(fu, dressAt(f, fu, fu) ?? {});
     if (!pointInPoly(fu, room.poly)) { problems.push(`${label(fu)} at (${m(num(o.x, 0))}, ${m(num(o.y, 0))}) is outside the room and was left out.`); continue; }
     items.push(fu);
   }
