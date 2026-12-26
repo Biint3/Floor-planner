@@ -6,7 +6,7 @@ import { ask } from './dialogs';
 import { icon } from './icons';
 import type { Furniture } from './model';
 import { esc, toast } from './plan';
-import { COUNTRIES, countryName, countryOf, lineKey, listText, money, range, shoppingList, shoppingState, totalText, type Line, type ShoppingState } from './shopping';
+import { COUNTRIES, countryName, countryOf, haveInRoom, lineKey, listText, money, range, shoppingList, shoppingState, totalText, type Line, type RoomGroup, type RoomLine, type ShoppingState } from './shopping';
 import type { Country } from './shops';
 import { store } from './store';
 
@@ -44,14 +44,14 @@ export function shoppingBox(): string {
   const { list } = current();
   const n = list.pieces;
   return `<div class="panel shop-box"><div class="shop-box-text"><b>🛒 Shopping list</b>
-    <span class="muted small">${n ? `${n} ${n === 1 ? 'thing' : 'things'} to buy${list.high ? ` · ${totalText(list)}` : ''}` : list.have.length ? 'You have everything in this design.' : 'What you place in the plan and don’t have yet, with prices.'}</span></div>
+    <span class="muted small">${n ? `${n} ${n === 1 ? 'thing' : 'things'} to buy${list.high ? ` · ${totalText(list, list.country)}` : ''}` : list.have.length ? 'You have everything in this design.' : 'What you place in the plan and don’t have yet, with prices.'}</span></div>
     <button class="btn small open-shopping">Open</button></div>`;
 }
 export const bindShoppingBox = (side: HTMLElement) => side.querySelector('.open-shopping')?.addEventListener('click', openShopping);
 
 const lineOf = (f: Furniture) => {
   const { list } = current(), key = lineKey(f);
-  return { country: list.country, line: [...list.buy, ...list.have, ...list.home].find((l) => l.key === key) };
+  return { country: list.country, line: list.lines.find((l) => l.key === key) };
 };
 /** On a selected piece: its price, and whether you have it. */
 export function shoppingRow(f: Furniture): string {
@@ -78,18 +78,25 @@ function priceHtml(l: Line, c: Country, need: boolean): string {
   return `<button class="sl-price ${l.from ?? 'none'}" data-price title="Fill in a price of your own"><b>${cost ? range(cost, c) : 'No price yet'}</b><small>${from}${each}</small></button>`;
 }
 
-function row(l: Line, c: Country, part: 'buy' | 'have' | 'home'): string {
+function row(l: RoomLine, c: Country, part: 'buy' | 'have' | 'home'): string {
   const n = part === 'buy' ? l.need : l.have;
   const away = l.shop && !l.sold ? `<span class="sl-warn">Not found at ${esc(l.shop)} in ${countryName(c)}; the price is for something like it.</span>` : '';
   const link = l.url && part !== 'home' || l.need ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${l.shop && l.url ? `See it at ${esc(l.shop)}` : 'Look for one at IKEA'} ↗</a>` : '';
   const have = l.qty === 1
     ? `<label class="check"><input type="checkbox" data-have ${l.have ? 'checked' : ''}> ${l.home ? 'In the home' : 'I have it'}</label>`
     : `<label class="sl-have">${l.home ? 'In the home' : 'I have'} <select data-have>${Array.from({ length: l.qty + 1 }, (_, i) => `<option value="${i}" ${i === l.have ? 'selected' : ''}>${i}</option>`).join('')}</select> of ${l.qty}</label>`;
-  return `<li data-key="${esc(l.key)}"><div class="sl-pic">${host.thumb(l.piece)}</div>
+  return `<li data-key="${esc(`${l.key}|${l.room}`)}"><div class="sl-pic">${host.thumb(l.piece)}</div>
     <div class="sl-what"><b>${n > 1 ? `${n} × ` : ''}${esc(l.label)}</b>
       <span class="muted small">${[l.shop, l.sizes.length > 3 ? `${l.sizes.length} sizes` : l.sizes.join(' / '), l.finishes.join(' / ')].filter((x): x is string => !!x).map(esc).join(' · ')}</span>
-      <span class="muted small">${l.rooms.map(esc).join(', ')}</span>${away}${link}</div>
+      ${part === 'buy' ? '' : `<span class="muted small">${esc(l.room)}</span>`}${away}${link}</div>
     ${priceHtml(l, c, part === 'buy')}<div class="sl-ctl">${have}</div></li>`;
+}
+
+/** A room with what it still needs and what that costs; it folds up. */
+function roomHtml(r: RoomGroup, c: Country, floors: boolean, shut: boolean): string {
+  return `<details class="sl-room" data-room="${esc(r.name)}" ${shut ? '' : 'open'}><summary><span class="sl-room-name"><b>${esc(r.name)}</b>
+      <span class="muted small">${floors && r.floor && !r.name.includes(`(${r.floor})`) ? `${esc(r.floor)} · ` : ''}${r.pieces} ${r.pieces === 1 ? 'thing' : 'things'}</span></span><b class="sl-room-sum">${r.high ? totalText(r, c) : 'No prices yet'}</b></summary>
+    <ul class="sl-list">${r.buy.map((l) => row(l, c, 'buy')).join('')}</ul></details>`;
 }
 
 export function openShopping() {
@@ -104,7 +111,7 @@ export function openShopping() {
   const off = store.on((reason) => { if (reason !== 'ui' && reason !== 'drag') render(); });
   const close = () => { off(); win = null; root.remove(); document.removeEventListener('keydown', key, true); if (back?.isConnected) back.focus(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.ask')) { e.stopPropagation(); close(); } };
-  const open = new Set<string>();
+  const open = new Set<string>(), shut = new Set<string>();
 
   function render() {
     const { list, c: cs } = current(), c = list.country;
@@ -118,24 +125,25 @@ export function openShopping() {
       list.rough && list.known ? `${money(list.known, c)} of it is real prices; the rest is rough estimates` : list.rough ? 'Rough estimates, from an ordinary piece to a good one' : list.known ? 'All real prices' : '',
       list.unpriced.length ? `${list.unpriced.length} without a price ${list.unpriced.length === 1 ? 'is' : 'are'} not counted` : '', 'delivery is not included'].filter(Boolean).join(' · ');
     body.innerHTML = `<div class="sl-top"><div class="seg" role="group" aria-label="Prices for">${COUNTRIES.map((x) => `<button data-country="${x.id}" class="${x.id === c ? 'on' : ''}" aria-pressed="${x.id === c}">${x.name}</button>`).join('')}</div>
-        <button class="btn small sl-copy" ${list.buy.length ? '' : 'disabled'}>${icon('copy')} Copy list</button></div>
-      ${list.buy.length ? `<div class="sl-total"><span>${list.pieces} ${list.pieces === 1 ? 'thing' : 'things'} to buy</span><b>${list.high ? totalText(list).replace(/^a/, 'A') : 'No prices yet'}</b><small class="muted">${facts}</small></div>
-      <ul class="sl-list">${list.buy.map((l) => row(l, c, 'buy')).join('')}</ul>`
+        <button class="btn small sl-copy" ${list.rooms.length ? '' : 'disabled'}>${icon('copy')} Copy list</button></div>
+      ${list.rooms.length ? `<div class="sl-total"><span>${list.pieces} ${list.pieces === 1 ? 'thing' : 'things'} to buy</span><b>${list.high ? totalText(list, c).replace(/^a/, 'A') : 'No prices yet'}</b><small class="muted">${facts}</small></div>
+      ${list.rooms.map((r) => roomHtml(r, c, new Set(list.rooms.map((x) => x.floor).filter(Boolean)).size > 1, shut.has(r.name))).join('')}`
         : `<p class="sl-empty">${list.have.length ? 'You have everything in this design.' : 'Nothing to buy yet. Place furniture in the plan and it shows up here.'}</p>`}
       ${part('have', 'You have', 'Not counted in the total.')}
       ${part('home', 'Comes with the home', 'Kitchen, bathroom, radiators and what is marked Fixed. Untick what you want to buy new. A new kitchen or bathroom that you ticked in the Renovation budget is already counted there.')}`;
     host.fillThumbs();
     body.querySelectorAll<HTMLDetailsElement>('.sl-more').forEach((d) => { d.ontoggle = () => { if (d.open) open.add(d.dataset.part!); else open.delete(d.dataset.part!); }; });
+    body.querySelectorAll<HTMLDetailsElement>('.sl-room').forEach((d) => { d.ontoggle = () => { if (d.open) shut.delete(d.dataset.room!); else shut.add(d.dataset.room!); }; });
     body.querySelectorAll<HTMLButtonElement>('[data-country]').forEach((b) => {
       b.onclick = () => { const v = b.dataset.country as Country; try { localStorage.setItem(LAST, v); } catch { /* full */ } change((s) => { s.country = v; }); };
     });
     body.querySelector<HTMLButtonElement>('.sl-copy')!.onclick = async () => {
       try { await navigator.clipboard.writeText(listText(host.caseTitle(), current().list)); toast('Copied. Paste it in a message or a note.'); } catch { toast('The browser did not allow copying.'); }
     };
-    const lines = [...list.buy, ...list.have, ...list.home];
+    const lines = [...list.rooms.flatMap((r) => r.buy), ...list.have, ...list.home];
     body.querySelectorAll<HTMLLIElement>('[data-key]').forEach((li) => {
-      const l = lines.find((x) => x.key === li.dataset.key)!, have = li.querySelector<HTMLInputElement | HTMLSelectElement>('[data-have]')!;
-      have.onchange = () => setHave(l.key, have instanceof HTMLInputElement ? Number(have.checked) : +have.value);
+      const l = lines.find((x) => `${x.key}|${x.room}` === li.dataset.key)!, have = li.querySelector<HTMLInputElement | HTMLSelectElement>('[data-have]')!;
+      have.onchange = () => { const n = have instanceof HTMLInputElement ? Number(have.checked) : +have.value, now = current().list; change((s) => haveInRoom(s, now, l.key, l.room, n)); };
       li.querySelector<HTMLButtonElement>('[data-price]')!.onclick = () => void ownPrice(l, c);
     });
     if (had) body.querySelector<HTMLElement>(land ? `[data-country=${land}]` : at ? `[data-key="${CSS.escape(at)}"] ${what}` : '.sl-copy')?.focus({ preventScroll: true });
