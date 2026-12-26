@@ -98,6 +98,18 @@ export function modelTemplate(kind: string): THREE.Object3D | null {
   return null;
 }
 
+/** Something models need that is fetched on first use, under a name of its own: true once it is there. The scene is rebuilt when it comes. */
+const fetched = new Set<string>();
+export function fetchedOnce(name: string, get: () => Promise<void>): boolean {
+  if (fetched.has(name)) return true;
+  if (!loading.has(name) && !failed.has(name)) {
+    loading.set(name, get().then(() => { fetched.add(name); onChange(); }, (e) => { console.warn(`Could not load ${name}`, e); failed.add(name); }).finally(() => loading.delete(name)));
+  }
+  return false;
+}
+/** Resolves when `name` has come, or could not be loaded. */
+export const whenFetched = async (name: string): Promise<void> => { await loading.get(name); };
+
 /** A copy of the model, turned by its yaw, scaled to w × h × d and standing on y = 0. */
 export function fittedModel(kind: string, w: number, d: number, h: number): THREE.Group | null {
   const tpl = modelTemplate(kind);

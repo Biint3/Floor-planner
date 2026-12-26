@@ -7,6 +7,8 @@ import { fittings,
   add, ball, bar, blackMetal, board, boxGeo, brass, chrome, disc, drum, enamel, fabric, glass, glow, leather, loft, metal, paint, plastic, rod, rubber, steel, sub, surfaceGeo, tint,
   tubeGeo, turned, wf, wood, own, setStyle, type Mat,
 } from './furn/kit';
+import { cassette, chain, cog, collar, pitchRadius, shapesReady, wheel as wheelOf } from './furn/bike-parts';
+import { ownBike } from './furn/own-bikes';
 import { knob, shelfPlant } from './furn/decor';
 import { basket } from './furn/living';
 
@@ -126,18 +128,14 @@ function saddle(g: THREE.Object3D, top: V, k: number, m: Mat, wide = false) {
 
 function drivetrain(g: THREE.Object3D, bb: V, rear: V, k: number, guard = false, m: Mat = P.dark()) {
   const st = metal('#b9bdc1', 0.26), R = 0.092 * k, zc = 0.048, ca = 0.17 * k;
-  // toothed chain ring on a spider, sprocket, chain
-  const ring = new THREE.Shape(), T = Math.round(44 * k);
-  for (let i = 0; i <= T * 2; i++) { const a = (i / (T * 2)) * Math.PI * 2, r = R + (i % 2 ? 0.0045 : -0.001); if (i) ring.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ring.moveTo(r, 0); }
-  const hole = new THREE.Path(); hole.absarc(0, 0, R * 0.76, 0, Math.PI * 2, true); ring.holes.push(hole);
-  add(g, new THREE.ExtrudeGeometry(ring, { depth: 0.003, bevelEnabled: false, curveSegments: 40 }), st, bb.x, bb.y, zc - 0.0015);
+  // toothed chain ring on a spider, gears and a chain of links
+  const T = Math.round((R * Math.PI * 2) / 0.0127), gears = guard ? [18] : [36, 32, 28, 24, 21, 18, 16, 14, 12], on = guard ? 0 : 5;
+  add(g, cog(T, 0.003, R * 0.76), st, bb.x, bb.y, zc);
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - 0.5; rod(g, [bb.x, bb.y, zc], [bb.x + Math.cos(a) * R * 0.8, bb.y + Math.sin(a) * R * 0.8, zc], 0.006, st); }
-  for (let i = 0; i < (guard ? 1 : 5); i++) drum(g, 0.026 + i * 0.0048, 0.0022, st, rear.x, rear.y, zc - i * 0.0045, 'z', 28);
+  let z1 = zc;
+  if (guard) add(g, cog(18, 0.003, 0.012), st, rear.x, rear.y, zc); else z1 = cassette(g, rear.x, rear.y, gears, metal('#aaa9a5', 0.34))(on);
   drum(g, 0.021, 0.09, P.dark(), bb.x, bb.y, 0, 'z', 28);
-  const chain: number[][] = [], dx = rear.x - bb.x, r1 = R + 0.002, r2 = guard ? 0.029 : 0.044;
-  for (let i = 0; i <= 14; i++) { const a = -Math.PI / 2 + (i / 14) * Math.PI; chain.push([bb.x + Math.cos(a) * r1, bb.y + Math.sin(a) * r1, zc]); }
-  for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI; chain.push([bb.x + dx + Math.cos(a) * r2, rear.y + Math.sin(a) * r2, zc]); }
-  bar(g, chain, 0.0034, metal('#6f747a', 0.38), { closed: true, straight: false, seg: 90, round: 6 });
+  chain(g, [{ x: bb.x, y: bb.y, r: pitchRadius(T), z: zc, dir: 1 }, { x: rear.x, y: rear.y, r: pitchRadius(gears[on]), z: z1, dir: 1 }], metal('#9a9791', 0.36), metal('#7d7a73', 0.4), metal('#5e5b55', 0.42));
   if (guard) add(g, chainCase(rear.x - 0.045, bb.x + R + 0.03, bb.y, R + 0.02), m, 0, 0, zc + 0.012);
   // cranks and pedals
   for (const s of [-1, 1]) {
@@ -188,8 +186,11 @@ function twoWheeler(b: BikeSpec, colour: string): THREE.Group {
   const headBottom = long ? v(bb.x + 0.42, 0.74) : front.clone().addScaledVector(headDir, 0.42 * k);
   const headTop = headBottom.clone().addScaledVector(headDir, 0.15 * k);
 
-  wheel(g, b.R, b.tyre, rear.x, rear.y, 0, b.rimDepth ? 20 : 28, b.rimDepth);
-  wheel(g, Rf, b.tyre, front.x, front.y, 0, Rf < 0.3 ? 20 : b.rimDepth ? 18 : 28, b.rimDepth);
+  const sporty = b.style === 'sport', spin = (R: number, p: V, back: boolean) => wheelOf(g, R, {
+    id: sporty ? 'trail' : 'town', rim: b.rimDepth || (sporty ? 0.024 : 0.019), rubber: b.tyre * 0.78, width: b.tyre, knobs: sporty, bare: sporty ? undefined : '#c3c6ca',
+    spokes: R < 0.3 ? 20 : 32, spoke: sporty ? '#3a3b3e' : '#c9ccd0', nipple: '#c9c6bd', rotor: sporty || b.extras.battery ? 'steel' : undefined,
+  }, p.x, p.y, back);
+  spin(b.R, rear, true); spin(Rf, front, false);
 
   tube(g, headBottom, headTop, fr * 1.4, color);
   if (b.style === 'step') {
@@ -246,7 +247,7 @@ function twoWheeler(b: BikeSpec, colour: string): THREE.Group {
   handlebar(g, b.handle, stemTop, b.bar);
   // clamp and head badge, headset rings
   drum(g, 0.02, 0.046, P.dark(), stemTop.x, stemTop.y, 0, 'z', 24);
-  for (const [a, e] of [[headBottom, -0.002], [headTop, 0.002]] as const) tube(g, a.clone().addScaledVector(headDir, e - 0.005), a.clone().addScaledVector(headDir, e + 0.005), fr * 1.62, chrome());
+  for (const [a, e] of [[headBottom, -0.002], [headTop, 0.002]] as const) collar(g, p3(a.clone().addScaledVector(headDir, e - 0.005)), p3(a.clone().addScaledVector(headDir, e + 0.005)), fr * 1.62, chrome());
   const guard = b.style === 'step' && !!b.extras.fenders;
   drivetrain(g, bb, rear, k, guard, color);
   if (b.style !== 'step' && !b.extras.rack) bottle(g, bb.clone().lerp(headBottom, 0.36), bb.clone().lerp(headBottom, 0.62));
@@ -353,6 +354,7 @@ function trailer(b: BikeSpec, colour: string): THREE.Group {
 export function buildBikeModel(b: BikeSpec, color: string): THREE.Group {
   if (b.style === 'cargo-trike') return cargoTrike(b, color);
   if (b.style === 'trailer') return trailer(b, color);
+  if (b.look && shapesReady()) return ownBike(b, b.look, color, !!b.branded);
   return twoWheeler(b, color);
 }
 
