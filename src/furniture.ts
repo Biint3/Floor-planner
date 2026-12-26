@@ -2,6 +2,7 @@
 // the "back" of each piece is at y = -d/2 (the side that goes against a wall).
 
 import { BIKES, bikeSymbol, isBike } from './bikes';
+import { hammockSymbol } from './hammock';
 import { homeSymbol, HOMEWARE, isHomeware } from './homeware';
 import { isObject, objectSymbol, OBJECTS } from './objects';
 import type { BikeMount, Furniture } from './model';
@@ -45,6 +46,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'sofa-chaise-left', label: 'Sofa, chaise on the left', da: 'Sofa med chaiselong, venstre', w: 2.5, d: 1.6, h: 0.8, cat: 'Living' },
   { kind: 'sofa-chaise-right', label: 'Sofa, chaise on the right', da: 'Sofa med chaiselong, højre', w: 2.5, d: 1.6, h: 0.8, cat: 'Living' },
   { kind: 'armchair', label: 'Armchair', da: 'Lænestol', w: 0.8, d: 0.8, h: 0.8, cat: 'Living' },
+  { kind: 'hammock-chair', label: 'Hammock chair', da: 'Hængekøjestol', w: 0.86, d: 0.7, h: 1.07, cat: 'Living', ceiling: true, z: 0.4 },
   { kind: 'coffee-round', label: 'Round table', da: 'Sofabord, rundt', w: 0.8, d: 0.8, h: 0.42, cat: 'Living' },
   { kind: 'coffee-table', label: 'Coffee table', da: 'Sofabord', w: 1.2, d: 0.6, h: 0.42, cat: 'Living' },
   { kind: 'rug-round', label: 'Round rug', da: 'Rundt tæppe', w: 1.6, d: 1.6, h: 0.01, cat: 'Living' },
@@ -383,6 +385,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
         `<path d="M${lx - 0.04} ${-y0} L${lx - 0.22} ${-y0 + 0.45} M${lx + 0.04} ${-y0} L${lx + 0.22} ${-y0 + 0.45}" class="soft" stroke-dasharray="3 3"/>` +
         (ceil ? c(0, 0, 0.03, 'class="dark"') : '');
     }
+    case 'hammock-chair': return hammockSymbol(w, d);
     case 'tv-mount':
       return r(-0.08, y0, 0.16, d * 0.6, 'class="m-steel-d"') + r(x0, y0 + d * 0.6, w, d * 0.4, 'class="m-screen"', 0.01);
     case 'projector-screen':

@@ -15,6 +15,7 @@ import * as dining from './dining';
 import { boxGeo, paint, setStyle } from './kit';
 import { UNIT_BUILD } from './kitchen-units';
 import { sofaL } from './corner-sofa';
+import { hammockChair } from './hammock';
 import * as lights from './lights';
 import * as living from './living';
 import { OBJECT_BUILD, styled } from './objects';
@@ -28,7 +29,7 @@ import * as utility from './utility';
 import * as wall from './wallpieces';
 
 const BUILD: Record<string, (p: Piece) => void> = {
-  sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
+  sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'hammock-chair': hammockChair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
   rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, 'tv-mount': tvMount, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
   projector: living.projector, 'projector-ceiling': living.projector, 'projector-screen': living.projectorScreen, 'floor-lamp': living.floorLamp, plant: living.plantPiece,
   'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,

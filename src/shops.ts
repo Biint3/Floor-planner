@@ -6,6 +6,7 @@
 // and a model under the same kind in three-shops.ts. Never rename a kind: saved designs refer to it.
 
 import type { FurnitureDef } from './furniture';
+import { hammockSymbol, SUNSET_ARC, SUNSET_STRIPES } from './hammock';
 import { robeSymbol } from './robeshape';
 import { SHOP_HOME } from './shop-home';
 
@@ -212,6 +213,13 @@ export const SHOP_ITEMS: ShopItem[] = [
         '<path d="M-0.41 -0.215Q-0.41 -0.195 -0.39 -0.195H-0.355Q-0.335 -0.195 -0.335 -0.215Q-0.33 -0.32 -0.22 -0.32H0.22Q0.33 -0.32 0.335 -0.215Q0.335 -0.195 0.355 -0.195H0.39Q0.41 -0.195 0.41 -0.215Q0.41 -0.43 0.24 -0.43H-0.24Q-0.41 -0.43 -0.41 -0.215Z" class="m-cd"/>';
       return `<g transform="scale(${w / 0.82} ${d / 0.86})">${s}</g>`;
     },
+  },
+  {
+    kind: SUNSET_ARC, shop: 'Decorum & Co', label: 'Sunset Arc hammock', da: 'Hængekøjestol', finish: 'Striped cotton, wooden bar',
+    url: 'https://decorumandco.co.za/products/sunset-arc-hammock',
+    w: 0.86, d: 0.7, h: 1.07, cat: 'From shops', like: 'hammock-chair', color: '#b3323a', ceiling: true, z: 0.4,
+    note: 'Hangs from the ceiling, or from the beam over it, on its 293 cm cord. Holds 100 kg. The shop gives 107 cm from the loop to the seat, 70 cm deep, and a width of 105 cm for the cloth; hung up it is as wide as its bar, about 86 cm. Sold in South Africa (R 190 on 2026-12-26).',
+    symbol: (w, d) => hammockSymbol(w, d, SUNSET_STRIPES),
   },
   {
     kind: 's-nimara-lewis-table-round-100-oak', shop: 'Nimara', label: 'Lewis extendable table', da: 'Rundt spisebord med udtræk', finish: 'Oak veneer',

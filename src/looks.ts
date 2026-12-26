@@ -60,6 +60,7 @@ const LOOKS: Record<string, Look[]> = {
   'sofa-bed': [L('Blue-grey wool', 'wool', '#6f7f8f'), OAT, GREY_WOOL, L('Forest velvet', 'velvet', '#35574a'), COGNAC],
   'sofa-corner': COUCH_L, 'sofa-chaise-left': COUCH_L, 'sofa-chaise-right': COUCH_L,
   armchair: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
+  'hammock-chair': [L('Natural cotton', 'linen', '#e3d8c3'), L('Grey cotton', 'linen', '#8e8f8f'), L('Rust cotton', 'linen', '#b0694c'), L('Sage cotton', 'linen', '#98a28d'), L('Navy cotton', 'linen', '#3b4a5a')],
   'lounge-chair': [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE],
   'office-chair': [L('Charcoal wool', 'wool', '#3b3d41'), GREY_WOOL, OAT, BLACK_LEATHER, COGNAC],
   stool: [L('Black leather', 'leather', '#3b3d41'), COGNAC, GREY_WOOL, OAK, BLACK_OAK],

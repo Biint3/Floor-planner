@@ -124,7 +124,7 @@ function set(key: string) {
  * `rotate` turns the texture 90° (planks running the other way); `repeat` sets tiles per UV
  * unit instead of the real size (for surfaces mapped 0..1); `exact` is the final multiplier of the photo.
  */
-export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Roughness, in place of the set's own. */ rough?: number; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean } = {}): T {
+export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string, opts: { rotate?: boolean; color?: string; repeat?: number; exact?: THREE.Color; /** Roughness, in place of the set's own. */ rough?: number; /** Only the photo: for large, dull surfaces, where the other maps cost more than they show. */ photoOnly?: boolean; /** The material keeps its own picture and colour, and only gets the relief. */ ownPicture?: boolean } = {}): T {
   const spec = PBR[key];
   if (!spec) return m;
   const s = set(key);
@@ -137,11 +137,12 @@ export function applyPbr<T extends THREE.MeshStandardMaterial>(m: T, key: string
   };
   void s.ok.then((ok) => {
     if (!ok) return;
-    m.map = prep(s.c);
+    if (!opts.ownPicture) m.map = prep(s.c);
     if (s.n && !opts.photoOnly) m.normalMap = prep(s.n);
     m.normalScale.setScalar(spec.normal ?? 1);
     if (!opts.photoOnly) m.roughnessMap = prep(s.r);
     m.roughness = opts.rough ?? spec.rough ?? 1;
+    if (opts.ownPicture) { m.needsUpdate = true; return; }
     m.color.set(opts.color ?? '#ffffff');
     if (spec.mean) m.color.multiplyScalar(1 / spec.mean);
     if (opts.exact) m.color.copy(opts.exact);

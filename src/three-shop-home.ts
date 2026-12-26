@@ -9,6 +9,8 @@ import {
   add, ball, bar, blackMetal, board, brass, ceramic, chrome, disc, drum, enamel, glass, glow, loft, marble, metal, opal, paint, rod, shade, stoneware, sub, surfaceGeo, turned, wicker, wood, type Mat,
 } from './furn/kit';
 import { angledLamp, cable, donut, flowerpot, hangs, jarLamp, pleats, sheet, spot, spotRow, trumpet, linearPendant } from './furn/lights';
+import { sunsetArc } from './furn/hammock';
+import { SUNSET_ARC } from './hammock';
 import { bookshelf } from './furn/living';
 import { elevation, type Piece } from './furn/piece';
 import { cubeShelf, ladderShelf, ledge, onLedge, onShelf, trayOnLegs, trolley } from './furn/shelving';
@@ -88,6 +90,7 @@ const mirror80 = (p: Piece) => { const g = onWall(p), R = p.w / 2, d = p.d; roun
 const rodalm = (frame: () => Mat, k: number) => (p: Piece) => framed(sub(p.g, 0, elevation(p.f), -p.d / 2), p.w, p.h, 0.014, frame(), p.f.motif ?? k, 0, p.d);
 
 const BUILD: Record<string, (p: Piece) => void> = {
+  [SUNSET_ARC]: sunsetArc,
   's-ikea-billy-oak': bookshelf,
   's-ikea-kallax-77x147-white': cubeShelf,
   's-ikea-mosslanda-115-white': (p) => { const g = at(p); ledge(g, p.w, p.d, p.h, white()); onLedge(g, p.w, p.d, 0.014); },

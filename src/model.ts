@@ -126,6 +126,8 @@ export interface Furniture {
   motif?: number;
   /** A TV on a post: the post as the TV sees it. Worked out for drawing (tvmount.ts), never saved. */
   on?: HungOn;
+  /** A hammock under a beam: how far under the ceiling its hook is (m). Worked out for drawing (hammock.ts), never saved. */
+  hook?: number;
 }
 /** A post in the frame of what hangs on it. */
 export type HungOn = Pick<Furniture, 'kind' | 'w' | 'd' | 'x' | 'y' | 'rot'> & {
