@@ -119,7 +119,14 @@ export interface Furniture {
   style?: string;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
+  /** A TV on a post: the post as the TV sees it. Worked out for drawing (tvmount.ts), never saved. */
+  on?: HungOn;
 }
+/** A post in the frame of what hangs on it. */
+export type HungOn = Pick<Furniture, 'kind' | 'w' | 'd' | 'x' | 'y' | 'rot'> & {
+  /** Draw a piece of the post too (catalogue pictures). */
+  shown?: boolean;
+};
 
 /** How stairs are made (see structure.ts); what is unset gets the usual for its kind. */
 export interface StairOpts {

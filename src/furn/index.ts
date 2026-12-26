@@ -23,12 +23,13 @@ import * as sauna from './sauna';
 import { secretary } from './secretary';
 import * as shelving from './shelving';
 import * as structure from './structure';
+import { tvMount } from './tvmount';
 import * as utility from './utility';
 import * as wall from './wallpieces';
 
 const BUILD: Record<string, (p: Piece) => void> = {
   sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
-  rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
+  rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, 'tv-mount': tvMount, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
   projector: living.projector, 'projector-ceiling': living.projector, 'projector-screen': living.projectorScreen, 'floor-lamp': living.floorLamp, plant: living.plantPiece,
   'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
   'kitchen-run': (p) => dining.kitchenRun(p), 'utility-counter': (p) => dining.kitchenRun(p, true), 'kitchen-tall': dining.kitchenTall, island: dining.island, fridge: dining.fridge, stove: dining.cooker, dishwasher: dining.dishwasher,
