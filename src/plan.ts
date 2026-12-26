@@ -19,6 +19,7 @@ import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
+import { withHook } from './hammock';
 import { backToWall, wallSnap } from './wallsnap';
 import { spotFor } from './clipboard';
 import { footprint, placeReach } from './corners';
@@ -367,7 +368,7 @@ export class PlanView {
     const late: string[] = [], beams: string[] = [];
     {
       const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) <= 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
-      const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(withPost(f, fu))] as const) : []);
+      const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(withHook(f, withPost(f, fu)))] as const) : []);
       let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
@@ -378,7 +379,7 @@ export class PlanView {
           for (const k of ordered) { const p = pics.get(k.id); if (p && !isRug(k) && !isStructure(k.kind)) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
           out.push('</g>');
         }
-        const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(withPost(f, fu));
+        const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(withHook(f, withPost(f, fu)));
         const shape = footprint(fu);
         const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = chosen.has(fu.id);

@@ -35,6 +35,7 @@ import { buildChimney } from './three-chimney';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
+import { withHook } from './hammock';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
@@ -545,7 +546,7 @@ export class ThreeView {
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
-      try { some.add(buildFurniture(withPost(f, fu), isTerraceSteps(fu.kind) ? raisedOf(store.project) : isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+      try { some.add(buildFurniture(withHook(f, withPost(f, fu)), isTerraceSteps(fu.kind) ? raisedOf(store.project) : isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
     }
     for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
     await free();
@@ -631,7 +632,7 @@ export class ThreeView {
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(withPost(f, fu), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
+      const fg = buildFurniture(withHook(f, withPost(f, fu)), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);

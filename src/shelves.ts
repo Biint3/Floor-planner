@@ -16,7 +16,7 @@ export interface Shelf { id: string; label: string; icon: string; groups: [label
 
 export const SHELVES: Shelf[] = [
   { id: 'living', label: 'Living', icon: '🛋', groups: [
-    ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair', 'lounge-chair']],
+    ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair', 'lounge-chair', 'hammock-chair']],
     ['Coffee & side tables', ['coffee-table', 'coffee-round', 'coffee-oval', 'side-table', 'tray-table', 'console-table', 'pouf']],
     ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
     ['TV & music', ['tv', 'tv-mount', 'soundbar', 'speaker', 'record-player']],
@@ -80,7 +80,7 @@ export const SHELVES: Shelf[] = [
     ['Tools & gear', ['repair-stand', 'pegboard', 'helmet-rail', 'wall-shelf', 'charging-station', 'floor-pump', 'gear-locker']],
   ] },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳', groups: [
-    ['Balcony & terrace', ['balcony-bbq']],
+    ['Balcony & terrace', ['balcony-bbq', 'hammock-chair']],
     ['Driveway', ['car', 'bike-shelter']],
   ] },
   { id: 'structure', label: 'Stairs, columns & beams', icon: '🏛', groups: [['Stairs', []], ['Columns', []], ['Beams', ['beam']], ['Floor in a part of a room', ['floor-area']]] },
@@ -101,7 +101,7 @@ const SYNONYMS: Record<string, string> = {
   tv: 'television screen telly', 'tv-mount': 'television screen telly column pillar pole mounted hanging bracket vægbeslag ophæng fjernsyn pilar columna televisor post teler', soundbar: 'speaker audio music', speaker: 'audio music hifi stereo', 'record-player': 'turntable vinyl music hifi grammofon', monitor: 'computer screen display pc', keyboard: 'computer pc mouse', laptop: 'computer notebook macbook pc', notebook: 'diary journal pad',
   'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
   cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',
-  sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
+  sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'hammock-chair': 'hammoc hanging swing chair brazilian hængestol hængekøje hamaca silla colgante võrkkiik rippkiik beam', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
   'floor-area': 'tiles wood carpet flooring stove hearth part room fliser gulv suelo',
   'terrace-steps': 'deck stairs porch garden outdoor wide steps trin terrasse escalones terraza', beam: 'rafter joist timber post ceiling bjælke loft viga', rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
