@@ -25,10 +25,12 @@ export const SHELVES: Shelf[] = [
   ] },
   { id: 'dining', label: 'Dining', icon: '🍽', groups: [
     ['Tables', ['dining-table', 'dining-round']],
-    ['Chairs & benches', ['chair', 'dining-bench', 'stool']],
+    ['Chairs & benches', ['chair', 'dining-bench']],
+    ['Bar stools & high chairs', ['stool']],
   ] },
   { id: 'kitchen', label: 'Kitchen', icon: '🍳', groups: [
-    ['Ready-made kitchen', ['kitchen-run', 'kitchen-tall', 'island', 'stool']],
+    ['Ready-made kitchen', ['kitchen-run', 'kitchen-tall', 'island']],
+    ['Bar stools & high chairs', ['stool']],
     ['Appliances', ['fridge', 'stove', 'dishwasher', 'unit-hob', 'unit-hood', 'unit-microwave']],
     ['Base cabinets', ['unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop']],
     ['Wall cabinets', ['unit-wall', 'unit-wall-glass', 'unit-wall-open', 'unit-wall-corner']],
@@ -101,6 +103,7 @@ const SYNONYMS: Record<string, string> = {
   tv: 'television screen telly', 'tv-mount': 'television screen telly column pillar pole mounted hanging bracket vægbeslag ophæng fjernsyn pilar columna televisor post teler', soundbar: 'speaker audio music', speaker: 'audio music hifi stereo', 'record-player': 'turntable vinyl music hifi grammofon', monitor: 'computer screen display pc', keyboard: 'computer pc mouse', laptop: 'computer notebook macbook pc', notebook: 'diary journal pad',
   'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
   cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',
+  stool: 'high chair barstool counter stool breakfast bar kitchen island seat højstol taburete alto barra silla alta baaritool baaripukk',
   sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'hammock-chair': 'hammoc hanging swing chair brazilian hængestol hængekøje hamaca silla colgante võrkkiik rippkiik beam', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
   'floor-area': 'tiles wood carpet flooring stove hearth part room fliser gulv suelo',
   'terrace-steps': 'deck stairs porch garden outdoor wide steps trin terrasse escalones terraza', beam: 'rafter joist timber post ceiling bjælke loft viga', 'beam-log': 'round rafter joist timber cabin ceiling bjælke loft viga palk', rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
