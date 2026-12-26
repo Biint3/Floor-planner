@@ -1,17 +1,19 @@
-// A low sloped roof on the part of a floor that reaches out beside a smaller floor above it: a hip roof with its ridge
-// against the taller part of the house. Where it lies is worked out from the walls, never stored. The model is in
+// A low roof on the part of a floor that reaches out beside a smaller floor above it, against the taller part of the
+// house: a hip roof, or one that is flat on top and only slopes down in a band along its edges. Where it lies is worked out from the walls, never stored. The model is in
 // three-lowroof.ts.
 
 import { bboxOf, pointInPoly, type Project, type Pt } from './model';
 import { footprintPolygon } from './rooms';
 
 export type SheetColor = 'red' | 'black' | 'zinc' | 'brown';
-export interface LowRoofLook { /** Degrees. */ pitch: number; color: SheetColor }
+export interface LowRoofLook { /** Degrees; of a flat one, at its eaves. */ pitch: number; color: SheetColor; /** 'flat': flat on top, with sloping edges; unset: up to a ridge. */ top?: 'flat' }
 export const SHEETS: { id: SheetColor; label: string; color: string }[] = [
   { id: 'red', label: 'Red steel', color: '#823830' }, { id: 'brown', label: 'Brown steel', color: '#4b3529' },
   { id: 'black', label: 'Black steel', color: '#2d2e31' }, { id: 'zinc', label: 'Zinc', color: '#7f878d' },
 ];
-export const LOW_PITCH = { min: 4, max: 25, usual: 10 };
+export const LOW_PITCH = { min: 4, max: 25, usual: 10, edge: 12 };
+/** How far in from the outer face of the walls the sloping edge of a flat one reaches (m): with the eaves it is a metre wide. */
+const BAND = 0.1;
 /** How far it reaches out over the walls (m), and its thickness. */
 export const LOW_EAVES = 0.9, LOW_THICK = 0.13;
 /** How far its eaves carry on along the taller part. */
@@ -87,11 +89,18 @@ export function lowRoofPlace(p: Project, i: number): Omit<LowRoof, 'look' | 'k'>
 export function lowRoofOf(p: Project, i: number): LowRoof | null {
   if (!p.lowRoof) return null;
   const at = lowRoofPlace(p, i), pitch = clampPitch(p.lowRoof.pitch);
-  return at && { ...at, look: { pitch, color: SHEETS.find((s) => s.id === p.lowRoof!.color)?.id ?? 'red' }, k: Math.tan((pitch * Math.PI) / 180) };
+  return at && { ...at, look: { pitch, color: SHEETS.find((s) => s.id === p.lowRoof!.color)?.id ?? 'red', ...(p.lowRoof.top === 'flat' ? { top: 'flat' as const } : {}) }, k: Math.tan((pitch * Math.PI) / 180) };
 }
+
+/** Height above the top of the walls, `d` metres in from their outer face (below 0: out over the eaves). */
+export function lowRise(r: Pick<LowRoof, 'k' | 'look'>, d: number): number {
+  return (r.look.top === 'flat' ? Math.min(d, BAND) : d) * r.k;
+}
+/** From the eaves to where the slope ends: at the ridge, or at the flat part. */
+export const lowFolds = (r: LowRoof): number[] => [-LOW_EAVES, r.look.top === 'flat' ? BAND : r.half];
 
 /** Height of its surface at a spot, above the top of the walls it lies on; null beside it. */
 export function lowRoofAt(r: LowRoof, p: Pt): number | null {
   const u = (p.x - r.at.x) * r.u.x + (p.y - r.at.y) * r.u.y, v = Math.abs((p.x - r.at.x) * r.v.x + (p.y - r.at.y) * r.v.y);
-  return u < 0 || u > r.len + LOW_EAVES || v > r.half + LOW_EAVES ? null : Math.min(r.half - v, r.len - u) * r.k + LOW_THICK;
+  return u < 0 || u > r.len + LOW_EAVES || v > r.half + LOW_EAVES ? null : lowRise(r, Math.min(r.half - v, r.len - u)) + LOW_THICK;
 }

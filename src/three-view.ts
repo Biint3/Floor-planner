@@ -601,7 +601,7 @@ export class ThreeView {
       if (over !== null) {
         // out through the low roof below: from the ceiling of that floor to well above it
         const y = over - SLAB;
-        g.add(buildChimney(c.at, -SLAB, y + 1.7, { cap: true, collars: [{ y, slant: low!.k }] }));
+        g.add(buildChimney(c.at, -SLAB, y + 1.7, { cap: true, collars: [{ y, slant: low!.look.top === 'flat' ? 0 : low!.k }] }));
         continue;
       }
       const from = own.includes(c) ? H : 0, collars = from ? [] : [{ y: 0.01, slant: 0 }];
