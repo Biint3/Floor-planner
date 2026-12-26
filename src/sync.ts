@@ -14,6 +14,7 @@ import { agreedNow, connectLive, liveOn, startLive } from './live';
 import { mergePlans, samePlan, thin } from './merge';
 import { forgetShares, lookNow, refreshShares, shareOf, startShares } from './shares';
 import { filingStored, mergeFiling, storeFiling } from './folders';
+import { favouritesStored, mergeFavourites, storeFavourites } from './favourites';
 
 const LS_ITEMS = 'fp.myItems';
 const LS_BIKES = 'fp.myBikes';
@@ -21,13 +22,14 @@ const SETTINGS = ['fp.wallT', 'fp.model'];
 
 const settingsText = () => JSON.stringify(Object.fromEntries(SETTINGS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v != null)));
 
-/** A tab still running a version of the app from before folders notes the "cases" document as synced without storing
- *  it. Forget that note, so this version fetches and merges it instead of writing over it. */
-function freshCases() {
+/** A tab still running a version of the app from before folders or favourites notes their documents as synced without
+ *  storing them. Forget that note, so this version fetches and merges them instead of writing over them. */
+function freshNotes() {
   try {
     const last = JSON.parse(localStorage.getItem('fp.sync.last') || 'null') as { docs?: Record<string, { f?: string }> } | null;
-    if (!last?.docs?.cases || last.docs.cases.f !== undefined) return;
-    delete last.docs.cases;
+    const docs = last?.docs, unread = ['cases', 'favourites'].filter((k) => docs?.[k] && docs[k].f === undefined);
+    if (!docs || !unread.length) return;
+    for (const k of unread) delete docs[k];
     localStorage.setItem('fp.sync.last', JSON.stringify(last));
   } catch { /* no note */ }
 }
@@ -84,6 +86,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
   const fingerprint = (k: string): string | undefined => {
     if (k.startsWith('project:')) { if (hold()) return 'busy'; store.flush(); const p = store.listProjects().find((x) => x.id === k.slice(8)); return p && `${p.updated}`; }
     if (k === 'cases') { const f = filingStored(); return f ? syncHash(f) : undefined; }
+    if (k === 'favourites') { const f = favouritesStored(); return f ? syncHash(f) : undefined; }
     const text = k === 'settings' ? settingsText() : localStorage.getItem(k === 'myitems' ? LS_ITEMS : LS_BIKES);
     return text && text !== '[]' && text !== '{}' ? syncHash(text) : undefined;
   };
@@ -102,7 +105,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
       },
       list() {
         store.flush(); // changes of the last moment count too
-        freshCases();
+        freshNotes();
         const out: Record<string, string> = {};
         for (const p of store.listProjects()) out[`project:${p.id}`] = `${p.updated}`;
         const items = localStorage.getItem(LS_ITEMS);
@@ -111,6 +114,8 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
         if (bikes && bikes !== '[]') out.mybikes = syncHash(bikes);
         const filing = filingStored();
         if (filing) out.cases = syncHash(filing);
+        const stars = favouritesStored();
+        if (stars) out.favourites = syncHash(stars);
         const set = settingsText();
         if (set !== '{}') out.settings = syncHash(set);
         return out;
@@ -124,6 +129,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
         if (k === 'myitems') return localStorage.getItem(LS_ITEMS) || '[]';
         if (k === 'mybikes') return localStorage.getItem(LS_BIKES) || '[]';
         if (k === 'cases') return filingStored() || '{}';
+        if (k === 'favourites') return favouritesStored() || '{}';
         if (k === 'settings') return settingsText();
         return 'null';
       },
@@ -134,6 +140,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
         } else if (k === 'myitems') { localStorage.setItem(LS_ITEMS, text); loadMyItems(); }
         else if (k === 'mybikes') { localStorage.setItem(LS_BIKES, text); reloadMyBikes(); }
         else if (k === 'cases') { storeFiling(text); return syncHash(text); }
+        else if (k === 'favourites') { storeFavourites(text); return syncHash(text); }
         else if (k === 'settings') {
           const s = JSON.parse(text) as Record<string, string>;
           for (const key of SETTINGS) if (s[key] != null) localStorage.setItem(key, s[key]); else localStorage.removeItem(key);
@@ -145,6 +152,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
         else if (k === 'myitems') { localStorage.removeItem(LS_ITEMS); loadMyItems(); }
         else if (k === 'mybikes') { localStorage.removeItem(LS_BIKES); reloadMyBikes(); }
         else if (k === 'cases') storeFiling(null);
+        else if (k === 'favourites') storeFavourites(null);
         else if (k === 'settings') for (const key of SETTINGS) localStorage.removeItem(key);
       },
       // Both sides changed. A plan in a shared case: both changes in one plan. Another project: the newer version, with the other kept as a copy. My items and My bikes
@@ -163,6 +171,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
           return store.keepBoth(a, b) === b ? remote : local;
         }
         if (k === 'cases') return mergeFiling(local, remote);
+        if (k === 'favourites') return mergeFavourites(local, remote);
         const id = k === 'myitems' ? 'kind' : k === 'mybikes' ? 'id' : '';
         if (!id) return first ? remote : local;
         try {
@@ -188,7 +197,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
       signedIn = s.email;
     },
   });
-  update = mountSyncButton(host, sync, { appName: 'Floor planner', what: 'Your projects, My items and My bikes' });
+  update = mountSyncButton(host, sync, { appName: 'Floor planner', what: 'Your projects, My items, My bikes and favourites' });
   let soon = 0;
   addEventListener('fp:saved', () => {
     sync.touch();

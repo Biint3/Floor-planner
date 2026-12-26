@@ -374,7 +374,7 @@ body:has(.place-hint:not([hidden])) #toast { bottom: 90px; }
 /* furniture catalogue: Danish names, real-model badge, bikes */
 .fu-item { position: relative; }
 .fu-item .da { color: var(--muted, #8a8d93); font-size: 9.5px; margin-top: -3px; }
-.fu-item .glb { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 8.5px; font-weight: 600; color: var(--accent); }
+.fu-item .glb { position: absolute; top: 47px; right: 9px; font-style: normal; font-size: 8.5px; font-weight: 600; color: var(--accent); }
 .file-btn { cursor: pointer; display: inline-flex; align-items: center; }
 .linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
 .swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 3px; }
@@ -481,16 +481,31 @@ body:has(.place-hint:not([hidden])) #toast { bottom: 90px; }
 .grouped .fu-grid h5 { display: block; }
 .my-bikes-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fu-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 7px; }
-.fu-item { min-width: 0; border-radius: 12px; padding: 5px 4px 6px; gap: 1px; border-color: var(--line); transition: transform .14s, box-shadow .14s, border-color .14s; cursor: grab; }
+.fu-item { min-width: 0; border-radius: 12px; padding: 5px 4px 6px; gap: 1px; border-color: var(--line); transition: box-shadow .14s, border-color .14s; cursor: grab; }
 .fu-item .thumb-wrap { width: 100%; border-radius: 9px; padding: 4px; margin-bottom: 3px;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tint) 22%, #fff), color-mix(in srgb, var(--tint) 9%, #faf9f7)); }
 .fu-item .fu-thumb { height: 50px; display: block; }
 .fu-item .thumb-wrap { position: relative; }
-.shop-tag { position: absolute; left: 3px; top: 3px; padding: 1px 5px; border-radius: 5px; background: var(--text); color: #fff; font-style: normal; font-size: 8.5px; font-weight: 650; line-height: 1.35; }
+.shop-tag { position: absolute; left: 3px; top: 3px; padding: 1px 5px; border-radius: 5px; background: var(--text); color: #fff; font-style: normal; font-size: 8.5px; font-weight: 650; line-height: 1.35; max-width: calc(100% - 27px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fu-item .nm { font-size: 11px; font-weight: 550; color: var(--text); text-align: center; line-height: 1.2; }
-.fu-item:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(30, 25, 15, .10); border-color: var(--line2); background: #fff; }
+.fu-item:hover { border-color: var(--line2); background: #fff; }
 .fu-item:active { cursor: grabbing; }
 .fu-item.on { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 2px var(--accent-soft); }
+.fu-cell { position: relative; min-width: 0; display: flex; transition: transform .14s; }
+.fu-cell:hover { transform: translateY(-2px); }
+.fu-cell .fu-item { flex: 1; }
+.fu-cell:hover .fu-item { box-shadow: 0 6px 16px rgba(30, 25, 15, .10); }
+/* the star of a favourite: the whole corner can be pressed */
+.fav { position: absolute; top: 0; right: 0; width: 30px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; color: #8d8a84; }
+.fav .ic { width: 17px; height: 17px; fill: rgba(255, 255, 255, .85); transition: transform .14s, color .12s, fill .12s; }
+.fav:hover { color: #c98a00; }
+.fav:hover .ic { transform: scale(1.18); }
+.fav.on, .fav.on:hover { color: #d99a06; }
+.fav.on .ic { fill: #f7b91c; }
+.fav:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 9px; }
+.fav-empty { display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 12px; background: var(--chip); line-height: 1.4; }
+.fav-empty .ic { flex: none; width: 22px; height: 22px; color: #d99a06; }
+.shelves button[data-shelf='fav'] i { color: #e0a008; }
 .no-results { text-align: center; padding: 20px 0; }
 body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: -8px; }
 
@@ -839,6 +854,8 @@ body.sizing-side { cursor: col-resize; user-select: none; }
   .cat-panel .search { top: 46px; }
   .shelves { position: static; flex-direction: row; overflow-x: auto; max-height: none; }
   .shelves button { width: 62px; }
+  .fav { width: 36px; height: 36px; padding: 0 0 5px 5px; }
+  .fav .ic { width: 19px; height: 19px; }
   /* the sheet (sheet.ts): closed, the plan still shows its tabs and the 3D views one line */
   body:not(.embed) .sheet-grab { display: block; border: 0; background: #fbfaf8; min-height: 24px; cursor: pointer; padding: 8px 0 0; box-shadow: 0 -4px 14px rgba(0, 0, 0, .08); border-radius: 16px 16px 0 0; margin-top: -10px; position: relative; z-index: 4; touch-action: none; font-size: 13px; font-weight: 550; color: var(--text); }
   body:not(.embed) .sheet-grab i { display: block; width: 38px; height: 5px; border-radius: 3px; background: #cfd0d5; margin: 0 auto; }
