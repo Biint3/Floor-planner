@@ -5,12 +5,12 @@
 import { goesInCorner } from './corners';
 import type { Floor, Furniture } from './model';
 import { boundsOf, type Ref } from './selection';
-import { railSide, isColumn, isStairs, turns } from './structure';
+import { railSide, isBeam, isColumn, isStairs, turns } from './structure';
 import { local, Riders, thingsOn, toRoom } from './surfaces';
 
 /** The same from both sides, so there is nothing to mirror; and a clock would run backwards. */
 const EVEN = new Set(['rug', 'rug-round', 'coffee-round', 'pouf', 'stool', 'ceiling-lamp', 'ceiling-spot', 'pendant-globe', 'led-strip', 'projector-screen', 'tv-mount', 'mirror-round', 'mirror-tall', 'wall-clock', 'table-clock']);
-export const canMirror = (fu: Pick<Furniture, 'kind'>) => !EVEN.has(fu.kind) && !isColumn(fu.kind);
+export const canMirror = (fu: Pick<Furniture, 'kind'>) => !EVEN.has(fu.kind) && !isColumn(fu.kind) && !isBeam(fu.kind);
 
 const CHAISE: Record<string, string> = { 'sofa-chaise-left': 'sofa-chaise-right', 'sofa-chaise-right': 'sofa-chaise-left' };
 const OTHER = { left: 'right', right: 'left', both: 'both', none: 'none' } as const;

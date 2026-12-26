@@ -3,6 +3,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { STRUCTURE, isStairs, isStructure, stairLayout, stepCount } = await vite.ssrLoadModule('/src/structure.ts');
@@ -22,4 +23,11 @@ test('a left turn mirrors a right turn', () => {
 test('columns and stairs are part of the building, furniture is not', () => {
   assert.ok(STRUCTURE.every((s) => isStructure(s.kind)));
   assert.ok(!isStructure('sofa'));
+});
+test('a beam is part of the building, and what stands under it is what one clicks', async () => {
+  const { isBeam, structureSymbol } = await vite.ssrLoadModule('/src/structure.ts'), { stacked } = await vite.ssrLoadModule('/src/stacking.ts'), { canMirror } = await vite.ssrLoadModule('/src/mirror.ts');
+  const it = (kind) => ({ id: kind, kind, x: 0, y: 0, rot: 0, w: 1, d: 0.2 });
+  assert.ok(isBeam('beam') && isStructure('beam') && !canMirror(it('beam')));
+  assert.match(structureSymbol(it('beam')), /m-beam/);
+  assert.deepEqual(stacked([it('column'), it('beam'), it('rug')]).map((f) => f.id), ['rug', 'beam', 'column']);
 });

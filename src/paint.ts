@@ -15,7 +15,7 @@ export const PAINTS: Paint[] = [
   { color: '#7d99ac', label: 'Dusty blue' }, { color: '#2f4256', label: 'Navy' }, { color: '#cdcecb', label: 'Light grey' }, { color: '#46494c', label: 'Charcoal' },
 ];
 /** What a wall can be covered with instead of paint. Its id is stored where a colour would be. */
-export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number; /** Boards lying along the wall: they go on ceilings too, and end at the floor on a batten of this wood (see furn/kit.ts) instead of a white skirting board. */ boards?: 'light' | 'walnut' }
+export interface WallFinish { id: string; label: string; da: string; /** Average colour, for the plan. */ color: string; /** Its maps, see pbr.ts. */ tex: string; rough: number; /** How much of it a small sample shows (m). */ sample: number; /** Boards lying along the wall: they go on ceilings too, and end at the floor on a batten of this wood (see furn/kit.ts) instead of a white skirting board. */ boards?: 'light' | 'walnut' | 'white-oak' }
 export const FINISHES: WallFinish[] = [
   { id: 'tile', label: 'White tiles', da: 'Hvide fliser', color: '#edefee', tex: 'wall-tile', rough: 0.2, sample: 0.4 },
   { id: 'tile-dark-grout', label: 'White tiles, dark grout', da: 'Hvide fliser, mørk fuge', color: '#e3e4e3', tex: 'wall-tile-dark', rough: 0.2, sample: 0.4 },
@@ -31,6 +31,7 @@ export const FINISHES: WallFinish[] = [
   { id: 'slats', label: 'Wood slats', da: 'Trælameller', color: '#8d7050', tex: 'slats', rough: 0.7, sample: 0.3 },
   { id: 'panel', label: 'Wood panelling', da: 'Træpanel', color: '#d6c1a0', tex: 'panel', rough: 0.6, sample: 0.4, boards: 'light' },
   { id: 'panel-dark', label: 'Dark wood panelling', da: 'Mørkt træpanel', color: '#7a5239', tex: 'panel-dark', rough: 0.6, sample: 0.4, boards: 'walnut' },
+  { id: 'panel-white', label: 'Whitewashed boards', da: 'Hvidpigmenteret gran', color: '#e6dac6', tex: 'panel-white', rough: 0.7, sample: 0.56, boards: 'white-oak' },
 ];
 /** What a ceiling can be covered with. */
 export const CEILINGS = FINISHES.filter((f) => f.boards);

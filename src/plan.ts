@@ -14,7 +14,7 @@ import { planStyle } from './planstyle';
 import { coverHeight, OVERHEAD, stacked } from './stacking';
 import { sprite, spriteComing, spriteShadowSvg, spriteSvg, storedSpritesReady } from './topview';
 import { wellsOf, wellSvg, type Well } from './stairwells';
-import { isColumn, isStairs, isStructure, stairArrow } from './structure';
+import { isBeam, isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
@@ -363,7 +363,7 @@ export class PlanView {
     }
 
     // Furniture; columns go over the walls they may stand in, and what stairs pass over keeps their outline
-    const late: string[] = [];
+    const late: string[] = [], beams: string[] = [];
     {
       const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
       const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(withPost(f, fu))] as const) : []);
@@ -383,7 +383,7 @@ export class PlanView {
         const isSel = chosen.has(fu.id);
         const low = headroom(f, fu, zones);
         const lifted = (fu.z ?? DEF[fu.kind]?.z ?? 0) > 0.3 || DEF[fu.kind]?.ceiling || fu.mount === 'ceiling';
-        (isColumn(fu.kind) ? late : out).push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap, fu)}</g>`);
+        (isColumn(fu.kind) ? late : isBeam(fu.kind) ? beams : out).push(`<g class="fu${pic || coming ? ' ph' : ''}${overhead(fu) ? ' over' : ''}${isSel ? ' sel' : ''}${fu.kind.startsWith('rug') ? ' rug' : ''}${lifted ? ' lifted' : ''}${isUpper(fu.kind) ? ' upper' : ''}${isBike(fu.kind) ? ' bike' : ''}${fu.mat && !TEXTILE.has(fu.mat) ? ' finished' : ''}${fit.get(fu.id)?.ok === false ? ' warn' : ''}${low ? ' too-low' : ''}${this.blocked === fu.id ? ' blocked' : ''}" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})" style="--c:${fu.color ?? defaultColor(fu.kind)}">${pic ? spriteSvg(pic, fu.w, fu.d) + box('fu-box') : coming ? box('fu-box coming') : symbol2D(fu.kind, fu.w, fu.d, fu.mount, fu.bikeId, fu.chairGap, fu)}</g>`);
         if (isStairs(fu.kind)) late.push(`<g class="fu stair-over" transform="translate(${fu.x} ${fu.y}) rotate(${fu.rot})">${fu.kind === 'stairs-spiral' ? `<circle r="${Math.min(fu.w, fu.d) / 2}" class="over-line"/>` : `<rect x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" class="over-line"/>`}${stairArrow(fu)}</g>`);
         if (low) out.push(`<g class="headroom-badge" transform="translate(${fu.x} ${fu.y})"><title>Too tall here: ${low.top.toFixed(2)} m high, the sloped ceiling is ${low.ceiling.toFixed(2)} m</title><circle r="${px(9)}"/><text y="${px(4)}" font-size="${px(12)}" text-anchor="middle">!</text></g>`);
         if (fu.fixed && isSel && !isBike(fu.kind)) {
@@ -413,7 +413,7 @@ export class PlanView {
 
     // Chimneys of the stoves on the floors below
     for (const c of chimneysIn(store.project, store.project.floors.indexOf(f))) out.push(chimneySvg(c, esc));
-    out.push(...late);
+    out.push(...beams, ...late);
 
     // Room labels
     const areaOf = (r: Room) => (store.ui.showDimensions ? fmtArea(polyArea(r.poly)) : '');

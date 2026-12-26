@@ -5,7 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
-import { isStairs } from './structure';
+import { isBeam, isStairs } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
@@ -23,6 +23,7 @@ export function coverHeight(f: Furniture): number {
   const mine = myItem(f.kind), kind = mine?.like ?? shopItem(f.kind)?.like ?? f.kind;
   const def = DEF[f.kind], h = def?.h ?? 0.8, z = f.z ?? def?.z ?? 0;
   if (kind.startsWith('rug')) return 0;
+  if (isBeam(kind)) return 0.02; // drawn as an outline over the rest, but what stands under it is what one clicks
   if (def?.ceiling || DEF[kind]?.ceiling || f.mount === 'ceiling') return OVERHEAD;
   if (isBike(f.kind)) return (f.z ?? defaultBikeZ(f.mount ?? 'floor')) + 1;
   if (def?.onTop) return Math.max(3, z + h);

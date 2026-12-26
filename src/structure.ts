@@ -1,4 +1,4 @@
-// Structural elements: columns and stairs. Their sizes for the catalogue, how the steps of each kind of
+// Structural elements: columns, beams and stairs. Their sizes for the catalogue, how the steps of each kind of
 // stairs lie, and their symbols in the plan. The 3D models (furn/structure.ts) are built on the same steps.
 // Local frame as in furniture.ts: centred, width along x. Stairs start at the front (y = +d/2) and go up
 // towards the back; one that turns is laid out turning right and mirrored for a left turn.
@@ -15,15 +15,18 @@ export const STRUCTURE: FurnitureDef[] = [
   col('column-round', 'Round column', 'Søjle, rund'),
   col('column-oct', 'Octagonal column', 'Søjle, ottekantet'),
   col('column-steel', 'Steel H-column', 'Stålsøjle (HEB)', 0.16),
+  { kind: 'beam', label: 'Ceiling beam', da: 'Loftsbjælke', w: 3, d: 0.2, h: 0.2, cat: STRUCTURE_CAT, ceiling: true },
   stair('stairs', 'Straight stairs', 'Ligeløbstrappe', 1.0, 2.8),
   stair('stairs-l', 'L-shaped stairs', 'Kvartsvingstrappe', 2.4, 2.4),
   stair('stairs-u', 'U-shaped stairs', 'U-trappe', 2.0, 2.5),
   stair('stairs-spiral', 'Spiral stairs', 'Spindeltrappe', 1.6, 1.6),
 ];
 export const isColumn = (kind: string) => kind === 'column' || kind.startsWith('column-');
+/** Lies against the ceiling, as long as its width; its own height `h` is how far it comes down. */
+export const isBeam = (kind: string) => kind === 'beam';
 export const isStairs = (kind: string) => kind === 'stairs' || kind.startsWith('stairs-');
 /** Part of the building, not furniture: it stays when furniture is hidden, cleared or arranged again. */
-export const isStructure = (kind: string) => isColumn(kind) || isStairs(kind);
+export const isStructure = (kind: string) => isColumn(kind) || isBeam(kind) || isStairs(kind);
 /** Short names of the kinds, for the panel that switches between them. */
 export const COLUMN_TYPES: [string, string][] = [['column', 'Square'], ['column-round', 'Round'], ['column-oct', 'Octagonal'], ['column-steel', 'Steel H']];
 export const STAIR_TYPES: [string, string][] = [['stairs', 'Straight'], ['stairs-l', 'L-shape'], ['stairs-u', 'U-shape'], ['stairs-spiral', 'Spiral']];
@@ -155,6 +158,7 @@ export function stairArrow(f: Stair, down = false): string {
 export function structureSymbol(f: Stair): string {
   const { kind, w, d } = f, x0 = -w / 2, y0 = -d / 2;
   if (isStairs(kind)) return stairLayout(f).steps.map((s) => `<polygon points="${pts(s.poly)}" class="m-wood-l"/>`).join('') + stairArrow(f);
+  if (isBeam(kind)) return `<rect x="${x0}" y="${y0}" width="${w}" height="${d}" class="m-beam"/>`;
   if (kind === 'column-round') return `<ellipse rx="${w / 2}" ry="${d / 2}" class="m-c"/>`;
   if (kind === 'column-oct') return `<polygon points="${pts(octagon(w, d))}" class="m-c"/>`;
   if (kind === 'column-steel') return `<polygon points="${pts(hSection(w, d))}" class="m-c"/>`;

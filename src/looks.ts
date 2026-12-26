@@ -22,7 +22,8 @@ const CHROME = L('Chrome', 'chrome', '#d5d9dc'), BRASS = L('Brass', 'brass', '#b
 const GLOSS_WHITE = L('White', 'gloss', '#f4f3f0'), GLOSS_BLACK = L('Black', 'gloss', '#26272a');
 const MARBLE = L('Marble', 'marble', '#ebe9e5');
 const WOODS = [OAK, WALNUT, PALE, BLACK_OAK, L('White', 'paint', '#eeece7')], WOODS_TEAK = [...WOODS, TEAK];
-const COLUMN = [OAK, WALNUT, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
+const REDWOOD = L('Red-brown stain', 'stained', '#74503e');
+const COLUMN = [OAK, WALNUT, REDWOOD, L('White', 'paint', '#f0ede6'), L('Black', 'paint', '#26272a'), L('Concrete', 'concrete', '#b5b3ae'), L('Sandstone', 'stone', '#c9bba6')];
 const PLAIN = [L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a')];
 const COUCH = [COGNAC, BLACK_LEATHER, OAT, GREY_WOOL, BOUCLE, L('Forest velvet', 'velvet', '#35574a')];
 const COUCH_L = [L('Light grey wool', 'wool', '#b9b7b2'), GREY_WOOL, OAT, COUCH[5], COGNAC, BLACK_LEATHER];
@@ -68,7 +69,7 @@ const LOOKS: Record<string, Look[]> = {
   'coffee-table': [...WOODS.slice(0, 4), TEAK, MARBLE], 'coffee-oval': [WALNUT, TEAK, OAK, BLACK_OAK, MARBLE], 'coffee-round': [...WOODS.slice(0, 4), TEAK, MARBLE], 'dining-table': [...WOODS, MARBLE], 'dining-round': [...WOODS, MARBLE], 'dining-wall': [...WOODS, MARBLE],
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
   secretary: [WALNUT, TEAK, OAK, PALE, BLACK_OAK, WHITE],
-  column: COLUMN, 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
+  column: COLUMN, beam: [OAK, WALNUT, PALE, REDWOOD, BLACK_OAK, L('White', 'paint', '#f0ede6')], 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
   'stairs-l': WOODS_TEAK, 'stairs-u': WOODS_TEAK, 'stairs-spiral': [...WOODS, BLACK_METAL],
   chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE, TEAK], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE, TEAK],
@@ -116,7 +117,7 @@ const baseKind = (kind: string) => { const like = myItem(kind)?.like; return lik
 export const looksFor = (kind: string): Look[] => (isBike(kind) ? [] : LOOKS[baseKind(kind)] ?? []);
 
 const byFinish: Record<WoodFinish, Surface> = { oak: 'oak', light: 'light', walnut: 'walnut', 'white-oak': 'white-oak', black: 'black-oak', white: 'paint' };
-const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak', 'teak']);
+const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak', 'teak', 'stained']);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The finish an item has now; null for a colour of its own, from an older design or an interior style. */
@@ -133,7 +134,7 @@ export function currentLook(f: Furniture): Look | null {
 }
 
 const TEX: Partial<Record<Surface, string>> = {
-  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
+  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', stained: 'spruce', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
   knit: 'knit', jute: 'wicker', marble: 'marble', steel: 'steel', concrete: 'concrete', wicker: 'wicker',
 };
 const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'glass', 'black-metal']);
