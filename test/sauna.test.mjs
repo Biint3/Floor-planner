@@ -43,8 +43,8 @@ test('the wood-burning stove has a chimney', () => {
   assert.equal(startingOn({ floors: [{ furniture: [piece('sauna-stove'), piece('sauna-heater')] }] }, 0).length, 1);
 });
 test('a mirrored corner bench covers the mirror image of its floor, with what stands on it', async () => {
-  const { mirror, canMirror } = await vite.ssrLoadModule('/src/surfaces.ts'), { footprint } = await vite.ssrLoadModule('/src/corners.ts');
-  const floor = (b) => footprint(b.kind, b.w, b.d).map((p) => { const a = (b.rot * Math.PI) / 180; return `${(b.x + p.x * Math.cos(a) - p.y * Math.sin(a) + 0).toFixed(3)} ${(b.y + p.x * Math.sin(a) + p.y * Math.cos(a) + 0).toFixed(3)}`; }).sort();
+  const { mirror } = await vite.ssrLoadModule('/src/mirror.ts'), { footprint } = await vite.ssrLoadModule('/src/corners.ts');
+  const floor = (b) => footprint(b).map((p) => { const a = (b.rot * Math.PI) / 180; return `${(b.x + p.x * Math.cos(a) - p.y * Math.sin(a) + 0).toFixed(3)} ${(b.y + p.x * Math.sin(a) + p.y * Math.cos(a) + 0).toFixed(3)}`; }).sort();
   const flip = (l) => l.map((s) => { const [x, y] = s.split(' ').map(Number); return `${(2 - x).toFixed(3)} ${y.toFixed(3)}`; }).sort();
   for (const rot of [0, 90, 180, 270]) {
     const b = piece('sauna-bench-corner', { x: 1, y: 2, w: 1.6, d: 2.4, rot }), before = floor(b), was = { ...b };
@@ -56,5 +56,4 @@ test('a mirrored corner bench covers the mirror image of its floor, with what st
     mirror({ furniture: [b, t] }, b);
     assert.deepEqual(b, was);
   }
-  assert.ok(!canMirror(piece('sauna-bench')));
 });

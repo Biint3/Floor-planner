@@ -24,7 +24,7 @@ function within(b: Board, host: Furniture, q: Pt, ex: number, ey: number): Pt | 
     const k = 1 / Math.max(1, Math.hypot(q.x / Math.max(0.01, (host.w - ex) / 2), q.y / Math.max(0.01, (host.d - ey) / 2)));
     p = { x: q.x * k, y: q.y * k };
   }
-  const shape = footprint(host.kind, host.w, host.d);
+  const shape = footprint(host);
   return shape && !pointInPoly(p, shape) ? null : p;
 }
 

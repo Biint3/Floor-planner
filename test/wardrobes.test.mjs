@@ -42,9 +42,9 @@ test('it closes up to a wardrobe, and ignores kitchen units', () => {
   near(next('wardrobe').x, 1.6 + 0.475); near(next('unit-base').x, 2.12);
 });
 test('the floor inside the L is free, and every symbol can be drawn', () => {
-  assert.equal(footprint('wardrobe', 1.2, 0.6), null);
-  assert.deepEqual(footprint('wardrobe-corner', 1.6, 1.1).length, 6);
-  assert.deepEqual(footprint('wardrobe-angled', 0.95, 0.95).length, 5);
+  assert.equal(footprint({ kind: 'wardrobe', w: 1.2, d: 0.6 }), null);
+  assert.deepEqual(footprint({ kind: 'wardrobe-corner', w: 1.6, d: 1.1 }).length, 6);
+  assert.deepEqual(footprint({ kind: 'wardrobe-angled', w: 0.95, d: 0.95 }).length, 5);
   for (const kind of KINDS) for (const [w, d] of [[1.6, 1.1], [0.95, 2.6], [0.1, 0.1]]) assert.doesNotMatch(symbol2D(kind, w, d), /NaN|Infinity/);
 });
 test('a corner wardrobe from a shop link is drawn as one', () => assert.equal(guessLike('PAX hjørnegarderobe, hvid'), 'wardrobe-corner'));

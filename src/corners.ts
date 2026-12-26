@@ -18,7 +18,11 @@ export const isCornerBench = (kind: string) => isSaunaCorner(myItem(kind)?.like 
 export const goesInCorner = (kind: string) => isCornerWardrobe(kind) || isCornerSofa(kind) || isCornerBench(kind);
 
 /** The floor a piece covers when that is not its whole w × d box, in its own frame. */
-export function footprint(kind: string, w: number, d: number): Pt[] | null {
+export function footprint({ kind, w, d, mirrored }: Pick<Furniture, 'kind' | 'w' | 'd' | 'mirrored'>): Pt[] | null {
+  const shape = outline(kind, w, d);
+  return shape && mirrored ? shape.map((p) => ({ x: -p.x, y: p.y })).reverse() : shape;
+}
+function outline(kind: string, w: number, d: number): Pt[] | null {
   if (isCornerWardrobe(kind)) return robeOutline(isAngled(kind), w, d);
   if (isCornerBench(kind)) return benchOutline(w, d);
   const sofa = sofaShapeOf(kind);
