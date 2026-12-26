@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { board, fabric, paint, slab, steel } from './furn/kit';
 import { bergmund, jolie, skogsta, syntorp } from './furn/bar-stools';
 import { STYLING } from './furn/decor';
+import { feroStand, feroTable } from './furn/fero';
 import { paxCorner } from './furn/corner-wardrobe';
 import { oskarshamn } from './furn/wing-chair';
 import { defaultColor } from './furniture';
@@ -479,6 +480,8 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-bergmund-stool-oak-beige': bergmund,
   's-ikea-skogsta-stool-black': skogsta,
   's-nimara-lewis-table-round-100-oak': lewisTable,
+  's-homary-fero-tv-stand-walnut': feroStand,
+  's-homary-fero-coffee-table-120-walnut': feroTable,
   's-ikea-pax-corner-grimo-white': paxCorner(true),
   's-ikea-pax-corner-gullaberg-white': paxCorner(false),
 };

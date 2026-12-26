@@ -36,6 +36,8 @@ export interface ShopItem extends FurnitureDef {
   pack?: number;
   /** An extendable piece: every position it can stand in, from closed to fully extended (w and d are the closed one). */
   positions?: { name: string; w: number; d: number }[];
+  /** It slides: it can also stand at any width between its first and last position. */
+  slides?: boolean;
   /** Its positions reach out to the front: its back stays where it is when it goes from one to the other. */
   opensToFront?: boolean;
   /** Heights of its shelf boards above its underside, where they are not those of the piece it is `like` (surfaces.ts). */
@@ -87,6 +89,23 @@ export const BRYTNING_UNIT = { w: 0.73, d: 0.19, h: 0.18, shelf: 0.135, desk: 0.
 /** An extension leaf of the Lewis table, and how many are in at this size. */
 export const LEWIS_LEAF = 0.4;
 export const lewisLeaves = (w: number, d: number) => Math.round(Math.max(0, w - d) / LEWIS_LEAF);
+
+/**
+ * Homary's Fero TV stand (m), read off its size drawing and photos; only 180 to 280 x 40 x 40 is given by the shop.
+ * On the right a top and a base board joined by a cabinet, `cabinet` wide at its foot; on the left a lower cabinet,
+ * `slide` wide at its foot and `low` high, with a drawer up to `split`. Both inner sides lean to the left by `lean`.
+ */
+export const FERO = { top: 1.78, base: 1.7, board: 0.03, side: 0.018, cabinet: 0.54, slide: 1.19, low: 0.295, split: 0.56, lean: 0.17 };
+const feroTops = (w: number, d: number): Top[] => {
+  const y = { y0: -d / 2, y1: d / 2 }, l = -w / 2, r = w / 2, F = FERO, h = 0.4, under = h - F.board;
+  const inside = { x0: l + F.slide, x1: r - F.cabinet - (under - F.board) * F.lean }, step = r - F.top;
+  return [
+    // the compartment that opens between the two halves, and the lower top as far as it sticks out
+    ...(inside.x1 - inside.x0 > 0.1 ? [{ z: F.board, ...inside, ...y, room: under - F.board }] : []),
+    ...(step - l > 0.1 ? [{ z: F.low, x0: l, x1: step, ...y, room: Infinity }] : []),
+    { z: h, x0: step, x1: r, ...y, room: Infinity },
+  ];
+};
 
 /** The plan drawing of a bar stool, made at its own size (w0 by d0). */
 const stoolSymbol = (w: number, d: number, w0: number, d0: number, s: string) => `<g transform="scale(${w / w0} ${d / d0})">${s}</g>`;
@@ -303,6 +322,29 @@ export const SHOP_ITEMS: ShopItem[] = [
     },
   },
   {
+    kind: 's-homary-fero-tv-stand-walnut', shop: 'Homary', label: 'Fero extendable TV stand', da: 'TV-bænk med udtræk', finish: 'Walnut veneer',
+    url: 'https://de.homary.com/item/fero-minimalist-walnut-rectangle-extendable-tv-stand-with-3-drawers-up-to-120-44425.html',
+    buy: { es: { price: 489.99, read: '2026-12-12', url: 'https://es.homary.com/item/fero-minimalist-walnut-rectangle-extendable-tv-stand-with-3-drawers-up-to-120-44425.html' } },
+    positions: [{ name: 'Closed', w: 1.8, d: 0.4 }, { name: 'Halfway', w: 2.3, d: 0.4 }, { name: 'Fully out', w: 2.8, d: 0.4 }], slides: true,
+    tops: feroTops,
+    w: 1.8, d: 0.4, h: 0.4, cat: 'From shops', like: 'tv-unit', color: '#76503c',
+    note: 'Slides to any width from 180 to 280 cm. Three drawers; the open part in the middle holds up to 10 kg and has no back. In Germany 429.99 € (2026-12-26).',
+    symbol: (w, d) => {
+      // the long top over the lower cabinet, whose top shows as far as it is pulled out
+      const y = -d / 2, step = w / 2 - FERO.top;
+      return `<rect x="${-w / 2}" y="${y}" width="${FERO.slide}" height="${d}" class="m-wood"/><rect x="${step}" y="${y}" width="${FERO.top}" height="${d}" class="m-wood-d"/>`;
+    },
+  },
+  {
+    kind: 's-homary-fero-coffee-table-120-walnut', shop: 'Homary', label: 'Fero block coffee table', da: 'Sofabord med skuffer', finish: 'Walnut veneer',
+    url: 'https://es.homary.com/item/47-mid-century-rectangular-walnut-block-coffee-table-50789.html',
+    buy: { es: { price: 429.99, read: '2026-12-26', url: 'https://es.homary.com/item/47-mid-century-rectangular-walnut-block-coffee-table-50789.html' } },
+    boards: [0.35],
+    w: 1.2, d: 0.6, h: 0.35, cat: 'From shops', like: 'coffee-table', color: '#76503c',
+    note: 'Four drawers, two on each long side. Holds 30 kg. On 2026-12-26 the shop gave 21 to 22 weeks for delivery in Spain, and not to every address.',
+    symbol: (w, d) => `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" class="m-wood-d"/><rect x="${-w / 2 + 0.015}" y="${-d / 2 + 0.015}" width="${w - 0.03}" height="${d - 0.03}" class="m-wood-d"/>`,
+  },
+  {
     // IKEA's drawing: a 100 x 58 frame along one wall, starting 10 cm from the corner, and the 53 x 58 corner unit beside it
     kind: 's-ikea-pax-corner-grimo-white', shop: 'IKEA', label: 'PAX / GRIMO corner wardrobe', da: 'Hjørnegarderobe', finish: 'White, two doors',
     url: 'https://www.ikea.com/dk/da/p/pax-grimo-hjornegarderobe-hvid-hvid-s29502652/',
@@ -327,6 +369,7 @@ const BY_KIND = new Map(SHOP_ITEMS.map((i) => [i.kind, i]));
 export const shopItem = (kind: string) => BY_KIND.get(kind);
 /** The size (or position) of the product that a placed piece has, with its page; undefined when it does not come in that size. */
 export const soldSize = (item: ShopItem, w: number, d: number): { w: number; d: number; url: string; buy?: Offers } | undefined =>
-  [item, ...(item.sizes ?? []), ...(item.positions ?? []).map((p) => ({ ...p, url: item.url, buy: item.buy }))].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001);
+  [item, ...(item.sizes ?? []), ...(item.positions ?? []).map((p) => ({ ...p, url: item.url, buy: item.buy }))].find((s) => Math.abs(w - s.w) <= 0.001 && Math.abs(d - s.d) <= 0.001)
+  ?? (item.slides && Math.abs(d - item.d) <= 0.001 && w > item.w && w < item.positions!.at(-1)!.w ? { w, d, url: item.url, buy: item.buy } : undefined);
 /** The built-in piece an item counts as: a shop's desk is a desk. */
 export const baseKind = (kind: string) => BY_KIND.get(kind)?.like ?? kind;
