@@ -33,7 +33,7 @@ export const UNITS: FurnitureDef[] = [
   tall('unit-larder', 'Larder cabinet', 'Højskab'),
   tall('unit-tall-oven', 'Tall oven cabinet', 'Højskab med ovn'),
   tall('unit-tall-fridge', 'Built-in fridge', 'Integreret køleskab'),
-  { kind: 'unit-hob', label: 'Hob', da: 'Kogeplade', w: 0.59, d: 0.51, h: 0.01, cat: UNIT_CAT, onTop: true, z: TOP_Y },
+  { kind: 'unit-hob', label: 'Induction hob', da: 'Induktionskogeplade', w: 0.59, d: 0.51, h: 0.01, cat: UNIT_CAT, onTop: true, z: TOP_Y },
   { kind: 'unit-microwave', label: 'Microwave', da: 'Mikroovn', w: 0.5, d: 0.36, h: 0.29, cat: UNIT_CAT, onTop: true, z: TOP_Y },
 ];
 
@@ -51,7 +51,8 @@ export const armOf = (kind: string, w: number, d: number) => Math.min(kind === '
 
 /** Widths cabinets are sold in (m). */
 export const unitWidths = (kind: string): number[] =>
-  !isUnit(kind) || isCornerUnit(kind) || BY_KIND.get(kind)!.onTop ? []
+  kind === 'unit-hob' ? [0.59, 0.8, 0.9]
+    : !isUnit(kind) || isCornerUnit(kind) || BY_KIND.get(kind)!.onTop ? []
     : kind === 'unit-worktop' ? [0.6, 1.2, 1.8, 2.4, 3]
     : kind === 'unit-oven' || kind === 'unit-tall-oven' || kind === 'unit-tall-fridge' ? [0.6]
     : kind === 'unit-dishwasher' ? [0.45, 0.6]
@@ -73,6 +74,18 @@ function hobTop(w: number, d: number, y = 0) {
   return s;
 }
 
+/** Cooking zones of an induction hob (m, from its middle, the controls at +y): square ones that work together, and round ones. */
+export function hobZones(w: number, d: number): { x: number; y: number; size: number; round: boolean }[] {
+  const y = -d * 0.05, dy = d * 0.205, k = Math.min(1, d / 0.51), pair = (x: number, round: boolean) => [-1, 1].map((s) => ({ x, y: y + s * dy, size: (round ? (s < 0 ? 0.21 : 0.16) : 0.195) * k, round }));
+  if (w >= 0.72) return [...pair(-w / 2 + 0.14, false), { x: 0, y, size: Math.min(0.28 * k, w - 0.52), round: true }, ...pair(w / 2 - 0.14, false)];
+  return [...pair(-w * 0.245, false), ...pair(w * 0.245, true)];
+}
+function inductionTop(w: number, d: number, y = 0) {
+  let s = r(-w / 2, y - d / 2, w, d, 'class="m-hob"', 0.012);
+  for (const z of hobZones(w, d)) s += z.round ? c(z.x, y + z.y, z.size / 2, 'class="m-burner"') : r(z.x - z.size / 2, y + z.y - z.size / 2, z.size, z.size, 'class="m-burner"', 0.02);
+  return s + r(-0.1, y + d / 2 - 0.045, 0.2, 0.014, 'class="m-burner"', 0.007);
+}
+
 /** Symbol in the drawn plan. */
 export function unitSymbol(kind: string, w: number, d: number): string {
   const x0 = -w / 2, y0 = -d / 2;
@@ -83,7 +96,7 @@ export function unitSymbol(kind: string, w: number, d: number): string {
   }
   if (kind === 'unit-hood') return r(x0, y0, w, d, 'class="m-upper"') + r(-0.15, y0, 0.3, 0.28, 'class="m-upper"');
   if (isUpper(kind)) return r(x0, y0, w, d, 'class="m-upper"') + `<path d="M${x0} ${-y0}L${-x0} ${y0}" class="m-upper"/>`;
-  if (kind === 'unit-hob') return hobTop(w, d);
+  if (kind === 'unit-hob') return inductionTop(w, d);
   if (kind === 'unit-microwave') return r(x0, y0, w, d, 'class="m-appl"', 0.02) + r(x0 + 0.03, -y0 - 0.05, w * 0.7, 0.05, 'class="m-glass"');
   if (kind === 'unit-worktop') return r(x0, y0, w, d, 'class="m-counter"');
   if (!isBase(kind)) {
@@ -131,7 +144,7 @@ export function unitFront(kind: string, w: number, d: number): { svg: string; bo
     if (kind === 'unit-sink') { s += r(-0.012, -0.3, 0.024, 0.3, 'class="m-steel-d"') + r(-0.012, -0.31, 0.16, 0.024, 'class="m-steel-d"', 0.01) + r(0.124, -0.31, 0.024, 0.09, 'class="m-steel-d"', 0.01); return { svg: s, box: view(-0.33, H) }; }
   } else if (kind === 'unit-worktop') { H = 0.3; s = r(x0, 0.12, w, 0.05, 'class="m-counter"'); }
   else if (kind === 'unit-hood') s = r(-0.15, 0, 0.3, H - 0.1, 'class="m-steel"') + `<path d="M${-0.15} ${n3(H - 0.18)}H0.15L${-x0} ${n3(H - 0.05)}H${x0}Z" class="m-steel"/>` + r(x0, H - 0.05, w, 0.05, 'class="m-steel-d"');
-  else if (kind === 'unit-hob') { s = hobTop(w, d, d / 2); H = d; }
+  else if (kind === 'unit-hob') { s = inductionTop(w, d, d / 2); H = d; }
   else if (kind === 'unit-microwave') s = r(x0, 0, w, H, 'class="m-steel"', 0.015) + r(x0 + 0.025, 0.03, w * 0.68, H - 0.06, 'class="m-glass"', 0.01) + c(w * 0.36, H * 0.62, 0.03, 'class="m-steel-d"') + r(w * 0.29, 0.05, w * 0.14, 0.04, 'class="dark"');
   else if (kind === 'unit-wall') s = doors(0, H, 'bottom');
   else if (kind === 'unit-wall-corner') s = r(x0, 0, DW, H, 'class="m-cd"') + doors(0, H, 'bottom', x0 + DW, w - DW, 1);

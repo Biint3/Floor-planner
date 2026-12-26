@@ -2,11 +2,12 @@
 // more small things to add with one click.
 
 import { CATALOG, DEF } from './furniture';
+import { letIn, wantsHob } from './hob';
 import type { Floor, Furniture } from './model';
 import { uid } from './model';
 import { baseKind, shopItem } from './shops';
 import { store } from './store';
-import { boardsOf, canBeBare, freeSpot, settle, standsOn, thingsOn } from './surfaces';
+import { boardsOf, canBeBare, freeSpot, isHob, settle, standsOn, thingsOn } from './surfaces';
 import { shownOn, tall, unpack } from './unpack';
 
 /** What goes well on which piece; everything else is under "All small objects". */
@@ -42,6 +43,7 @@ export function addThing(baseId: string, kind: string) {
   store.mutate(() => {
     unpack(f, base);
     const fu: Furniture = { id: uid('f'), kind, x: base.x, y: base.y, w: def.w, d: def.d, rot: base.rot };
+    if (isHob(kind)) { f.furniture.push(fu); letIn(f, base, fu); store.ui.selection = { type: 'furniture', id: fu.id }; return; }
     const at = freeSpot(f, base, { w: def.w, d: def.d, h: tall(fu) });
     f.furniture.push(fu);
     if (at) Object.assign(fu, at); else settle(f, fu);
@@ -57,7 +59,7 @@ export function thingsPanel(f: Floor, fu: Furniture, thumb: Thumb): string {
   const row = (o: Pick<Furniture, 'kind' | 'w' | 'd' | 'color' | 'mat' | 'style'>, at: string) => `<li><button class="thing" ${at} title="Select">${thumb(o)}<span>${label(o.kind)}</span></button><button class="icon-btn thing-del" ${at} title="Remove" aria-label="Remove ${label(o.kind)}">✕</button></li>`;
   const add = (k: string) => `<button class="thing-add" data-kind="${k}" title="Put on it: ${label(k)}">${thumb({ kind: k, w: DEF[k].w, d: DEF[k].d })}<span>${label(k)}</span></button>`;
   const list = [...there.map((o) => row(o, `data-id="${o.id}"`)), ...drawn.map((o, i) => row(o, `data-i="${i}"`))];
-  const best = ideas(fu.kind), rest = CATALOG.filter((d) => d.onTop && !shopItem(d.kind) && !d.kind.startsWith('unit-') && !d.kind.startsWith('c-') && !best.includes(d.kind)).map((d) => d.kind);
+  const best = [...(wantsHob(fu) ? ['unit-hob'] : []), ...ideas(fu.kind)], rest = CATALOG.filter((d) => d.onTop && !shopItem(d.kind) && (isHob(d.kind) || !d.kind.startsWith('unit-')) && !d.kind.startsWith('c-') && !best.includes(d.kind)).map((d) => d.kind);
   return `<div class="panel things-panel">
     <h4>On it${list.length ? ` <span class="muted">${list.length}</span>` : ''}</h4>
     ${list.length ? `<ul class="things">${list.join('')}</ul>${list.length > 1 ? '<div class="btn-row"><button class="btn small ghost things-clear">Remove all</button></div>' : ''}` : '<p class="muted small">Nothing yet.</p>'}${fu.bare && !there.length && canBeBare(fu.kind) ? '<div class="btn-row"><button class="btn small ghost things-usual">Put the usual things on it</button></div>' : ''}

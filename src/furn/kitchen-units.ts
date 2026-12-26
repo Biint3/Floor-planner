@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Furniture } from '../model';
 import { armOf, doorsOf } from '../units';
-import { counter, fridge, hob, jar, oven, plates, tall, tap, units, withColor, worktop } from './dining';
+import { counter, fridge, hob, induction, jar, oven, plates, tall, tap, units, withColor, worktop } from './dining';
 import { bowl, handle } from './decor';
 import { board, drum, enamel, glass, glassDark, glow, marble, metal, own, paint, picture, plastic, skin, slab, steel, sub, type Mat, type Parent } from './kit';
 import { elevation, PLAN, type Piece } from './piece';
@@ -143,5 +143,5 @@ export const UNIT_BUILD: Record<string, (p: Piece) => void> = {
   'unit-worktop': ({ g, w, d }) => counter(g, w, d, 0.87, skin(marble), null),
   'unit-wall': wall('doors'), 'unit-wall-glass': wall('glass'), 'unit-wall-open': wall('open'), 'unit-hood': hood,
   'unit-larder': larder, 'unit-tall-oven': tallOven, 'unit-tall-fridge': tallFridge,
-  'unit-hob': ({ g, w, d, f }) => hob(g, 0, elevation(f), 0, w, d), 'unit-microwave': microwave,
+  'unit-hob': ({ g, w, d, f }) => induction(g, 0, elevation(f), 0, w, d), 'unit-microwave': microwave,
 };

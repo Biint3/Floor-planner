@@ -1,3 +1,4 @@
+import { hobZones } from '../units';
 import * as THREE from 'three';
 import { chairSpots } from '../chairs';
 import { chairGapOf } from '../furniture';
@@ -182,6 +183,41 @@ const zones = () => picture('hob', 512, 440, (c) => {
 export function hob(g: Parent, x: number, y: number, z: number, w = 0.59, d = 0.51) {
   board(g, w, 0.006, d, glassDark(), x, y, z, 'x', 0.002);
   const p = add(g, new THREE.PlaneGeometry(w - 0.01, d - 0.01), zones(), x, y + 0.0064, z, -Math.PI / 2); p.castShadow = false;
+}
+/** What is printed on the glass of an induction hob: corners and a cross for each zone, and a slider with touch keys. */
+const printed = (w: number, d: number) => {
+  const K = 1700, W = Math.round(w * K), H = Math.round(d * K);
+  return picture(`induction${W}x${H}`, W, H, (c) => {
+    c.fillStyle = '#08090b'; c.fillRect(0, 0, W, H);
+    c.translate(W / 2, H / 2); c.lineCap = c.lineJoin = 'round';
+    const line = (...p: number[]) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i] * K, p[i + 1] * K); c.stroke(); };
+    const arc = (x: number, y: number, r: number, a = 0, b = Math.PI * 2) => { c.beginPath(); c.arc(x * K, y * K, r * K, a, b); c.stroke(); };
+    c.strokeStyle = 'rgba(206,211,218,.8)'; c.lineWidth = 0.0017 * K;
+    const zs = hobZones(w, d);
+    for (const z of zs) {
+      const h = z.size / 2;
+      line(z.x - 0.011, z.y, z.x + 0.011, z.y); line(z.x, z.y - 0.011, z.x, z.y + 0.011);
+      if (z.round) for (let i = 0; i < 4; i++) arc(z.x, z.y, h, (i * Math.PI) / 2 + 0.13, ((i + 1) * Math.PI) / 2 - 0.13);
+      else for (const sx of [-1, 1]) for (const sy of [-1, 1]) line(z.x + sx * (h - 0.034), z.y + sy * h, z.x + sx * h, z.y + sy * h, z.x + sx * h, z.y + sy * (h - 0.034));
+    }
+    // the two square zones on a side can be used as one
+    const sq = zs.filter((z) => !z.round);
+    for (let i = 0; i + 1 < sq.length; i += 2) { const m = (sq[i].y + sq[i + 1].y) / 2; for (const k of [-0.012, 0, 0.012]) line(sq[i].x + k, m - 0.0015, sq[i].x + k, m + 0.0015); }
+    // controls at the front
+    const y = d / 2 - 0.036;
+    c.strokeStyle = c.fillStyle = 'rgba(222,226,232,.92)'; c.lineWidth = 0.0013 * K;
+    arc(-0.19, y, 0.0062, -1.05, Math.PI + 1.05); line(-0.19, y - 0.0085, -0.19, y - 0.001);
+    line(-0.128, y, -0.116, y); line(0.116, y, 0.128, y); line(0.122, y - 0.006, 0.122, y + 0.006);
+    for (let i = 0; i <= 18; i++) { const t = i % 6 ? 0.0028 : 0.006; line(-0.099 + i * 0.011, y - t, -0.099 + i * 0.011, y + t); }
+    c.strokeRect(0.1845 * K, (y - 0.001) * K, 0.011 * K, 0.008 * K); arc(0.19, y - 0.0015, 0.0036, Math.PI, Math.PI * 2);
+  }, { roughness: 0.07 });
+};
+/** Induction hob let into a worktop: black glass with a fine steel edge, the controls towards +z. */
+export function induction(g: Parent, x: number, y: number, z: number, w: number, d: number) {
+  const s = sub(g, x, y, z);
+  slab(s, roundRect(w, d, 0.01), 0.0032, steel(), 0, 0.0008);
+  slab(s, roundRect(w - 0.005, d - 0.005, 0.0085), 0.0052, glassDark(), 0, 0.0012);
+  const p = add(s, new THREE.PlaneGeometry(w - 0.016, d - 0.016), printed(w - 0.016, d - 0.016), 0, 0.0056, 0, -Math.PI / 2); p.castShadow = false;
 }
 /** Built-in oven front. */
 export function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h = 0.59) {

@@ -6,7 +6,7 @@ import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
 import { canMirror, mirror, mirrorGroup } from './mirror';
-import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
+import { carried, isHob, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { chairsAlong, gather, loosen, looseChairs } from './chairs';
@@ -1219,6 +1219,7 @@ function bindProps(side: HTMLElement) {
       const on = (isUnit(fu.kind) ? f.furniture : [fu]).map((x) => new Riders(f, x));
       if (isTvMount(fu.kind)) resizeTv(f, fu, change); else change();
       for (const r of on) r.follow();
+      if (isHob(fu.kind)) putDown(f, fu); // still all of it in the worktop
     });
     q<HTMLInputElement>('.p-fw')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => sized(() => setWidth(f, fu, +b.dataset.w!))));
