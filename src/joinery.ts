@@ -51,10 +51,12 @@ export const isGlazed = (o: Opening) => o.kind === 'window' || o.kind === 'slide
 const F = (name: string, mat: Surface, color: string): Look => ({ name, mat, color });
 const WHITE = F('White', 'paint', '#f3f1ec'), BLACK = F('Black', 'paint', '#2a2b2d'), OAK = F('Oak', 'oak', '#c69a66'), WALNUT = F('Walnut', 'walnut', '#6e4a33');
 const GREEN = F('Bottle green', 'gloss', '#2f3d3a'), GRAPHITE = F('Graphite', 'paint', '#34373a');
+/** Wood stained like the posts in the sun; the lining of the opening is made of it too. */
+const STAINED = F('Orange-brown wood', 'stained', '#b0693f');
 const FINISHES: Record<Family, Look[]> = {
   leaf: [WHITE, F('Cashmere', 'paint', '#cdc1af'), F('Sage', 'paint', '#97a38c'), F('Midnight', 'paint', '#2f3f52'), GREEN, BLACK, OAK, WALNUT],
-  slider: [GRAPHITE, WHITE, BLACK, OAK],
-  window: [WHITE, GRAPHITE, GREEN, OAK],
+  slider: [GRAPHITE, WHITE, BLACK, OAK, STAINED],
+  window: [WHITE, GRAPHITE, GREEN, OAK, STAINED],
   gap: [],
 };
 export const finishesFor = (k: OpeningKind) => FINISHES[familyOf(k)];

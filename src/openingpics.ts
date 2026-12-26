@@ -89,7 +89,7 @@ const pane = (x: number, y: number, w: number, h: number) => flat(x, y, w, h, GL
 /** The opening seen from the front, shut. With `room`, on a wall with the floor in front of it. */
 export function frontPic(o: Opening, exterior: boolean, H: number, room = false): string {
   const [y0, y1] = openingSpan(o, H), W = o.width, h = y1 - y0, look = finishOf(o, exterior), c = look.color, metal = handleOf(o).color;
-  const wood = look.mat === 'oak' || look.mat === 'walnut';
+  const wood = look.mat === 'oak' || look.mat === 'walnut' || look.mat === 'stained';
   let s = '';
   // y runs down in the picture: `top` is the height of the upper edge above the opening's bottom
   const at = (x: number, y: number, w: number, ph: number) => [x, h - y - ph, w, ph] as const;
