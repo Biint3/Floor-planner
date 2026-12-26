@@ -51,8 +51,8 @@ export const isGlazed = (o: Opening) => o.kind === 'window' || o.kind === 'slide
 const F = (name: string, mat: Surface, color: string): Look => ({ name, mat, color });
 const WHITE = F('White', 'paint', '#f3f1ec'), BLACK = F('Black', 'paint', '#2a2b2d'), OAK = F('Oak', 'oak', '#c69a66'), WALNUT = F('Walnut', 'walnut', '#6e4a33');
 const GREEN = F('Bottle green', 'gloss', '#2f3d3a'), GRAPHITE = F('Graphite', 'paint', '#34373a');
-/** Wood stained like the posts in the sun; the lining of the opening is made of it too. */
-const STAINED = F('Orange-brown wood', 'stained', '#b0693f');
+/** Wood in a mustard-orange stain; the lining of the opening is made of it too. */
+const STAINED = F('Mustard orange wood', 'stained', '#cb9440');
 const FINISHES: Record<Family, Look[]> = {
   leaf: [WHITE, F('Cashmere', 'paint', '#cdc1af'), F('Sage', 'paint', '#97a38c'), F('Midnight', 'paint', '#2f3f52'), GREEN, BLACK, OAK, WALNUT],
   slider: [GRAPHITE, WHITE, BLACK, OAK, STAINED],
