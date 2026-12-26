@@ -31,3 +31,14 @@ test('a beam is part of the building, and what stands under it is what one click
   assert.match(structureSymbol(it('beam')), /m-beam/);
   assert.deepEqual(stacked([it('column'), it('beam'), it('rug')]).map((f) => f.id), ['rug', 'beam', 'column']);
 });
+test('a floor area lies under everything, also rugs, and is no obstacle', async () => {
+  const { structureSymbol } = await vite.ssrLoadModule('/src/structure.ts'), { stacked } = await vite.ssrLoadModule('/src/stacking.ts'), { areaFloor } = await vite.ssrLoadModule('/src/floors.ts');
+  const { wallsStop } = await vite.ssrLoadModule('/src/collide.ts'), { canMirror } = await vite.ssrLoadModule('/src/mirror.ts');
+  const it = (kind, more = {}) => ({ id: kind, kind, x: 0, y: 0, rot: 0, w: 1.5, d: 2.4, ...more });
+  assert.ok(isStructure('floor-area') && !canMirror(it('floor-area')));
+  assert.deepEqual(stacked([it('sofa'), it('rug'), it('floor-area')]).map((f) => f.id), ['floor-area', 'rug', 'sofa']);
+  assert.ok(!wallsStop(it('floor-area')));
+  assert.equal(areaFloor({}), 'rock-tile');
+  assert.equal(areaFloor({ floor: 'no-such-floor' }), 'rock-tile');
+  assert.match(structureSymbol(it('floor-area', { floor: 'terracotta' })), /fl-terracotta/);
+});

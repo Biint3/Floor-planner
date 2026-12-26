@@ -59,6 +59,9 @@ export function defaultFloor(type: RoomType): FloorKind {
   }
 }
 
+/** What a floor area (a part of a room with a floor of its own, see structure.ts) is laid with. */
+export const areaFloor = (f: { floor?: FloorKind }): FloorKind => (f.floor && f.floor in FLOOR ? f.floor : 'rock-tile');
+
 export function floorOf(r: Room): FloorKind {
   return r.floor && r.floor in FLOOR ? r.floor : defaultFloor(r.type);
 }
@@ -207,7 +210,7 @@ export function floorPatternDefs(): string {
 
 /** Fill for a floor finish in the plan's current style: a photo of the material at its real size, or the drawn pattern. */
 export function floorFill(kind: FloorKind): string {
-  if (planStyle() === 'drawing') return `url(#fl-${kind})`;
+  if (planStyle() === 'drawing' || typeof document === 'undefined') return `url(#fl-${kind})`;
   photoFloor(kind);
   return `url(#ph-${kind})`;
 }

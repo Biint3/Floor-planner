@@ -366,7 +366,7 @@ export class PlanView {
     // Furniture; columns go over the walls they may stand in, and what stairs pass over keeps their outline
     const late: string[] = [], beams: string[] = [];
     {
-      const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
+      const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) <= 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
       const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(withPost(f, fu))] as const) : []);
       let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
@@ -1299,7 +1299,7 @@ export class PlanView {
     if (o) { this.holdOpening(o, p); return; }
     // the selected piece can be dragged from any part of it, also from under a table
     const pile = this.furnitureAt(p), fu = pile.find((k) => sel?.type === 'furniture' && sel.id === k.id) ?? pile[0];
-    if (fu && !(fu.kind.startsWith('rug') && this.nearestWall(p, 4))) { this.holdFurniture(fu, p, pile); return; }
+    if (fu && !(coverHeight(fu) <= 0 && this.nearestWall(p, 4))) { this.holdFurniture(fu, p, pile); return; }
     const hw = this.nearestWall(p, 3);
     if (hw) { this.holdWall(hw.w, p); return; }
     if (this.careful(e)) {
@@ -1330,7 +1330,7 @@ export class PlanView {
     const pile = this.furnitureAt(p), o = pile.some((k) => isColumn(k.kind)) ? null : this.hitOpening(p);
     if (o) return { type: 'opening', id: o.id };
     const refs = pile.map((k): Ref => ({ type: 'furniture', id: k.id })), at = Math.max(0, refs.findIndex((r) => hasRef(prefer, r)));
-    if (refs[at] && !(pile[at].kind.startsWith('rug') && this.nearestWall(p, 4))) return refs[at];
+    if (refs[at] && !(coverHeight(pile[at]) <= 0 && this.nearestWall(p, 4))) return refs[at];
     const w = this.nearestWall(p, 3)?.w;
     if (w) return { type: 'wall', id: w.id };
     const room = [...store.floor.rooms].reverse().find((r) => pointInPoly(p, r.poly));

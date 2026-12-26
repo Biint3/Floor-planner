@@ -154,6 +154,8 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .fu .m-c { fill: var(--c); }
 .fu .m-beam { fill: color-mix(in srgb, var(--c) 78%, #fff); }
 .plan-svg .fu .m-beam { fill-opacity: .16; stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 1.1; }
+.plan-svg .fu .m-floor { stroke-width: 0.6; }
+.plan-svg .fu.sel .m-floor { stroke-width: 1.6; }
 .fu .m-cd { fill: color-mix(in srgb, var(--c) 78%, #000); }
 .fu .m-cl { fill: color-mix(in srgb, var(--c) 86%, #fff); }
 .fu .m-wood { fill: #c69462; }

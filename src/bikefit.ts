@@ -29,7 +29,7 @@ export function footprintPoly(f: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rot'>)
 /** Does this item take up floor space someone has to walk around? */
 function blocksFloor(f: Furniture): boolean {
   const def = DEF[f.kind];
-  if (f.kind.startsWith('rug') || def?.ceiling || (def?.onTop && (f.z ?? def.z ?? 0) > 0.05)) return false;
+  if (f.kind.startsWith('rug') || f.kind === 'floor-area' || def?.ceiling || (def?.onTop && (f.z ?? def.z ?? 0) > 0.05)) return false;
   if (isBike(f.kind)) return f.mount !== 'ceiling' && !(f.mount === 'wall-horizontal' && (f.z ?? 1.15) >= 0.9);
   if (def?.wall && (f.z ?? def.z ?? 0) >= 0.9) return false;
   return true;

@@ -3,6 +3,7 @@
 // Local frame as in furniture.ts: centred, width along x. Stairs start at the front (y = +d/2) and go up
 // towards the back; one that turns is laid out turning right and mirrored for a left turn.
 
+import { areaFloor, floorFill } from './floors';
 import type { FurnitureDef } from './furniture';
 import type { Furniture, Pt, StairOpts } from './model';
 
@@ -21,6 +22,7 @@ export const STRUCTURE: FurnitureDef[] = [
   stair('stairs-u', 'U-shaped stairs', 'U-trappe', 2.0, 2.5),
   stair('stairs-spiral', 'Spiral stairs', 'Spindeltrappe', 1.6, 1.6),
   { kind: 'terrace-steps', label: 'Terrace steps', da: 'Terrassetrappe', w: 2.4, d: 0.72, h: 0.3, cat: STRUCTURE_CAT },
+  { kind: 'floor-area', label: 'Floor area', da: 'Gulvfelt', w: 2.4, d: 1.8, h: 0.01, cat: STRUCTURE_CAT },
 ];
 export const isColumn = (kind: string) => kind === 'column' || kind.startsWith('column-');
 /** Lies against the ceiling, as long as its width; its own height `h` is how far it comes down. */
@@ -28,15 +30,17 @@ export const isBeam = (kind: string) => kind === 'beam';
 export const isStairs = (kind: string) => kind === 'stairs' || kind.startsWith('stairs-');
 /** Wide steps from a terrace down to the ground (terrace.ts): their back lies against its edge. */
 export const isTerraceSteps = (kind: string) => kind === 'terrace-steps';
+/** A part of a room with a floor of its own (`floor`), such as tiles around a stove. It lies flat, under everything. */
+export const isFloorArea = (kind: string) => kind === 'floor-area';
 /** Part of the building, not furniture: it stays when furniture is hidden, cleared or arranged again. */
-export const isStructure = (kind: string) => isColumn(kind) || isBeam(kind) || isStairs(kind) || isTerraceSteps(kind);
+export const isStructure = (kind: string) => isColumn(kind) || isBeam(kind) || isStairs(kind) || isTerraceSteps(kind) || isFloorArea(kind);
 /** Short names of the kinds, for the panel that switches between them. */
 export const COLUMN_TYPES: [string, string][] = [['column', 'Square'], ['column-round', 'Round'], ['column-oct', 'Octagonal'], ['column-steel', 'Steel H']];
 export const STAIR_TYPES: [string, string][] = [['stairs', 'Straight'], ['stairs-l', 'L-shape'], ['stairs-u', 'U-shape'], ['stairs-spiral', 'Spiral']];
 
 // ---------------------------------------------------------------- stairs
 
-type Stair = Pick<Furniture, 'kind' | 'w' | 'd' | 'h' | 'stairs'>;
+type Stair = Pick<Furniture, 'kind' | 'w' | 'd' | 'h' | 'stairs' | 'floor'>;
 export const STEPS = { min: 3, max: 30 };
 /** Height a flight climbs when nothing is known about the floor. */
 const RISE = 2.6;
@@ -174,6 +178,8 @@ export function structureSymbol(f: Stair): string {
     return Array.from({ length: n }, (_, i) => `<rect x="${x0}" y="${n3(y0 + (d * i) / n)}" width="${w}" height="${n3(d / n)}" class="m-wood-l"/>`).join('') + stepsArrow(d);
   }
   if (isBeam(kind)) return `<rect x="${x0}" y="${y0}" width="${w}" height="${d}" class="m-beam"/>`;
+  // the first tile starts in the corner, as in 3D
+  if (isFloorArea(kind)) return `<g transform="translate(${n3(x0)} ${n3(y0)})"><rect width="${w}" height="${d}" class="m-floor" style="fill:${floorFill(areaFloor(f))}"/></g>`;
   if (kind === 'column-round') return `<ellipse rx="${w / 2}" ry="${d / 2}" class="m-c"/>`;
   if (kind === 'column-oct') return `<polygon points="${pts(octagon(w, d))}" class="m-c"/>`;
   if (kind === 'column-steel') return `<polygon points="${pts(hSection(w, d))}" class="m-c"/>`;
