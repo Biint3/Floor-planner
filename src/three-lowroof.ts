@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { bake, board, stained } from './furn/kit';
-import { LOW_EAVES as O, LOW_THICK as TH, SHEETS, type LowRoof } from './lowroof';
+import { LOW_EAVES as O, LOW_THICK as TH, lowFolds, lowRise, SHEETS, type LowRoof } from './lowroof';
 import { C, Mass, plain } from './scenery-kit';
 
 type V3 = [number, number, number];
@@ -14,9 +14,9 @@ const wood = () => stained('#8a5038');
 /** The roof in the frame of its floor; its walls end at height `H`, and its downpipes at `down`. */
 export function buildLowRoof(r: LowRoof, H: number, down: number): THREE.Group {
   const out = new THREE.Group(), R = new Mass(), S = new Mass(), B = new Mass(), timber = new THREE.Group(), white = C('#ffffff'), trim = C('#33271f');
-  const k = r.k, e = r.half + O, x1 = r.len + O, xr = r.len - r.half, tilt = Math.atan(k), long = Math.hypot(1, k);
-  /** Height of the underside at a distance from the outer face of the walls inwards. */
-  const y = (inward: number) => H + inward * k;
+  const e = r.half + O, x1 = r.len + O, folds = lowFolds(r), last = folds[folds.length - 1];
+  /** Height of the underside at a distance from the outer face of the walls inwards, and the slope of the rafters. */
+  const y = (inward: number) => H + lowRise(r, inward), k = (y(0) - y(-O)) / O, tilt = Math.atan(k), long = Math.hypot(1, k);
   const seam = (a: V3, b: V3, w = 0.018, h = 0.03) => {
     const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p), L = d.length();
     if (L < 0.05) return;
@@ -31,24 +31,30 @@ export function buildLowRoof(r: LowRoof, H: number, down: number): THREE.Group {
     const [a, b, c, d = c] = l, up = (p: V3): V3 => [p[0], p[1] + TH, p[2]];
     R.quad(up(a), up(b), up(c), up(d), white); S.quad(d, c, b, a, white);
   };
-  const eave = y(-O), top = y(r.half), rafterH = 0.15;
+  const eave = y(-O), rafterH = 0.15;
+  /** A seam that follows the folds, from the eaves up to `stop` metres in from the walls. */
+  const run = (at: (d: number) => V3, stop: number, w?: number, h?: number) => {
+    const l = [...folds.filter((d) => d < stop - 0.01), stop];
+    for (let i = 1; i < l.length; i++) seam(at(l[i - 1]), at(l[i]), w, h);
+  };
   for (const s of [-1, 1] as const) {
     const { len: past, deep } = r.past[s < 0 ? 0 : 1], x0 = -past;
     // seen from above, z runs down: this keeps every face the right way round
-    const turn = (l: V3[]) => (s > 0 ? l : [...l].reverse());
-    face(turn([[0, eave, e * s], [x1, eave, e * s], [xr, top, 0], [0, top, 0]]));
-    const zi = r.half - deep, yi = y(deep);
-    face(turn([[x0, eave, e * s], [0, eave, e * s], [0, yi, zi * s], [x0, yi, zi * s]]));
-    for (let x = x1 - 0.45; x > x0 + 0.1; x -= 0.5) {
-      const stop = x < 0 ? zi : x > xr ? x - xr : 0.02;
-      seam([x, eave + TH, (e - 0.01) * s], [x, y(r.half - stop) + TH, stop * s]);
+    const turn = (l: V3[]) => (s > 0 ? l : [...l].reverse()), z = (d: number) => (r.half - d) * s;
+    for (let i = 1; i < folds.length; i++) {
+      const [a, b] = [folds[i - 1], folds[i]];
+      face(turn([[0, y(a), z(a)], [r.len - a, y(a), z(a)], [r.len - b, y(b), z(b)], [0, y(b), z(b)]]));
     }
-    // the hip and the side where the eaves end
-    seam([x1, eave + TH, e * s], [xr, top + TH, 0], 0.13, 0.035);
-    seam([x0 + 0.03, eave + TH, e * s], [x0 + 0.03, yi + TH, zi * s], 0.06, 0.03);
-    const edge = (a: V3, b: V3) => B.quad([a[0], a[1] - 0.05, a[2]], [b[0], b[1] - 0.05, b[2]], [b[0], b[1] + TH + 0.006, b[2]], [a[0], a[1] + TH + 0.006, a[2]], trim);
-    const [f, g]: [V3, V3] = [[x0, eave, e * s], [x0, yi, zi * s]];
-    if (s > 0) edge(g, f); else edge(f, g);
+    const beside = [...folds.filter((d) => d < deep - 0.01), deep], edge = (a: V3, b: V3) => B.quad([a[0], a[1] - 0.05, a[2]], [b[0], b[1] - 0.05, b[2]], [b[0], b[1] + TH + 0.006, b[2]], [a[0], a[1] + TH + 0.006, a[2]], trim);
+    for (let i = 1; i < beside.length; i++) {
+      const [a, b] = [beside[i - 1], beside[i]], f: V3 = [x0, y(a), z(a)], g: V3 = [x0, y(b), z(b)];
+      face(turn([f, [0, y(a), z(a)], [0, y(b), z(b)], g]));
+      if (s > 0) edge(g, f); else edge(f, g);
+    }
+    for (let x = x1 - 0.45; x > x0 + 0.1; x -= 0.5) run((d) => [x, y(d) + TH, z(Math.max(d, -O + 0.01))], x < 0 ? deep : Math.min(last, r.len - x, r.half - 0.02));
+    // the hip, and the side where the eaves end
+    run((d) => [r.len - d, y(d) + TH, z(d)], last, r.look.top === 'flat' ? 0.05 : 0.13, r.look.top === 'flat' ? 0.03 : 0.035);
+    run((d) => [x0 + 0.03, y(d) + TH, z(d)], deep, 0.06, 0.03);
     if (s > 0) edge([x0, eave, e], [x1, eave, e]); else edge([x1, eave, -e], [x0, eave, -e]);
     // rafters under the eaves
     const rafter = (x: number, z: number, along: boolean, sign: number, len: number) => {
@@ -72,14 +78,24 @@ export function buildLowRoof(r: LowRoof, H: number, down: number): THREE.Group {
     pipe([gx - 0.1, gy, gz - 0.1 * s], [gx - 0.1, gy - 0.16, gz - 0.1 * s], 0.04); pipe([gx - 0.1, gy - 0.15, gz - 0.1 * s], [px, gy - 0.42, pz], 0.04); pipe([px, gy - 0.4, pz], [px, down, pz], 0.04);
   }
   // the slope at the far end
-  face([[x1, eave, e], [x1, eave, -e], [xr, top, 0]]);
+  for (let i = 1; i < folds.length; i++) {
+    const [a, b] = [folds[i - 1], folds[i]];
+    face([[r.len - a, y(a), r.half - a], [r.len - a, y(a), a - r.half], [r.len - b, y(b), b - r.half], [r.len - b, y(b), r.half - b]]);
+  }
   B.quad([x1, eave - 0.05, e], [x1, eave - 0.05, -e], [x1, eave + TH + 0.006, -e], [x1, eave + TH + 0.006, e], trim);
-  for (let z = 0; z < e - 0.1; z += 0.5) for (const s of z ? [-1, 1] : [1]) seam([x1 - 0.01, eave + TH, z * s], [xr + z, y(r.half - z) + TH, z * s]);
+  for (let z = 0; z < e - 0.1; z += 0.5) for (const s of z ? [-1, 1] : [1]) run((d) => [r.len - Math.max(d, -O + 0.01), y(d) + TH, z * s], Math.min(last, r.half - z));
   pipe([x1 + 0.065, eave + 0.03, -e - 0.065], [x1 + 0.065, eave + 0.03, e + 0.065], 0.062);
-  seam([0, top + TH, 0], [xr, top + TH, 0], 0.2, 0.035);
+  const top = y(last), wide = r.half - last, far = r.len - last;
+  if (wide > 0.05) {
+    // flat on top: sheets from side to side
+    face([[0, top, wide], [far, top, wide], [far, top, -wide], [0, top, -wide]]);
+    for (let x = x1 - 0.45; x > 0.1; x -= 0.5) if (x < far) seam([x, top + TH, wide], [x, top + TH, -wide]);
+    seam([far, top + TH, wide], [far, top + TH, -wide], 0.03, 0.02);
+  } else seam([0, top + TH, 0], [far, top + TH, 0], 0.2, 0.035);
   // a strip of sheet up the wall it leans against
-  R.quad([0.03, y(0) + TH, r.half], [0.03, y(0) + TH + 0.16, r.half], [0.03, top + TH + 0.16, 0], [0.03, top + TH, 0], white);
-  R.quad([0.03, top + TH, 0], [0.03, top + TH + 0.16, 0], [0.03, y(0) + TH + 0.16, -r.half], [0.03, y(0) + TH, -r.half], white);
+  const up = [0, ...folds.filter((d) => d > 0.01)], wall = (a: number, za: number, b: number, zb: number) => R.quad([0.03, a, za], [0.03, a + 0.16, za], [0.03, b + 0.16, zb], [0.03, b, zb], white);
+  for (let i = 1; i < up.length; i++) { const [a, b] = [y(up[i - 1]) + TH, y(up[i]) + TH], [za, zb] = [r.half - up[i - 1], r.half - up[i]]; wall(a, za, b, zb); wall(b, -zb, a, -za); }
+  if (wide > 0.05) wall(top + TH, wide, top + TH, -wide);
 
   const color = SHEETS.find((s) => s.id === r.look.color)!.color;
   const under = S.mesh(wood());

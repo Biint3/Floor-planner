@@ -27,6 +27,15 @@ test('it lies on the part without a floor above, its ridge against the taller pa
   assert.equal(lowRoofAt(r, { x: 2, y: 2.5 }), null);
 });
 
+test('a flat one is level on top and only goes down along its edges', () => {
+  const p = home(box(0, 0, 11, 5), box(0, 0, 4, 5)); p.lowRoof = { pitch: 18, color: 'red', top: 'flat' };
+  const r = lowRoofOf(p, 0), at = (x, y) => lowRoofAt(r, { x, y });
+  assert.equal(at(6, 2.5), at(9, 1.5));
+  assert.equal(at(6, 0.2), at(6, 1.5));
+  near(at(6, 1.5) - at(6, -0.9), 0.9 * r.k, 0.05);
+  assert.ok(at(6, -0.9) < at(6, -0.4) && at(11.9, 2.5) < at(11.4, 2.5), 'down on every open side');
+});
+
 test('it can lean the other way, and over a bay in line with it', () => {
   assert.deepEqual(lowRoofOf(home(box(0, 0, 11, 5), box(7, 0, 11, 5)), 0).u, { x: -1, y: 0 });
   const r = lowRoofOf(home([[0, 1], [3, 1], [3, 0], [11, 0], [11, 5], [0, 5]], box(0, 1, 4, 5)), 0);

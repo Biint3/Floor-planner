@@ -1510,8 +1510,9 @@ function renderViewPanel(): string {
       <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">No rafters</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
     </div>` : ''}
     ${placeOf(p) !== 'block' && p.floors.some((_, i) => lowRoofPlace(p, i)) ? `<div class="grid2">
-      <label class="field"><span>Roof over the lower part</span><select class="low-roof"><option value="">Flat</option>${SHEETS.map((c) => `<option value="${c.id}" ${p.lowRoof?.color === c.id ? 'selected' : ''}>Low slope, ${c.label.toLowerCase()}</option>`).join('')}</select></label>
-      ${p.lowRoof ? `<label class="field"><span>Its pitch (°)</span><input class="low-pitch" type="number" min="${LOW_PITCH.min}" max="${LOW_PITCH.max}" step="1" value="${p.lowRoof.pitch}"></label>` : ''}
+      <label class="field"><span>Roof over the lower part</span><select class="low-roof"><option value="">Plain and flat</option><option value="flat" ${p.lowRoof?.top === 'flat' ? 'selected' : ''}>Flat, with sloping edges</option><option value="ridge" ${p.lowRoof && p.lowRoof.top !== 'flat' ? 'selected' : ''}>Low slope to a ridge</option></select></label>
+      ${p.lowRoof ? `<label class="field"><span>${p.lowRoof.top === 'flat' ? 'Slope of the edge (°)' : 'Its pitch (°)'}</span><input class="low-pitch" type="number" min="${LOW_PITCH.min}" max="${LOW_PITCH.max}" step="1" value="${p.lowRoof.pitch}"></label>
+      <label class="field"><span>Its covering</span><select class="low-color">${SHEETS.map((c) => `<option value="${c.id}" ${p.lowRoof!.color === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>` : ''}
     </div>` : ''}
     ${placeOf(p) === 'block' ? '' : `<label class="field"><span>Floor above the ground (cm)</span><input class="raised" type="number" min="${DOORSTEP * 100}" max="${MAX_RAISED * 100}" step="5" value="${Math.round((raisedOf(p) || DOORSTEP) * 100)}"></label>
     <p class="muted small">Terraces on the ground floor stand as high, with boards down to the ground. Steps are on the <i>Stairs, columns & beams</i> shelf: <i>Terrace steps</i>.</p>`}
@@ -1542,7 +1543,11 @@ function bindViewPanel(side: HTMLElement) {
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); if (atticOf(p, p.floors.length - 1)) for (const w of p.floors[p.floors.length - 1].walls) if (w.slope) w.slope.pitch = p.roofPitch; }));
-  side.querySelector<HTMLSelectElement>('.low-roof')?.addEventListener('change', (e) => store.mutate((p) => { const color = (e.target as HTMLSelectElement).value as SheetColor | ''; if (color) p.lowRoof = { pitch: p.lowRoof?.pitch ?? LOW_PITCH.usual, color }; else delete p.lowRoof; }));
+  side.querySelector<HTMLSelectElement>('.low-roof')?.addEventListener('change', (e) => store.mutate((p) => {
+    const v = (e.target as HTMLSelectElement).value, color = p.lowRoof?.color ?? 'red';
+    if (v === 'flat') p.lowRoof = { pitch: LOW_PITCH.edge, color, top: 'flat' }; else if (v) p.lowRoof = { pitch: LOW_PITCH.usual, color }; else delete p.lowRoof;
+  }));
+  side.querySelector<HTMLSelectElement>('.low-color')?.addEventListener('change', (e) => store.mutate((p) => { if (p.lowRoof) p.lowRoof.color = (e.target as HTMLSelectElement).value as SheetColor; }));
   side.querySelector<HTMLInputElement>('.low-pitch')?.addEventListener('change', (e) => store.mutate((p) => { if (p.lowRoof) p.lowRoof.pitch = Math.max(LOW_PITCH.min, Math.min(LOW_PITCH.max, +(e.target as HTMLInputElement).value || LOW_PITCH.usual)); }));
   side.querySelector<HTMLInputElement>('.raised')?.addEventListener('change', (e) => store.mutate((p) => { const v = Math.min(MAX_RAISED, +(e.target as HTMLInputElement).value / 100); if (v > DOORSTEP + 0.005) p.raised = +v.toFixed(3); else delete p.raised; }));
   side.querySelector<HTMLInputElement>('.roof-attic')?.addEventListener('change', (e) => {
