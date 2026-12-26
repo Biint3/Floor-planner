@@ -20,13 +20,16 @@ export const STRUCTURE: FurnitureDef[] = [
   stair('stairs-l', 'L-shaped stairs', 'Kvartsvingstrappe', 2.4, 2.4),
   stair('stairs-u', 'U-shaped stairs', 'U-trappe', 2.0, 2.5),
   stair('stairs-spiral', 'Spiral stairs', 'Spindeltrappe', 1.6, 1.6),
+  { kind: 'terrace-steps', label: 'Terrace steps', da: 'Terrassetrappe', w: 2.4, d: 0.72, h: 0.3, cat: STRUCTURE_CAT },
 ];
 export const isColumn = (kind: string) => kind === 'column' || kind.startsWith('column-');
 /** Lies against the ceiling, as long as its width; its own height `h` is how far it comes down. */
 export const isBeam = (kind: string) => kind === 'beam';
 export const isStairs = (kind: string) => kind === 'stairs' || kind.startsWith('stairs-');
+/** Wide steps from a terrace down to the ground (terrace.ts): their back lies against its edge. */
+export const isTerraceSteps = (kind: string) => kind === 'terrace-steps';
 /** Part of the building, not furniture: it stays when furniture is hidden, cleared or arranged again. */
-export const isStructure = (kind: string) => isColumn(kind) || isBeam(kind) || isStairs(kind);
+export const isStructure = (kind: string) => isColumn(kind) || isBeam(kind) || isStairs(kind) || isTerraceSteps(kind);
 /** Short names of the kinds, for the panel that switches between them. */
 export const COLUMN_TYPES: [string, string][] = [['column', 'Square'], ['column-round', 'Round'], ['column-oct', 'Octagonal'], ['column-steel', 'Steel H']];
 export const STAIR_TYPES: [string, string][] = [['stairs', 'Straight'], ['stairs-l', 'L-shape'], ['stairs-u', 'U-shape'], ['stairs-spiral', 'Spiral']];
@@ -155,9 +158,21 @@ export function stairArrow(f: Stair, down = false): string {
   return `<polyline points="${pts(w)}" class="arrow"/><polyline points="${pts([tip(0.55), e, tip(-0.55)])}" class="arrow"/><circle cx="${n3(w[0].x)}" cy="${n3(w[0].y)}" r="0.03" class="arrow"/>`;
 }
 
+/** Depth of a step that is comfortable outdoors. */
+const TREAD = 0.36;
+/** How many steps there are between the terrace and the ground. */
+export const treadCount = (d: number) => Math.max(1, Math.round(d / TREAD));
+
+/** Down from the terrace. */
+const stepsArrow = (d: number) => { const e = d / 2 - 0.1, k = Math.min(0.1, d * 0.2); return `<polyline points="0,${n3(0.08 - d / 2)} 0,${n3(e)}" class="arrow"/><polyline points="${n3(-k)},${n3(e - k)} 0,${n3(e)} ${n3(k)},${n3(e - k)}" class="arrow"/>`; };
+
 export function structureSymbol(f: Stair): string {
   const { kind, w, d } = f, x0 = -w / 2, y0 = -d / 2;
   if (isStairs(kind)) return stairLayout(f).steps.map((s) => `<polygon points="${pts(s.poly)}" class="m-wood-l"/>`).join('') + stairArrow(f);
+  if (isTerraceSteps(kind)) {
+    const n = treadCount(d);
+    return Array.from({ length: n }, (_, i) => `<rect x="${x0}" y="${n3(y0 + (d * i) / n)}" width="${w}" height="${n3(d / n)}" class="m-wood-l"/>`).join('') + stepsArrow(d);
+  }
   if (isBeam(kind)) return `<rect x="${x0}" y="${y0}" width="${w}" height="${d}" class="m-beam"/>`;
   if (kind === 'column-round') return `<ellipse rx="${w / 2}" ry="${d / 2}" class="m-c"/>`;
   if (kind === 'column-oct') return `<polygon points="${pts(octagon(w, d))}" class="m-c"/>`;

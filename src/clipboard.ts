@@ -10,6 +10,8 @@ import { dist, projectOnSegment, splitAtJunctions, uid, wallLen, type Floor, typ
 import { freeSpot } from './openings';
 import { boundsOf, wallsAround, type Ref } from './selection';
 import { Riders, standsOn } from './surfaces';
+import { isTerraceSteps } from './structure';
+import { stepsSnap } from './terrace';
 import { isTvMount, mountSnap } from './tvmount';
 import { putDown } from './unpack';
 import { lineUp, linesUp } from './unitsnap';
@@ -70,7 +72,7 @@ export function clipOf(f: Floor, items: Ref[], from: string, label: string): Cli
 export function spotFor(f: Floor, fu: Furniture, p: Pt): Partial<Furniture> | null {
   const def = DEF[fu.kind];
   if (!def) return null;
-  return linesUp(fu.kind) ? lineUp(f, fu, p, placeReach(fu)) : isTvMount(fu.kind) ? mountSnap(f, p, fu.w, fu.d)
+  return linesUp(fu.kind) ? lineUp(f, fu, p, placeReach(fu)) : isTvMount(fu.kind) ? mountSnap(f, p, fu.w, fu.d) : isTerraceSteps(fu.kind) ? stepsSnap(f, p, fu.w, fu.d)
     : def.wall || (isBike(fu.kind) && isWallMount(fu.mount)) ? wallSnap(f, p, fu.w, fu.d)
       : def.against ? backToWall(f, new WallStop(f), { ...fu, x: p.x, y: p.y }, true) : null;
 }

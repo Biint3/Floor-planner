@@ -199,6 +199,8 @@ export interface Project {
   roofCover?: import('./roof-covers').RoofCover;
   /** What the rooms under the roof have as a ceiling, where it follows the roof; unset: white. */
   roofInside?: 'wood';
+  /** How high the ground floor stands above the ground (m); unset: a doorstep (see terrace.ts). */
+  raised?: number;
   /** The surroundings shown outside in 3D (see locations.ts); unset: an open lawn. */
   location?: import('./locations').HomeLocation;
   /** Interior style last used to furnish the home (see styles.ts). */

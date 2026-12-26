@@ -18,12 +18,14 @@ import { store, type ViewMode } from './store';
 import { pathsFrom, pushOut, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
-import { isStairs, isStructure } from './structure';
+import { isStairs, isStructure, isTerraceSteps } from './structure';
 import { bake, lampsAt } from './furn/kit';
 import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
+import { raisedOf, stepsSnap } from './terrace';
+import { buildBase } from './three-terrace';
 import { boardTexture, logTexture, brickTexture, floorTexture } from './textures';
 import { ceilingAt, slopeZones, type SlopeZone } from './slopes';
 import { atticOf, type Attic } from './attic';
@@ -484,6 +486,7 @@ export class ThreeView {
 
     // the dollhouse stands on a plain sheet; the other views look outside
     this.ground.visible = mode === '3d';
+    this.ground.position.y = -Math.max(0.001, raisedOf(p));
     this.scenery.group.visible = mode !== '3d';
     const moved = mode !== '3d' && this.scenery.update(p, this.facadeMaterial());
     this.scenery.indoors(mode === 'interior');
@@ -542,7 +545,7 @@ export class ThreeView {
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
-      try { some.add(buildFurniture(withPost(f, fu), isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+      try { some.add(buildFurniture(withPost(f, fu), isTerraceSteps(fu.kind) ? raisedOf(store.project) : isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
     }
     for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
     await free();
@@ -608,7 +611,7 @@ export class ThreeView {
     g.position.y = e;
     const H = f.height;
     // moving furniture leaves the walls as they are: only build them again when something about them changed
-    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover]]);
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover], i ? 0 : raisedOf(p)]);
     const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above, attic);
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
@@ -628,7 +631,7 @@ export class ThreeView {
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(withPost(f, fu), isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
+      const fg = buildFurniture(withPost(f, fu), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -697,6 +700,9 @@ export class ThreeView {
       m.receiveShadow = true; m.castShadow = true;
       g.add(m);
     }
+
+    const raised = store.project.floors.indexOf(f) === 0 ? raisedOf(store.project) : 0;
+    if (raised) g.add(buildBase(f, foot, raised));
 
     // Floor finishes
     for (const r of f.rooms) {
@@ -1300,7 +1306,7 @@ export class ThreeView {
         const box = { x: last.x, y: last.y, w: fu.w, d: fu.d, rot };
         if (d.free) d.free = d.stop.stuck(box);
         if (!d.free) { const r = d.stop.move(box, last, { x, y }); x = r.x; y = r.y; blocked = r.blocked; }
-        const back = DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
+        const back = isTerraceSteps(fu.kind) && !e.shiftKey ? stepsSnap(store.floor, { x, y }, fu.w, fu.d, 0.3) : DEF[fu.kind]?.against && !e.shiftKey ? backToWall(store.floor, d.stop, { x, y, w: fu.w, d: fu.d, rot }) : null;
         if (back) { x = back.x; y = back.y; rot = back.rot; blocked = false; d.free = false; }
       }
       this.showStop(d, fu, blocked);

@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import type { Pt } from '../model';
-import { hSection, octagon, railSide, stairLayout } from '../structure';
-import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, rod, roundRect, skin, slab, wf, wood, type Mat } from './kit';
+import { hSection, octagon, railSide, stairLayout, treadCount } from '../structure';
+import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, rod, roundRect, skin, slab, stained, wf, wood, type Mat } from './kit';
 import type { Piece } from './piece';
 
 const shape = (p: Pt[]) => new THREE.Shape(p.map((q) => new THREE.Vector2(q.x, q.y)));
@@ -31,6 +31,21 @@ export function column({ g, f, w, d, floorHeight }: Piece) {
 export function beam({ g, f, w, d, h, floorHeight }: Piece) {
   const deep = f.h ?? h;
   add(g, boxGeo(w, deep, d, { r: 0.004, grain: 'x' }), skin(() => wood('oak')), 0, floorHeight - deep / 2, 0);
+}
+
+/** Steps of boards from a terrace down to the ground; `floorHeight` is how high the terrace lies. The terrace is at 0. */
+export function terraceSteps({ g, w, d, floorHeight }: Piece) {
+  const n = treadCount(d), up = floorHeight > 1.6 ? 0.45 : Math.max(0.12, floorHeight), rise = up / (n + 1), deep = d / n, m = skin(() => stained('#96543a')), T = 0.028, half = w / 2;
+  for (let i = 0; i < n; i++) {
+    const y = -rise * (i + 1), z0 = -d / 2 + deep * i, k = Math.max(1, Math.round(deep / 0.145)), b = deep / k;
+    for (let j = 0; j < k; j++) add(g, boxGeo(w, T, b - 0.006, { r: 0.003, grain: 'x' }), m, 0, y - T / 2, z0 + b * (j + 0.5));
+    // boards close the front and the sides, down to the ground
+    const low = i === n - 1 ? up + y + 0.04 : rise, h = low - T, end = z0 + deep - 0.012;
+    if (h < 0.02) continue;
+    add(g, boxGeo(w - 0.02, h, T, { r: 0.003, grain: 'x' }), m, 0, y - T - h / 2, end - T / 2);
+    const side = up + y + 0.04 - T;
+    for (const s of [-1, 1]) add(g, boxGeo(T, side, deep, { r: 0.003, grain: 'z' }), m, s * (half - 0.01 - T / 2), y - T - side / 2, end - deep / 2);
+  }
 }
 
 /** The board along the side of a flight from a to b (x, y, z), cut upright at both ends and flat on the floor. */

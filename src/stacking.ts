@@ -5,7 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
-import { isBeam, isStairs } from './structure';
+import { isBeam, isStairs, isTerraceSteps } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
@@ -27,7 +27,7 @@ export function coverHeight(f: Furniture): number {
   if (def?.ceiling || DEF[kind]?.ceiling || f.mount === 'ceiling') return OVERHEAD;
   if (isBike(f.kind)) return (f.z ?? defaultBikeZ(f.mount ?? 'floor')) + 1;
   if (def?.onTop) return Math.max(3, z + h);
-  if (OPEN.has(kind) || isStairs(kind)) return 0.05;
+  if (OPEN.has(kind) || isStairs(kind) || isTerraceSteps(kind)) return 0.05;
   if (SEAT.has(kind)) return z + 0.45;
   if (WORKTOP.has(kind) || isBase(kind)) return z + 0.9;
   // a small item of one's own (a lamp, a printer) is more likely to stand on the table than under it
