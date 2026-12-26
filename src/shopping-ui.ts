@@ -21,12 +21,12 @@ let host: Host;
 export const initShopping = (h: Host) => { host = h; };
 
 const LAST = 'fp.shopCountry';
-const theCase = () => caseOf(store.project, store.listProjects());
+const theCase = () => caseOf(store.whole, store.listProjects());
 function current() {
-  const c = theCase(), st = shoppingState(store.project, c.variants);
+  const c = theCase(), st = shoppingState(store.whole, c.variants);
   let last: string | null = null;
   try { last = localStorage.getItem(LAST); } catch { /* no storage: Denmark */ }
-  return { c, list: shoppingList(store.project, st, countryOf(store.project, st, last)) };
+  return { c, list: shoppingList(store.whole, st, countryOf(store.whole, st, last)) };
 }
 
 /** What you have belongs to the home: it is written to every variant of the case, and undo leaves it alone. */

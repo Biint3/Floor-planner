@@ -2,10 +2,12 @@
 // itself), and for an apartment block the floor the home is on.
 
 import { blockOf, MAX_STOREYS, pickSide, PLACES, placeOf, type HomeLocation, type Place } from './locations';
+import type { Project } from './model';
+import { keepPlaces } from './buildings';
 import { store } from './store';
 
 export function locationPanel(): string {
-  const p = store.project, now = placeOf(p), { storey, storeys } = blockOf(p), n = p.floors.length;
+  const p = store.whole, now = placeOf(p), { storey, storeys } = blockOf(p), n = p.floors.length;
   const options = (from: number, to: number, at: number, label: (i: number) => string) => Array.from({ length: to - from + 1 }, (_, i) => i + from).map((i) => `<option value="${i}" ${i === at ? 'selected' : ''}>${label(i)}</option>`).join('');
   return `<div class="panel location-panel">
     <h4>Location</h4>
@@ -19,10 +21,11 @@ export function locationPanel(): string {
 }
 
 export function bindLocationPanel(side: HTMLElement) {
-  const set = (v: Partial<HomeLocation>) => store.mutate((p) => { p.location = { ...p.location, place: placeOf(p), ...v }; });
-  side.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => { b.onclick = () => { const place = b.dataset.place as Place; if (place !== placeOf(store.project)) set({ place, side: pickSide(store.project.floors[0], place) }); }; });
+  const put = (p: Project, v: Partial<HomeLocation>) => { p.location = { ...p.location, place: placeOf(p), ...v }; };
+  const set = (v: Partial<HomeLocation>) => store.mutate((p) => put(p, v));
+  side.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => { b.onclick = () => { const place = b.dataset.place as Place; if (place !== placeOf(store.whole)) store.mutate(() => { const p = store.whole; keepPlaces(p, () => put(p, { place, side: pickSide(p.floors[0], place) })); }); }; });
   // a block that is too low for the floor picked grows with it
-  side.querySelector<HTMLSelectElement>('.storey')?.addEventListener('change', (e) => { const storey = +(e.target as HTMLSelectElement).value, { storeys } = blockOf(store.project); set({ storey, storeys: Math.max(storeys, storey + store.project.floors.length) }); });
+  side.querySelector<HTMLSelectElement>('.storey')?.addEventListener('change', (e) => { const storey = +(e.target as HTMLSelectElement).value, { storeys } = blockOf(store.whole); set({ storey, storeys: Math.max(storeys, storey + store.whole.floors.length) }); });
   side.querySelector<HTMLSelectElement>('.storeys')?.addEventListener('change', (e) => set({ storeys: +(e.target as HTMLSelectElement).value }));
-  side.querySelector<HTMLButtonElement>('.turn-place')?.addEventListener('click', () => set({ turn: ((store.project.location?.turn ?? 0) + 1) % 4 }));
+  side.querySelector<HTMLButtonElement>('.turn-place')?.addEventListener('click', () => set({ turn: ((store.whole.location?.turn ?? 0) + 1) % 4 }));
 }

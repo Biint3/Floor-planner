@@ -2,7 +2,7 @@
 // both started from (`base`), every wall, opening, room and piece of furniture is merged on its own, value by value.
 // Where both changed the very same value, `mine` stays; what one of them deleted is gone.
 
-import type { Project } from './model';
+import { allFloors, type Project } from './model';
 import { syncHash } from './sync-core';
 
 type Obj = Record<string, unknown>;
@@ -66,7 +66,8 @@ export function mergePlans(base: Project, mine: Project, theirs: Project): Proje
   const p = fat(merge(thin(base), thin(mine), thin(theirs)) as Project);
   if (!p.floors.length) p.floors = mine.floors; // each deleted another one: a plan has at least one floor
   // a door put in a wall that the other one took down
-  for (const f of p.floors) { const walls = new Set(f.walls.map((w) => w.id)); f.openings = f.openings.filter((o) => walls.has(o.wallId)); }
+  for (const b of p.buildings ?? []) if (!b.floors.length) b.floors = mine.buildings?.find((x) => x.id === b.id)?.floors ?? [];
+  for (const f of allFloors(p)) { const walls = new Set(f.walls.map((w) => w.id)); f.openings = f.openings.filter((o) => walls.has(o.wallId)); }
   p.updated = mine.updated;
   return p;
 }

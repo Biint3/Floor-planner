@@ -1,3 +1,4 @@
+import { between, hasPlot, HOME_NAME, outlineOf } from './buildings';
 import { noteUsed } from './shelves';
 import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
@@ -338,6 +339,20 @@ export class PlanView {
     if (below) {
       out.push('<g class="ghost">');
       for (const w of below.walls) out.push(`<line x1="${w.a.x}" y1="${w.a.y}" x2="${w.b.x}" y2="${w.b.y}" stroke-width="${w.thickness}"/>`);
+      out.push('</g>');
+    }
+
+    // The other buildings of the plot: where they stand from here
+    if (store.whole.buildings?.length && hasPlot(store.whole)) {
+      out.push('<g class="neighbours">');
+      for (const b of [null, ...store.whole.buildings]) {
+        if ((b?.id ?? null) === (store.building?.id ?? null)) continue;
+        const { foot, decks } = outlineOf((b ?? store.whole).floors[0]), to = between(store.whole, b?.id ?? null, store.building?.id ?? null);
+        if (!foot) continue;
+        const poly = foot.map(to), c = polyMiddle(poly);
+        for (const q of [poly, ...decks.map((d) => d.map(to))]) out.push(`<polygon points="${q.map((v) => `${v.x.toFixed(3)},${v.y.toFixed(3)}`).join(' ')}" stroke-width="${px(1.2)}"/>`);
+        out.push(`<text x="${c.x}" y="${c.y}" font-size="${px(12)}" text-anchor="middle">${esc(b?.name ?? HOME_NAME)}</text>`);
+      }
       out.push('</g>');
     }
 

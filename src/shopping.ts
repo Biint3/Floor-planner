@@ -10,7 +10,7 @@ import { caseDepth } from './secretary';
 import { isBike } from './bikes';
 import { chairsWith, DEF } from './furniture';
 import { currentLook } from './looks';
-import { pointInPoly, type Furniture, type Project } from './model';
+import { allFloors, pointInPoly, type Furniture, type Project } from './model';
 import { isMyItem, myItem } from './myitems';
 import { roughPrice } from './prices';
 import { shopItem, soldSize, type Country, type Offer } from './shops';
@@ -117,7 +117,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     const like = shop?.like ?? (mine?.like && DEF[mine.like] ? mine.like : f.kind);
     for (let i = 0; i < n; i++) costs.get(key)!.push(DEF[like] ? roughPrice(like, s, DEF[like], country) : null);
   };
-  for (const f of p.floors) for (const fu of f.furniture) {
+  for (const f of allFloors(p)) for (const fu of f.furniture) {
     if (!toBuy(fu)) continue;
     const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(fu, r.poly))?.name;
     put(fu, room);

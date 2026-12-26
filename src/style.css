@@ -1317,3 +1317,42 @@ body.embed .variants, body.embed .case-link { display: none; }
 .size-pop .ok { align-self: stretch; }
 .size-why { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: #b3261e; }
 @media (max-width: 760px) { .size-pop .unit-input input { font-size: 16px; } .size-pop .seg button { padding: 8px 11px; } }
+
+/* ---------------- the buildings of a plot (buildings-ui.ts) */
+.floors.overlay { display: flex; align-items: center; }
+.floors.overlay .pick-building { display: inline-flex; align-items: center; gap: 5px; max-width: 190px; font-weight: 600; }
+.pick-building .ic { width: 15px; height: 15px; flex: none; }
+.pick-building span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.floors-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.building-pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.building-pop button { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.building-pop button b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.building-pop button span { color: var(--muted); font-size: 12px; }
+.building-pop button:hover, .building-pop button.on { background: var(--chip); }
+.building-pop hr { width: calc(100% - 4px); border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
+.building-pop .ic { width: 15px; height: 15px; flex: none; }
+.b-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.b-list button { padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; overflow-wrap: anywhere; }
+.b-list button.on { border-color: #2f6fed; box-shadow: 0 0 0 1px #2f6fed; font-weight: 600; }
+.b-list .b-add { border-style: dashed; color: var(--muted); }
+.modal.add-building { width: min(640px, 100%); }
+.add-body { padding: 0 20px 20px; overflow: auto; min-height: 0; }
+.add-body p { margin: 0 0 12px; }
+.places.kinds { gap: 10px; margin: 0; }
+.places.kinds button { display: flex; flex-direction: column; padding: 0 0 9px; font-size: 13px; text-align: left; }
+.places.kinds :is(b, small) { padding: 0 9px; }
+.places.kinds small { margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.places.kinds button:hover { border-color: #2f6fed; }
+.plan-svg .neighbours { pointer-events: none; }
+.plan-svg .neighbours polygon { fill: rgba(120, 112, 98, .1); stroke: #a39b8b; }
+.plan-svg .neighbours text { fill: #857d6e; }
+@media (max-width: 760px) {
+  /* beside the Furniture and Photo buttons: the house by its icon alone, others by a short name, more floors by a swipe */
+  body:not(.embed) .floors.overlay { max-width: calc(100% - 176px); overflow-x: auto; scrollbar-width: none; }
+  body:not(.embed) .floors.overlay button { flex: none; padding-inline: 7px; }
+  .floors.overlay .pick-building span { max-width: 62px; }
+  .floors.overlay .pick-building.home span { display: none; }
+  .floors-sep { margin: 0 1px; }
+  .places.kinds { grid-template-columns: repeat(2, 1fr); }
+  .building-pop button { padding: 12px 10px; font-size: 15px; }
+}

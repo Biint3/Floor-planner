@@ -55,6 +55,7 @@ export const PBR: Record<string, PbrSet> = {
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },
   boards: { size: 1.6 },
+  'red-boards': { size: 1.92 }, // made by scripts/make-red-boards.py
   logs: { size: 4.4, tall: 2.2, gain: [1.25, 1.5, 1.9] }, // made by scripts/make-logs.py
   'logs-light': { size: 4.4, tall: 2.2, shape: 'logs' }, // the same for inside, by scripts/make-logs-light.py
   roof: { size: 3 },

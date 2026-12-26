@@ -21,7 +21,7 @@ const drafts = new Map<string, string>();
 const writing = new Map<string, number>();
 let writingTimer = 0;
 
-const open = (): Share | undefined => shareOf(store.project);
+const open = (): Share | undefined => shareOf(store.whole);
 const nameOf = (email: string) => email.split('@')[0];
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 function dayOf(t: number): string {
@@ -40,7 +40,7 @@ export function withLinks(text: string): string {
 function messagesHtml(s: Share, fresh: number | null): string {
   const c = chatOf(s.id), mine = me();
   if (!c.loaded) return c.error ? `<div class="chat-empty"><p>${esc(c.error)}</p><button class="btn small" data-reload>Try again</button></div>` : '<div class="chat-empty"><p>Loading…</p></div>';
-  if (!c.list.length && !c.unsent.length) return `<div class="chat-empty">${icon('chat')}<b>No messages yet</b><p>Everyone in “${esc(store.project.name)}” can read and write here.</p></div>`;
+  if (!c.list.length && !c.unsent.length) return `<div class="chat-empty">${icon('chat')}<b>No messages yet</b><p>Everyone in “${esc(store.whole.name)}” can read and write here.</p></div>`;
   let out = c.older ? '<div class="chat-older">Loading older messages…</div>' : '', last: Pick<Message, 'email' | 'at'> | null = null;
   const all = [...c.list.map((m) => ({ ...m, key: '', failed: '' as string | undefined })), ...c.unsent.map((u) => ({ ...u, n: 0, email: mine }))];
   for (const m of all) {

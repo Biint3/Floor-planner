@@ -11,7 +11,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
   bboxOf, endpointConnected, pointInPoly, polyArea, polyMiddle, projectOnSegment, SLAB, wallDir, wallLen, wallNormal,
   wallSolidSpans, wallsBBox,
-  type BBox, type Floor, type Furniture, type Project, type Pt, type Room, type Wall,
+  type BBox, type Building, type Floor, type Furniture, type Project, type Pt, type Room, type Wall,
 } from './model';
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
@@ -23,7 +23,9 @@ import { bake, lampsAt } from './furn/kit';
 import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
-import { placeOf } from './locations';
+import { boxOf, buildingOf, cornersOf, hasPlot, landOf, outlineOf, spots } from './buildings';
+import { PlotEdit } from './three-plot';
+import { entrances, placeOf } from './locations';
 import { raisedOf, stepsSnap } from './terrace';
 import { buildBase } from './three-terrace';
 import { lowRoofAt, lowRoofOf } from './lowroof';
@@ -186,6 +188,19 @@ export class ThreeView {
   private ground: THREE.Mesh;
   /** What is outside (scenery.ts). Not in `root`, which is emptied for every change. */
   private scenery = new Scenery();
+  /** What is around the building that is shown: the surroundings and the other buildings. In the outside view everything
+   *  stands in the plan of the home; in the other views the building stands still in its own plan and the land is moved. */
+  private land = new THREE.Group();
+  private others = new THREE.Group();
+  private othersKey = '';
+  /** Where what is being built goes. */
+  private stage = this.root;
+  /** Being built only to be looked at from elsewhere: no lamps of its own. */
+  private unlit = false;
+  /** How far the plan that is shown is turned from the land's own (radians). */
+  private turned = 0;
+  /** Moving and turning buildings in the outside view. */
+  private plot: PlotEdit;
   private active = false;
   private raf = 0;
   private composer: EffectComposer;
@@ -350,7 +365,9 @@ export class ThreeView {
     this.ground.receiveShadow = true;
     this.ground.renderOrder = 1; // after the house, so what the house covers is not shaded for nothing
     this.scene.add(this.ground);
-    this.scene.add(this.scenery.group);
+    this.land.matrixAutoUpdate = false;
+    this.land.add(this.scenery.group, this.others);
+    this.scene.add(this.land);
 
     new ResizeObserver(() => this.resize()).observe(el);
     this.bindWalk();
@@ -373,6 +390,7 @@ export class ThreeView {
     el.append(this.veil);
     const tapped = this.bindGoTo();
     this.bindEdit();
+    this.plot = new PlotEdit({ canvas: this.renderer.domElement, camera: this.camera, controls: this.controls, on: () => this.mode === 'exterior', ray: (e) => this.rayAt(e), land: (q) => this.scenery.land(q), place: (b) => this.placeOnLand(b), redraw: () => { this.lastMotion = performance.now(); this.invalidate(true); } });
     this.renderer.domElement.addEventListener('pointerup', tapped); // after the selection has had its turn
     // looking around needs no more than the camera's own movement; a held piece moves with its shadow
     this.renderer.domElement.addEventListener('pointermove', () => { if (this.drag?.moved) { this.lastMotion = performance.now(); this.invalidate(true); } });
@@ -478,7 +496,58 @@ export class ThreeView {
   /** A view that is framed anew when any of this changes. */
   private viewKey(floor: number): string {
     const ui = store.ui, p = store.project, mode = ui.view;
-    return `${mode}|${floor}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ''}`;
+    return `${mode}|${floor}|${mode === 'interior' ? ui.interiorRoomId : ''}|${p.id}|${mode === 'exterior' ? `${placeOf(p)}${p.location?.turn ?? 0}` : ui.building ?? ''}`;
+  }
+
+  /** From the plan of a building to that of the home, up and down too. */
+  private placeOnLand(b: Pick<Building, 'id' | 'at' | 'turn'>): THREE.Matrix4 {
+    const { x, y } = this.scenery.middle, up = new THREE.Vector3(0, 1, 0);
+    return new THREE.Matrix4().makeTranslation(x, 0, y).multiply(new THREE.Matrix4().makeRotationY(this.scenery.angle))
+      .multiply(new THREE.Matrix4().compose(new THREE.Vector3(b.at.x, this.scenery.levelOf(b.id), b.at.y), new THREE.Quaternion().setFromAxisAngle(up, (-b.turn * Math.PI) / 180), new THREE.Vector3(1, 1, 1)));
+  }
+
+  /** Everything of a building as it is seen from elsewhere. */
+  private buildWhole(p: Project, mode: ViewMode, near: boolean) {
+    const elev = elevations(p), foot = outlineOf(p.floors[0]).foot;
+    p.floors.forEach((_, i) => {
+      // from indoors one doesn't see into the others: only what stands outside them counts
+      this.stage.add(this.buildFloor(p, i, elev[i], mode, false, near ? undefined : (fu) => isStructure(fu.kind) || !foot || !pointInPoly(fu, foot)));
+    });
+    this.buildRoofs(p, elev);
+  }
+
+  /** The other buildings of the plot. Kept until one of them, or the building one is in, is changed. */
+  private buildOthers(whole: Project, mode: ViewMode) {
+    const ids = mode === '3d' || !hasPlot(whole) || !whole.buildings?.length ? [] : [null, ...whole.buildings.map((b) => b.id)].filter((id) => id !== (store.building?.id ?? null));
+    const near = mode === 'exterior', key = ids.length ? JSON.stringify([near, store.ui.showFurniture, this.scenery.middle, this.scenery.angle, ids.map((id) => { const b = buildingOf(whole, id); return b ? { ...b, floors: b.floors.map((f) => ({ ...f, underlay: 0 })), level: this.scenery.levelOf(id) } : [whole.floors.map((f) => ({ ...f, underlay: 0 })), whole.facade, whole.roof, whole.roofPitch, whole.roofCover, whole.roofInside, whole.lowRoof, whole.raised, whole.location]; })]) : '';
+    if (key === this.othersKey) return;
+    this.othersKey = key;
+    for (const s of this.shells.values()) if (within(s.g, this.others)) s.g.removeFromParent(); // kept
+    disposeTree(this.others);
+    this.others.clear();
+    const stage = this.stage;
+    this.unlit = true;
+    for (const id of ids) {
+      const g = this.stage = new THREE.Group(), b = buildingOf(whole, id);
+      g.userData.building = id;
+      g.matrixAutoUpdate = false;
+      if (b) g.matrix.copy(this.placeOnLand(b));
+      store.as(id, () => this.buildWhole(store.project, 'exterior', near));
+      this.others.add(g);
+    }
+    this.unlit = false;
+    this.stage = stage;
+    // indoors nothing outside throws shadows (scenery.ts)
+    this.others.traverse((o) => { o.userData.cast ??= o.castShadow; o.castShadow = mode !== 'interior' && o.userData.cast; });
+  }
+
+  /** The best free spot on the land for a new building, or null when nothing is free. */
+  freeSpot(plan: Parameters<typeof spots>[1], turn = 0): { at: Pt; turn: number } | null {
+    const p = store.whole;
+    if (placeOf(p) !== 'lawn') store.as(null, () => this.scenery.update(p, this.facadeMaterial()));
+    let best: { at: Pt; turn: number } | null = null, least = Infinity;
+    for (const s of spots(p, plan, turn)) { const k = placeOf(p) === 'lawn' ? Math.hypot(s.at.x, s.at.y) : this.scenery.suits(s.corners); if (k !== null && k < least) { least = k; best = s; } }
+    return best;
   }
 
   rebuild() {
@@ -486,7 +555,7 @@ export class ThreeView {
     const p = store.project;
     const ui = store.ui;
     this.mode = ui.view;
-    for (const s of this.shells.values()) s.g.removeFromParent(); // kept
+    for (const s of this.shells.values()) if (within(s.g, this.root)) s.g.removeFromParent(); // kept
     disposeTree(this.root);
     this.root.clear();
     this.items.clear();
@@ -501,6 +570,17 @@ export class ThreeView {
     this.openings.build(null);
     const elev = elevations(p);
     const mode = ui.view;
+    // the land first: how high the buildings stand depends on it
+    const whole = store.whole, here = hasPlot(whole) ? store.building : null;
+    const moved = mode !== '3d' && store.as(null, () => this.scenery.update(whole, this.facadeMaterial()));
+    const at = here && mode !== '3d' ? this.placeOnLand(here) : new THREE.Matrix4(), outside = mode === 'exterior';
+    this.turned = here && !outside ? landOf(whole).angle - (here.turn * Math.PI) / 180 : 0;
+    this.land.matrix.copy(outside ? new THREE.Matrix4() : at.clone().invert());
+    this.stage = new THREE.Group();
+    this.stage.matrixAutoUpdate = false;
+    if (outside) this.stage.matrix.copy(at);
+    this.stage.userData.building = here?.id ?? null;
+    this.root.add(this.stage);
     let visible: number[];
     if (mode === 'exterior') visible = p.floors.map((_, i) => i);
     else if (mode === '3d' && ui.bothFloors) visible = p.floors.map((_, i) => i);
@@ -510,12 +590,13 @@ export class ThreeView {
     for (const i of visible) {
       const f = p.floors[i];
       const g = this.buildFloor(p, i, elev[i], mode, i === Math.min(ui.floorIndex, p.floors.length - 1));
-      this.root.add(g);
+      this.stage.add(g);
       const bb = wallsBBox(f);
       if (bb) pts.push({ x: bb.minX, y: bb.minY }, { x: bb.maxX, y: bb.maxY });
       for (const r of f.rooms) pts.push(...r.poly);
     }
     this.buildBeyond(p, elev, mode, visible);
+    this.buildOthers(whole, mode);
     for (const [k, s] of this.shells) {
       if (this.shells.size <= SHELLS) break;
       if (s.g.parent) continue;
@@ -528,12 +609,16 @@ export class ThreeView {
     this.bounds = pts.length ? bboxOf(pts) : { minX: 0, minY: 0, maxX: 10, maxY: 8 };
     const top = visible[visible.length - 1];
     this.maxElev = elev[top] + p.floors[top].height;
+    if (outside && here) {
+      this.bounds = bboxOf(cornersOf(this.bounds).map((q) => { const v = new THREE.Vector3(q.x, 0, q.y).applyMatrix4(at); return { x: v.x, y: v.z }; }));
+      this.maxElev += this.scenery.levelOf(here.id);
+    }
+    this.plot.show(outside && !store.readOnly ? here : null, this.stage);
 
     // the dollhouse stands on a plain sheet; the other views look outside
     this.ground.visible = mode === '3d';
     this.ground.position.y = -Math.max(0.001, raisedOf(p));
     this.scenery.group.visible = mode !== '3d';
-    const moved = mode !== '3d' && this.scenery.update(p, this.facadeMaterial());
     this.scenery.indoors(mode === 'interior');
     this.applyHour(ui.hour);
 
@@ -621,11 +706,11 @@ export class ThreeView {
     const at = visible[0], down = wellsIn(p, at), up = wellsIn(p, at + 1);
     const near = (fu: Furniture, ws: Well[]) => ws.some((w) => w.stairs !== fu && Math.hypot(fu.x - w.stairs.x, fu.y - w.stairs.y) < 1.5 + (Math.hypot(fu.w, fu.d) + Math.hypot(w.stairs.w, w.stairs.d)) / 2);
     if (mode === '3d') {
-      for (const w of down) { const k = buildFurniture(w.stairs, climb(p, at - 1)); k.position.y = elev[at - 1]; this.root.add(k); }
+      for (const w of down) { const k = buildFurniture(w.stairs, climb(p, at - 1)); k.position.y = elev[at - 1]; this.stage.add(k); }
       return;
     }
-    if (down.length) this.root.add(this.buildFloor(p, at - 1, elev[at - 1], mode, false, (fu) => down.some((w) => w.stairs === fu) || near(fu, down)));
-    if (up.length) this.root.add(this.buildFloor(p, at + 1, elev[at + 1], mode, false, (fu) => near(fu, up)));
+    if (down.length) this.stage.add(this.buildFloor(p, at - 1, elev[at - 1], mode, false, (fu) => down.some((w) => w.stairs === fu) || near(fu, down)));
+    if (up.length) this.stage.add(this.buildFloor(p, at + 1, elev[at + 1], mode, false, (fu) => near(fu, up)));
   }
 
   /** The parts of the chimneys above the rooms of their stoves, on this floor; from the top floor they go out through the roof. */
@@ -664,7 +749,7 @@ export class ThreeView {
     g.position.y = e;
     const H = f.height;
     // moving furniture leaves the walls as they are: only build them again when something about them changed
-    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, f.rooms.map((r) => (ceilingOf(r) ? boardsAlong(f, r) : 0)), e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover], i ? 0 : raisedOf(p)]);
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, f.rooms.map((r) => (ceilingOf(r) ? boardsAlong(f, r) : 0)), e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover], i ? 0 : raisedOf(p), this.unlit]);
     const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above, attic);
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
@@ -794,7 +879,7 @@ export class ThreeView {
         }
       }
       // Room light (used in the evening)
-      if (!deck && this.roomLights.length + lights.length < 14 && polyArea(r.poly) > 2.5) {
+      if (!deck && !this.unlit && this.roomLights.length + lights.length < 14 && polyArea(r.poly) > 2.5) {
         const c = polyMiddle(r.poly);
         const light = new THREE.PointLight('#ffcf94', 0, 9, 1.6);
         const under = attic ? ceilingAt(f, c) : H, drop = under < H - 0.02 || (attic && attic.ridge.y < H + 0.05) ? 0.45 : 0; // under a slope it hangs down
@@ -902,6 +987,7 @@ export class ThreeView {
       case 'redbrick': return texMat('brick-red', brickTexture('red'), 0.95, 'brick-red');
       case 'yellowbrick': return texMat('brick-yellow', brickTexture('yellow'), 0.95, 'brick-yellow');
       case 'blackwood': return texMat('boards', boardTexture(), 0.85, 'boards');
+      case 'redwood': return texMat('red-boards', null, 0.93, 'red-boards');
       case 'logs': return texMat('logs', logTexture(), 0.65, 'logs');
       case 'grey': return texMat('render-grey', null, 0.95, 'plaster', '#9fa3a6');
       default: return texMat('render-white', null, 0.95, 'plaster', '#f4f2ee');
@@ -915,7 +1001,7 @@ export class ThreeView {
     const g = buildLowRoof(r, p.floors[i].height, 0.02);
     g.matrix.elements[13] += elev[i];
     if (!outside) g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) this.blocksSun(m); });
-    this.root.add(g);
+    this.stage.add(g);
     return r;
   }
 
@@ -930,13 +1016,13 @@ export class ThreeView {
       if (isTop && atticOf(p, i)) return; // built with its floor
       const bb = bboxOf(foot);
       const rectangular = polyArea(foot) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) > 0.88;
-      if (isTop && p.roof !== 'flat' && rectangular) this.root.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade, f.height));
-      else if (isTop) this.root.add(parapet(foot, top, facade, f.height));
+      if (isTop && p.roof !== 'flat' && rectangular) this.stage.add(pitchedRoof(bb, top, 0, pitch, p.roof, roofOf(p).color, facade, f.height));
+      else if (isTop) this.stage.add(parapet(foot, top, facade, f.height));
       else {
         // where the storey above is smaller
         const low = this.buildLow(p, i, elev, true);
         if (low) {
-          for (const q of low.flat) { const m = new THREE.Mesh(new THREE.BoxGeometry(q.x1 - q.x0, SLAB, q.y1 - q.y0), mat('#4a4c4f', 0.9)); m.position.set((q.x0 + q.x1) / 2, top + SLAB / 2, (q.y0 + q.y1) / 2); m.castShadow = m.receiveShadow = true; this.root.add(m); }
+          for (const q of low.flat) { const m = new THREE.Mesh(new THREE.BoxGeometry(q.x1 - q.x0, SLAB, q.y1 - q.y0), mat('#4a4c4f', 0.9)); m.position.set((q.x0 + q.x1) / 2, top + SLAB / 2, (q.y0 + q.y1) / 2); m.castShadow = m.receiveShadow = true; this.stage.add(m); }
           return;
         }
         const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: SLAB - 0.002, bevelEnabled: false });
@@ -944,7 +1030,7 @@ export class ThreeView {
         const m = new THREE.Mesh(cutWells(geo, wellsIn(p, i + 1)), mat('#4a4c4f', 0.9));
         m.position.y = top + SLAB - 0.002;
         m.castShadow = true; m.receiveShadow = true;
-        this.root.add(m);
+        this.stage.add(m);
       }
     });
   }
@@ -957,7 +1043,7 @@ export class ThreeView {
     let el = Math.max(-0.2, Math.sin((Math.PI * (h - 5)) / 16)) * (58 * Math.PI) / 180;
     const az = (Math.PI * (h - 5)) / 16;
     let dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).normalize();
-    const p = store.project;
+    const p = store.whole;
     if (p.north != null) {
       // the real sun for this place and day, turned to the plan's north (sun.ts)
       const day = store.ui.sunDay;
@@ -966,6 +1052,7 @@ export class ThreeView {
       el = Math.max(-0.2, (s.el * Math.PI) / 180);
       dir = new THREE.Vector3(v.x * Math.cos(el), Math.sin(el), v.y * Math.cos(el)).normalize();
     }
+    if (this.turned) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.turned);
     const cx = (this.bounds.minX + this.bounds.maxX) / 2, cz = (this.bounds.minY + this.bounds.maxY) / 2;
     // outside, what stands near the home throws shadows too
     const R = Math.max(8, Math.hypot(this.bounds.maxX - this.bounds.minX, this.bounds.maxY - this.bounds.minY), mode === 'exterior' || mode === 'walk' ? this.scenery.shadow : 0), away = Math.max(40, R * 2);
@@ -1006,7 +1093,7 @@ export class ThreeView {
       // the sky lights everything softly; indoors less, as walls and ceilings would block most of it
       this.scene.environmentIntensity = (mode === 'interior' ? 0.5 : outdoors ? 0.8 : 0.6) * (0.25 + day * 0.75) * (1 - night * 0.85);
       // turn the sky so its bright side matches the sun
-      this.scene.environmentRotation.y = this.scene.backgroundRotation.y = -az;
+      this.scene.environmentRotation.y = this.scene.backgroundRotation.y = -az - this.turned;
     } else this.scene.environmentIntensity = 0.22 + day * 0.18;
     this.photo.gain = mode === 'interior' || mode === 'walk' ? 1.14 : 1.05;
     lampsAt(night);
@@ -1039,7 +1126,7 @@ export class ThreeView {
     if (!open) this.sun.intensity *= 1.5; // rooms are pictured brighter than the outside, and the sun in them with it
     const k = open ? 0.85 + day * 0.35 - night * 0.6 : glow * (1 - night) + 0.05;
     const up = el > 0 ? this.sun.intensity : 0;
-    const key = JSON.stringify([shown.map(({ f }) => ({ ...f, underlay: 0, name: 0 })), mode === '3d', store.ui.showFurniture, p.facade, p.roof, p.roofInside, p.floors.map((_, i) => chimneysIn(p, i).map((c) => c.at)), store.ui.hour, p.north, store.ui.sunDay]);
+    const key = JSON.stringify([shown.map(({ f }) => ({ ...f, underlay: 0, name: 0 })), mode === '3d', store.ui.showFurniture, p.facade, p.roof, p.roofInside, p.floors.map((_, i) => chimneysIn(p, i).map((c) => c.at)), store.ui.hour, p.north, this.turned, store.ui.sunDay]);
     const go = () => {
       this.homeTimer = 0;
       if (!this.active && !this.held) return;
@@ -1109,7 +1196,7 @@ export class ThreeView {
       this.camera.position.set(cx + R * 0.22, ty + R * 0.95, cz + R * 1.0);
     } else if (mode === 'exterior') {
       this.controls.target.set(cx, this.maxElev * 0.45, cz);
-      this.camera.position.copy(this.scenery.eye(R)).add(this.controls.target);
+      this.camera.position.copy(this.eyeOn(R) ?? this.scenery.eye(R)).add(this.controls.target);
     } else if (mode === 'interior') {
       const f = store.floor;
       const r = f.rooms.find((x) => x.id === store.ui.interiorRoomId) ?? largestRoom(f);
@@ -1142,6 +1229,14 @@ export class ThreeView {
       this.applyWalkCamera();
     }
     this.controls.update();
+  }
+
+  /** Another building is seen from the side its door is on, a little from the left. */
+  private eyeOn(R: number): THREE.Vector3 | null {
+    const b = hasPlot(store.whole) ? store.building : null;
+    if (!b) return null;
+    const side = entrances(b.floors[0], outlineOf(b.floors[0]).foot)[0]?.side ?? 0, a = (side * Math.PI) / 2 - 0.55;
+    return new THREE.Vector3(Math.sin(a) * R * 1.5, R * 0.5, Math.cos(a) * R * 1.5).transformDirection(this.placeOnLand(b)).multiplyScalar(R * 1.75);
   }
 
   /** Camera presets for the dollhouse and exterior views: the usual angle, or straight down. */
@@ -1594,7 +1689,7 @@ export class ThreeView {
   /** The turn knob of the selected piece. */
   private knob(): THREE.Object3D | undefined {
     const sel = store.ui.selection, g = sel?.type === 'furniture' ? this.items.get(sel.id) : undefined;
-    return g?.children.find((c) => c.userData.sel)?.children.find((c) => c.userData.knob);
+    return g?.children.find((c) => c.userData.sel)?.children.find((c) => c.userData.knob) ?? this.plot.knob();
   }
 
   /** The turn knob stands on the side of the selected piece that one looks from, so that the piece does not get in its way. */
@@ -1778,21 +1873,38 @@ export class ThreeView {
     }
     const p = pushOut(to, this.colliders);
     // out of the door: up and down with the land, and no further than one can go
-    const y = this.walkElev ? EYE + this.walkElev : this.scenery.walkAt(p.x, p.y);
+    const y = this.walkElev ? EYE + this.walkElev : this.landAt(p);
     if (y === null) return;
     this.walkPos.x = p.x; this.walkPos.z = p.y;
     if (this.walkY === null) this.walkPos.y = y; else this.walkY = y;
   }
 
+  /** The height of the eyes at a spot outside in the plan of the building one is in, or null where one can't go. */
+  private landAt(q: Pt): number | null {
+    const b = hasPlot(store.whole) ? store.building : null;
+    if (!b) return this.scenery.walkAt(q.x, q.y);
+    const v = new THREE.Vector3(q.x, 0, q.y).applyMatrix4(this.placeOnLand(b)), y = this.scenery.walkAt(v.x, v.z, b.id);
+    return y === null ? null : y - this.scenery.levelOf(b.id);
+  }
+
   screenshot(): string {
     // drawn and read in one go, so the canvas needs no preserved buffer (which slows every frame)
     this.photo.reset();
+    this.plot.hide(true);
     this.photo.finish();
-    return this.renderer.domElement.toDataURL('image/png');
+    const url = this.renderer.domElement.toDataURL('image/png');
+    this.plot.hide(false);
+    this.photo.reset();
+    return url;
   }
 }
 
 // ---------------------------------------------------------------- helpers
+
+function within(o: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let k = o.parent; k; k = k.parent) if (k === root) return true;
+  return false;
+}
 
 /** Shows the chairs of a table or desk `by` metres further out than they were built. */
 function slideChairs(g: THREE.Group, by: number) {
