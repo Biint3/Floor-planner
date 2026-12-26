@@ -89,7 +89,7 @@ export const SHELVES: Shelf[] = [
   ] },
   { id: 'structure', label: 'Stairs, columns & beams', icon: '🏛', groups: [['Stairs', []], ['Columns', []], ['Beams', ['beam', 'beam-log']], ['Floor in a part of a room', ['floor-area']]] },
   { id: 'shops', label: 'From shops', icon: '🛒', groups: [] },
-  { id: 'mine', label: 'My items', icon: '★', groups: [] },
+  { id: 'mine', label: 'My items', icon: '🏷', groups: [] },
 ];
 
 /** Where items of a category go when no group lists them. */

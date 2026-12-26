@@ -36,6 +36,7 @@ import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { shopItem, soldSize } from './shops';
+import { favKey, favourites, toggleFavourite } from './favourites';
 import { matches, placeWords, recentItems, searchText, stocked } from './shelves';
 import { initSideWidth } from './sidewidth';
 import { DEFAULT_MODEL } from './import/defaults';
@@ -594,23 +595,44 @@ function fillThumbs() {
 
 new MutationObserver(() => fillThumbs()).observe($('.side'), { childList: true });
 
+type Tile = { kind: string; label: string; da: string; w: number; d: number };
+/** One piece in the furniture list, with its star. */
+function catTile(c: Tile, place: string, o: { bikeId?: string; name?: string; sub?: string; color?: string } = {}): string {
+  const ui = store.ui, s = shopItem(c.kind), sub = o.sub ?? (s ? s.finish : c.da), name = o.name ?? c.label, key = favKey(c.kind, o.bikeId);
+  return `<div class="fu-cell">
+    <button class="fu-item ${(ui.tool === 'furniture' || !inRooms()) && ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
+      data-search="${esc(searchText(c, `${o.name ?? ''} ${sub} ${s?.shop ?? ''}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(name)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
+      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}${s ? `<i class="shop-tag">${esc(s.shop)}</i>` : ''}</div>
+      <span class="nm">${esc(name)}</span><span class="da">${esc(sub)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>
+    <button class="fav" data-fav="${esc(key)}" aria-label="Favourite: ${esc(name)}">${icon('star')}</button></div>`;
+}
+function bikeTile(m: MyBike, place: string): string {
+  const sp = specFor(m.base, m.id);
+  return catTile({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar }, place, { bikeId: m.id, name: m.name, sub: m.model.replace(/\s*\(.*\)$/, ''), color: m.color });
+}
+
+/** How many favourites stand above the whole list; their own shelf has them all. */
+const FAV_TOP = 12;
+/** The favourites that can be placed now: a piece or bike that was deleted since is left out. */
+function favTiles(): string[] {
+  const kinds = new Map(CATALOG.map((d) => [d.kind, d])), bikes = myBikes();
+  return favourites().flatMap((key) => {
+    const [kind, bikeId] = key.split('/'), m = bikeId ? bikes.find((b) => b.id === bikeId) : undefined, d = kinds.get(kind);
+    return m ? bikeTile(m, '') : bikeId || !d ? [] : catTile(d, '');
+  });
+}
+function favSection(): string {
+  const tiles = favTiles();
+  return `<button class="cat" data-shelf="fav" title="Show only this"><span>★ Favourites</span><em>${tiles.length || ''}</em></button>
+    ${tiles.length ? `<div class="fu-grid">${tiles.join('')}</div>` : `<p class="fav-empty muted">${icon('star')}No favourites yet. Press the star on any piece and it is kept here.</p>`}`;
+}
+
 function renderCatalog(): string {
-  const ui = store.ui;
   const n = modelCount();
   const mine = myBikes();
-  type Tile = { kind: string; label: string; da: string; w: number; d: number };
-  const item = (c: Tile, place: string, o: { bikeId?: string; name?: string; sub?: string; color?: string } = {}) => {
-    const s = shopItem(c.kind), sub = o.sub ?? (s ? s.finish : c.da);
-    return `
-    <button class="fu-item ${(ui.tool === 'furniture' || !inRooms()) && ui.furnitureKind === c.kind && (ui.furnitureBikeId ?? undefined) === o.bikeId ? 'on' : ''}" draggable="true" data-kind="${c.kind}" ${o.bikeId ? `data-bike="${o.bikeId}"` : ''}
-      data-search="${esc(searchText(c, `${o.name ?? ''} ${sub} ${s?.shop ?? ''}`))}" data-place="${esc(place)}" style="--tint:${o.color ?? defaultColor(c.kind)}" title="${esc(o.name ?? c.label)} · ${esc(c.da)} – ${c.w.toFixed(2)} × ${c.d.toFixed(2)} m${modelInfo(c.kind) ? ' (real 3D model)' : ''}">
-      <div class="thumb-wrap">${thumb(c.kind, c.w, c.d, o.bikeId, o.color)}${s ? `<i class="shop-tag">${esc(s.shop)}</i>` : ''}</div>
-      <span class="nm">${esc(o.name ?? c.label)}</span><span class="da">${esc(sub)}</span>${modelInfo(c.kind) ? '<i class="glb" title="Uses a real 3D model">3D</i>' : ''}${c.kind.startsWith('c-') ? `<i class="edit-mine" data-edit="${c.kind}" title="Edit">✎</i>` : ''}</button>`;
-  };
-  const bike = (m: MyBike, place: string) => { const sp = specFor(m.base, m.id); return item({ kind: m.base, label: m.name, da: m.model, w: sp.len, d: sp.bar }, place, { bikeId: m.id, name: m.name, sub: m.model.replace(/\s*\(.*\)$/, ''), color: m.color }); };
   const recent = recentItems().flatMap((r) => {
     const m = r.bikeId ? mine.find((b) => b.id === r.bikeId) : undefined;
-    return m ? bike(m, '') : r.bikeId || !DEF[r.kind] ? [] : item(DEF[r.kind], '');
+    return m ? bikeTile(m, '') : r.bikeId || !DEF[r.kind] ? [] : catTile(DEF[r.kind], '');
   });
   const shelves = stocked();
   const sections = shelves.map(({ shelf, groups }) => {
@@ -619,15 +641,16 @@ function renderCatalog(): string {
     return `<section class="cat-sec" data-shelf="${shelf.id}"><button class="cat" data-shelf="${shelf.id}" title="Show only this"><span>${shelf.icon} ${esc(shelf.label)}</span><em></em></button>${note}
       <div class="fu-grid">${groups.map((g) => {
         const place = placeWords(shelf, g.label);
-        return `${g.label ? `<h5>${esc(g.label)}</h5>` : ''}${shelf.id === 'bikes' && g.label === 'Bikes' ? mine.map((m) => bike(m, place)).join('') : ''}${g.items.map((c) => item(c, place)).join('')}`;
+        return `${g.label ? `<h5>${esc(g.label)}</h5>` : ''}${shelf.id === 'bikes' && g.label === 'Bikes' ? mine.map((m) => bikeTile(m, place)).join('') : ''}${g.items.map((c) => catTile(c, place)).join('')}`;
       }).join('')}</div></section>`;
   }).join('');
   return `<div class="panel cat-panel">
     <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search all furniture: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
     <div class="cat-body">
-      <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
+      <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, { id: 'fav', label: 'Favourites', icon: '★' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
       <div class="cat-list">
         <p class="drag-hint">${inRooms() ? (PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item into the room, or pick it and click where it should go.') : PHONE.matches ? 'Pick an item, then tap where it should go.' : 'Drag an item onto the plan, or pick it and click where it should go.'} Wall items snap to the nearest wall, kitchen units line up along it.</p>
+        <section class="cat-fav">${favSection()}</section>
         ${recent.length ? `<section class="cat-recent"><div class="cat"><span>🕘 Recently used</span></div><div class="fu-grid">${recent.join('')}</div></section>` : ''}
         ${sections}
         <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
@@ -652,7 +675,7 @@ function applyCatalogFilter(side: HTMLElement) {
     sec.querySelectorAll<HTMLElement>('.fu-item').forEach((it) => {
       const id = `${it.dataset.kind}/${it.dataset.bike ?? ''}`;
       const ok = open && (one || !seen.has(id)) && (!q || matches(q, it.dataset.search!, it.dataset.place!));
-      it.hidden = !ok;
+      it.parentElement!.hidden = !ok;
       if (ok) { any++; seen.add(id); }
     });
     sec.querySelector('.cat em')!.textContent = any ? String(any) : '';
@@ -660,6 +683,9 @@ function applyCatalogFilter(side: HTMLElement) {
     sec.hidden = !any && !(open && !q && (sec.dataset.shelf === 'bikes' || sec.dataset.shelf === 'mine'));
   });
   side.querySelector('.cat-list')!.classList.toggle('grouped', one);
+  const fav = side.querySelector<HTMLElement>('.cat-fav')!, favs = fav.querySelectorAll<HTMLElement>('.fu-cell'), alone = shelfOpen === 'fav';
+  fav.hidden = !!q || (one ? !alone : !favs.length);
+  favs.forEach((c, i) => { c.hidden = !alone && i >= FAV_TOP; });
   const recent = side.querySelector<HTMLElement>('.cat-recent');
   if (recent) recent.hidden = !!q || one;
   side.querySelector<HTMLElement>('.drag-hint')!.hidden = !!q || one;
@@ -673,14 +699,36 @@ function applyCatalogFilter(side: HTMLElement) {
   nr.querySelector('span')!.textContent = catQuery;
 }
 
-function bindCatalog(side: HTMLElement) {
+/** Fills in the stars, in every place a piece is shown. */
+function showStars(side: HTMLElement) {
+  const now = new Set(favourites());
+  side.querySelectorAll<HTMLElement>('.fav').forEach((b) => {
+    const on = now.has(b.dataset.fav!);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Remove from favourites' : 'Add to favourites';
+  });
+}
+
+/** Stars a piece or takes its star away. Only the favourites are drawn again, and what is being looked at stays where it is. */
+function starTile(side: HTMLElement, b: HTMLElement) {
+  const inFavs = !!b.closest('.cat-fav'), top = b.getBoundingClientRect().top;
+  toggleFavourite(b.dataset.fav!);
+  const fav = side.querySelector<HTMLElement>('.cat-fav')!;
+  fav.innerHTML = favSection();
+  bindTiles(side, fav);
   applyCatalogFilter(side);
-  const search = side.querySelector<HTMLInputElement>('.cat-search')!;
-  search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); side.scrollTop = 0; };
-  side.querySelectorAll<HTMLButtonElement>('.shelves button, button.cat').forEach((c) => {
+  showStars(side);
+  fillThumbs();
+  if (!inFavs) side.scrollTop += b.getBoundingClientRect().top - top;
+}
+
+/** The shelves' names and the pieces in a part of the furniture list. */
+function bindTiles(side: HTMLElement, part: HTMLElement) {
+  part.querySelectorAll<HTMLButtonElement>('.shelves button, button.cat').forEach((c) => {
     c.onclick = () => {
       shelfOpen = c.dataset.shelf!;
-      search.value = catQuery = '';
+      side.querySelector<HTMLInputElement>('.cat-search')!.value = catQuery = '';
       applyCatalogFilter(side);
       side.scrollTop = 0;
       // stairs are a tool of their own: they are let go on the way to other furniture
@@ -688,7 +736,7 @@ function bindCatalog(side: HTMLElement) {
       else renderToolBar();
     };
   });
-  side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
+  part.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
     b.onclick = () => { toPlace = true; store.setUI({ furnitureKind: b.dataset.kind!, furnitureBikeId: b.dataset.bike ?? null, ...(PHONE.matches || inRooms() ? { selection: null } : {}), ...(inRooms() ? { tool: 'furniture' as const } : {}) }, 'furniture-kind'); };
     b.ondragstart = (e) => {
       e.dataTransfer!.setData('application/x-fp-kind', b.dataset.kind!);
@@ -701,9 +749,18 @@ function bindCatalog(side: HTMLElement) {
     };
     b.ondragend = () => { document.body.classList.remove('dragging-fu'); if (three) three.carry = null; };
   });
+  part.querySelectorAll<HTMLElement>('.fav').forEach((b) => { b.onclick = () => starTile(side, b); });
+  part.querySelectorAll<HTMLElement>('.edit-mine').forEach((e) => e.addEventListener('click', (ev) => { ev.stopPropagation(); openMyItemDialog(e.dataset.edit); }));
+}
+
+function bindCatalog(side: HTMLElement) {
+  applyCatalogFilter(side);
+  const search = side.querySelector<HTMLInputElement>('.cat-search')!;
+  search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); side.scrollTop = 0; };
+  bindTiles(side, side);
+  showStars(side);
   side.querySelector('.my-bikes')?.addEventListener('click', openMyBikes);
   side.querySelector('.add-my-item')?.addEventListener('click', () => openMyItemDialog());
-  side.querySelectorAll<HTMLElement>('.edit-mine').forEach((e) => e.addEventListener('click', (ev) => { ev.stopPropagation(); openMyItemDialog(e.dataset.edit); }));
   const inp = side.querySelector<HTMLInputElement>('.m-import')!;
   inp.onchange = async () => {
     const files = [...(inp.files ?? [])];
