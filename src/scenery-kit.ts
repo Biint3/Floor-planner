@@ -354,18 +354,18 @@ function limb(m: Mass, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: numbe
   m.add(g, C(color), new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), V(1, 1, 1)));
 }
 
-export type Tree = 'oak' | 'willow' | 'birch' | 'pine' | 'spruce' | 'bush';
+export type Tree = 'oak' | 'willow' | 'birch' | 'tallbirch' | 'pine' | 'spruce' | 'bush';
 export type Tuft = 'grass' | 'reeds';
 interface Shape { leaves: THREE.BufferGeometry; wood?: THREE.BufferGeometry; /** Its height as modelled (m). */ h: number }
 
-/** A crown of leaf cards over a few balls, on a trunk with limbs. */
-function leafy(r: Dice, h: number, balls: [number, number, number, number][], cards: number, size: number, bark: string, girth: number, light = 1): Shape {
+/** A crown of leaf cards over a few balls, on a trunk with limbs. `thin`: how much light comes through it to its underside. */
+function leafy(r: Dice, h: number, balls: [number, number, number, number][], cards: number, size: number, bark: string, girth: number, light = 1, thin = 0): Shape {
   const c = new Cards(), w = new Mass(), mid = V(0, balls.reduce((s, b) => s + b[1], 0) / balls.length - h * 0.08, 0), top = Math.max(...balls.map((b) => b[1] + b[3])), low = Math.min(...balls.map((b) => b[1] - b[3]));
   for (let i = 0; i < cards; i++) {
     const [bx, by, bz, br] = balls[i % balls.length], d = V(r.in(-1, 1), r.in(-0.75, 1), r.in(-1, 1)).normalize(), q = r.in(0.62, 0.98);
     const o = V(bx + d.x * br * q, by + d.y * br * q * 0.85, bz + d.z * br * q);
     const face = d.clone().add(V(r.in(-0.6, 0.6), r.in(-0.3, 0.6), r.in(-0.6, 0.6))).normalize(), a = V(r.in(-1, 1), r.in(-1, 1), r.in(-1, 1)).cross(face).normalize(), b = face.clone().cross(a), s = size * r.in(0.75, 1.2);
-    c.add(Tile.Leaves, o, a.multiplyScalar(s), b.multiplyScalar(s), (p) => p.clone().sub(mid).normalize().add(V(0, 0.35, 0)), light * mix(0.62, 1.12, step(low, top, o.y)) * mix(0.72, 1, q));
+    c.add(Tile.Leaves, o, a.multiplyScalar(s), b.multiplyScalar(s), (p) => p.clone().sub(mid).normalize().add(V(0, 0.35 + thin, 0)), light * mix(0.62 + thin * 0.3, 1.12, step(low, top, o.y)) * mix(0.72, 1, q));
   }
   if (girth) {
     const fork = V(r.in(-0.1, 0.1), Math.max(0.5, low + (top - low) * 0.28), r.in(-0.1, 0.1));
@@ -413,10 +413,12 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   if (kind === 'grass') s = tuft(Tile.Blades, 0.42, 0.85);
   else if (kind === 'reeds') s = tuft(Tile.Reeds, 1.5, 1.1);
   else if (kind === 'bush') s = far ? leafy(r, 1.2, [[0, 0.6, 0, 0.6]], 7, 0.55, '#4b3e30', 0) : leafy(r, 1.2, [[0, 0.62, 0, 0.6], [0.2, 0.4, 0.1, 0.5], [-0.2, 0.42, -0.1, 0.5]], 26, 0.36, '#4b3e30', 0);
-  else if (far) s = kind === 'spruce' ? picture(Tile.Spruce, 12, 6.6) : kind === 'pine' ? picture(Tile.Pine, 13, 9) : kind === 'birch' ? picture(Tile.Birch, 10, 7.4) : picture(Tile.Round, 8.5, 9);
+  else if (far) s = kind === 'spruce' ? picture(Tile.Spruce, 12, 6.6) : kind === 'pine' ? picture(Tile.Pine, 13, 9) : kind === 'birch' ? picture(Tile.Birch, 10, 7.4) : kind === 'tallbirch' ? picture(Tile.Birch, 18, 8) : picture(Tile.Round, 8.5, 9);
   else if (kind === 'spruce') s = spruce(r);
   else if (kind === 'pine') s = leafy(r, 13, [...ring(4, 9.6, 1.5, 1.35), ...ring(3, 11.3, 0.8, 1.2), [1.7, 7.9, 0.3, 0.85]], 120, 0.85, '#7d5c48', 0.17);
-  else if (kind === 'willow') s = leafy(r, 10, [...ring(7, 3.4, 3.5, 1.9), ...ring(5, 6, 2.4, 2), ...ring(2, 7.9, 0.8, 1.7)], 330, 0.8, '#6b6252', 0.42, 1.75);
+  else if (kind === 'willow') s = leafy(r, 10, [...ring(9, 2.7, 3.3, 1.15), ...ring(8, 4.5, 3, 1.25), ...ring(6, 6.4, 2.2, 1.3), ...ring(3, 8, 1, 1.25), [0, 9, 0, 0.95]], 820, 0.46, '#6b6252', 0.36, 2.6, 0.6);
+  // drawn up by its neighbours: a long bare trunk under a narrow crown
+  else if (kind === 'tallbirch') s = leafy(r, 18, [...ring(3, 7.6, 1.2, 0.8), ...ring(4, 9.3, 1.35, 0.95), ...ring(4, 11.2, 1.3, 1.05), ...ring(3, 13, 1.05, 1.1), ...ring(3, 14.8, 0.65, 1), [0.1, 16.3, 0, 0.8], [0, 17.3, 0.1, 0.5]], 300, 0.5, '#dbd7cc', 0.17, 1.6, 0.8);
   else if (kind === 'birch') s = leafy(r, 10, [...ring(3, 4.3, 0.9, 1.15), ...ring(3, 6.2, 0.85, 1.2), ...ring(2, 7.8, 0.5, 1), [0, 9, 0, 0.75]], 150, 0.62, '#d8d5cb', 0.13);
   else s = leafy(r, 8.5, [...ring(5, 4.1, 1.95, 1.55), ...ring(4, 5.8, 1.3, 1.6), [0, 7, 0, 1.45]], 190, 0.86, '#5b4b3a', 0.24);
   for (const g of [s.leaves, s.wood]) if (g) g.userData.shared = true;
@@ -424,9 +426,9 @@ function shape(kind: Tree | Tuft, far: boolean, v: number): Shape {
   return s;
 }
 
-const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', willow: '#e2f0ff', birch: '#fdf3cc', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#adbd92', reeds: '#ffffff' };
+const TINT: Record<Tree | Tuft, string> = { oak: '#ffffff', willow: '#e2f0ff', birch: '#fdf3cc', tallbirch: '#e9f0b6', pine: '#cddbd0', spruce: '#ffffff', bush: '#e2efd2', grass: '#adbd92', reeds: '#ffffff' };
 
-const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', willow: '#6b6252', birch: '#d8d5cb', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
+const BARK: Record<Tree | Tuft, string> = { oak: '#5b4b3a', willow: '#6b6252', birch: '#d8d5cb', tallbirch: '#dbd7cc', pine: '#7d5c48', spruce: '#5a4632', bush: '#4b3e30', grass: '#4b3e30', reeds: '#4b3e30' };
 
 /** Everything that grows, gathered by shape. */
 export class Plants {
@@ -467,6 +469,22 @@ export class Plants {
       into.add(m);
     }
   }
+}
+
+/** A tree without leaves, down to its twigs, where `m` has been placed. */
+export function bareTree(m: Mass, h: number, r: Dice, color: string, spread = 1) {
+  const grow = (a: THREE.Vector3, d: THREE.Vector3, len: number, thick: number, left: number) => {
+    const b = a.clone().addScaledVector(d, len);
+    limb(m, a, b, thick, thick * (left ? 0.62 : 0.3), color, left > 3 ? 7 : left > 1 ? 4 : 3);
+    if (!left) return;
+    const n = left > 2 ? 3 : 2 + Math.floor(r() * 2), from = r.in(0, 6.28);
+    for (let i = 0; i < n; i++) {
+      const t = i ? r.in(0.55, 1) : 1, q = (from + (i / n) * 6.283), lean = (i ? r.in(0.55, 0.95) : r.in(0.1, 0.35)) * spread;
+      const side = V(Math.cos(q), 0, Math.sin(q)), e = d.clone().multiplyScalar(Math.cos(lean)).addScaledVector(side, Math.sin(lean)).add(V(0, 0.12, 0)).normalize();
+      grow(a.clone().addScaledVector(d, len * t), e, len * r.in(0.62, 0.86), thick * (i ? 0.42 : 0.6), left - 1);
+    }
+  };
+  grow(V(0, -0.2, 0), V(r.in(-0.06, 0.06), 1, r.in(-0.06, 0.06)).normalize(), h * 0.3, h * 0.022, 5);
 }
 
 /** A boulder. */
