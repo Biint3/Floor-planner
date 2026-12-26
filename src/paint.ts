@@ -22,6 +22,7 @@ export const FINISHES: WallFinish[] = [
   { id: 'metro', label: 'Metro tiles', da: 'Metrofliser', color: '#eeeeec', tex: 'wall-metro', rough: 0.2, sample: 0.4 },
   { id: 'tile-grey', label: 'Grey tiles', da: 'Grå fliser', color: '#bbb5ac', tex: 'wall-grey', rough: 0.5, sample: 1 },
   { id: 'tile-slate', label: 'Slate tiles', da: 'Skiferfliser', color: '#58544e', tex: 'wall-slate', rough: 0.5, sample: 1 },
+  { id: 'tile-rock', label: 'Rock tiles', da: 'Skiferfliser med rust', color: '#797873', tex: 'rock-tile', rough: 0.6, sample: 1.4 },
   { id: 'tile-terracotta', label: 'Terracotta tiles', da: 'Terrakottafliser', color: '#bd9067', tex: 'terracotta', rough: 0.6, sample: 0.4 },
   { id: 'brick', label: 'Brick', da: 'Mursten', color: '#b0664a', tex: 'brick-red', rough: 0.95, sample: 0.6 },
   { id: 'brick-light', label: 'Light brick', da: 'Lyse mursten', color: '#b08f6e', tex: 'brick-yellow', rough: 0.95, sample: 0.6 },
