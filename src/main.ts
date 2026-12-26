@@ -49,6 +49,8 @@ import { WallMove } from './wallmove';
 import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
 import { clipNow, clipOf, keepClip, pasteClip } from './clipboard';
 import { copyGroup, deleteGroup, turnGroup } from './groupmove';
+import { bindGroupProps, groupProps, type GroupHost } from './group-ui';
+import { changeStructure, remount } from './groupprops';
 import { boundsOf, inBox, itemsOf, selectionOf, type Ref, type RefType } from './selection';
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
@@ -654,7 +656,7 @@ function bindCatalog(side: HTMLElement) {
   side.querySelector('.m-clear')?.addEventListener('click', async () => { await clearModels(); toast('Back to the built-in models.'); });
 }
 
-function floorPicker(current: FloorKind, withLabels = false): string {
+function floorPicker(current: FloorKind | undefined, withLabels = false): string {
   return `<div class="floor-pick${withLabels ? ' labelled' : ''}">${FLOORS.map((fl) => `<button class="fl ${fl.kind === current ? 'on' : ''}" data-floor="${fl.kind}" title="${fl.label} · ${fl.da}">${floorSwatch(fl.kind, withLabels ? 40 : 30)}${withLabels ? `<span>${fl.label}</span>` : ''}</button>`).join('')}</div>`;
 }
 
@@ -864,8 +866,10 @@ function renderGroup(items: Ref[]): string {
   return `<div class="panel group-panel"><div class="panel-head"><h4>${items.length} selected</h4><button class="icon-btn deselect" title="Close">✕</button></div>
     <ul class="group-kinds">${rows.map((t) => `<li>${icon(t.ic)}<span><b>${t.n}</b> ${t.n === 1 ? t.one : t.more}</span>${rows.length > 1 ? `<button class="btn small g-only" data-type="${t.type}">Only these</button><button class="icon-btn g-out" data-type="${t.type}" title="Leave out" aria-label="Leave out the ${t.more}">✕</button>` : ''}</li>`).join('')}</ul>
     <p class="muted small">Drag any of them in the plan to move them all, or use the arrow keys. Shift + click adds one more or leaves one out.</p>
-    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button><button class="btn small g-mirror" title="Mirror them as a whole, left to right in the plan (Shift+M)">${icon('mirror')} Mirror</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('duplicate')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small p-copy" title="Copy, to paste here, on another floor or in another design (Ctrl+C)">${icon('copy')} Copy</button><button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
+    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button><button class="btn small g-mirror" title="Mirror them as a whole, left to right in the plan (Shift+M)">${icon('mirror')} Mirror</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('duplicate')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small p-copy" title="Copy, to paste here, on another floor or in another design (Ctrl+C)">${icon('copy')} Copy</button><button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>${groupProps(store.floor, piecesOf(items), groupHost)}`;
 }
+const piecesOf = (items: Ref[]) => { const ids = new Set(items.filter((r) => r.type === 'furniture').map((r) => r.id)); return store.floor.furniture.filter((x) => ids.has(x.id)); };
+const groupHost: GroupHost = { reach: (fu, f) => reachOf(fu, f), floorPicker };
 
 function renderProps(): string {
   const f = store.floor;
@@ -1065,15 +1069,7 @@ function bindStructure(side: HTMLElement, fu: Furniture, floorHeight: number) {
   const num = (s: string, lo: number, hi: number, fn: (v: number) => void) => side.querySelector<HTMLInputElement>(s)?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (Number.isFinite(v)) fn(Math.max(lo, Math.min(hi, v))); }); });
   // always a new object: a copy of the item may share the old one
   const set = (o: Partial<StairOpts>) => { fu.stairs = { ...fu.stairs, ...o }; };
-  all('.p-st-kind', (b) => {
-    const kind = b.dataset.kind!, from = DEF[fu.kind], to = DEF[kind];
-    if (kind === fu.kind) return;
-    // stairs take the usual size of their new shape, and so does a column that still had the usual one
-    if (isStairs(kind) || (fu.w === from.w && fu.d === from.d)) { fu.w = to.w; fu.d = to.d; }
-    if (isStairs(kind)) { const { flight: _f, steps: _s, rail, ...rest } = fu.stairs ?? {}; fu.stairs = rail === 'none' ? { ...rest, rail } : rest; }
-    fu.kind = kind;
-    if (fu.color && !looksFor(kind).some((l) => l.color === fu.color && l.mat === fu.mat)) { delete fu.color; delete fu.mat; }
-  });
+  all('.p-st-kind', (b) => changeStructure(fu, b.dataset.kind!));
   all('.p-st button', (b) => set({ [b.parentElement!.dataset.key!]: b.dataset.v }));
   all('.p-st-full button', (b) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= isColumn(fu.kind) ? Math.max(0.2, +(floorHeight - 0.2).toFixed(2)) : floorHeight; });
   all('.fl', (b) => { fu.floor = b.dataset.floor as FloorKind; });
@@ -1122,6 +1118,7 @@ function bindProps(side: HTMLElement) {
     q('.g-turn')?.addEventListener('click', () => turnSelection(true));
     q('.g-mirror')?.addEventListener('click', mirrorSelection);
     q('.g-dup')?.addEventListener('click', duplicateSelection);
+    bindGroupProps(side, f, piecesOf(sel.items), groupHost);
     return;
   }
   q('.p-edit-mine')?.addEventListener('click', () => { const fu = f.furniture.find((x) => x.id === sel.id); if (fu) openMyItemDialog(fu.kind); });
@@ -1293,24 +1290,18 @@ function bindProps(side: HTMLElement) {
       rr.oninput = () => { withRiders(f, fu, () => { fu.rot = +rr.value; }); q<HTMLInputElement>('.p-rot')!.value = rr.value; plan.render(); };
       rr.onchange = () => store.changed('project');
     }
-    const remount = (mount: BikeMount) => {
-      fu.mount = mount;
-      Object.assign(fu, bikeFootprint(fu.kind, mount, fu.bikeId));
-      fu.z = undefined;
-      if (isWallMount(mount)) { const ws = wallSnap(f, fu, fu.w, fu.d, 3); if (ws) Object.assign(fu, ws); }
-    };
-    q<HTMLSelectElement>('.p-mount')?.addEventListener('change', (e) => store.mutate(() => remount((e.target as HTMLSelectElement).value as BikeMount)));
+    q<HTMLSelectElement>('.p-mount')?.addEventListener('change', (e) => store.mutate(() => remount(f, fu, (e.target as HTMLSelectElement).value as BikeMount)));
     q<HTMLSelectElement>('.p-bike')?.addEventListener('change', (e) => store.mutate(() => {
       fu.kind = (e.target as HTMLSelectElement).value;
       const spec = BIKE[fu.kind];
-      remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
+      remount(f, fu, spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
     q<HTMLSelectElement>('.p-mybike')?.addEventListener('change', (e) => store.mutate(() => {
       const m = myBike((e.target as HTMLSelectElement).value);
       fu.bikeId = m?.id;
       if (m) { fu.kind = m.base; fu.name = m.name; fu.color = m.color; }
       const spec = BIKE[fu.kind];
-      remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
+      remount(f, fu, spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
     q('.p-snap')?.addEventListener('click', () => {
       const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d, 3, 3) : isDressing(fu.kind) ? dressAt(f, fu, fu) ?? wallSnap(f, fu, fu.w, fu.d, 3) : wallSnap(f, fu, fu.w, fu.d, 3);

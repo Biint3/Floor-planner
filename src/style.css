@@ -568,7 +568,7 @@ body.dragging-fu .plan-svg { outline: 2px dashed var(--accent); outline-offset: 
 .hint-3d { margin: 12px 14px 0; }
 .chair-gap input[type=range] { width: 100%; }
 .range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted, #8a8d93); margin: -2px 0 6px; }
-.chair-gap .btn.on, .p-unit-w.on, .p-stand.on, .p-tv-in.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }
+.chair-gap .btn.on, .p-unit-w.on, .p-stand.on, .p-tv-in.on, .group-props .btn.on { background: var(--accent, #2f6fed); color: #fff; border-color: transparent; }
 
 /* ---------------- interior designer panel */
 .main { position: relative; }
@@ -765,7 +765,7 @@ body[data-view='interior'] .layers { top: 56px; }
 .item-acts button.on { background: var(--accent-soft); color: var(--accent); }
 .item-acts button.danger { color: var(--danger); background: #fbeeec; }
 .item-acts button.danger:hover { background: #f7dfdb; }
-.item-panel ~ .panel .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.item-panel ~ .panel .grid3, .group-props .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .unit-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; border: 1px solid var(--line2); border-radius: 9px; padding: 5px 9px; background: #fff; }
 .unit-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .unit-input small { grid-column: 1 / -1; font-size: 10.5px; color: var(--muted); }
@@ -949,7 +949,10 @@ body.embed .variants, body.embed .case-link { display: none; }
 .look i, .frame-look i { width: 100%; height: 40px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
 .look.on, .frame-look.on { color: var(--text); font-weight: 600; }
 .look.on i, .frame-look.on i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.look.some i, .frame-look.some i { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .look.own { cursor: default; }
+.group-props .mixed { font-style: normal; font-weight: 550; color: var(--text); }
+.group-props > .field { margin-bottom: 12px; }
 /* the drawn plan shows the picked finish on wood, cabinets, appliances and porcelain */
 .plan-svg .fu.finished :is(.m-wood, .m-wood-l, .m-wood-d, .m-cab, .m-appl, .m-ceramic) { fill: var(--c); }
 
@@ -1202,8 +1205,8 @@ body.embed .variants, body.embed .case-link { display: none; }
 .type-row button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 11px; cursor: pointer; }
 .type-row button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .type-row svg { width: 34px; height: 34px; }
-.item-panel ~ .panel .seg { display: flex; }
-.item-panel ~ .panel .seg button { flex: 1; justify-content: center; padding: 5px 4px; }
+.item-panel ~ .panel .seg, .group-props .seg { display: flex; }
+.item-panel ~ .panel .seg button, .group-props .seg button { flex: 1; justify-content: center; padding: 5px 4px; }
 .fu-thumb .fu .arrow { fill: none; stroke: #222; }
 
 /* ---------------- the others in a shared case, live (live-ui.ts) */
