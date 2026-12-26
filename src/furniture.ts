@@ -216,7 +216,7 @@ export function symbol2D(kind: string, w: number, d: number, mount?: BikeMount, 
 /** A drawing the other way round; its words, all in the middle, stay readable. */
 export const mirroredSvg = (s: string) => `<g transform="scale(-1 1)">${s.replace(/<text /g, '<text transform="scale(-1 1)" ')}</g>`;
 function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bikeId?: string, chairGap?: number, own?: Furniture): string {
-  const gap = chairGapOf({ kind, chairGap });
+  const gap = chairGapOf({ kind, chairGap }), loose = !!own?.loose;
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   const shop = shopItem(kind);
@@ -277,9 +277,9 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
     }
     case 'dining-table':
     case 'dining-wall':
-      return chairsAround(w, d, false, gap, kind === 'dining-wall') + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
+      return (loose ? '' : chairsAround(w, d, false, gap, kind === 'dining-wall')) + r(x0, y0, w, d, 'class="m-wood"', 0.06) + r(x0 + 0.05, y0 + 0.05, w - 0.1, d - 0.1, 'class="m-wood-l"', 0.04);
     case 'dining-round':
-      return chairsAround(w, d, true, gap) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
+      return (loose ? '' : chairsAround(w, d, true, gap)) + c(0, 0, w / 2, 'class="m-wood"') + c(0, 0, w / 2 - 0.05, 'class="m-wood-l"') + c(0, 0, 0.07, 'class="m-ceramic"') + c(0, 0, 0.035, 'class="m-leaf"');
     case 'chair':
       return r(x0, y0, w, d, 'class="m-chair"', 0.08) + r(x0 + 0.04, y0 + 0.02, w - 0.08, 0.08, 'class="m-chair-d"', 0.03);
     case 'stool':
@@ -347,7 +347,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
       return robeSymbol(kind === 'wardrobe-angled', w, d);
     case 'desk':
       // desk chair drawn first, so a tucked-in chair disappears under the top
-      return r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
+      return (loose ? '' : r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03)) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
     case 'secretary': return secretarySymbol(w, d, own?.down);
     case 'toilet':
       return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +

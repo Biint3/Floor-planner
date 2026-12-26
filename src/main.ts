@@ -9,6 +9,7 @@ import { canMirror, mirror, mirrorGroup } from './mirror';
 import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
+import { chairsAlong, gather, loosen, looseChairs } from './chairs';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, mirroredSvg, symbol2D } from './furniture';
 import { areaFloor, FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
@@ -492,7 +493,7 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'floor' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
@@ -952,7 +953,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, floor: fu.floor, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, loose: fu.loose, floor: fu.floor, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -983,11 +984,12 @@ function renderProps(): string {
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
     ${cornered ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : isCornerBench(fu.kind) ? ' Each side can be as long as the wall allows. The height is that of the back rest: the upper seat is 50 cm below it.' : isCornerSofa(fu.kind) ? ' Each side can be as long as you like; seats are about 75 cm.' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
     ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
-    <div class="field"><span>Rotation</span><div class="rot-row">
-      <label class="unit-input"><input class="p-rot" type="number" step="15" value="${fu.rot}"><i>°</i></label>
-      <input class="p-rot-range" type="range" min="0" max="345" step="15" value="${rot}">
-    </div></div>
-    ${hasChairs(fu.kind) ? chairRow(fu) : ''}
+    <div class="field"><span>Angle</span><div class="rot-row">
+      <label class="unit-input"><input class="p-rot" type="number" step="1" value="${+rot.toFixed(1)}" aria-label="Angle in degrees"><i>°</i></label>
+      <input class="p-rot-range" type="range" min="0" max="355" step="5" value="${rot}" aria-label="Angle">
+    </div>
+    <div class="turn-row">${[-45, -15, -5, 5, 15, 45].map((v) => `<button class="btn small p-turn" data-by="${v}" title="Turn ${Math.abs(v)}° ${v < 0 ? 'left' : 'right'}">${v < 0 ? `↺ ${-v}°` : `${v}° ↻`}</button>`).join('')}</div></div>
+    ${hasChairs(fu.kind) ? chairRow(f, fu) : ''}
     ${wallish || linesUp(fu.kind) ? `<div class="btn-row"><button class="btn small p-snap">${isTvMount(fu.kind) ? 'Hang on the nearest post or wall' : 'Snap to wall'}</button></div>` : ''}
     <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isTerraceSteps(fu.kind) ? '. Shift or Alt leaves it free of the terrace. It stays when you hide or clear the furniture.' : isFloorArea(fu.kind) ? '. It lies on the floor of the room, under rugs and furniture, and stays when you hide or clear the furniture.' : isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
@@ -1082,13 +1084,20 @@ function chairWords(gap: number): string {
   return gap < 0 ? 'tucked in' : gap < 0.3 ? 'set at the table' : 'pulled out, in use';
 }
 
-function chairRow(fu: Furniture): string {
+function chairRow(f: Floor, fu: Furniture): string {
+  if (!chairsAlong(fu)) {
+    const n = looseChairs(f, fu).length;
+    return `<div class="field"><span>Chairs: <b>${n ? 'each on its own' : 'none'}</b></span>
+      <p class="muted small">${n ? 'Click a chair to turn or move it. They stay where they are when the table moves.' : 'This one is shown without chairs.'}</p>
+      <div class="btn-row"><button class="btn small p-chairs-back">${n ? 'Put them back around it' : 'Add its chairs'}</button></div></div>`;
+  }
   const gap = chairGapOf(fu), def = CHAIR_GAP[fu.kind];
   const presets: [string, number][] = [['Tuck in', CHAIR_GAP_RANGE.min], ['Normal', def], ['In use', 0.45]];
   return `<div class="field chair-gap"><span>Chairs: <b class="p-chair-words">${chairWords(gap)}</b> <span class="muted p-chair-cm">(${Math.round(gap * 100)} cm)</span></span>
       <input class="p-chair" type="range" min="${CHAIR_GAP_RANGE.min}" max="${CHAIR_GAP_RANGE.max}" step="0.01" value="${gap}">
       <div class="range-ends"><span>Tucked in</span><span>Pulled out</span></div>
-      <div class="btn-row">${presets.map(([n, v]) => `<button class="btn small p-chair-set${Math.abs(gap - v) < 0.005 ? ' on' : ''}" data-gap="${v}">${n}</button>`).join('')}</div></div>`;
+      <div class="btn-row">${presets.map(([n, v]) => `<button class="btn small p-chair-set${Math.abs(gap - v) < 0.005 ? ' on' : ''}" data-gap="${v}">${n}</button>`).join('')}</div>
+      <div class="btn-row"><button class="btn small p-chairs-loose" title="Makes each chair a piece of its own">${icon('rotr')} ${fu.kind === 'desk' ? 'Turn or move the chair' : 'Turn chairs one by one'}</button></div></div>`;
 }
 
 function bindProps(side: HTMLElement) {
@@ -1216,7 +1225,16 @@ function bindProps(side: HTMLElement) {
     side.querySelectorAll<HTMLButtonElement>('.p-tv-in').forEach((b) => (b.onclick = () => sized(() => { fu.w = +b.dataset.w!; })));
     q('.p-mirror')?.addEventListener('click', () => store.mutate(() => mirror(f, fu)));
     q('.p-swap')?.addEventListener('click', () => sized(() => resizeInCorner(fu, fu.d, fu.w)));
-    q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => withRiders(f, fu, () => { fu.rot = +(e.target as HTMLInputElement).value % 360; }));
+    q<HTMLInputElement>('.p-rot')!.onchange = (e) => {
+      const v = parseFloat((e.target as HTMLInputElement).value);
+      store.mutate(() => { if (Number.isFinite(v)) withRiders(f, fu, () => { fu.rot = ((v % 360) + 360) % 360; }); });
+    };
+    side.querySelectorAll<HTMLButtonElement>('.p-turn').forEach((b) => (b.onclick = () => turnBy(fu, +b.dataset.by!)));
+    q('.p-chairs-loose')?.addEventListener('click', () => {
+      store.mutate(() => { const [first] = loosen(f, fu); if (first) store.ui.selection = { type: 'furniture', id: first.id }; });
+      toast(fu.kind === 'desk' ? 'The chair is a piece of its own now: turn it with the round knob or type an angle.' : 'Each chair is a piece of its own now. Click one, then turn it with the round knob or type an angle.', 5000);
+    });
+    q('.p-chairs-back')?.addEventListener('click', () => store.mutate(() => gather(f, fu)));
     q('.p-rotl')!.addEventListener('click', () => turnBy(fu, -90));
     q('.p-rotr')!.addEventListener('click', () => turnBy(fu, 90));
     if (isStructure(fu.kind)) bindStructure(side, fu, reachOf(fu, f));
@@ -1262,7 +1280,7 @@ function bindProps(side: HTMLElement) {
     const rr = q<HTMLInputElement>('.p-rot-range');
     if (rr) {
       rr.onpointerdown = () => store.checkpoint();
-      rr.oninput = () => { withRiders(f, fu, () => { fu.rot = +rr.value; }); plan.render(); };
+      rr.oninput = () => { withRiders(f, fu, () => { fu.rot = +rr.value; }); q<HTMLInputElement>('.p-rot')!.value = rr.value; plan.render(); };
       rr.onchange = () => store.changed('project');
     }
     const remount = (mount: BikeMount) => {

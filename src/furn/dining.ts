@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { chairSpots } from '../chairs';
 import { chairGapOf } from '../furniture';
+import type { Furniture } from '../model';
 import { elevation, PLAN, type Piece } from './piece';
 import { skin, topOf, concrete, surface,
   own,  add, ball, bar, blackMetal, board, brass, ceramic, chrome, clay, cord, disc, drum, enamel, fabric, glass, glassDark, glow, legs, leather, loft, marble, matKey, metal, paint, picture,
@@ -44,6 +46,11 @@ export function chairAt(g: Parent, x: number, z: number, rotY: number): THREE.Gr
   return c;
 }
 
+/** The chairs around a table, unless they are pieces of their own. */
+function chairs(g: Parent, kind: string, w: number, d: number, f: Furniture) {
+  if (!f.loose) for (const s of chairSpots(kind, w, d, chairGapOf(f))) chairAt(g, s.x, s.y, (-s.rot * Math.PI) / 180);
+}
+
 /** Table laid with a few things in the middle. */
 function centre(parent: Parent, y: number, long: boolean, back = 0) {
   const g = back ? sub(parent, 0, 0, -back) : parent;
@@ -60,9 +67,7 @@ export function diningTable({ g, w, d, f }: Piece, front = false) {
   slab(g, roundRect(w, d, Math.min(0.12, d * 0.14)), 0.028, topOf(), y, 0.009, { curve: 16 });
   for (const s of [-1, 1]) { board(g, w - 0.3, 0.07, 0.022, m, 0, y - 0.072, s * (d / 2 - 0.12)); board(g, 0.022, 0.07, d - 0.26, m, s * (w / 2 - 0.14), y - 0.072, 0, 'z'); }
   legs(g, w, d, y, m, { r: 0.031, r1: 0.017, inset: 0.115, splay: 0.09 });
-  const gap = chairGapOf(f), n = Math.max(1, Math.round((w - 0.2) / 0.6));
-  for (let i = 0; i < n; i++) { const x = -w / 2 + (w / n) * (i + 0.5); if (!front) chairAt(g, x, -d / 2 - gap, 0); chairAt(g, x, d / 2 + gap, Math.PI); }
-  if (w > 1.5 && !front) { chairAt(g, -w / 2 - gap, 0, Math.PI / 2); chairAt(g, w / 2 + gap, 0, -Math.PI / 2); }
+  chairs(g, front ? 'dining-wall' : 'dining-table', w, d, f);
   // against a wall the things stand further back, out of the way of the plates
   centre(g, 0.75, w > 1.15, front ? Math.max(0, d / 2 - 0.2) : 0);
 }
@@ -77,8 +82,7 @@ export function diningRound({ g, w, f }: Piece) {
     bar(g, [[c * 0.02, 0.24, s * 0.02], [c * q * 0.45, 0.13, s * q * 0.45], [c * q, 0.02, s * q]], (t) => 0.027 - t * 0.009, m, { seg: 14, round: 10 });
     disc(g, 0.02, 0.01, plastic('#2a2a2c'), c * q, 0, s * q, 16);
   }
-  const n = w > 1.3 ? 6 : 4;
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.PI / 4, r = R + chairGapOf(f); chairAt(g, Math.cos(a) * r, Math.sin(a) * r, -a - Math.PI / 2); }
+  chairs(g, 'dining-round', w, w, f);
   centre(g, 0.75, false);
   bowl(g, 0.1, 0.055, clay('#c9bda8'), R * 0.34, 0.75, R * 0.2);
 }
