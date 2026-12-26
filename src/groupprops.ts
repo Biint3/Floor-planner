@@ -133,6 +133,15 @@ export function setSize(f: Floor, list: Furniture[], side: 'w' | 'd', v: number)
   for (const fu of list) if (isHob(fu.kind)) putDown(f, fu); // still all of it in the worktop
 }
 
+/** Gives every piece another height (`change`). What stands on them goes up or down along. */
+export function setHeights(f: Floor, list: Furniture[], change: (fu: Furniture) => void) {
+  const on = list.map((x) => new Riders(f, x));
+  list.forEach(change);
+  for (const r of on) r.follow();
+}
+/** Puts every piece at a height above the floor. What stands on another one of them stays on that. */
+export const setLift = (f: Floor, list: Furniture[], z: number) => setHeights(f, bases(f, list), (fu) => { fu.z = z; });
+
 const turned = (rot: number) => ((rot % 360) + 360) % 360;
 /** The pieces that don't stand on another one of them. */
 const bases = (f: Floor, list: Furniture[]) => { const on = new Set(list.flatMap((fu) => new Riders(f, fu).ids)); return list.filter((fu) => !on.has(fu.id)); };
