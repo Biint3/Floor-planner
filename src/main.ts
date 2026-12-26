@@ -1374,7 +1374,7 @@ function bindProps(side: HTMLElement) {
     q('.p-rotl')!.addEventListener('click', () => turnBy(fu, -90));
     q('.p-rotr')!.addEventListener('click', () => turnBy(fu, 90));
     if (isStructure(fu.kind)) bindStructure(side, fu, reachOf(fu, f));
-    else q<HTMLInputElement>('.p-fh')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (v >= 0.2) fu.h = Math.min(8, v); }); });
+    else q<HTMLInputElement>('.p-fh')?.addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); store.mutate(() => { if (v >= 0.2) withRiders(f, fu, () => { fu.h = Math.min(8, v); }); }); });
     side.querySelectorAll<HTMLButtonElement>('.p-stand').forEach((b) => b.addEventListener('click', () => store.mutate(() => {
       if (b.dataset.z) fu.z = +b.dataset.z; else fu.z = 0;
     })));
@@ -1400,7 +1400,7 @@ function bindProps(side: HTMLElement) {
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
     side.querySelectorAll<HTMLButtonElement>('.p-screen button').forEach((b) => b.addEventListener('click', () => store.mutate(() => { fu.down = b.dataset.down === '1'; })));
-    q<HTMLInputElement>('.p-z')?.addEventListener('change', (e) => store.mutate(() => { fu.z = Math.max(0, +(e.target as HTMLInputElement).value); }));
+    q<HTMLInputElement>('.p-z')?.addEventListener('change', (e) => store.mutate(() => withRiders(f, fu, () => { fu.z = Math.max(0, +(e.target as HTMLInputElement).value); })));
     const setColor = (c: string) => store.mutate(() => { fu.color = c; fu.mat = undefined; });
     side.querySelectorAll<HTMLButtonElement>('.look').forEach((b) => b.addEventListener('click', () => {
       const l = looksFor(fu.kind)[Number(b.dataset.look)];

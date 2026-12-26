@@ -8,7 +8,7 @@ import { goesInCorner } from './corners';
 import { closedOf, DRESSINGS, hasSlats, HEADINGS, headingOf, isDressing, isLong, onTrack, opensSideways, setDrape, sideOfDrape, TILTS } from './curtains';
 import { areaFloor, FLOOR, type FloorKind } from './floors';
 import { CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor } from './furniture';
-import { allBikes, changeStructure, hasLook, lookGroups, remount, setAngle, setLook, setSize, shared, turnEach } from './groupprops';
+import { allBikes, changeStructure, hasLook, lookGroups, remount, setAngle, setHeights, setLift, setLook, setSize, shared, turnEach } from './groupprops';
 import { hasMotif, hasOwnHeight, MOTIFS } from './homeware';
 import { FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import type { BikeMount, DrapeOpts, Floor, Furniture, Surface, WoodFinish } from './model';
@@ -148,11 +148,11 @@ export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], h
   num('.g-w', 0.1, 30, (v) => setSize(f, list, 'w', v));
   num('.g-d', 0.1, 30, (v) => setSize(f, list, 'd', v));
   click('.g-unit-w', (b) => setSize(f, list, 'w', +b.dataset.v!));
-  num('.g-h', 0.05, 8, (v) => each((fu) => {
+  num('.g-h', 0.05, 8, (v) => setHeights(f, list, (fu) => {
     const h = isBeam(fu.kind) ? Math.min(1, v) : Math.max(0.2, v);
     if (isStructure(fu.kind) && Math.abs(h - host.reach(fu, f)) < 0.001) delete fu.h; else fu.h = h;
   }));
-  num('.g-z', 0, 20, (v) => each((fu) => { fu.z = v; }));
+  num('.g-z', 0, 20, (v) => setLift(f, list, v));
   num('.g-rot', -3600, 3600, (v) => setAngle(f, list, v));
   click('.g-by', (b) => turnEach(f, list, +b.dataset.v!));
   change('.g-fix', (i) => each((fu) => { if (i.checked) fu.fixed = true; else delete fu.fixed; }));

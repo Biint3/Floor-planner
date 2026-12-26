@@ -244,13 +244,23 @@ export const allOn = (f: Floor, base: Furniture): Furniture[] => [...thingsOn(f,
 /** What goes along with a piece: what stands on it, and the TVs that hang on a post. */
 export const carried = (f: Floor, base: Furniture): Furniture[] => [...allOn(f, base), ...tvsOn(f, base)];
 
-/** The small pieces that stand on another one, or hang on it: they keep their place on it while that moves and turns. */
+/** The small pieces that stand on another one, or hang on it: they keep their place on it while that moves, turns, goes
+ *  up or down or gets another height. */
 export class Riders {
-  private list: { fu: Furniture; at: Pt; turn: number }[];
+  /** `board`: which one it stands on, and how far over it. What is on a machine on top of this one goes by the top. */
+  private list: { fu: Furniture; at: Pt; turn: number; board?: { i: number; over: number } }[];
   private size: { w: number; d: number };
-  constructor(f: Floor, private base: Furniture) {
+  /** The heights of the boards at the start, and as they were last followed. */
+  private boards: number[];
+  private last: number[];
+  constructor(private f: Floor, private base: Furniture) {
     this.size = { w: base.w, d: base.d };
-    this.list = carried(f, base).map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
+    this.boards = this.last = boardsOf(base);
+    const direct = new Set(thingsOn(f, base)), top = this.boards.length - 1;
+    this.list = carried(f, base).map((fu) => {
+      const z = baseOf(fu), i = direct.has(fu) ? this.boards.reduce((a, b, k) => (Math.abs(b - z) < Math.abs(this.boards[a] - z) ? k : a), 0) : top;
+      return { fu, at: local(base, fu), turn: fu.rot - base.rot, ...(goesOn(fu.kind) && i >= 0 ? { board: { i, over: z - this.boards[i] } } : {}) };
+    });
   }
   get ids() { return this.list.map((r) => r.fu.id); }
   /** Their places when the piece they are on is at `b`; on a piece that has grown or shrunk they spread out with it. */
@@ -264,14 +274,36 @@ export class Riders {
       return { id: r.fu.id, x: +(b.x + q.x * c - q.y * s).toFixed(4), y: +(b.y + q.x * s + q.y * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 };
     });
   }
-  follow() { this.places().forEach((p, i) => { const { fu } = this.list[i]; fu.x = p.x; fu.y = p.y; fu.rot = p.rot; }); }
+  follow() {
+    this.places().forEach((p, i) => { const { fu } = this.list[i]; fu.x = p.x; fu.y = p.y; fu.rot = p.rot; });
+    this.rise();
+  }
+  /** Up or down with the boards they stand on. */
+  private rise() {
+    const now = boardsOf(this.base), was = this.last, top = this.boards.length - 1;
+    if (!now.length || (now.length === was.length && now.every((z, i) => z === was[i]))) return;
+    this.last = now;
+    const lost: Furniture[] = [];
+    for (const { fu, board } of this.list) {
+      if (!board) continue;
+      // what is on the top stays on the top, the rest on the same board counted from the floor
+      if (board.i < top && board.i >= now.length - 1) lost.push(fu);
+      else fu.z = +(now[board.i === top ? now.length - 1 : board.i] + board.over).toFixed(3);
+    }
+    // a lower bookcase has fewer boards: what stood on one that is gone finds another place in it
+    for (const fu of lost) {
+      const rest = { ...this.f, furniture: this.f.furniture.filter((x) => x !== fu) };
+      const at = freeSpot(rest, this.base, { w: fu.w, d: fu.d, h: fu.style ? 0 : heightOf(fu) }, now[now.length - 2]);
+      if (at) Object.assign(fu, at); else fu.z = now[now.length - 1];
+    }
+  }
   /** What it stood on is gone: down to whatever is there now. What the piece only was shown with goes with it. */
   drop(f: Floor) {
     f.furniture = f.furniture.filter((x) => !x.style || !this.list.some((r) => r.fu === x));
     for (const r of this.list) if (!r.fu.style) settle(f, r.fu);
   }
 }
-/** Moves, turns or resizes a piece together with what stands on it. */
+/** Moves, turns, raises or resizes a piece together with what stands on it. */
 export function withRiders(f: Floor, fu: Furniture, change: () => void) {
   const r = new Riders(f, fu);
   change();

@@ -6,8 +6,9 @@ import { createServer } from 'vite';
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
-const { boardsOf, freeSpot, hostOf, Riders, settle, surfacesOf, thingsOn } = await vite.ssrLoadModule('/src/surfaces.ts');
+const { boardsOf, freeSpot, hostOf, Riders, settle, surfacesOf, thingsOn, withRiders } = await vite.ssrLoadModule('/src/surfaces.ts');
 const { aimAt } = await vite.ssrLoadModule('/src/arrange.ts');
+const { setLift } = await vite.ssrLoadModule('/src/groupprops.ts');
 const { DEF } = await vite.ssrLoadModule('/src/furniture.ts');
 const { letIn, putNew, wantsHob } = await vite.ssrLoadModule('/src/hob.ts');
 const { local } = await vite.ssrLoadModule('/src/surfaces.ts');
@@ -94,4 +95,29 @@ test('a hob in a counter faces the front, and is not offered where there is one'
   assert.ok(hob.rot === 90 && inside(base, hob));
   assert.ok(wantsHob(item('unit-oven-only')), 'an oven without a hob can get one');
   assert.ok(!wantsHob(item('unit-oven')) && !wantsHob(item('kitchen-run')) && !wantsHob(item('coffee-table')));
+});
+test('things go up and down with the piece they stand on', () => {
+  const shelf = item('floating-shelf', { x: 1, y: 1, rot: 90, z: 1.2 }), books = item('book-stack', { x: 1, y: 1.1, z: boardsOf(shelf)[0] }), below = item('vase', { x: 1, y: 1, z: 0 }), f = floor(shelf, books, below);
+  withRiders(f, shelf, () => { shelf.z = 1.75; });
+  assert.deepEqual([books.x, books.y, books.z, below.z], [1, 1.1, boardsOf(shelf)[0], 0]);
+  assert.equal(hostOf(f, books), shelf);
+  setLift(f, [shelf, books], 0.9);
+  assert.deepEqual([shelf.z, books.z], [0.9, boardsOf(shelf)[0]]);
+});
+test('things keep their board when a piece gets another height', () => {
+  const table = item('dining-table'), vase = item('vase', { z: DEF['dining-table'].h }), f = floor(table, vase);
+  withRiders(f, table, () => { table.h = 0.95; });
+  assert.equal(vase.z, 0.95);
+  const shelf = item('bookshelf'), zs = boardsOf(shelf), low = item('bowl', { id: 'low', x: 0.2, z: zs[1] }), high = item('mug', { id: 'high', x: 0.2, z: zs.at(-2) }), top = item('vase', { x: -0.2, z: zs.at(-1) }), g = floor(shelf, low, high, top);
+  withRiders(g, shelf, () => { shelf.h = 0.9; });
+  const now = boardsOf(shelf);
+  assert.ok(now.length < zs.length);
+  assert.deepEqual([low.z, top.z], [now[1], now.at(-1)]);
+  assert.equal(hostOf(g, high), shelf);
+  assert.ok(high.z !== low.z || Math.hypot(high.x - low.x, high.y - low.y) > 0.1);
+});
+test('a dryer on a washer goes up with it, and so does what stands on the dryer', () => {
+  const low = item('washer'), up = item('dryer', { z: DEF.washer.h }), box = item('storage-basket', { z: +(DEF.washer.h + DEF.dryer.h).toFixed(3) }), f = floor(low, up, box);
+  withRiders(f, low, () => { low.h = 0.95; });
+  assert.deepEqual([up.z, box.z], [0.95, +(0.95 + DEF.dryer.h).toFixed(3)]);
 });
