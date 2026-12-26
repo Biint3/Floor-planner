@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { board, fabric, paint, slab, steel } from './furn/kit';
+import { bergmund, jolie, skogsta, syntorp } from './furn/bar-stools';
 import { STYLING } from './furn/decor';
 import { paxCorner } from './furn/corner-wardrobe';
 import { oskarshamn } from './furn/wing-chair';
@@ -472,6 +473,11 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-ikea-brytning-desk-unit-green': brytningDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
   's-ikea-oskarshamn-wing-chair-grey': oskarshamn,
+  's-sklum-jolie-stool-75-wheat': jolie,
+  's-sklum-jolie-stool-65-wheat': jolie,
+  's-ikea-syntorp-stool-white': syntorp,
+  's-ikea-bergmund-stool-oak-beige': bergmund,
+  's-ikea-skogsta-stool-black': skogsta,
   's-nimara-lewis-table-round-100-oak': lewisTable,
   's-ikea-pax-corner-grimo-white': paxCorner(true),
   's-ikea-pax-corner-gullaberg-white': paxCorner(false),
