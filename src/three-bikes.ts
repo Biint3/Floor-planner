@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { defaultBikeZ, specFor, type BikeSpec } from './bikes';
+import { defaultBikeZ, holderOf, specFor, type BikeSpec } from './bikes';
 import { DEF } from './furniture';
 import { PLAN } from './furn/piece';
 import type { Furniture } from './model';
@@ -7,8 +7,10 @@ import { fittings,
   add, ball, bar, blackMetal, board, boxGeo, brass, chrome, disc, drum, enamel, fabric, glass, glow, leather, loft, metal, paint, plastic, rod, rubber, steel, sub, surfaceGeo, tint,
   tubeGeo, turned, wf, wood, own, setStyle, type Mat,
 } from './furn/kit';
-import { cassette, chain, cog, collar, pitchRadius, shapesReady, wheel as wheelOf } from './furn/bike-parts';
-import { ownBike } from './furn/own-bikes';
+import { cassette, chain, cog, collar, drawn, once, pitchRadius, shapesReady, wheel as wheelOf } from './furn/bike-parts';
+import { ownBike, OWN } from './furn/own-bikes';
+import { ceilingHolder, wallHolder, wheelHook, wheelStand, type Rest } from './furn/bike-holders';
+import { helmet } from './furn/helmet';
 import { knob, shelfPlant } from './furn/decor';
 import { basket } from './furn/living';
 
@@ -360,15 +362,17 @@ export function buildBikeModel(b: BikeSpec, color: string): THREE.Group {
 
 // -------------------------------------------------------------- storage mounts
 
-function wallPlate(g: THREE.Object3D, x: number, y: number, z: number, w = 0.08, h = 0.12) {
-  box(g, w, h, 0.015, P.galv(), x, y - h / 2, z + 0.0075);
-}
+/** The rim's inner edge below the tyre's outside: a hook goes in there. */
+const rimDeep = (b: BikeSpec) => { if (b.look) { const w = OWN[b.look].wheel; return w.rim + w.rubber; } return b.tyre * 0.78 + (b.rimDepth || (b.style === 'sport' ? 0.024 : 0.019)); };
 
-/** J-hook sticking out of the wall at height y (hook tip up). */
-function jHook(g: THREE.Object3D, x: number, y: number, z: number, reach = 0.2) {
-  wallPlate(g, x, y + 0.06, z);
-  tube(g, v(x, y, z), v(x, y, z + reach), 0.009, P.rubber());
-  tube(g, v(x, y, z + reach), v(x, y + 0.07, z + reach + 0.02), 0.009, P.rubber());
+/** Finds the tube a holder goes under, `x` along the bike: the highest part of the frame there. */
+function restAt(holder: THREE.Object3D, x: number, z: number, top: number): { under: number; over: number; half: number } | null {
+  const ray = new THREE.Raycaster(), hit = (o: V, d: V, far: number) => { ray.set(o, d); ray.far = far; return ray.intersectObject(holder, true)[0]?.point; };
+  const over = hit(v(x, top, z), v(0, -1, 0), 2);
+  if (!over) return null;
+  const under = hit(v(x, over.y - 0.1, z), v(0, 1, 0), 0.12)?.y ?? over.y - 0.035, mid = (over.y + under) / 2;
+  const side = hit(v(x, mid, z + 0.12), v(0, 0, -1), 0.12);
+  return { under, over: over.y, half: side ? side.z - z : 0.02 };
 }
 
 /**
@@ -377,7 +381,7 @@ function jHook(g: THREE.Object3D, x: number, y: number, z: number, reach = 0.2) 
  * `inner` is the bike in its own frame; it is scaled to fit the footprint.
  */
 export function mountBike(f: Furniture, inner: THREE.Object3D, floorHeight: number): THREE.Group {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), b = specFor(f.kind, f.bikeId);
   const mount = f.mount ?? 'floor';
   const holder = new THREE.Group();
   holder.add(inner);
@@ -395,40 +399,35 @@ export function mountBike(f: Furniture, inner: THREE.Object3D, floorHeight: numb
   holder.updateMatrixWorld(true);
   bb.setFromObject(holder);
   const cxz = bb.getCenter(new THREE.Vector3());
-  const z0 = f.z ?? defaultBikeZ(mount);
+  const z0 = f.z ?? defaultBikeZ(mount), h = holderOf({ kind: f.kind, mount, holder: f.holder })!;
   let dy = z0 - bb.min.y;
   let dz = -cxz.z;
-  if (mount === 'ceiling') dy = floorHeight - 0.22 - bb.max.y;
-  if (mount === 'wall-vertical' || mount === 'wall-horizontal' || mount === 'rack') dz = -f.d / 2 - bb.min.z + (mount === 'wall-horizontal' ? 0.1 : 0.02);
+  if (mount === 'ceiling') dy = floorHeight - (h.shape === 'hoist' ? 0.24 : 0.16) - bb.max.y;
+  // how far the bike stays off the wall: the thickness of what is behind its tyres or handlebar
+  const off = mount === 'wall-horizontal' ? (h.shape === 'pole' ? 0.09 : 0.03) : mount === 'wall-vertical' ? (h.shape === 'plank' ? 0.025 : h.shape === 'pole' ? 0.059 : h.tone === 'brass' ? 0.005 : 0.009) : 0.02;
+  if (mount === 'wall-vertical' || mount === 'wall-horizontal' || mount === 'rack') dz = -f.d / 2 - bb.min.z + off;
   holder.position.set(-cxz.x, dy, dz);
   holder.updateMatrixWorld(true);
   bb.setFromObject(holder);
-  const wallZ = -f.d / 2;
+  const wallZ = -f.d / 2, wall = sub(g, 0, 0, wallZ), R = b.R * scale, Rf = (b.Rf ?? b.R) * scale, half = (b.wb / 2) * scale, tyre = b.tyre * scale;
+  /** A point of the bike's own frame, where it is now. */
+  const at = (x: number, y: number) => holder.localToWorld(v(x, y)), rear = at(-b.wb / 2, b.R), front = at(b.wb / 2, b.Rf ?? b.R);
 
-  if (mount === 'wall-vertical') {
-    // hook through the front wheel rim, just below the top of the wheel
-    jHook(g, 0, bb.max.y - 0.1, wallZ, 0.16);
-    // wheel bumper on the wall for the rear wheel
-    box(g, 0.14, 0.18, 0.02, P.rubber(), 0, bb.min.y + 0.05, wallZ + 0.01);
+  if (mount === 'wall-vertical' && b.style === 'trailer') wheelHook(wall, h, 0, bb.max.y - 0.02, 0.07, 0.03, bb.max.y - 0.1, null, floorHeight);
+  else if (mount === 'wall-vertical') {
+    // the hook takes the inside of the rim, where the front wheel comes off the wall
+    const deep = Rf - rimDeep(b) * scale, z = off + Math.min(0.14, Rf * 0.46), up = Math.sqrt(Math.max(0.001, deep ** 2 - (front.z - wallZ - z) ** 2));
+    wheelHook(wall, h, front.x, front.y + up, z, tyre, front.y, rear.y, floorHeight);
   } else if (mount === 'wall-horizontal') {
-    const armY = bb.min.y + (bb.max.y - bb.min.y) * 0.62;
-    for (const sx of [-0.22, 0.22]) {
-      wallPlate(g, sx, armY + 0.08, wallZ, 0.06, 0.16);
-      tube(g, v(sx, armY, wallZ), v(sx, armY, bb.max.z + 0.02), 0.012, P.dark());
-      tube(g, v(sx, armY, bb.max.z + 0.02), v(sx, armY + 0.06, bb.max.z + 0.04), 0.012, P.rubber());
-    }
-  } else if (mount === 'rack') {
-    // single wheel stand at the wall
-    box(g, 0.16, 0.01, 0.5, P.galv(), 0, 0, wallZ + 0.27);
-    for (const sx of [-0.035, 0.035]) path(g, [v(sx, 0.01, wallZ + 0.05), v(sx, 0.34, wallZ + 0.12), v(sx, 0.32, wallZ + 0.4), v(sx, 0.01, wallZ + 0.5)], 0.008, P.galv());
+    // under the top tube, between the saddle and the bend to the head tube
+    const x = at(0.005, 0).x, gap = 0.115 * Math.min(1, scale * (b.wb / 0.95)), z = at(0, 0).z;
+    const rests = [-gap, gap].map((dx) => { const r = restAt(holder, x + dx, z, bb.max.y + 0.1) ?? { under: rear.y + 0.4, over: rear.y + 0.44, half: 0.02 }; return { x: x + dx, under: r.under, mid: (r.over + r.under) / 2, half: r.half }; }) as [Rest, Rest];
+    wallHolder(wall, h, rests, z - wallZ, floorHeight);
   } else if (mount === 'ceiling') {
-    // two pulleys on the ceiling, ropes down to hooks on the wheels
-    for (const sx of [bb.min.x + (bb.max.x - bb.min.x) * 0.2, bb.min.x + (bb.max.x - bb.min.x) * 0.8]) {
-      drum(g, 0.05, 0.03, P.galv(), sx, floorHeight - 0.12, 0, 'z', 28);
-      box(g, 0.08, 0.06, 0.06, P.galv(), sx, floorHeight - 0.06, 0);
-      tube(g, v(sx, floorHeight - 0.12, 0), v(sx, bb.max.y - 0.12, 0), 0.004, P.rope());
-    }
-    box(g, Math.max(0.3, bb.max.x - bb.min.x - 0.2), 0.03, 0.05, P.galv(), 0, floorHeight - 0.03, 0);
+    ceilingHolder(g, h, [rear.x, front.x], rear.y + Math.min(R, Rf) - rimDeep(b) * scale, tyre, floorHeight, 2 * half + 0.36);
+  } else if (h.shape !== 'kickstand') {
+    const k = sub(g, front.x, 0, front.z, mount === 'rack' ? Math.PI / 2 : 0); if (mount !== 'rack') k.rotation.y = Math.PI;
+    wheelStand(k, h, Rf, tyre);
   }
   return g;
 }
@@ -439,15 +438,11 @@ export function buildBike(f: Furniture, floorHeight: number, custom?: THREE.Obje
   return mountBike(f, inner, floorHeight);
 }
 
-/** Road helmet with vents, front towards +z. */
-function helmet(g: THREE.Object3D, x: number, y: number, z: number, c: string) {
-  const k = sub(g, x, y, z), n = 7;
-  add(k, new THREE.SphereGeometry(0.098, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), paint('#17181a', 0.8)).scale.set(0.95, 1, 1.24);
-  // ribs over a dark core
-  for (let i = 0; i < n; i++) { const a = (i / (n - 1)) * 2 - 1, r = Math.sqrt(1 - (a * 0.86) ** 2); add(k, tubeGeo([...Array(13).keys()].map((q) => { const t = (q / 12) * Math.PI; return [a * 0.1, 0.012 + Math.sin(t) ** 0.8 * 0.104 * r, -Math.cos(t) * 0.137 * r]; }), 0.0125, { seg: 26, round: 10 }), enamel(c, 0.35)); }
-  bar(k, [...Array(28).keys()].map((i) => { const a = (i / 28) * Math.PI * 2; return [Math.cos(a) * 0.104, 0.014, Math.sin(a) * 0.137]; }), 0.0145, enamel(c, 0.35), { closed: true, seg: 56, round: 10 });
-  for (const s of [-1, 1]) path(k, [v(s * 0.09, 0.01, 0.03), v(s * 0.05, -0.09, 0.02), v(0, -0.11, 0.02)], 0.003, P.black(), 0.03);
-}
+/** A bottle's printed label: the maker's colour with a white band and a name. */
+const label = (name: string, colour: string) => once(`label${name}`, () => new THREE.MeshPhysicalMaterial({ roughness: 0.35, clearcoat: 0.5, map: drawn(512, 256, (c) => {
+  c.fillStyle = colour; c.fillRect(0, 0, 512, 256); c.fillStyle = '#f4f2ec'; c.fillRect(0, 70, 512, 112); c.fillStyle = tint(colour, -0.4); c.fillRect(0, 190, 512, 10);
+  c.fillStyle = '#1d1e20'; c.font = '700 44px sans-serif'; c.textAlign = 'center'; c.fillText(name, 256, 140); c.font = '400 18px sans-serif'; c.fillText('bio · 200 ml', 256, 168);
+}) }));
 
 // ------------------------------------------------------------- storage & gear
 
@@ -473,40 +468,26 @@ function gear(f: Furniture, H: number): THREE.Group | null {
       return g;
     }
     case 'bike-stand':
-      box(g, w, 0.01, d, P.galv(), 0, 0, 0);
-      for (const sx of [-0.035, 0.035]) path(g, [v(sx, 0.01, -d / 2 + 0.04), v(sx, 0.36, -d / 2 + 0.12), v(sx, 0.34, d / 2 - 0.12), v(sx, 0.01, d / 2 - 0.04)], 0.008, P.galv());
+      wheelStand(sub(g, 0, 0, 0, Math.PI / 2), holderOf(f)!, 0.345, 0.045);
       return g;
     case 'bike-hook-wall':
-      jHook(g, 0, z0, wallZ, d - 0.02);
+      wheelHook(sub(g, 0, 0, wallZ), holderOf(f)!, 0, z0 + 0.1, Math.min(0.15, d - 0.05), 0.04, z0, null, H);
       return g;
     case 'bike-rail-wall': {
-      box(g, w, 0.06, 0.03, P.galv(), 0, z0 + 0.1, wallZ + 0.015);
-      const n = Math.max(1, Math.round(w / 0.4));
-      for (let i = 0; i < n; i++) {
-        const x = -w / 2 + (w / n) * (i + 0.5);
-        jHook(g, x, z0 + (i % 2 ? -0.25 : 0) + 0.1, wallZ + 0.03, d - 0.05);
-      }
+      const n = Math.max(1, Math.round(w / 0.4)), m = fittings(() => metal('#b9bdc1', 0.38)), k = sub(g, 0, 0, wallZ);
+      add(k, boxGeo(w, 0.05, 0.004, { r: 0.0015 }), m, 0, z0 + 0.13, 0.014); for (const s of [-1, 1]) add(k, boxGeo(w, 0.004, 0.016, { r: 0.0012 }), m, 0, z0 + 0.13 + s * 0.023, 0.007);
+      for (let i = 0; i <= n; i++) drum(k, 0.006, 0.003, chrome(), -w / 2 + 0.03 + ((w - 0.06) / n) * i, z0 + 0.13, 0.017, 'z', 6);
+      for (let i = 0; i < n; i++) wheelHook(sub(k, 0, 0, 0.016), { id: '', label: '', shape: 'hook', tone: 'steel' }, -w / 2 + (w / n) * (i + 0.5), z0 + 0.135, Math.min(0.15, d - 0.06), 0.04, 0, null, H);
       return g;
     }
-    case 'bike-bracket-wall':
-      for (const sx of [-w / 2 + 0.05, w / 2 - 0.05]) {
-        wallPlate(g, sx, z0 + 0.12, wallZ, 0.06, 0.16);
-        tube(g, v(sx, z0, wallZ), v(sx, z0, d / 2 - 0.03), 0.012, P.dark());
-        tube(g, v(sx, z0, d / 2 - 0.03), v(sx, z0 + 0.06, d / 2), 0.012, P.rubber());
-      }
-      return g;
-    case 'bike-hoist': {
-      box(g, w, 0.03, 0.05, P.galv(), 0, H - 0.03, 0);
-      for (const sx of [-w / 2 + 0.2, w / 2 - 0.2]) {
-        box(g, 0.08, 0.06, 0.06, P.galv(), sx, H - 0.09, 0);
-        drum(g, 0.05, 0.03, P.galv(), sx, H - 0.15, 0, 'z', 28);
-        tube(g, v(sx, H - 0.15, 0), v(sx, H - 0.6, 0), 0.004, P.rope());
-        tube(g, v(sx, H - 0.6, 0), v(sx + 0.04, H - 0.66, 0), 0.008, P.rubber());
-      }
-      // cleat on the nearest wall is out of scope; a rope tail hangs down
-      tube(g, v(w / 2 - 0.2, H - 0.15, 0.03), v(w / 2 - 0.15, 1.3, 0.03), 0.004, P.rope());
+    case 'bike-bracket-wall': {
+      const gap = Math.min(0.16, w / 2 - 0.05), rest = (x: number): Rest => ({ x, under: z0 + 0.05, mid: z0 + 0.068, half: 0.02 });
+      wallHolder(sub(g, 0, 0, wallZ), holderOf(f)!, [rest(-gap), rest(gap)], Math.max(0.1, d - 0.085), H);
       return g;
     }
+    case 'bike-hoist':
+      ceilingHolder(g, holderOf(f)!, [-w / 2 + 0.2, w / 2 - 0.2], H - 0.3, 0.04, H, w);
+      return g;
     case 'repair-stand': {
       for (const a of [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]) { const e = v(Math.sin(a) * w * 0.45, 0.012, Math.cos(a) * d * 0.45); tube(g, v(0, 0.45, 0), e, 0.0125, P.dark()); ball(g, 0.017, P.rubber(), e.x, 0.014, e.z); tube(g, v(0, 0.22, 0), e.clone().multiplyScalar(0.55).setY(0.21), 0.007, P.steel()); }
       tube(g, v(0, 0.2, 0), v(0, 0.95, 0), 0.02, enamel(own('#2563a8'))); tube(g, v(0, 0.95, 0), v(0, 1.35, 0), 0.016, P.steel()); for (const y of [0.45, 0.95]) cyl(g, 0.03, 0.05, P.black(), 0, y - 0.025, 0);
@@ -539,7 +520,7 @@ function gear(f: Furniture, H: number): THREE.Group | null {
       for (let i = 0; i < n; i++) {
         const x = -w / 2 + (w / n) * (i + 0.5);
         path(g, [v(x, z0 + 0.275, wallZ + 0.02), v(x, z0 + 0.27, wallZ + 0.09), v(x, z0 + 0.3, wallZ + 0.105)], 0.0062, brass(), 0.02);
-        helmet(g, x, z0 + 0.1, wallZ + 0.16, cols[i % cols.length]);
+        helmet(g, x, z0 + 0.172, wallZ + 0.102, cols[i % cols.length], 1.05);
         if (i < n - 1 || n === 1) { const q = x + (n === 1 ? 0.13 : w / n / 2); knob(g, q, z0 + 0.275, wallZ + 0.022); add(g, new THREE.TorusGeometry(0.05, 0.007, 10, 40), i % 2 ? P.black() : fabric('#33506e', 'cotton'), q, z0 + 0.215, wallZ + 0.036).scale.y = 1.3; }
       }
       return g;
@@ -551,6 +532,7 @@ function gear(f: Furniture, H: number): THREE.Group | null {
       const y = z0 + 0.025; basket(g, -w / 2 + 0.2, y, 0, 0.3, 0.17, d * 0.8);
       board(g, 0.2, 0.1, d * 0.62, enamel('#3f6b52', 0.4), -w / 2 + 0.48, y, 0, 'x', 0.008); board(g, 0.204, 0.02, d * 0.64, enamel('#3f6b52', 0.4), -w / 2 + 0.48, y + 0.1, 0, 'x', 0.007);
       turned(g, [[0, 0], [0.035, 0], [0.037, 0.13], [0.022, 0.155], [0.02, 0.185], [0, 0.187]], enamel('#3f8fc9', 0.3), w / 2 - 0.27, y, 0, 28); turned(g, [[0, 0], [0.03, 0], [0.03, 0.12], [0.012, 0.135], [0.012, 0.16], [0, 0.16]], plastic('#e0b63a'), w / 2 - 0.19, y, 0.01, 24);
+      add(g, new THREE.CylinderGeometry(0.0374, 0.0362, 0.1, 32, 1, true), label('CLEANER', '#3f8fc9'), w / 2 - 0.27, y + 0.066, 0, 0, Math.PI + 0.35); add(g, new THREE.CylinderGeometry(0.0304, 0.0304, 0.085, 32, 1, true), label('CHAIN OIL', '#e0b63a'), w / 2 - 0.19, y + 0.062, 0.01, 0, Math.PI + 0.3);
       shelfPlant(g, w / 2 - 0.09, y, 0, 0.045, 3);
       return g;
     }
@@ -561,7 +543,8 @@ function gear(f: Furniture, H: number): THREE.Group | null {
         board(g, 0.1, 0.045, 0.12, P.black(), sx, z0 + 0.14, 0, 'x', 0.01);
         board(g, 0.078, 0.25, 0.082, P.battery(), sx, z0 + 0.18, -0.005, 'y', 0.018); board(g, 0.05, 0.1, 0.002, paint('#8b9096', 0.5), sx, z0 + 0.27, 0.037);
         for (let i = 0; i < 4; i++) drum(g, 0.0035, 0.003, glow('#58e07a', 1.4), sx - 0.018 + i * 0.012, z0 + 0.22, 0.037, 'z', 12);
-        path(g, [v(sx + 0.05, z0 + 0.16, 0), v(sx * 0.6, z0 + 0.15, 0.05), v(sx * 0.12, z0 + 0.36, wallZ + 0.03)], 0.0035, P.black(), 0.05);
+        { const s = Math.sign(sx), px = s * 0.037; drum(g, 0.019, 0.026, P.black(), px, z0 + 0.357, wallZ + 0.04, 'z', 28);
+          bar(g, [[px, z0 + 0.357, wallZ + 0.053], [px, z0 + 0.35, wallZ + 0.072], [px + s * 0.003, z0 + 0.31, wallZ + 0.078], [px + s * 0.002, z0 + 0.2, wallZ + 0.07], [px, z0 + 0.155, wallZ + 0.085], [px + s * 0.01, z0 + 0.1445, 0], [sx - s * 0.075, z0 + 0.146, 0.02], [sx - s * 0.048, z0 + 0.158, 0.01]], 0.0032, P.black(), { seg: 60, round: 8 }); }
       }
       board(g, 0.16, 0.075, 0.012, plastic('#f6f6f4'), 0, z0 + 0.32, wallZ + 0.02, 'x', 0.005); for (const s of [-1, 1]) { drum(g, 0.024, 0.002, plastic('#dcdcd8'), s * 0.037, z0 + 0.357, wallZ + 0.0265, 'z', 28); for (const o of [-1, 1]) drum(g, 0.0032, 0.003, paint('#1c1c1c'), s * 0.037 + o * 0.0085, z0 + 0.357, wallZ + 0.0275, 'z', 12); }
       return g;

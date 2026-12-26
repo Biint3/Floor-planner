@@ -1,6 +1,6 @@
 // What several selected pieces of furniture have in common, and changing it on all of them at once (panel: group-ui.ts).
 
-import { bikeFootprint, isBike, isWallMount } from './bikes';
+import { BIKE, bikeFootprint, holdersOf, isBike, isWallMount } from './bikes';
 import { WallStop } from './collide';
 import { goesInCorner, resizeInCorner } from './corners';
 import { DEF } from './furniture';
@@ -162,6 +162,12 @@ export function remount(f: Floor, fu: Furniture, mount: BikeMount) {
   Object.assign(fu, bikeFootprint(fu.kind, mount, fu.bikeId));
   fu.z = undefined;
   if (isWallMount(mount)) { const ws = wallSnap(f, fu, fu.w, fu.d, 3); if (ws) Object.assign(fu, ws); }
+}
+
+/** Another holder for a bike, or another model of a holder; a finish that was picked for the one before does not go along. */
+export function setHolder(fu: Furniture, id: string) {
+  if (id === holdersOf(fu.kind, fu.mount)[0]?.id) delete fu.holder; else fu.holder = id;
+  if (!BIKE[fu.kind]) { delete fu.color; delete fu.mat; }
 }
 
 /** Another kind of column or stairs. */

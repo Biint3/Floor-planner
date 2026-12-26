@@ -3,7 +3,7 @@ import { designerOpen, openDesigner } from './designer-ui';
 import { KEEP_KINDS } from './autofurnish';
 import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
-import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
+import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, HOLDER_KIND, holderOf, holdersOf, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type Holder, type MyBike } from './bikes';
 import { isDressing, isLong } from './curtains';
 import { bindDress, bindWindowRow, dressRows, windowRow } from './curtains-ui';
 import { dressAt } from './windowfit';
@@ -52,7 +52,7 @@ import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, s
 import { clipNow, clipOf, keepClip, pasteClip } from './clipboard';
 import { copyGroup, deleteGroup, turnGroup } from './groupmove';
 import { bindGroupProps, groupProps, type GroupHost } from './group-ui';
-import { changeStructure, remount } from './groupprops';
+import { changeStructure, remount, setHolder } from './groupprops';
 import { boundsOf, inBox, itemsOf, selectionOf, type Ref, type RefType } from './selection';
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
@@ -561,16 +561,25 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'drape' | 'style' | 'mirrored'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'drape' | 'style' | 'mirrored' | 'holder'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
-  const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own, front: facesFront(kind) }))}"` : '';
+  const want = planStyle() === 'photo' || own.holder ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own, front: facesFront(kind) }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId, undefined, { ...own, kind, w, d } as Furniture)}</g></svg>`;
 }
 
 /** Pictures of the types of curtains and blinds; the one that hangs there in its own colour. */
 const dressThumb = (now?: Furniture) => (kind: string) => { const d = DEF[kind]; return thumb(kind, d.w, d.d, undefined, now?.kind === kind ? now.color : undefined, now?.kind === kind ? { mat: now.mat } : {}); };
+
+/** What holds a stored bike, or which holder this is, as pictures to choose from. */
+function holderRow(fu: Furniture): string {
+  const all = holdersOf(fu.kind, fu.mount), now = holderOf(fu);
+  if (all.length < 2) return '';
+  const kind = Object.keys(HOLDER_KIND).find((k) => HOLDER_KIND[k] === (fu.mount === 'floor' || !fu.mount ? 'rack' : fu.mount)) ?? 'bike-stand', d = DEF[isBike(fu.kind) ? kind : fu.kind];
+  const pic = (h: Holder) => (h.shape === 'kickstand' ? '<svg viewBox="0 0 24 24" class="fu-thumb"><path d="M6 18 18 6" stroke="#9a968d" stroke-width="1.2" stroke-linecap="round"/></svg>' : thumb(d.kind, d.w, d.d, undefined, undefined, { holder: h.id }));
+  return `<div class="field"><span>Holder</span><div class="type-row dress-row holder-row">${all.map((h) => `<button class="p-holder${h === now ? ' on' : ''}" data-holder="${h.id}" aria-pressed="${h === now}">${pic(h)}<span>${h.label}</span></button>`).join('')}</div></div>`;
+}
 
 /** Swaps the drawn thumbnails that are on screen for pictures of the furniture, as they come into view. */
 const thumbSeen = new IntersectionObserver((es) => {
@@ -1054,12 +1063,14 @@ function renderProps(): string {
       <div class="field"><span>Frame colour</span><div class="swatches">${BIKE_COLORS.map(([c, n]) => `<button class="sw ${(fu.color ?? bike.color) === c ? 'on' : ''}" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" class="p-color" value="${fu.color ?? bike.color}" title="Custom colour"></div></div>`;
     if (mount === 'wall-vertical' || mount === 'wall-horizontal')
       extra += `<label class="field"><span>Lowest point above floor (m)</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? defaultBikeZ(mount)}"></label>`;
+    extra += holderRow(fu);
   } else if (def?.wall || def?.ceiling || def?.onTop) {
     if (fu.kind === 'projector-screen') {
       const down = fu.down !== false;
       extra += `<div class="field"><span>Screen</span><div class="seg p-screen"><button data-down="1" class="${down ? 'on' : ''}">▼ Pulled down</button><button data-down="0" class="${down ? '' : 'on'}">▲ Rolled up</button></div></div>`;
     }
     if (isDressing(fu.kind)) extra += dressRows(f, fu, dressThumb(fu));
+    extra += holderRow(fu);
     if (standsOn(fu.kind)) extra += standRow(f, fu);
     const zLabel: Record<string, string> = { pendant: 'Bottom of lamp above floor (m)', 'projector-screen': 'Case height above floor (m)', projector: 'Stands at (m above floor: the table or shelf top)', 'projector-ceiling': 'Bottom of projector above floor (m)' };
     if (flush) extra += '<p class="muted small">It sits against the ceiling.</p>';
@@ -1431,6 +1442,7 @@ function bindProps(side: HTMLElement) {
       rr.onchange = () => store.changed('project');
     }
     q<HTMLSelectElement>('.p-mount')?.addEventListener('change', (e) => store.mutate(() => remount(f, fu, (e.target as HTMLSelectElement).value as BikeMount)));
+    side.querySelectorAll<HTMLElement>('.p-holder').forEach((b) => b.addEventListener('click', () => store.mutate(() => setHolder(fu, b.dataset.holder!))));
     q<HTMLSelectElement>('.p-bike')?.addEventListener('change', (e) => store.mutate(() => {
       fu.kind = (e.target as HTMLSelectElement).value;
       const spec = BIKE[fu.kind];

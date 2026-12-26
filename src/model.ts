@@ -95,6 +95,8 @@ export interface Furniture {
   accent?: string;
   /** How a bike is stored: on the floor, hung on the wall, or hoisted to the ceiling. */
   mount?: BikeMount;
+  /** What holds a stored bike, or which kind of holder this is (HOLDERS in bikes.ts). Unset: the usual one. */
+  holder?: string;
   /** Optional nickname shown in the plan, e.g. "Anna's cargo bike". */
   name?: string;
   /** Links a bike to one of the user's own bikes (sizes come from there). */
