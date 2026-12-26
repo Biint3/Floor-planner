@@ -1,4 +1,4 @@
-// A lawn between a pond and a stream, with forest around: a paved yard along the home, a lane that comes in over a
+// A lawn between a pond and a stream, with forest around: a paved yard along the home, a lane that comes in from the left over a
 // wooden bridge, and a bathing jetty. Drawn as a map in metres for a home of 5.4 by 11 m; a home of another size
 // pushes everything outwards. As everywhere, +z is where the home looks out to, and the pond lies there.
 
@@ -22,8 +22,9 @@ const STREAM = smooth(pts([[-420, 40], [-260, -22], [-160, 16], [-112, 6], [-80.
 const BROOK = smooth(pts([[0.5, 43], [7, 45.6], [13.7, 44.2], [23.4, 38.9], [34.9, 34.4], [40.7, 30.7], [44.4, 26.7]]), false);
 const ISLAND = { x: -8.3, y: 15.6, r: 1.5 };
 const YARD = pts([[-8, -11.9], [-3.9, -11.9], [-2.8, -9.2], [-2.8, -5.2], [-1.9, -5.2], [-1.9, 4.6], [-0.6, 4.6], [-0.6, 7.8], [-8.7, 7.8], [-9.2, 3.2], [-7.1, 2.6]]);
-const BRIDGE = pts([[-7, -11.8], [-8.6, -20.8]]), LANE = smooth(pts([[-8.6, -20.4], [-9.6, -30], [-14, -48], [-22, -80], [-24, -140], [-60, -240]]), false);
+const BRIDGE = pts([[-7, -11.8], [-8.6, -20.8]]), LANE = smooth(pts([[-8.6, -20.4], [-9.3, -23.8], [-12.6, -28], [-22.6, -33.5], [-38.5, -40.7], [-45, -47], [-55, -55], [-90, -69], [-150, -90], [-260, -130]]), false);
 const WOODS = [
+  pts([[-75, -46], [-14, -42], [4, -40], [4, -78], [-75, -78]]),
   pts([[-75, -48], [-13, -48], [-13, -18], [-22, -18.5], [-36, -20], [-50, -25], [-75, -32]]),
   pts([[2, -60], [75, -60], [75, 16], [48, 11], [39, 7], [32, -2.5], [22, -8], [14, -13], [8, -20], [2, -32]]),
   pts([[11, 50], [21, 44], [27, 34], [36, 28], [50, 25], [75, 23], [75, 78], [6, 78]]),
