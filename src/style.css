@@ -164,6 +164,9 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .fu .m-wood { fill: #c69462; }
 .fu .m-wood-l { fill: #dcb684; }
 .fu .m-wood-d { fill: #6e4a33; }
+.fu.dark-top .m-counter { fill: #4b4c4f; }
+.fu.dark-top .m-steel { fill: #2f3033; }
+.fu.dark-top .m-steel-d { fill: #1f2023; }
 .fu .m-cab { fill: #efece6; }
 .fu .m-linen { fill: #f7f5f1; }
 .fu .m-pillow { fill: #ffffff; }

@@ -92,5 +92,6 @@ test('a hob in a counter faces the front, and is not offered where there is one'
   const base = item('unit-drawers', { rot: 90 }), hob = item('unit-hob'), f = floor(base, hob);
   letIn(f, base, hob);
   assert.ok(hob.rot === 90 && inside(base, hob));
+  assert.ok(wantsHob(item('unit-oven-only')), 'an oven without a hob can get one');
   assert.ok(!wantsHob(item('unit-oven')) && !wantsHob(item('kitchen-run')) && !wantsHob(item('coffee-table')));
 });

@@ -17,7 +17,7 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   projector: [3000, 9000], 'projector-ceiling': [3000, 9000], 'projector-screen': [800, 3000], 'wood-stove': [8000, 20000], radiator: [1000, 3000, 'w'],
   'dining-table': [2000, 6000, 'w'], 'dining-round': [1500, 5000, 'w'], 'dining-wall': [1000, 3500, 'w'], chair: [350, 1200], 'dining-bench': [500, 1800, 'w'], stool: [400, 1200],
   'kitchen-run': [10000, 25000, 'w'], 'kitchen-tall': [5000, 12000, 'w'], island: [8000, 22000, 'w'], fridge: [3500, 8000], stove: [3500, 8000], dishwasher: [3000, 6500],
-  'unit-base': [900, 2500, 'w'], 'unit-drawers': [1500, 4000, 'w'], 'unit-sink': [2000, 5500, 'w'], 'unit-oven': [6000, 14000], 'unit-dishwasher': [3500, 7500], 'unit-fridge': [3500, 7000],
+  'unit-base': [900, 2500, 'w'], 'unit-drawers': [1500, 4000, 'w'], 'unit-sink': [2000, 5500, 'w'], 'unit-oven': [6000, 14000], 'unit-oven-only': [4000, 10000], 'unit-dishwasher': [3500, 7500], 'unit-fridge': [3500, 7000],
   'unit-corner': [1800, 4500], 'unit-open': [700, 2000, 'w'], 'unit-worktop': [700, 3500, 'w'], 'unit-wall': [600, 1800, 'w'], 'unit-wall-glass': [800, 2300, 'w'], 'unit-wall-open': [400, 1300, 'w'],
   'unit-wall-corner': [1000, 2500], 'unit-hood': [1000, 5000], 'unit-larder': [2500, 6000, 'w'], 'unit-tall-oven': [6500, 15000], 'unit-tall-fridge': [6000, 13000], 'unit-hob': [2000, 6000], 'unit-microwave': [800, 3000],
   'bed-double': [4500, 13000, 'w'], 'bed-single': [2000, 6000, 'w'], 'bunk-bed': [2000, 5500], 'bed-wall': [15000, 40000, 'w'], nightstand: [250, 1000],
