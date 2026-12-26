@@ -7,7 +7,7 @@ import { DEF } from './furniture';
 import { bboxOf, dist, pointInPoly, projectOnSegment, splitWall, wallDir, wallLen, type Floor, type Furniture, type Opening, type Pt, type Room, type Wall } from './model';
 import { isOutdoor } from './railings';
 import { isColumn } from './structure';
-import { hostOf, thingsOn } from './surfaces';
+import { carried, hostOf } from './surfaces';
 import { linesUp } from './unitsnap';
 import { WallMove } from './wallmove';
 
@@ -304,7 +304,7 @@ function furnitureShifts(f: Floor, l: Line, by: number, pushed: Set<Room>): Map<
       out.set(o.fu, by); row.push(o);
     }
   }
-  for (const [fu, k] of [...out]) for (const x of thingsOn(f, fu)) out.set(x, k);
+  for (const [fu, k] of [...out]) for (const x of carried(f, fu)) out.set(x, k);
   return out;
 }
 

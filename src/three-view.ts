@@ -32,6 +32,7 @@ import { chimneysIn, FLUE, startingOn } from './chimneys';
 import { buildChimney } from './three-chimney';
 import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
+import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
@@ -541,7 +542,7 @@ export class ThreeView {
     for (const fu of f.furniture.map((x) => ({ ...x }))) {
       await free();
       if (stop()) return;
-      try { some.add(buildFurniture(fu, isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
+      try { some.add(buildFurniture(withPost(f, fu), isStairs(fu.kind) ? climb(store.project, Math.max(0, store.project.floors.indexOf(f))) : f.height)); } catch (e) { console.warn('Could not model ahead', fu.kind, e); }
     }
     for (let i = 0; i < 100 && (pbrBusy() || this.skyBusy); i++) { await new Promise((r) => setTimeout(r, 100)); if (stop()) return; }
     await free();
@@ -627,7 +628,7 @@ export class ThreeView {
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(fu, isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
+      const fg = buildFurniture(withPost(f, fu), isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -1290,7 +1291,7 @@ export class ThreeView {
       const row = linesUp(fu.kind) && !e.altKey && !e.shiftKey ? lineUp(store.floor, { ...fu, rot }, { x, y }, DEF[fu.kind]?.wall ? 0.9 : 0.35) : null;
       if (row) { x = row.x; y = row.y; rot = row.rot; d.free = false; }
       else if (DEF[fu.kind]?.wall) {
-        const s = wallSnap(store.floor, { x, y }, fu.w, fu.d);
+        const s = isTvMount(fu.kind) ? (e.altKey || e.shiftKey ? null : mountSnap(store.floor, { x, y }, fu.w, fu.d)) : wallSnap(store.floor, { x, y }, fu.w, fu.d);
         if (s) { x = s.x; y = s.y; rot = s.rot; }
       } else if (!e.altKey) {
         // a wall is a stopper: the item stops at it and slides along it (Alt lets it through)
@@ -1342,8 +1343,11 @@ export class ThreeView {
           store.mutate(() => {
             const fu = store.floor.furniture.find((x) => x.id === d.id);
             if (fu) {
-              fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
-              if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
+              const put = () => {
+                fu.x = +to.x.toFixed(4); fu.y = +to.y.toFixed(4); fu.rot = to.rot;
+                if (to.w !== undefined && to.d !== undefined) { fu.w = +to.w.toFixed(3); fu.d = +to.d.toFixed(3); }
+              };
+              if (d.handle && isTvMount(fu.kind)) resizeTv(store.floor, fu, put); else put();
               if (to.z !== undefined) fu.z = to.z;
               d.riders.follow(); putDown(store.floor, fu, true);
             }

@@ -9,6 +9,7 @@ import { myItem } from './myitems';
 import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
 import { foldSecretary, SECRETARY, topDepth } from './secretary';
 import { baseKind, shopItem } from './shops';
+import { grown, tvsOn } from './tvmount';
 
 /** Heights that are not the top of the piece: seats, beds, and tops with something higher on them. */
 const SEAT: Record<string, number> = {
@@ -187,20 +188,28 @@ export function freeSpot(f: Floor, base: Furniture, thing: { w: number; d: numbe
   return crowded && { x: +crowded.x.toFixed(4), y: +crowded.y.toFixed(4), z: crowded.z };
 }
 
-/** The small pieces that stand on another one: they keep their place on it while that moves and turns. */
+/** What goes along with a piece: what stands on it, and the TVs that hang on a post. */
+export const carried = (f: Floor, base: Furniture): Furniture[] => [...thingsOn(f, base), ...tvsOn(f, base)];
+
+/** The small pieces that stand on another one, or hang on it: they keep their place on it while that moves and turns. */
 export class Riders {
   private list: { fu: Furniture; at: Pt; turn: number }[];
   private size: { w: number; d: number };
   constructor(f: Floor, private base: Furniture) {
     this.size = { w: base.w, d: base.d };
-    this.list = thingsOn(f, base).map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
+    this.list = carried(f, base).map((fu) => ({ fu, at: local(base, fu), turn: fu.rot - base.rot }));
   }
   get ids() { return this.list.map((r) => r.fu.id); }
   /** Their places when the piece they are on is at `b`; on a piece that has grown or shrunk they spread out with it. */
   places(b: Pick<Furniture, 'x' | 'y' | 'rot'> & { w?: number; d?: number } = this.base) {
     const kx = (b.w ?? this.size.w) / this.size.w, ky = (b.d ?? this.size.d) / this.size.d;
     const a = (b.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-    return this.list.map((r) => ({ id: r.fu.id, x: +(b.x + r.at.x * kx * c - r.at.y * ky * s).toFixed(4), y: +(b.y + r.at.x * kx * s + r.at.y * ky * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 }));
+    return this.list.map((r) => {
+      let q = { x: r.at.x * kx, y: r.at.y * ky };
+      // what hangs on the side of a post stays against it
+      if (!standsOn(r.fu.kind)) { const by = grown({ ...this.base, w: b.w ?? this.size.w, d: b.d ?? this.size.d }, this.size, r.turn); q = { x: r.at.x + by.x, y: r.at.y + by.y }; }
+      return { id: r.fu.id, x: +(b.x + q.x * c - q.y * s).toFixed(4), y: +(b.y + q.x * s + q.y * c).toFixed(4), rot: (((b.rot + r.turn) % 360) + 360) % 360 };
+    });
   }
   follow() { this.places().forEach((p, i) => { const { fu } = this.list[i]; fu.x = p.x; fu.y = p.y; fu.rot = p.rot; }); }
   /** What it stood on is gone: down to whatever is there now. What the piece only was shown with goes with it. */

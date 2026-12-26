@@ -6,7 +6,7 @@ import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
 import { canMirror, mirror, mirrorGroup } from './mirror';
-import { placesFor, Riders, setSecretary, standsOn, thingsOn, toRoom, withRiders } from './surfaces';
+import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, mirroredSvg, symbol2D } from './furniture';
@@ -25,6 +25,7 @@ import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { goesInCorner, isCornerBench, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
 import { CHAISE_SIDES, sofaShape } from './sofashape';
 import { isAngled } from './wardrobes';
+import { isTvMount, mountSnap, picturedOn, postOf, resizeTv, turnOnPost, TV_INCHES, tvHeight, tvWidth } from './tvmount';
 import { wallSnap } from './wallsnap';
 import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
@@ -486,7 +487,7 @@ function fillThumbs() {
   document.querySelectorAll<SVGSVGElement>('.fu-thumb[data-photo]').forEach((t) => {
     const o = JSON.parse(t.dataset.photo!) as { kind: string; w: number; d: number; bikeId?: string; color?: string; mat?: Surface; front?: boolean };
     // a picture that is already there goes in at once; others are asked for when they come into view
-    const { front, ...look } = o, f = { id: '', x: 0, y: 0, rot: 0, ...look }, seen = t.hasAttribute('data-seen');
+    const { front, ...look } = o, f = { id: '', x: 0, y: 0, rot: 0, ...look, ...(isTvMount(o.kind) ? { on: picturedOn(o.d) } : {}) }, seen = t.hasAttribute('data-seen');
     const s = sprite(f, { small: true, front, peek: !seen });
     if (!s && !spriteComing(f, { small: true, front })) { thumbSeen.unobserve(t); t.removeAttribute('data-photo'); return; }
     if (!s) { if (!seen) thumbSeen.observe(t); return; }
@@ -910,6 +911,11 @@ function renderProps(): string {
     else extra += `<label class="field"><span>${zLabel[fu.kind] ?? (def.ceiling ? 'Bottom above floor (m)' : 'Height above floor (m)')}</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? def.z ?? 0}"></label>`;
   }
   if (hasMotif(fu.kind) || shopItem(fu.kind)?.like === 'wall-art') extra += `<label class="field"><span>Picture</span><select class="p-motif">${MOTIFS.map((m, i) => `<option value="${i}" ${i === (fu.motif ?? 0) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`;
+  if (isTvMount(fu.kind)) {
+    const post = postOf(f, fu);
+    extra += `<div class="field"><span>Screen (inches)</span><div class="btn-row">${TV_INCHES.map((v) => `<button class="btn small p-tv-in${Math.abs(fu.w - tvWidth(v)) < 0.006 ? ' on' : ''}" data-w="${tvWidth(v)}">${v}″</button>`).join('')}</div></div>
+      <p class="muted small">${post ? `Hangs on the ${esc((DEF[post.kind]?.label ?? 'post').toLowerCase())} and moves with it. Drag it around the post, or press Turn for the next side.` : 'Drag it near a post (a column) or a wall, and it hangs itself on it. Shift leaves it free.'}</p>`;
+  }
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
   const tall = isStructure(fu.kind) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
@@ -949,7 +955,7 @@ function renderProps(): string {
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
@@ -960,7 +966,7 @@ function renderProps(): string {
       <input class="p-rot-range" type="range" min="0" max="345" step="15" value="${rot}">
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
-    ${wallish || linesUp(fu.kind) ? '<div class="btn-row"><button class="btn small p-snap">Snap to wall</button></div>' : ''}
+    ${wallish || linesUp(fu.kind) ? `<div class="btn-row"><button class="btn small p-snap">${isTvMount(fu.kind) ? 'Hang on the nearest post or wall' : 'Snap to wall'}</button></div>` : ''}
     <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
   ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
@@ -1167,13 +1173,14 @@ function bindProps(side: HTMLElement) {
     // what stands on it, and on the kitchen units that make room, goes along
     const sized = (change: () => void) => store.mutate(() => {
       const on = (isUnit(fu.kind) ? f.furniture : [fu]).map((x) => new Riders(f, x));
-      change();
+      if (isTvMount(fu.kind)) resizeTv(f, fu, change); else change();
       for (const r of on) r.follow();
     });
     q<HTMLInputElement>('.p-fw')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (isUnit(fu.kind)) setWidth(f, fu, v); else if (cornered) resizeInCorner(fu, v, fu.d); else fu.w = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-unit-w').forEach((b) => (b.onclick = () => sized(() => setWidth(f, fu, +b.dataset.w!))));
     q<HTMLInputElement>('.p-fd')!.onchange = (e) => sized(() => { const v = Math.max(0.1, +(e.target as HTMLInputElement).value); if (cornered) resizeInCorner(fu, fu.w, v); else fu.d = v; });
     side.querySelectorAll<HTMLButtonElement>('.p-chaise button').forEach((b) => (b.onclick = () => store.mutate(() => { fu.kind = b.dataset.kind!; })));
+    side.querySelectorAll<HTMLButtonElement>('.p-tv-in').forEach((b) => (b.onclick = () => sized(() => { fu.w = +b.dataset.w!; })));
     q('.p-mirror')?.addEventListener('click', () => store.mutate(() => mirror(f, fu)));
     q('.p-swap')?.addEventListener('click', () => sized(() => resizeInCorner(fu, fu.d, fu.w)));
     q<HTMLInputElement>('.p-rot')!.onchange = (e) => store.mutate(() => withRiders(f, fu, () => { fu.rot = +(e.target as HTMLInputElement).value % 360; }));
@@ -1245,8 +1252,8 @@ function bindProps(side: HTMLElement) {
       remount(spec.mounts.includes(fu.mount ?? 'floor') ? fu.mount ?? 'floor' : 'floor');
     }));
     q('.p-snap')?.addEventListener('click', () => {
-      const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : wallSnap(f, fu, fu.w, fu.d, 3);
-      if (!ws) { toast('No wall within 3 m.'); return; }
+      const ws = linesUp(fu.kind) ? lineUp(f, fu, fu, 3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d, 3, 3) : wallSnap(f, fu, fu.w, fu.d, 3);
+      if (!ws) { toast(isTvMount(fu.kind) ? 'No post or wall within 3 m.' : 'No wall within 3 m.'); return; }
       store.mutate(() => Object.assign(fu, ws));
     });
     const glb = q<HTMLInputElement>('.p-glb');
@@ -1550,7 +1557,7 @@ function deleteSelection() {
 
 /** Turns a piece, with what stands on it. */
 function turnBy(fu: Furniture, by: number) {
-  store.mutate(() => withRiders(store.floor, fu, () => { fu.rot = (((fu.rot + by) % 360) + 360) % 360; }));
+  store.mutate(() => { if (!turnOnPost(store.floor, fu, by)) withRiders(store.floor, fu, () => { fu.rot = (((fu.rot + by) % 360) + 360) % 360; }); });
 }
 
 /** Turn several pieces together, around their middle. */
@@ -1585,7 +1592,7 @@ function duplicateSelection() {
       const to = [[fu.w + 0.05, 0], [-fu.w - 0.05, 0], [0, fu.d + 0.05], [0, -fu.d - 0.05]].map(([x, y]) => toRoom(fu, { x, y })), at = to.find(inRoom) ?? to[0];
       c.x = +at.x.toFixed(4); c.y = +at.y.toFixed(4);
     }
-    const places = riders.places(c), on = thingsOn(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
+    const places = riders.places(c), on = carried(f, fu).map((o, i) => { const { x, y, rot } = places[i]; return { ...o, id: uid('f'), x, y, rot }; });
     f.furniture.push(c, ...on);
     store.ui.selection = { type: 'furniture', id: c.id };
   });

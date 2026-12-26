@@ -56,6 +56,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'radiator', label: 'Radiator', da: 'Radiator', w: 1.0, d: 0.1, h: 0.6, cat: 'Living', wall: true, z: 0.15 },
   { kind: 'projector', label: 'Projector', da: 'Projektor', w: 0.3, d: 0.25, h: 0.11, cat: 'Living', onTop: true, z: 0.42 },
   { kind: 'projector-ceiling', label: 'Ceiling projector', da: 'Loftprojektor', w: 0.35, d: 0.3, h: 0.12, cat: 'Living', ceiling: true, z: 2.2 },
+  { kind: 'tv-mount', label: 'TV on a post or wall', da: 'TV på søjle eller væg', w: 1.23, d: 0.1, h: 0.7, cat: 'Living', wall: true, z: 0.8 },
   { kind: 'projector-screen', label: 'Projector screen', da: 'Lærred', w: 2.0, d: 0.1, h: 1.3, cat: 'Living', wall: true, z: 2.25 },
   { kind: 'floor-lamp', label: 'Floor lamp', da: 'Gulvlampe', w: 0.4, d: 0.4, h: 1.6, cat: 'Living' },
   { kind: 'plant', label: 'Plant', da: 'Plante', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
@@ -382,6 +383,8 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
         `<path d="M${lx - 0.04} ${-y0} L${lx - 0.22} ${-y0 + 0.45} M${lx + 0.04} ${-y0} L${lx + 0.22} ${-y0 + 0.45}" class="soft" stroke-dasharray="3 3"/>` +
         (ceil ? c(0, 0, 0.03, 'class="dark"') : '');
     }
+    case 'tv-mount':
+      return r(-0.08, y0, 0.16, d * 0.6, 'class="m-steel-d"') + r(x0, y0 + d * 0.6, w, d * 0.4, 'class="m-screen"', 0.01);
     case 'projector-screen':
       // the case on the wall; pulled down, the fabric hangs just in front of it
       return r(x0, y0, w, Math.min(d, 0.1), 'class="dark"', 0.03);

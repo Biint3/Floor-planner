@@ -17,6 +17,7 @@ import { wellsOf, wellSvg, type Well } from './stairwells';
 import { isColumn, isStairs, isStructure, stairArrow } from './structure';
 import { isUpper } from './units';
 import { lineUp, linesUp } from './unitsnap';
+import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { backToWall, wallSnap } from './wallsnap';
 import { footprint, placeReach } from './corners';
 import { snapDrawing, type Seg, type SnapResult } from './guides';
@@ -358,7 +359,7 @@ export class PlanView {
     const late: string[] = [];
     {
       const ordered = stacked(f.furniture).filter((k) => (store.ui.showFurniture || isStructure(k.kind)) && (k.id === (sel?.type === 'furniture' ? sel.id : '') || !outOfSight(f, k))), isRug = (k: Furniture) => coverHeight(k) === 0, overhead = (k: Furniture) => coverHeight(k) === OVERHEAD;
-      const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(fu)] as const) : []);
+      const pics = new Map(photo ? ordered.map((fu) => [fu.id, sprite(withPost(f, fu))] as const) : []);
       let shaded = false;
       const fit = checkBikes(f, store.ui.floorIndex > 0);
       for (const fu of ordered) {
@@ -369,7 +370,7 @@ export class PlanView {
           for (const k of ordered) { const p = pics.get(k.id); if (p && !isRug(k) && !isStructure(k.kind)) out.push(`<g transform="translate(${k.x} ${k.y}) rotate(${k.rot})">${spriteShadowSvg(p, k.w, k.d)}</g>`); }
           out.push('</g>');
         }
-        const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(fu);
+        const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(withPost(f, fu));
         const shape = footprint(fu);
         const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = chosen.has(fu.id);
@@ -856,7 +857,7 @@ export class PlanView {
     if (tool === 'furniture' && cur) {
       const def = DEF[store.ui.furnitureKind];
       if (def) {
-        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
+        const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : isTvMount(def.kind) ? mountSnap(store.floor, cur, def.w, def.d) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
         const sz = isBike(def.kind) ? bikeFootprint(def.kind, 'floor', store.ui.furnitureBikeId ?? undefined) : def;
         s += `<g class="fu ghost-fu" transform="translate(${at.x} ${at.y}) rotate(${at.rot})" style="--c:${defaultColor(def.kind)}">${this.ghost(def.kind, sz.w, sz.d, at.rot)}</g>`;
@@ -1162,7 +1163,7 @@ export class PlanView {
       if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
       Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
     }
-    const ws = linesUp(def.kind) ? lineUp(f, def, p, placeReach(def)) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
+    const ws = linesUp(def.kind) ? lineUp(f, def, p, placeReach(def)) : isTvMount(def.kind) ? mountSnap(f, p, item.w, item.d) : def.wall ? wallSnap(f, p, item.w, item.d) : def.against ? backToWall(f, new WallStop(f), { ...item, x: p.x, y: p.y }, true) : null;
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
     store.mutate(() => { f.furniture.push(item); putDown(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
@@ -1385,8 +1386,8 @@ export class PlanView {
           // walls stop the item (hold Alt to pass through)
           if (e.altKey) { fu.x = to.x; fu.y = to.y; this.blocked = null; }
           else this.blocked = moveItem((d.stop ??= new WallStop(f)), fu, to) ? fu.id : null;
-          // kitchen units go against the wall and each other, a wall-facing table against the wall (Shift or Alt: free)
-          const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
+          // kitchen units go against the wall and each other, a wall-facing table against the wall, a TV on a post or wall (Shift or Alt: free)
+          const row = e.altKey || e.shiftKey ? null : linesUp(fu.kind) ? lineUp(f, fu, fu, 0.3) : isTvMount(fu.kind) ? mountSnap(f, fu, fu.w, fu.d) : DEF[fu.kind]?.against ? backToWall(f, (d.stop ??= new WallStop(f)), fu) : null;
           if (row) { Object.assign(fu, row); this.blocked = null; }
           d.riders.follow(); settle(f, fu);
           d.moved = true; store.changed('drag'); return;
@@ -1409,8 +1410,8 @@ export class PlanView {
             next = r.box; if (r.blocked) this.blocked = fu.id;
           }
           d.riders ??= new Riders(f, fu);
-          fu.w = +next.w.toFixed(3); fu.d = +next.d.toFixed(3);
-          fu.x = +next.x.toFixed(4); fu.y = +next.y.toFixed(4);
+          const size = () => { fu.w = +next.w.toFixed(3); fu.d = +next.d.toFixed(3); fu.x = +next.x.toFixed(4); fu.y = +next.y.toFixed(4); };
+          if (isTvMount(fu.kind)) resizeTv(f, fu, size); else size();
           d.riders.follow();
           d.moved = true; store.changed('drag'); return;
         }
