@@ -203,6 +203,8 @@ export interface Project {
   roofCover?: import('./roof-covers').RoofCover;
   /** What the rooms under the roof have as a ceiling, where it follows the roof; unset: white. */
   roofInside?: 'wood';
+  /** A low sloped roof on the part of a floor that has none above it (see lowroof.ts); unset: flat. */
+  lowRoof?: import('./lowroof').LowRoofLook;
   /** How high the ground floor stands above the ground (m); unset: a doorstep (see terrace.ts). */
   raised?: number;
   /** The surroundings shown outside in 3D (see locations.ts); unset: an open lawn. */
