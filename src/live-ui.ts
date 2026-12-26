@@ -37,7 +37,7 @@ export function livePointers(plan: PlanView) {
   let view = '';
   /** Draw them where they are now. */
   return () => {
-    const here = livePeers().filter((x) => x.project === store.project.id && x.floor === store.floor.id);
+    const here = livePeers().filter((x) => x.project === store.whole.id && x.floor === store.floor.id);
     plan.gPeers.innerHTML = store.asShown(() => here.map(outline).join(''));
     // the plan itself was moved or zoomed: they go with it at once, and glide otherwise
     const now = `${plan.s} ${plan.tx} ${plan.ty}`;

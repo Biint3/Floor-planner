@@ -4,7 +4,7 @@
 
 import { createSync, syncHash, type SyncState } from './sync-core';
 import { mountSyncButton } from './sync-ui';
-import type { Project } from './model';
+import { allFloors, type Project } from './model';
 import { store } from './store';
 import { isMyItem, loadMyItems, myItem, showForeignItems } from './myitems';
 import { myBike, reloadMyBikes, showForeignBikes } from './bikes';
@@ -42,7 +42,7 @@ let agreed: Project | null = null;
 /** The agreed version of the open plan, read once. */
 const agreedOn = (id: string) => (agreed?.id === id ? agreed : (agreed = parse(localStorage.getItem(BASE + id))));
 function keepBase(p: Project) {
-  if (p.id === store.project.id || p.id === agreed?.id) agreed = structuredClone(p);
+  if (p.id === store.whole.id || p.id === agreed?.id) agreed = structuredClone(p);
   try { localStorage.setItem(BASE + p.id, JSON.stringify(thin(p))); } catch { localStorage.removeItem(BASE + p.id); }
 }
 
@@ -58,7 +58,7 @@ function tidyBases() {
 
 /** The plan with the My items and My bikes in it that it needs to be drawn elsewhere. */
 function withOwn(p: Project): Project {
-  const fu = p.floors.flatMap((f) => f.furniture);
+  const fu = allFloors(p).flatMap((f) => f.furniture);
   const items = [...new Set(fu.map((x) => x.kind).filter(isMyItem))].sort().map((k) => myItem(k) ?? p.own?.items?.find((i) => i.kind === k)).filter((x) => !!x);
   const bikes = [...new Set(fu.map((x) => x.bikeId ?? ''))].sort().map((id) => myBike(id) ?? p.own?.bikes?.find((b) => b.id === id)).filter((x) => !!x);
   const { own: _, ...rest } = p;
@@ -193,14 +193,14 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
   addEventListener('fp:saved', () => {
     sync.touch();
     // others are looking at it: don't wait
-    if (live && sync.state.email && shareOf(store.project)) { clearTimeout(soon); soon = window.setTimeout(() => void sync.sync(), 600); }
+    if (live && sync.state.email && shareOf(store.whole)) { clearTimeout(soon); soon = window.setTimeout(() => void sync.sync(), 600); }
   });
   showForeign();
   if (live) {
     // another tab synced: its agreed version counts here too
     addEventListener('storage', (e) => { if (agreed && e.key === BASE + agreed.id) agreed = null; });
     store.hold = hold;
-    startShares({ email: () => sync.state.email, sync: () => sync.sync(), open: () => store.project, live: liveOn, changed: () => { tidyBases(); connectLive(); if (showForeign()) changed('catalog'); live.shares(); } });
+    startShares({ email: () => sync.state.email, sync: () => sync.sync(), open: () => store.whole, live: liveOn, changed: () => { tidyBases(); connectLive(); if (showForeign()) changed('catalog'); live.shares(); } });
     addEventListener('focus', () => void refreshShares());
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     startLive({

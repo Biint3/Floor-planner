@@ -8,5 +8,6 @@ export const FACADES: { id: Facade; label: string }[] = [
   { id: 'redbrick', label: 'Red brick' },
   { id: 'yellowbrick', label: 'Yellow brick' },
   { id: 'blackwood', label: 'Black wood' },
+  { id: 'redwood', label: 'Red wood' },
   { id: 'logs', label: 'Log wall' },
 ];
