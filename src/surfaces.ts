@@ -27,6 +27,9 @@ export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
 /** Small things that stand on something. */
 export const standsOn = (kind: string) => !!DEF[kind]?.onTop;
 
+/** Let into a worktop, not only standing on it. */
+export const isHob = (kind: string) => kind === 'unit-hob';
+
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
 export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'>): number[] {
   const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, item = shopItem(f.kind);
@@ -158,6 +161,16 @@ export function settle(f: Floor, fu: Furniture): Furniture | null {
   const p = placeFor(f, fu);
   if (p) fu.z = p.z; else delete fu.z;
   return p?.on ?? null;
+}
+
+/** Moves something that stands on a piece so far that all of it is on there, or to the middle when it is too big. */
+export function keepOn(base: Furniture, fu: Furniture) {
+  const q = local(base, fu), b = surfacesOf(base).filter((s) => near(s.z, baseOf(fu))).pop();
+  if (!b) return;
+  const a = ((fu.rot - base.rot) * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const fit = (v: number, lo: number, hi: number, size: number) => (hi - lo <= size ? (lo + hi) / 2 : Math.max(lo + size / 2, Math.min(hi - size / 2, v)));
+  const p = toRoom(base, { x: fit(q.x, b.x0, b.x1, fu.w * c + fu.d * s), y: fit(q.y, b.y0, b.y1, fu.w * s + fu.d * c) });
+  fu.x = +p.x.toFixed(4); fu.y = +p.y.toFixed(4);
 }
 
 /** A free spot for a thing on a piece: on `prefer` when that board has one, else on the best other board. */

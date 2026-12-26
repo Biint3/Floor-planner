@@ -1,3 +1,4 @@
+import { putNew } from './hob';
 import { noteUsed } from './shelves';
 import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
@@ -1177,7 +1178,7 @@ export class PlanView {
     const ws = spotFor(f, item, p);
     if (ws) Object.assign(item, ws);
     noteUsed(def.kind, item.bikeId);
-    store.mutate(() => { f.furniture.push(item); putDown(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
+    store.mutate(() => { f.furniture.push(item); putNew(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
   /** Take hold of a handle of what is selected, or of several selected things. */
