@@ -1,6 +1,5 @@
 import { between, hasPlot, HOME_NAME, outlineOf } from './buildings';
-import { putNew } from './hob';
-import { noteUsed } from './shelves';
+import { addPiece, newPiece } from './placing';
 import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
@@ -1196,20 +1195,8 @@ export class PlanView {
 
   /** Add a catalogue item at a plan point (click with the furniture tool, or drop from the panel). */
   placeFurniture(kind: string, bikeId: string | undefined, p: Pt) {
-    const f = store.floor;
-    const def = DEF[kind];
-    if (!def) return;
-    const item: Furniture = { id: uid('f'), kind: def.kind, x: snap(p.x, def.onTop ? 0.01 : 0.05), y: snap(p.y, def.onTop ? 0.01 : 0.05), w: def.w, d: def.d, rot: 0 };
-    if (isBike(def.kind)) {
-      const mb = myBike(bikeId);
-      item.mount = 'floor';
-      if (mb) { item.bikeId = mb.id; item.name = mb.name; item.color = mb.color; }
-      Object.assign(item, bikeFootprint(def.kind, 'floor', item.bikeId));
-    }
-    const ws = spotFor(f, item, p);
-    if (ws) Object.assign(item, ws);
-    noteUsed(def.kind, item.bikeId);
-    store.mutate(() => { f.furniture.push(item); putNew(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
+    const f = store.floor, item = newPiece(f, kind, bikeId, p);
+    if (item) store.mutate(() => { addPiece(f, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; }, 'tool');
   }
 
   /** Take hold of a handle of what is selected, or of several selected things. */

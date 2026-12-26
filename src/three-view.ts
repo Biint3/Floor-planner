@@ -47,8 +47,10 @@ import { DressMove } from './windowfit';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
+import { toast } from './plan';
 import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
+import { addPiece, pieceAt, type OnWall } from './placing';
 import { selectShown } from './things-ui';
 import { putDown, shownAt, shownOn, tall } from './unpack';
 import { applyPbr, pbrBusy } from './pbr';
@@ -66,6 +68,8 @@ import { roofOf } from './roof-covers';
 import { parapet, pitchedRoof } from './roofs';
 
 const EYE = 1.62;
+/** A click paints or puts something down: it does not select. */
+const picking = () => store.ui.tool === 'paint' || store.ui.tool === 'furniture';
 /** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
 const SHELLS = 6;
 
@@ -265,6 +269,10 @@ export class ThreeView {
   /** The sides of the walls of the current floor, and the paint shown on them while aiming. */
   private faces: THREE.Mesh[] = [];
   private aim: { key: string; g: THREE.Group } | null = null;
+  /** The new piece under the pointer, as it would be put down, and at what height it was modelled. */
+  private ghost: { key: string; g: THREE.Group; z: number } | null = null;
+  /** The piece that is being dragged here from the furniture list. */
+  carry: { kind: string; bikeId?: string } | null = null;
   private ray = new THREE.Raycaster();
   private drag: {
     id: string; g: THREE.Group; start: { x: number; y: number }; off: THREE.Vector3; plane: THREE.Plane; moved: boolean; rot: number;
@@ -566,6 +574,7 @@ export class ThreeView {
     this.faces = [];
     this.aim = null;
     this.over = null;
+    this.aimPiece(null);
     this.drag = null;
     this.roomLights = [];
     cancelAnimationFrame(this.redraw); this.redraw = 0;
@@ -773,7 +782,7 @@ export class ThreeView {
     // Furniture
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : attic ? ceilingAt(f, fu) : H);
+      const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), this.roomFor(p, i, fu));
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -1359,7 +1368,7 @@ export class ThreeView {
       const d = down, near = e.pointerType === 'touch' ? 30 : 8;
       if (!d || e.pointerId !== d.id) return;
       down = null;
-      if (this.mode !== 'interior' || store.ui.tool === 'paint' || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'touch' ? 10 : 4)) { last = null; return; }
+      if (this.mode !== 'interior' || picking() || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'touch' ? 10 : 4)) { last = null; return; }
       const first = last;
       last = { x: e.clientX, y: e.clientY, at: e.timeStamp, sel: before };
       if (!first || e.timeStamp - first.at > 400 || Math.hypot(e.clientX - first.x, e.clientY - first.y) > near) return;
@@ -1425,7 +1434,7 @@ export class ThreeView {
         return;
       }
       if (e.button !== 0 || store.readOnly) return;
-      if (store.ui.tool === 'paint') { this.down = { x: e.clientX, y: e.clientY, id: null, slack: e.pointerType === 'touch' ? 10 : 4 }; this.aimPaint(null); return; }
+      if (picking()) { this.down = { x: e.clientX, y: e.clientY, id: null, slack: e.pointerType === 'touch' ? 10 : 4 }; this.aimPaint(null); this.aimPiece(null); return; }
       const handle = this.pickHandle(e.clientX, e.clientY);
       const sel = store.ui.selection;
       const piece = handle ? null : this.target(e.clientX, e.clientY);
@@ -1480,6 +1489,10 @@ export class ThreeView {
       const d = this.drag;
       if (store.ui.tool === 'paint') {
         if (!e.buttons && e.pointerType !== 'touch') { this.aimPaint(e); canvas.style.cursor = this.aim ? 'pointer' : ''; }
+        return;
+      }
+      if (store.ui.tool === 'furniture') {
+        if (!e.buttons && e.pointerType !== 'touch') { this.aimPiece(e); canvas.style.cursor = this.ghost ? 'copy' : 'not-allowed'; }
         return;
       }
       if (this.openings.dragging) {
@@ -1573,6 +1586,10 @@ export class ThreeView {
         if (click) { const p = this.paintAt(e.clientX, e.clientY); paintClick(p.face, p.room); }
         return;
       }
+      if (store.ui.tool === 'furniture') {
+        if (click) this.putPiece(e, { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined });
+        return;
+      }
       if (this.openings.dragging) {
         // taken away by the system: back to where it was
         if (e.type === 'pointercancel') this.dropOpening();
@@ -1612,7 +1629,21 @@ export class ThreeView {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('pointerleave', () => { this.aimPaint(null); this.showOver(null); });
+    canvas.addEventListener('pointerleave', () => { this.aimPaint(null); this.aimPiece(null); this.showOver(null); });
+    // drag & drop from the furniture list
+    const taken = () => !!this.carry && !store.readOnly && (this.mode === '3d' || this.mode === 'interior');
+    canvas.addEventListener('dragover', (e) => {
+      if (!taken()) return;
+      this.aimPiece(e, this.carry!);
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'copy';
+    });
+    canvas.addEventListener('dragleave', () => this.aimPiece(null));
+    canvas.addEventListener('drop', (e) => {
+      if (!taken()) return;
+      e.preventDefault();
+      this.putPiece(e, this.carry!);
+    });
   }
 
   /** The side of a wall under a screen point, or the room whose floor is there. Furniture does not get in the way. */
@@ -1651,6 +1682,58 @@ export class ThreeView {
       this.aim = { key, g };
     }
     this.invalidate();
+  }
+
+  /** The new piece as it would stand where a screen point is. */
+  private pieceUnder(at: { clientX: number; clientY: number }, what: { kind: string; bikeId?: string }): Furniture | null {
+    const f = store.floor, ray = this.rayAt(at), { origin: o, direction: v } = ray.ray, elev = this.elev(), dist = (h: THREE.Vector3) => h.distanceTo(o);
+    const face = ray.intersectObjects(this.faces, false)[0], away = (w: Wall): Pt => { const n = wallNormal(w), s = n.x * v.x + n.y * v.z > 0 ? -1 : 1; return { x: n.x * s, y: n.y * s }; };
+    const w = face && f.walls.find((x) => x.id === (face.object.userData.face as { wall: string }).wall);
+    let wall: OnWall | null = face && w ? { t: dist(face.point), p: { x: face.point.x, y: face.point.z }, n: away(w) } : null;
+    // windows are holes in the walls: for a curtain, and for what can't go through one, they count as wall
+    const id = this.openings.pick(ray, Infinity), op = id && f.openings.find((x) => x.id === id), ow = op && f.walls.find((x) => x.id === op.wallId);
+    if (op && ow && (op.kind === 'window' || isDressing(what.kind))) {
+      const n = away(ow), k = ow.thickness / 2, t = ((ow.a.x + n.x * k - o.x) * n.x + (ow.a.y + n.y * k - o.z) * n.y) / (v.x * n.x + v.z * n.y);
+      if (t > 0 && (!wall || t < wall.t)) wall = { t, p: { x: o.x + v.x * t, y: o.z + v.z * t }, n };
+    }
+    return pieceAt(f, what.kind, what.bikeId, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, wall, this.mode === '3d');
+  }
+
+  /** Shows the picked piece where a click would put it; null takes it away. */
+  aimPiece(at: { clientX: number; clientY: number } | null, what: { kind: string; bikeId?: string } = { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined }) {
+    const fu = at && this.pieceUnder(at, what);
+    if (!fu) {
+      if (this.ghost) { this.scene.remove(this.ghost.g); disposeTree(this.ghost.g); this.ghost = null; this.invalidate(true); }
+      return;
+    }
+    const f = store.floor, p = store.project, small = standsOn(fu.kind), shown = withHook(f, withPost(f, fu)), high = this.roomFor(p, p.floors.indexOf(f), fu);
+    const { id: _i, x: _x, y: _y, rot: _r, z, ...look } = shown, key = JSON.stringify([look, small || z, +high.toFixed(1)]);
+    if (key !== this.ghost?.key) {
+      if (this.ghost) { this.scene.remove(this.ghost.g); disposeTree(this.ghost.g); }
+      const g = buildFurniture(shown, high);
+      g.add(selectionBox(g, fu, '#2f6fed', false));
+      this.scene.add(g); // not in the house itself: its light is not worked out anew for it
+      this.ghost = { key, g, z: baseOf(fu) };
+    }
+    const { g, z: made } = this.ghost!;
+    g.position.set(fu.x, this.elev() + baseOf(fu) - made, fu.y);
+    g.rotation.y = (-fu.rot * Math.PI) / 180;
+    this.lastMotion = performance.now();
+    this.invalidate(true);
+  }
+
+  private putPiece(at: { clientX: number; clientY: number }, what: { kind: string; bikeId?: string }) {
+    const item = this.pieceUnder(at, what);
+    this.aimPiece(null);
+    this.carry = null;
+    if (!item) { toast(DEF[what.kind]?.onTop ? 'Aim at a table, a shelf or the floor.' : DEF[what.kind]?.ceiling ? 'Aim at the ceiling or the floor of a room.' : 'Aim at the floor or a wall of a room.'); return; }
+    store.mutate(() => { addPiece(store.floor, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; store.ui.showFurniture = true; }, 'place');
+  }
+
+  /** The height a piece is made for: that of the room over it, or what stairs climb. */
+  private roomFor(p: Project, i: number, fu: Furniture): number {
+    const f = p.floors[i];
+    return isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : atticOf(p, i) ? ceilingAt(f, fu) : f.height;
   }
 
   /** Puts a door or window that is being dragged back where it was. */
