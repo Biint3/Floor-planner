@@ -34,7 +34,8 @@ import { atticOf, type Attic } from './attic';
 import { atticRoof, chimneyTop, isUnder, liningMat, planesOf, ROOF, trimWall, underRoof } from './three-attic';
 import { chimneysIn, FLUE, startingOn } from './chimneys';
 import { buildChimney } from './three-chimney';
-import { CHAIR_GAP_RANGE, chairGapOf, DEF, hasChairs } from './furniture';
+import { chairsAlong } from './chairs';
+import { CHAIR_GAP_RANGE, chairGapOf, DEF } from './furniture';
 import { lineUp, linesUp } from './unitsnap';
 import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { withHook } from './hammock';
@@ -90,6 +91,36 @@ function meterBox(w: number, h: number, d: number, u0 = 0, v0 = 0): THREE.BoxGeo
 }
 
 /** Outline around an item in its own frame: blue when selected (with resize handles), red when a wall stops it. */
+/** The picture on the turn knob: a round arrow. */
+let knobPic: THREE.CanvasTexture | null = null;
+function turnPic(color: string): THREE.CanvasTexture {
+  if (knobPic) return knobPic;
+  const c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = c.height = 128;
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill();
+  g.strokeStyle = color; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.stroke();
+  g.lineWidth = 9; g.lineCap = 'round';
+  // most of a circle, clockwise, with an arrow head at its end
+  const end = 3.9, x = 64 + 27 * Math.cos(end), y = 64 + 27 * Math.sin(end), tx = -Math.sin(end), ty = Math.cos(end);
+  g.beginPath(); g.arc(64, 64, 27, -0.8, end); g.stroke();
+  g.fillStyle = color; g.beginPath(); g.moveTo(x + tx * 21, y + ty * 21); g.lineTo(x - ty * 15, y + tx * 15); g.lineTo(x + ty * 15, y - tx * 15); g.fill();
+  knobPic = new THREE.CanvasTexture(c); knobPic.colorSpace = THREE.SRGBColorSpace;
+  return knobPic;
+}
+
+/** The knob that turns a piece, on a stem from one of its sides; placeKnob keeps it on the side one looks from. */
+function turnKnob(w: number, d: number, y: number, color: string): THREE.Object3D {
+  const k = new THREE.Group(), out = 0.3;
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, out), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+  stem.position.z = -out / 2; stem.renderOrder = 10; stem.raycast = () => {};
+  const knob = new THREE.Sprite(new THREE.SpriteMaterial({ map: turnPic(color), depthTest: false, transparent: true, toneMapped: false }));
+  knob.scale.setScalar(0.24); knob.renderOrder = 13;
+  k.add(stem, knob);
+  k.userData = { handle: { hx: 0, hy: 0, turn: true }, knob: { w: w / 2 + out, d: d / 2 + out } };
+  k.position.set(0, y, d / 2 + out);
+  return k;
+}
+
 function selectionBox(g: THREE.Group, fu: { kind?: string; w: number; d: number }, color = '#2f6fed', handles = true): THREE.Object3D {
   // a thing on a table gets a close frame, and no handles that would hide it
   const small = !!fu.kind && standsOn(fu.kind), room = small ? 0.016 : 0.06;
@@ -127,6 +158,7 @@ function selectionBox(g: THREE.Group, fu: { kind?: string; w: number; d: number 
       k.userData.handle = { hx, hy };
       grp.add(k);
     }
+    if (!isTvMount(fu.kind ?? '')) grp.add(turnKnob(w, d, y0 + 0.08, color));
   }
   grp.userData.helper = true;
   return grp;
@@ -219,7 +251,7 @@ export class ThreeView {
   private drag: {
     id: string; g: THREE.Group; start: { x: number; y: number }; off: THREE.Vector3; plane: THREE.Plane; moved: boolean; rot: number;
     /** set when a resize handle was grabbed */
-    handle?: { hx: number; hy: number; orig: { x: number; y: number; w: number; d: number; rot: number } };
+    handle?: { hx: number; hy: number; turn?: boolean; orig: { x: number; y: number; w: number; d: number; rot: number } };
     stop: WallStop; free: boolean; warn?: THREE.Object3D;
     /** what stands on it and moves along */
     riders: Riders; lift?: number;
@@ -237,6 +269,8 @@ export class ThreeView {
   /** The pointer that holds a door or window. */
   private held3d: PointerEvent | null = null;
   private bar: HTMLDivElement;
+  /** The angle, shown while a piece is being turned. */
+  private angle = Object.assign(document.createElement('div'), { className: 'turn-tag', hidden: true });
   /** Rotate, duplicate or delete the selected item, or change the way a door opens (wired up by the app). */
   onItemAction: ((action: 'left' | 'right' | 'dup' | 'del' | 'flip' | 'mirror') => void) | null = null;
 
@@ -275,10 +309,13 @@ export class ThreeView {
     this.ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.6, thickness: 0.5, scale: 1 });
     this.ao.blendIntensity = 0.75;
     // cut-out leaves would count as whole cards here: leave them out
-    const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] }, hide = ao._overrideVisibility;
+    const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] }, hide = ao._overrideVisibility, knob = () => this.knob();
     ao._overrideVisibility = function () {
       hide.call(this);
       for (const o of scenery.children) if (o.userData.leaves && o.visible) { o.visible = false; this._visibilityCache.push(o); }
+      // and the turn knob would get a shadow across it
+      const k = knob();
+      if (k?.visible) { k.visible = false; this._visibilityCache.push(k); }
     };
     this.composer.addPass(this.ao);
     // a soft glow around lamps, LED strips and bright window light
@@ -329,7 +366,7 @@ export class ThreeView {
       `<button data-a="del" class="del" title="Delete (Del)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`;
     this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.bar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => this.onItemAction?.(b.dataset.a as 'left'); });
-    el.append(this.bar);
+    el.append(this.bar, this.angle);
     this.veil.className = 'three-veil';
     this.veil.hidden = true;
     this.veil.innerHTML = '<span role="status">Preparing the 3D view…</span>';
@@ -386,6 +423,7 @@ export class ThreeView {
     // walking: move while a key is held or the view is being turned
     if (this.mode === 'walk') { if (this.keys.size || this.dragLook || this.walkY !== null) { this.stepWalk(dt); this.lastMotion = now; } } else { if (this.going) this.go(now); this.controls.update(); }
     if (this.held) return;
+    this.placeKnob();
     // while something moves, draw plain frames without the costly passes; then one with ambient occlusion and
     // glow; then, as long as nothing changes, build up the picture with real soft shadows (accumulate.ts)
     const moving = now - this.lastMotion < 120;
@@ -1174,7 +1212,7 @@ export class ThreeView {
   }
 
   /** A resize handle of the selected item under a screen point. */
-  private pickHandle(cx: number, cy: number): { hx: number; hy: number } | null {
+  private pickHandle(cx: number, cy: number): { hx: number; hy: number; turn?: boolean } | null {
     const sel = store.ui.selection;
     const g = sel?.type === 'furniture' ? this.items.get(sel.id) : undefined;
     if (!g) return null;
@@ -1186,7 +1224,7 @@ export class ThreeView {
     const hit = this.ray.intersectObjects(handles, true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && !o.userData.handle) o = o.parent;
-    return o ? (o.userData.handle as { hx: number; hy: number }) : null;
+    return o ? (o.userData.handle as { hx: number; hy: number; turn?: boolean }) : null;
   }
 
   private rayAt(e: { clientX: number; clientY: number }): THREE.Raycaster {
@@ -1319,7 +1357,7 @@ export class ThreeView {
       if (!p) return;
       const stop = new WallStop(store.floor);
       const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
-      const riders = new Riders(store.floor, fu), along = (handle ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
+      const riders = new Riders(store.floor, fu), along = (handle && !handle.turn ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
       this.drag = {
         riders, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
@@ -1328,12 +1366,12 @@ export class ThreeView {
         grab: standsOn(fu.kind) && hit.point ? { x: hit.point.x - fu.x, y: hit.point.z - fu.y, up: hit.point.y - elev - baseOf(fu), tall: tall(fu) } : undefined,
       };
       // a chair of the already selected table or desk: slide the chairs in or out instead
-      if (!handle && hit.chair && hasChairs(fu.kind)) {
+      if (!handle && hit.chair && chairsAlong(fu)) {
         const c = hit.chair.userData.chair as { ax: number; az: number };
         const gap = chairGapOf(fu);
         this.drag.chairs = { axis: new THREE.Vector3(fu.mirrored ? -c.ax : c.ax, 0, c.az), grab: hit.g.worldToLocal(p.clone()), gap0: gap, gap };
       }
-      canvas.style.cursor = handle ? 'nwse-resize' : 'grabbing';
+      canvas.style.cursor = handle && !handle.turn ? 'nwse-resize' : 'grabbing';
       this.controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
       e.stopImmediatePropagation();
@@ -1359,7 +1397,7 @@ export class ThreeView {
           const handle = this.pickHandle(e.clientX, e.clientY), t = handle ? null : this.target(e.clientX, e.clientY);
           const opening = handle ? null : this.openingAt(e, t), over = handle ? null : opening ?? t?.id;
           this.showOver(opening ? null : t);
-          canvas.style.cursor = over === null ? 'nwse-resize' : !over ? '' : over === store.ui.selection?.id && !store.readOnly ? 'move' : 'pointer';
+          canvas.style.cursor = over === null ? (handle!.turn ? 'grab' : 'nwse-resize') : !over ? '' : over === store.ui.selection?.id && !store.readOnly ? 'move' : 'pointer';
         }
         return;
       }
@@ -1370,6 +1408,7 @@ export class ThreeView {
       if (!p) return;
       const fu = store.floor.furniture.find((x) => x.id === d.id);
       if (!fu) return;
+      if (d.handle?.turn) { this.turnTo(d, { x: p.x, y: p.z }, e); return; }
       if (d.handle) { this.resizeTo(d, fu, { x: p.x, y: p.z }, e); return; }
       if (d.chairs) {
         const c = d.chairs;
@@ -1415,10 +1454,7 @@ export class ThreeView {
       d.g.rotation.y = (-rot * Math.PI) / 180;
       d.g.userData.to = { x, y, rot };
       // what stands on it comes along
-      for (const r of d.riders.places({ x, y, rot })) {
-        const o = this.items.get(r.id);
-        if (o) { o.position.x = r.x; o.position.z = r.y; o.rotation.y = (-r.rot * Math.PI) / 180; }
-      }
+      this.takeAlong(d, { x, y, rot });
     });
     const up = (e: PointerEvent) => {
       if (this.mode === 'walk' || this.mode === 'exterior') return;
@@ -1536,6 +1572,41 @@ export class ThreeView {
     this.toCamera = false;
   }
 
+  /** Turning by the knob: steps of 15°, or 1° with Shift. */
+  private turnTo(d: NonNullable<ThreeView['drag']>, p: { x: number; y: number }, e: PointerEvent) {
+    const o = d.handle!.orig, step = e.shiftKey ? 1 : 15;
+    // d.off is from where it was taken hold of to the middle
+    const from = Math.atan2(-d.off.z, -d.off.x), by = ((Math.atan2(p.y - o.y, p.x - o.x) - from) * 180) / Math.PI;
+    const rot = (((Math.round((o.rot + by) / step) * step) % 360) + 360) % 360;
+    d.g.rotation.y = (-rot * Math.PI) / 180;
+    d.g.userData.to = { x: o.x, y: o.y, rot };
+    this.takeAlong(d, { x: o.x, y: o.y, rot });
+  }
+
+  /** What stands on a held piece comes along with it. */
+  private takeAlong(d: NonNullable<ThreeView['drag']>, at: { x: number; y: number; rot: number }) {
+    for (const r of d.riders.places(at)) {
+      const o = this.items.get(r.id);
+      if (o) { o.position.x = r.x; o.position.z = r.y; o.rotation.y = (-r.rot * Math.PI) / 180; }
+    }
+  }
+
+  /** The turn knob of the selected piece. */
+  private knob(): THREE.Object3D | undefined {
+    const sel = store.ui.selection, g = sel?.type === 'furniture' ? this.items.get(sel.id) : undefined;
+    return g?.children.find((c) => c.userData.sel)?.children.find((c) => c.userData.knob);
+  }
+
+  /** The turn knob stands on the side of the selected piece that one looks from, so that the piece does not get in its way. */
+  private placeKnob() {
+    const sel = store.ui.selection, g = sel?.type === 'furniture' && !this.drag ? this.items.get(sel.id) : undefined, k = this.knob();
+    if (!g || !k) return;
+    const { w, d } = k.userData.knob as { w: number; d: number }, a = g.rotation.y, x = this.camera.position.x - g.position.x, z = this.camera.position.z - g.position.z;
+    const lx = x * Math.cos(a) - z * Math.sin(a), lz = x * Math.sin(a) + z * Math.cos(a);
+    if (Math.abs(lx) > Math.abs(lz)) { k.position.x = Math.sign(lx) * w; k.position.z = 0; k.rotation.y = (Math.sign(lx) * Math.PI) / 2; }
+    else { const s = lz < 0 ? -1 : 1; k.position.x = 0; k.position.z = s * d; k.rotation.y = s < 0 ? Math.PI : 0; }
+  }
+
   /** Resizing from a handle: the opposite side stays put, as in the plan; walls stop it. */
   private resizeTo(d: NonNullable<ThreeView['drag']>, fu: { kind: string; w: number; d: number }, p: { x: number; y: number }, e: PointerEvent) {
     const h = d.handle!, o = h.orig, a = (o.rot * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
@@ -1572,6 +1643,13 @@ export class ThreeView {
     const sel = store.ui.selection;
     const g = sel?.type === 'furniture' && this.mode !== 'walk' && this.mode !== 'exterior' ? this.items.get(sel.id) : undefined;
     const opening = sel?.type === 'opening' && this.mode !== 'walk' && this.mode !== 'exterior' && !this.openings.moved ? this.openings.top() : null;
+    this.angle.hidden = !(g && this.drag?.moved && this.drag.handle?.turn);
+    if (!this.angle.hidden) {
+      const at = new THREE.Vector3(g!.position.x, new THREE.Box3().setFromObject(g!).max.y, g!.position.z).project(this.camera), r = this.el.getBoundingClientRect();
+      this.angle.textContent = `${+((this.drag!.g.userData.to as { rot: number } | undefined)?.rot ?? this.drag!.rot).toFixed(1)}°`;
+      this.angle.style.left = `${((at.x + 1) / 2) * r.width}px`;
+      this.angle.style.top = `${Math.max(34, ((1 - at.y) / 2) * r.height - 12)}px`;
+    }
     if ((!g && !opening) || this.drag?.moved || store.readOnly) { this.bar.hidden = true; return; }
     const door = opening ? familyOf(store.floor.openings.find((o) => o.id === sel!.id)?.kind ?? 'gap') === 'leaf' : false;
     this.bar.querySelectorAll<HTMLElement>('button').forEach((b) => { b.hidden = b.dataset.a !== 'del' && (b.dataset.a === 'flip' ? !door : !!opening); });

@@ -122,7 +122,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(fu, r.poly))?.name;
     put(fu, room);
     // a table and a desk are drawn with their chairs, and those are bought apart
-    const c = chairsWith(fu.kind, fu.w);
+    const c = fu.loose ? null : chairsWith(fu.kind, fu.w);
     if (c) put({ id: `${fu.id}-chairs`, kind: c.kind, x: fu.x, y: fu.y, rot: 0, w: DEF[c.kind].w, d: DEF[c.kind].d }, room, c.n);
   }
   for (const l of lines.values()) {

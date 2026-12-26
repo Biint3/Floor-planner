@@ -3,7 +3,8 @@ import { ask, askName } from './dialogs';
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { bikeFootprint, isBike, myBike } from './bikes';
-import { CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
+import { CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, symbol2D } from './furniture';
+import { chairsAlong } from './chairs';
 
 /** Chair grip in the plan: this far beyond the chair's centre, on its back rest. */
 const CHAIR_GRIP = 0.14;
@@ -761,7 +762,7 @@ export class PlanView {
     s += `<rect class="fu-outline" x="${-hw}" y="${-hd}" width="${fu.w}" height="${fu.d}"/>`;
     const knobY = -hd - px(this.knobOff);
     s += `<line class="rot-stem" x1="0" y1="${-hd}" x2="0" y2="${knobY}"/><circle class="rot-knob" cx="0" cy="${knobY}" r="${px(this.thumbs ? 10 : 7)}"/>`;
-    if (hasChairs(fu.kind)) {
+    if (chairsAlong(fu)) {
       // round grip on the front chairs: drag it to tuck the chairs in or pull them out
       const cy = hd + chairGapOf(fu) + CHAIR_GRIP;
       s += `<circle class="chair-grip" cx="${chairGripX(fu)}" cy="${cy}" r="${px(7)}" style="cursor:${resizeCursor(0, 1, fu.rot)}"><title>Drag to tuck the chairs in or pull them out</title></circle>`;
@@ -794,7 +795,7 @@ export class PlanView {
     const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
     const tol = (finger ? 18 : 9) / this.s;
     if (Math.hypot(lx, ly - (-fu.d / 2 - this.knobOff / this.s)) < tol * 1.2) return 'rotate';
-    if (hasChairs(fu.kind) && Math.hypot(lx - chairGripX(fu), ly - (fu.d / 2 + chairGapOf(fu) + CHAIR_GRIP)) < tol * 1.2) return 'chairs';
+    if (chairsAlong(fu) && Math.hypot(lx - chairGripX(fu), ly - (fu.d / 2 + chairGapOf(fu) + CHAIR_GRIP)) < tol * 1.2) return 'chairs';
     // a finger reaches further out than in, so that the middle of a small piece still moves it
     const near = (v: number, h: number, half: number) => { const out = h ? v * h - half : Math.abs(v); return out < tol && out > (h && finger ? -Math.min(tol, half * 0.45) : -tol); };
     const hits = this.handlesOf(fu).filter(([hx, hy]) => near(lx, hx, fu.w / 2) && near(ly, hy, fu.d / 2)).map(([hx, hy]) => ({ hx, hy, d: Math.hypot(lx - hx * fu.w / 2, ly - hy * fu.d / 2) }));
@@ -802,7 +803,8 @@ export class PlanView {
   }
 
   private furnitureDims(fu: Furniture): string {
-    return this.label(`${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 22 / this.s);
+    const turning = this.drag?.kind === 'fuRotate' && this.drag.moved;
+    return this.label(turning ? `${+fu.rot.toFixed(1)}°` : `${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m`, fu.x, fu.y + Math.max(fu.w, fu.d) / 2 + 22 / this.s);
   }
 
   /** Why the point lands where it does: dashed lines to the corners it lines up with, and

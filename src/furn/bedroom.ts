@@ -186,6 +186,7 @@ export function desk({ g, w, d, f }: Piece) {
     notebook(sub(g, w / 2 - 0.16, Y, 0.06, -0.12), 0, 0, 0);
     shelfPlant(g, w / 2 - 0.13, Y, -d / 2 + 0.13, 0.05, 2);
   }
+  if (f.loose) return;
   const c = new THREE.Group(); taskChair(c, 0.6, '#3b3d41');
   c.position.z = d / 2 + chairGapOf(f); c.rotation.y = Math.PI;
   tagChair(c, 0, c.position.z, Math.PI);
