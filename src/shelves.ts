@@ -10,7 +10,7 @@ import { CATALOG, type FurnitureCat, type FurnitureDef } from './furniture';
 import { isBike } from './bikes';
 import { isMyItem } from './myitems';
 import { baseKind, SHOP_ITEMS, shopItem } from './shops';
-import { isStairs, isStructure } from './structure';
+import { isStairs, isStructure, isTerraceSteps } from './structure';
 
 export interface Shelf { id: string; label: string; icon: string; groups: [label: string, kinds: string[]][] }
 
@@ -102,7 +102,7 @@ const SYNONYMS: Record<string, string> = {
   'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
   cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',
   sofa: 'couch settee', 'sofa-bed': 'couch futon', 'sofa-corner': 'couch settee l-shaped l sofa sectional', 'sofa-chaise-left': 'couch l-shaped l sofa sectional chaise longue lounge', 'sofa-chaise-right': 'couch l-shaped l sofa sectional chaise longue lounge', armchair: 'lounge easy chair', 'coffee-round': 'coffee table side table', 'coffee-table': 'side table',
-  beam: 'rafter joist timber post ceiling bjælke loft viga', rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
+  'terrace-steps': 'deck stairs porch garden outdoor wide steps trin terrasse escalones terraza', beam: 'rafter joist timber post ceiling bjælke loft viga', rug: 'carpet', 'rug-round': 'carpet', 'tv-unit': 'television media bench cabinet', sideboard: 'cabinet cupboard buffet', bookshelf: 'bookcase shelves shelving',
   'wall-shelf': 'shelves', 'wood-stove': 'fireplace fire', radiator: 'heater heating', 'projector-screen': 'tv television', 'floor-lamp': 'light', pendant: 'light ceiling',
   'dining-round': 'table', 'kitchen-tall': 'cupboard', fridge: 'refrigerator freezer', stove: 'oven hob range', 'unit-hob': 'cooktop stove', 'unit-hood': 'extractor fan',
   'unit-larder': 'pantry cupboard', 'unit-base': 'cupboard', 'unit-wall': 'cupboard', 'unit-worktop': 'countertop', 'unit-tall-fridge': 'refrigerator', 'unit-fridge': 'refrigerator mini fridge undercounter',
@@ -134,7 +134,7 @@ export function stocked(): { shelf: Shelf; groups: { label: string; items: Furni
   };
   for (const d of CATALOG) {
     if (listed.has(d.kind)) continue;
-    if (isStructure(d.kind)) put('structure', isStairs(d.kind) ? 'Stairs' : 'Columns', d);
+    if (isStructure(d.kind)) put('structure', isStairs(d.kind) || isTerraceSteps(d.kind) ? 'Stairs' : 'Columns', d);
     else if (isMyItem(d.kind)) {
       put('mine', '', d);
       if (d.cat !== 'My items' && HOME[d.cat]) put(HOME[d.cat][0], 'My items', d);

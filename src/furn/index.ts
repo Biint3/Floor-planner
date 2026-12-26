@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { DEF, defaultColor } from '../furniture';
-import { isBeam, isStairs, STRUCTURE } from '../structure';
+import { isBeam, isStairs, isTerraceSteps, STRUCTURE } from '../structure';
 import { UNIT_FRONTS } from '../units';
 import type { Furniture } from '../model';
 import { hasOwnHeight } from '../homeware';
@@ -46,7 +46,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'wall-art': wall.wallArt, 'gallery-wall': wall.galleryWall, 'mirror-round': wall.mirrorRound, 'mirror-tall': wall.mirrorTall, 'wall-clock': wall.wallClock, 'slat-panel': wall.slatPanel, curtains: wall.curtains,
   'plant-palm': acc.palm, 'plant-strelitzia': acc.strelitzia, 'plant-olive': acc.olive, 'plant-small': acc.smallPlant, 'floor-vase': acc.floorVase, vase: acc.vasePiece, 'vase-twigs': acc.vaseTwigs, 'book-stack': acc.bookStack, 'book-row': acc.bookRow,
   'fruit-bowl': acc.fruitBowl, candles: acc.candles, tray: acc.trayPiece, beads: acc.beads, sculpture: acc.sculpture, jars: acc.jars, 'cutting-boards': acc.cuttingBoards, cushion: acc.cushion, basket: acc.basketPiece,
-  ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : isBeam(s.kind) ? structure.beam : structure.column])),
+  ...Object.fromEntries(STRUCTURE.map((s) => [s.kind, isStairs(s.kind) ? structure.stairs : isBeam(s.kind) ? structure.beam : isTerraceSteps(s.kind) ? structure.terraceSteps : structure.column])),
   ...UNIT_BUILD,
   ...OBJECT_BUILD,
 };

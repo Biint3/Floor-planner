@@ -19,7 +19,7 @@ import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteSha
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { SLAB } from './model';
 import { wellsIn } from './stairwells';
-import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
+import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isStairs, isStructure, isTerraceSteps, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { goesInCorner, isCornerBench, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
@@ -67,6 +67,8 @@ import { bindShoppingBox, bindShoppingRow, initShopping, openShopping, shoppingB
 import { ask, askName, confirmBox } from './dialogs';
 import { FACADES } from './facades';
 import { bindLocationPanel, locationPanel } from './location-ui';
+import { placeOf } from './locations';
+import { DOORSTEP, MAX_RAISED, raisedOf } from './terrace';
 import { atticOf, setAttic } from './attic';
 import { ROOF_COVERS, roofOf, type RoofCover } from './roof-covers';
 import { DEFAULT_HORIZON, hhmm, SUN_DAYS, sunlight } from './sun';
@@ -922,7 +924,7 @@ function renderProps(): string {
       <p class="muted small">${post ? `Hangs on the ${esc((DEF[post.kind]?.label ?? 'post').toLowerCase())} and moves with it. Drag it around the post, or press Turn for the next side.` : 'Drag it near a post (a column) or a wall, and it hangs itself on it. Shift leaves it free.'}</p>`;
   }
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
-  const tall = isStructure(fu.kind) || hasOwnHeight(fu.kind);
+  const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind)) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
@@ -955,12 +957,12 @@ function renderProps(): string {
   </div>
   <div class="panel">
     ${extra}
-    ${isStructure(fu.kind) && !isBeam(fu.kind) ? structureTypeRow(fu) : ''}
+    ${isStructure(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) ? structureTypeRow(fu) : ''}
     ${colorRow}
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="${isBeam(fu.kind) ? 0.05 : 0.2}" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="${isBeam(fu.kind) ? 0.05 : 0.2}" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTerraceSteps(fu.kind) ? (raisedOf(store.project) || DOORSTEP).toFixed(2) : isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
@@ -972,7 +974,7 @@ function renderProps(): string {
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     ${wallish || linesUp(fu.kind) ? `<div class="btn-row"><button class="btn small p-snap">${isTvMount(fu.kind) ? 'Hang on the nearest post or wall' : 'Snap to wall'}</button></div>` : ''}
-    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isTerraceSteps(fu.kind) ? '. Shift or Alt leaves it free of the terrace. It stays when you hide or clear the furniture.' : isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
   ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
@@ -1009,6 +1011,7 @@ const reachOf = (fu: Furniture, f: Floor) => (isBeam(fu.kind) ? DEF.beam.h : isS
 function structureRows(fu: Furniture, floorHeight: number): string {
   const seg = (label: string, key: string, now: string, opts: [string, string][]) => `<div class="field"><span>${label}</span><div class="seg p-st" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${v === now ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
   const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">${isStairs(fu.kind) && floorAbove() ? 'To the floor above' : 'To the ceiling'}</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
+  if (isTerraceSteps(fu.kind)) return '<p class="muted small">Goes from the terrace down to the ground: drag it near the edge of a terrace and it turns to it. More depth gives more steps. How high the house stands is set in the Exterior view.</p>';
   if (isBeam(fu.kind)) return '<p class="muted small">Width is how long the beam is, height how far it comes down from the ceiling.</p>';
   if (isColumn(fu.kind)) {
     const size = (v: number) => Math.abs(fu.w - v) < 0.002 && Math.abs(fu.d - v) < 0.002;
@@ -1484,6 +1487,8 @@ function renderViewPanel(): string {
       <label class="field"><span>Low walls (m)</span><input class="roof-knee" type="number" min="0" max="${topFloor.height - 0.1}" step="0.05" value="${topFloor.walls.find((w) => w.slope)?.slope?.knee ?? 1}"></label>
       <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">No rafters</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
     </div>` : ''}
+    ${placeOf(p) === 'block' ? '' : `<label class="field"><span>Floor above the ground (cm)</span><input class="raised" type="number" min="${DOORSTEP * 100}" max="${MAX_RAISED * 100}" step="5" value="${Math.round((raisedOf(p) || DOORSTEP) * 100)}"></label>
+    <p class="muted small">Terraces on the ground floor stand as high, with boards down to the ground. Steps are on the <i>Stairs, columns & beams</i> shelf: <i>Terrace steps</i>.</p>`}
   </div>`;
   const light = `<div class="panel light-panel">
     <h4>${icon('sun')} Daylight <span class="hour-label">${hourText(h)}</span></h4>
@@ -1511,6 +1516,7 @@ function bindViewPanel(side: HTMLElement) {
   side.querySelector<HTMLSelectElement>('.roof')?.addEventListener('change', (e) => store.mutate((p) => { p.roof = (e.target as HTMLSelectElement).value as Project['roof']; }));
   side.querySelector<HTMLSelectElement>('.roof-cover')?.addEventListener('change', (e) => store.mutate((p) => { p.roofCover = (e.target as HTMLSelectElement).value as RoofCover; }));
   side.querySelector<HTMLInputElement>('.pitch')?.addEventListener('change', (e) => store.mutate((p) => { p.roofPitch = Math.max(5, Math.min(55, +(e.target as HTMLInputElement).value)); if (atticOf(p, p.floors.length - 1)) for (const w of p.floors[p.floors.length - 1].walls) if (w.slope) w.slope.pitch = p.roofPitch; }));
+  side.querySelector<HTMLInputElement>('.raised')?.addEventListener('change', (e) => store.mutate((p) => { const v = Math.min(MAX_RAISED, +(e.target as HTMLInputElement).value / 100); if (v > DOORSTEP + 0.005) p.raised = +v.toFixed(3); else delete p.raised; }));
   side.querySelector<HTMLInputElement>('.roof-attic')?.addEventListener('change', (e) => {
     const on = (e.target as HTMLInputElement).checked, i = store.project.floors.length - 1;
     store.mutate((p) => { setAttic(p.floors[i], on, Math.min(1.2, p.floors[i].height - 0.4), p.roofPitch); });

@@ -45,12 +45,13 @@ export class Site {
   }
 }
 
-export function siteFor(place: Place, fr: Frame, hw: number, hd: number, doors: Entrance[], deck: Pt[][]): Site {
+export function siteFor(place: Place, fr: Frame, hw: number, hd: number, doors: Entrance[], deck: Pt[][], raised = 0): Site {
   const d = doors.map((e) => { const p = fr.in(e.at); const n = fr.in({ x: fr.c.x + [0, 1, 0, -1][e.side], y: fr.c.y + [1, 0, -1, 0][e.side] }); return { x: p.x, z: p.y, side: Math.round((Math.atan2(n.x, n.y) / Math.PI) * 2 + 4) % 4, width: e.width }; });
   // terraces belong to the home: nothing grows on them
   let w = hw, h = hd;
   for (const poly of deck) for (const p of poly) { const q = fr.in(p); w = Math.max(w, Math.abs(q.x)); h = Math.max(h, Math.abs(q.y)); }
   const s = new Site(w, h, d, 7);
+  if (raised) s.base = -raised;
   PLACE[place as Exclude<Place, 'block'>](s);
   return s;
 }
@@ -239,6 +240,9 @@ export const flat = (m: Mass, x0: number, x1: number, z0: number, z1: number, y:
 
 /** A slab in front of each outside door, as the ground is a little lower than the floor. */
 export function doorSteps(s: Site) {
+  // a step in front of each door, and more down from it when the home stands higher
+  const up = -0.03 - s.base, n = Math.max(1, Math.round(up / 0.17));
+  for (const d of s.doors) for (let i = 1; i < n; i++) s.solid.place(d.x, 0, d.z, (d.side * Math.PI) / 2).box(-d.width / 2 - 0.2, s.base - 0.1, 0.62 + (i - 1) * 0.3, d.width / 2 + 0.2, -0.03 - (up * i) / n, 0.62 + i * 0.3, C('#a7a39b'));
   for (const d of s.doors) s.solid.place(d.x, 0, d.z, (d.side * Math.PI) / 2).box(-d.width / 2 - 0.2, s.base - 0.1, 0, d.width / 2 + 0.2, -0.03, 0.62, C('#a7a39b'));
 }
 

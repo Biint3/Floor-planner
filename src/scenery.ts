@@ -3,12 +3,13 @@
 
 import * as THREE from 'three';
 import { entrances, facing, Frame, placeOf, type Place } from './locations';
-import { bboxOf, pointInPoly, type Project, type Pt } from './model';
+import { bboxOf, pointInPoly, type Furniture, type Project, type Pt } from './model';
 import { roofOf } from './roof-covers';
 import { footprintPolygon } from './rooms';
 import { blockSite } from './scenery-block';
 import { Mass, groundMesh, lit, panes, plain, scanned, setNight, tiles, waterMesh } from './scenery-kit';
 import { siteFor, type Site } from './scenery-places';
+import { raisedOf, stepsAt } from './terrace';
 
 const EYES = 1.62;
 
@@ -19,14 +20,17 @@ export class Scenery {
   private site: Site | null = null;
   private frame: Frame | null = null;
   private homes: Pt[][] = [];
+  private pieces: Furniture[] = [];
+  private raised = 0;
 
   get shadow() { return this.site?.shadow ?? 0; }
   get haze() { return this.site?.haze ?? [80, 420]; }
 
   /** Makes the surroundings if anything they depend on is different. `facade`: what the home's outside walls are made of. */
   update(p: Project, facade: THREE.Material): boolean {
+    this.pieces = p.floors[0].furniture; this.raised = raisedOf(p);
     const f = p.floors[0], place = placeOf(p), block = place === 'block';
-    const at = [p.location, f.walls.map((w) => [w.a, w.b, w.thickness, w.exterior, !!w.rail]), f.openings.map((o) => [o.wallId, o.t, o.width, o.kind, block && [o.sill, o.height, o.style]]), f.rooms.filter((r) => r.type === 'deck' || r.type === 'entry').map((r) => r.poly)];
+    const at = [p.location, this.raised, f.walls.map((w) => [w.a, w.b, w.thickness, w.exterior, !!w.rail]), f.openings.map((o) => [o.wallId, o.t, o.width, o.kind, block && [o.sill, o.height, o.style]]), f.rooms.filter((r) => r.type === 'deck' || r.type === 'entry').map((r) => r.poly)];
     const key = JSON.stringify([place, at, block && [p.facade, p.roof, p.roofPitch, p.roofCover, p.name, p.floors.map((x) => [x.name, x.height, x.walls.some((w) => w.slope)])]]);
     if (key === this.key) return false;
     this.key = key; this.place = place;
@@ -35,7 +39,7 @@ export class Scenery {
     const doors = entrances(f, foot);
     const fr = (this.frame = new Frame(foot, facing(p)));
     const box = bboxOf(foot.map((q) => fr.in(q))), decks = f.rooms.filter((r) => r.type === 'deck' && r.poly.length > 2).map((r) => r.poly);
-    const s = (this.site = block ? blockSite(p, foot, fr, doors, roofOf(p).color) : siteFor(place, fr, box.maxX, box.maxY, doors, decks));
+    const s = (this.site = block ? blockSite(p, foot, fr, doors, roofOf(p).color) : siteFor(place, fr, box.maxX, box.maxY, doors, decks, this.raised));
     this.homes = [foot, ...decks];
     const g = this.group;
     g.position.set(fr.c.x, 0, fr.c.y); g.rotation.y = fr.angle;
@@ -73,6 +77,8 @@ export class Scenery {
   walkAt(x: number, y: number): number | null {
     if (!this.site || !this.frame) return EYES;
     if (this.homes.some((h) => pointInPoly({ x, y }, h))) return EYES;
+    const step = this.raised ? stepsAt(this.pieces, { x, y }, this.raised) : null;
+    if (step !== null) return step + EYES;
     if (this.place === 'block') return null;
     const q = this.frame.in({ x, y }), board = this.site.boards.find((b) => pointInPoly(q, b.poly));
     if (board) return board.y + EYES;
