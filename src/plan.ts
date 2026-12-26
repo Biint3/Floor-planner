@@ -307,6 +307,7 @@ export class PlanView {
   }
 
   render() {
+    this.svg.dataset.tool = this.tool;
     store.asShown(() => this.draw());
     this.onRender?.();
   }
@@ -852,7 +853,7 @@ export class PlanView {
 
   private renderOverlay() {
     const px = (v: number) => v / this.s;
-    const tool = store.ui.tool;
+    const tool = this.tool;
     let s = '';
     const pts = this.draft;
     const cur = this.cursor;
@@ -888,7 +889,7 @@ export class PlanView {
       s += `<g class="paint-aim">${paintTargets(at.face, at.room).map((x) => faceBand(store.floor, x, `fill="${fill}" stroke-width="${px(1.5)}"`, px(3))).join('')}</g>`;
     }
     if (tool === 'furniture' && cur) {
-      const def = DEF[store.ui.furnitureKind];
+      const def = DEF[store.ui.furnitureKind ?? ''];
       if (def) {
         const ws = linesUp(def.kind) ? lineUp(store.floor, def, cur, placeReach(def)) : isTvMount(def.kind) ? mountSnap(store.floor, cur, def.w, def.d) : isTerraceSteps(def.kind) ? stepsSnap(store.floor, cur, def.w, def.d) : isDressing(def.kind) ? dressAt(store.floor, def, cur) : def.wall ? wallSnap(store.floor, cur, def.w, def.d) : def.against ? backToWall(store.floor, new WallStop(store.floor), { ...cur, w: def.w, d: def.d, rot: 0 }, true) : null;
         const at = ws ?? { x: cur.x, y: cur.y, rot: 0 };
@@ -1106,7 +1107,7 @@ export class PlanView {
     this.lastTap = { x: e.clientX, y: e.clientY, at: now, sel };
     if (!last || now - last.at > 380 || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 28) return false;
     const p = this.toWorld(e.clientX, e.clientY), whole = this.whole();
-    if (!whole || (store.ui.tool !== 'select' && store.ui.tool !== 'pan') || this.wellAt(p)) return false;
+    if (!whole || (this.tool !== 'select' && this.tool !== 'pan') || this.wellAt(p)) return false;
     this.letGo();
     this.lastTap = null;
     if (!store.readOnly && last.sel !== sel) store.setUI({ selection: last.sel }, 'select');
@@ -1131,7 +1132,7 @@ export class PlanView {
       }
     }
     const p = this.toWorld(e.clientX, e.clientY);
-    const tool = store.ui.tool, careful = this.careful(e);
+    const tool = this.tool, careful = this.careful(e);
     const pan = (): Drag => ({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty });
     this.press = careful ? { e, moved: false, tap: false } : null;
     if (e.button === 1 || e.button === 2 || this.spaceDown || tool === 'pan' || store.readOnly) { this.drag = pan(); return; }
@@ -1143,13 +1144,22 @@ export class PlanView {
     if (!(careful && this.drag)) this.use(p, e);
   }
 
+  /** The tool in use here: with the furniture open and nothing picked yet, the plan works as with Select. */
+  private get tool(): Tool { return store.ui.tool === 'furniture' && !store.ui.furnitureKind ? 'select' : store.ui.tool; }
+
   /** What a press does with the tool in use. */
   private use(p: Pt, e: PointerEvent) {
-    const tool = store.ui.tool;
+    const tool = this.tool;
     const f = store.floor;
     switch (tool) {
       case 'select':
-      case 'area': return this.selectDown(p, e);
+      case 'area': {
+        this.selectDown(p, e);
+        // a thing clicked while the furniture is open shows its own options; the floor of a room leaves the list open
+        const sel = store.ui.selection;
+        if (store.ui.tool === 'furniture' && sel && sel.type !== 'room') store.setUI({ tool: 'select' }, 'tool');
+        return;
+      }
       case 'wall':
       case 'room':
       case 'measure':
@@ -1179,7 +1189,7 @@ export class PlanView {
         return;
       }
       case 'furniture':
-        this.placeFurniture(store.ui.furnitureKind, store.ui.furnitureBikeId ?? undefined, p);
+        if (store.ui.furnitureKind) this.placeFurniture(store.ui.furnitureKind, store.ui.furnitureBikeId ?? undefined, p);
         return;
     }
   }
@@ -1402,7 +1412,7 @@ export class PlanView {
       if (this.drag.kind === 'pan') Object.assign(this.drag, { sx: e.clientX, sy: e.clientY, tx: this.tx, ty: this.ty });
     }
     const p = this.toWorld(e.clientX, e.clientY);
-    const tool = store.ui.tool;
+    const tool = this.tool;
     const d = this.drag;
     const f = store.floor;
     if (d) {
@@ -1705,9 +1715,8 @@ export class PlanView {
     store.setUI({ tool: 'select' }, 'tool');
   }
 
-  setTool(t: Tool) {
+  setTool() {
     this.draft = []; this.cursor = null; this.snapInfo = null; this.lastPress = null; this.touchDrawing = false; this.measured = null;
-    this.svg.dataset.tool = t;
     this.render();
   }
 }

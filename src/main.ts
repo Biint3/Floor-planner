@@ -222,7 +222,7 @@ function renderPhone() {
   $('.sheet-grab span').textContent = ui.view === 'plan' ? '' : sel ? `Edit ${sel}` : 'Light, place and options';
   const hint = $('.place-hint');
   hint.hidden = !(PHONE.matches && ui.view === 'plan' && ui.tool === 'furniture' && toPlace && !sheetSize());
-  if (!hint.hidden) hint.querySelector('span')!.textContent = `Tap where it goes: ${myBike(ui.furnitureBikeId ?? undefined)?.name ?? DEF[ui.furnitureKind]?.label ?? 'item'}`;
+  if (!hint.hidden) hint.querySelector('span')!.textContent = `Tap where it goes: ${myBike(ui.furnitureBikeId ?? undefined)?.name ?? DEF[ui.furnitureKind ?? '']?.label ?? 'item'}`;
 }
 $('.place-hint button').onclick = () => store.setUI({ tool: 'select' }, 'tool');
 $('.furnish-top').onclick = () => {
@@ -282,8 +282,8 @@ initToolbar({
   shelf: () => shelfOpen,
   openShelf: (id) => {
     shelfOpen = id; catQuery = ''; catScroll = $('.side').scrollTop = 0;
-    // the stairs are ready to place at once
-    const kind = id === 'structure' && !isStructure(store.ui.furnitureKind) ? { furnitureKind: 'stairs', furnitureBikeId: null } : {};
+    // the stairs are ready to place at once; other furniture waits until something is picked
+    const stairs = isStructure(store.ui.furnitureKind ?? ''), kind = (id === 'structure') === stairs ? {} : { furnitureKind: id === 'structure' ? 'stairs' : null, furnitureBikeId: null };
     store.setUI({ tool: 'furniture', ...kind }, 'tool');
   },
 });
@@ -624,7 +624,9 @@ function bindCatalog(side: HTMLElement) {
       search.value = catQuery = '';
       applyCatalogFilter(side);
       side.scrollTop = 0;
-      renderToolBar(); // stairs are a tool of their own
+      // stairs are a tool of their own: they are let go on the way to other furniture
+      if (shelfOpen !== 'structure' && isStructure(store.ui.furnitureKind ?? '')) store.setUI({ furnitureKind: null });
+      else renderToolBar();
     };
   });
   side.querySelectorAll<HTMLButtonElement>('.fu-item').forEach((b) => {
@@ -1950,7 +1952,7 @@ function syncAll(reason: string) {
     else if (reason === 'tool' && ui.tool === 'furniture' && !toPlace && !sheetSize()) setSheet(1);
     renderPhone();
   }
-  if (reason === 'tool' || reason === 'building') plan.setTool(ui.tool);
+  if (reason === 'tool' || reason === 'building') plan.setTool();
   renderToolBar();
   renderClipBar();
   if (isPlan) {
@@ -2082,7 +2084,7 @@ if (EMBED) {
   $('#three').addEventListener('wheel', (e) => { if (!e.ctrlKey) { e.stopPropagation(); embedHint(); } }, { capture: true });
 }
 syncAll('init');
-plan.setTool(store.ui.tool);
+plan.setTool();
 if (SHARED) {
   // the first answer comes with the designs: before that there is nothing to tell
   askShared((d) => {
