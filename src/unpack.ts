@@ -17,11 +17,11 @@ export function shownOn(fu: Furniture, floorHeight: number): Omit<Furniture, 'id
   const list = thingsIn(fu, floorHeight), boards = boardsOf(fu);
   if (!list.length) return null;
   return list.map((t) => {
-    const z = boards.reduce((a, b) => (Math.abs(b - t.y) < Math.abs(a - t.y) ? b : a), boards[0]), p = toRoom(fu, { x: t.x, y: t.z });
+    const z = boards.reduce((a, b) => (Math.abs(b - t.y) < Math.abs(a - t.y) ? b : a), boards[0]), m = fu.mirrored ? -1 : 1, p = toRoom(fu, { x: m * t.x, y: t.z });
     return {
-      kind: t.kind, x: round(p.x), y: round(p.y), rot: round(((fu.rot - (t.turn * 180) / Math.PI) % 360 + 360) % 360, 100), w: round(t.w, 1e3), d: round(t.d, 1e3),
+      kind: t.kind, x: round(p.x), y: round(p.y), rot: round(((fu.rot - (m * t.turn * 180) / Math.PI) % 360 + 360) % 360, 100), w: round(t.w, 1e3), d: round(t.d, 1e3),
       // a millimetre or two over the board is how it was drawn
-      z: Math.abs(z - t.y) < 0.02 ? z : round(t.y), style: t.style,
+      z: Math.abs(z - t.y) < 0.02 ? z : round(t.y), style: t.style, ...(fu.mirrored ? { mirrored: true } : {}),
     };
   });
 }

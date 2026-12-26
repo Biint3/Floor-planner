@@ -370,7 +370,7 @@ export class PlanView {
           out.push('</g>');
         }
         const pic = pics.get(fu.id), coming = photo && !pic && spriteComing(fu);
-        const shape = footprint(fu.kind, fu.w, fu.d);
+        const shape = footprint(fu);
         const box = (c: string) => shape ? `<polygon class="${c}" points="${shape.map((q) => `${q.x},${q.y}`).join(' ')}"/>` : `<rect class="${c}" x="${-fu.w / 2}" y="${-fu.d / 2}" width="${fu.w}" height="${fu.d}" rx="0.03"/>`;
         const isSel = chosen.has(fu.id);
         const low = headroom(f, fu, zones);
@@ -899,7 +899,7 @@ export class PlanView {
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
       if (Math.abs(lx) > fu.w / 2 || Math.abs(ly) > fu.d / 2) return false;
       // the floor in the inner corner of an L is free
-      const shape = footprint(fu.kind, fu.w, fu.d);
+      const shape = footprint(fu);
       return !shape || pointInPoly({ x: lx, y: ly }, shape);
     });
   }

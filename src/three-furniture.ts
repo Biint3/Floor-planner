@@ -71,7 +71,7 @@ function myItem3D(f: Furniture, h: number, floorHeight: number): THREE.Group | n
 /** Finished pieces by everything that shapes them, so moving a sofa does not model it again. Clones share geometry. */
 const made = new Map<string, THREE.Group>();
 const KEEP = 160;
-/** What a piece looks like depends on this, and on nothing else about the item. */
+/** What a piece looks like depends on this, and on nothing else about the item but `mirrored`, which only turns the finished model round. */
 export function pieceKey(f: Furniture, floorHeight: number, plan = PLAN.on): string {
   const it = myItem(f.kind), m = modelInfo(f.kind);
   return [f.kind, f.w.toFixed(3), f.d.toFixed(3), f.color, f.mat, f.finish, f.accent, f.z, f.mount, f.chairGap, f.down, f.bare, f.style, f.motif, f.h, f.trim, f.stairs && JSON.stringify(f.stairs), floorHeight, f.bikeId && JSON.stringify(specFor(f.kind, f.bikeId)), it && `${it.like}${it.h}${it.color}`, m && `${m.name}${m.yaw}`, plan].join('|');
@@ -104,6 +104,13 @@ export function thingsIn(f: Furniture, floorHeight: number): Thing[] {
 
 /** The item's model at the origin (not turned). `plan` builds it as the top view sees it (see PLAN). */
 export function buildModel(f: Furniture, floorHeight: number, plan = false): THREE.Group {
+  const g = asMade(f, floorHeight, plan);
+  if (!f.mirrored) return g;
+  // in a group of its own: the 3D view stretches the outer one while a piece is resized
+  g.scale.x *= -1;
+  return new THREE.Group().add(g);
+}
+function asMade(f: Furniture, floorHeight: number, plan: boolean): THREE.Group {
   PLAN.on = plan;
   try {
     const def = DEF[f.kind], h = def?.h ?? 0.8, bike = isBike(f.kind) ? specFor(f.kind, f.bikeId) : null;

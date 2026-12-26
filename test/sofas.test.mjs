@@ -28,11 +28,11 @@ test('a click in any corner of the room puts a corner sofa in it', () => {
 });
 test('a sofa with a chaise stands free, like a straight one', () => assert.ok(!linesUp('sofa-chaise-left') && !linesUp('sofa-chaise-right')));
 test('the chaise is on the side it is named after, and the floor inside the L is free', () => {
-  const covers = (kind, x, y) => pointInPoly({ x, y }, footprint(kind, 2.5, 1.6));
+  const covers = (kind, x, y) => pointInPoly({ x, y }, footprint({ kind, w: 2.5, d: 1.6 }));
   assert.ok(covers('sofa-chaise-left', -1, 0.7) && !covers('sofa-chaise-left', 1, 0.7));
   assert.ok(covers('sofa-chaise-right', 1, 0.7) && !covers('sofa-chaise-right', -1, 0.7));
   assert.ok(covers('sofa-corner', -1, 0.7) && !covers('sofa-corner', 1, 0.7));
-  assert.equal(footprint('sofa', 2.2, 0.9), null);
+  assert.equal(footprint({ kind: 'sofa', w: 2.2, d: 0.9 }), null);
 });
 test('every symbol can be drawn in any size', () => {
   for (const k of KINDS) for (const [w, d] of [[2.6, 2.1], [4, 1], [0.1, 0.1]]) assert.doesNotMatch(symbol2D(k, w, d), /NaN|Infinity|="-0?\.?\d*" height="-/);
