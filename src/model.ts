@@ -374,6 +374,31 @@ export function splitWall(f: Floor, w: Wall, t: number): Wall {
   return rest;
 }
 
+/** Split walls where another wall's endpoint lands on them so joints stay editable. */
+export function splitAtJunctions(f: Floor) {
+  let changed = true, guard = 0;
+  while (changed && guard++ < 50) {
+    changed = false;
+    for (const w of [...f.walls]) {
+      for (const o of f.walls) {
+        if (o === w) continue;
+        for (const p of [o.a, o.b]) {
+          const pr = projectOnSegment(p, w.a, w.b);
+          const L = wallLen(w);
+          if (pr.d < 0.01 && pr.t * L > 0.05 && (1 - pr.t) * L > 0.05) {
+            const rest = splitWall(f, w, pr.t);
+            w.b = { ...p }; rest.a = { ...p };
+            changed = true;
+            break;
+          }
+        }
+        if (changed) break;
+      }
+      if (changed) break;
+    }
+  }
+}
+
 /** Solid intervals [s,e] (in metres along the wall) after cutting openings. */
 export function wallSolidSpans(f: Floor, w: Wall): { spans: [number, number][]; holes: { o: Opening; s: number; e: number }[] } {
   const L = wallLen(w);

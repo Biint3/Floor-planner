@@ -43,6 +43,7 @@ import { detectRooms } from './rooms';
 import { sampleProject } from './sample';
 import { WallMove } from './wallmove';
 import { isOutdoor, newRail, RAIL_COLORS, RAIL_HEIGHT, RAIL_STYLES, railingOf, setRailing } from './railings';
+import { clipNow, clipOf, keepClip, pasteClip } from './clipboard';
 import { copyGroup, deleteGroup, turnGroup } from './groupmove';
 import { boundsOf, inBox, itemsOf, selectionOf, type Ref, type RefType } from './selection';
 import { store, type ViewMode } from './store';
@@ -120,10 +121,11 @@ document.querySelector('#app')!.innerHTML = `
     </div>
     <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
     <div class="overlay item-bar" hidden>
-      <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="mirror" title="Mirror: left becomes right (Shift+M)">${icon('mirror')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
+      <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="mirror" title="Mirror: left becomes right (Shift+M)">${icon('mirror')}</button><button data-a="dup" title="Duplicate: another one beside it (Ctrl+D)">${icon('duplicate')}</button><button data-a="copy" title="Copy, to paste here, on another floor or in another design (Ctrl+C)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
     </div>
     <div class="overlay tool-bar" hidden></div>
     <div class="overlay place-hint" hidden><span></span><button>Cancel</button></div>
+    <div class="overlay clip-bar" role="status" hidden></div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run<span class="walk-stairs"> · walk onto stairs to change floor</span></div>
     <div class="overlay empty-hint" hidden>
@@ -342,6 +344,8 @@ const drawPointers = livePointers(plan);
 plan.onDim = (room, key, at) => openSizePop(plan, $('.canvas-wrap'), room, key, at);
 plan.onRender = () => { placeItemBar(); drawPointers(); };
 store.display = withOthers;
+plan.svg.addEventListener('pointermove', (e) => { pointer = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY }; });
+plan.svg.addEventListener('pointerleave', () => { pointer = null; });
 plan.svg.addEventListener('pointermove', (e) => pointAt(plan.toWorld(e.clientX, e.clientY)));
 for (const t of ['pointerleave', 'pointercancel'] as const) plan.svg.addEventListener(t, () => pointAt(null));
 plan.svg.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') pointAt(null); });
@@ -367,6 +371,7 @@ itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
   b.onclick = () => {
     const sel = store.ui.selection;
     const a = b.dataset.a;
+    if (a === 'copy') { copySelection(); return; }
     if (sel?.type === 'many') { if (a === 'del') deleteSelection(); else if (a === 'dup') duplicateSelection(); else if (a === 'mirror') mirrorSelection(); else turnSelection(a === 'right'); return; }
     const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
     if (!fu) return;
@@ -683,7 +688,7 @@ function renderRoomsPanel(): string {
   </div>` : ''}
   <details class="panel help">
     <summary><b>Shortcuts</b></summary>
-    <p class="muted small">V select · Shift+click or Shift+drag select several · B select area · Ctrl+A select all · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · P paint · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Space+drag pan</p>
+    <p class="muted small">V select · Shift+click or Shift+drag select several · B select area · Ctrl+A select all · H pan · W wall · R room by its corners · F room inside walls · D door · N window · S stairs · U furniture · P paint · M measure · K set scale · Backspace last point · Esc stop · E rotate · Del delete · Ctrl+D duplicate · Ctrl+C copy · Ctrl+V paste at the pointer · Ctrl+Shift+V paste in the same place · Space+drag pan</p>
   </details>`;
 }
 
@@ -833,7 +838,7 @@ function renderGroup(items: Ref[]): string {
   return `<div class="panel group-panel"><div class="panel-head"><h4>${items.length} selected</h4><button class="icon-btn deselect" title="Close">✕</button></div>
     <ul class="group-kinds">${rows.map((t) => `<li>${icon(t.ic)}<span><b>${t.n}</b> ${t.n === 1 ? t.one : t.more}</span>${rows.length > 1 ? `<button class="btn small g-only" data-type="${t.type}">Only these</button><button class="icon-btn g-out" data-type="${t.type}" title="Leave out" aria-label="Leave out the ${t.more}">✕</button>` : ''}</li>`).join('')}</ul>
     <p class="muted small">Drag any of them in the plan to move them all, or use the arrow keys. Shift + click adds one more or leaves one out.</p>
-    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button><button class="btn small g-mirror" title="Mirror them as a whole, left to right in the plan (Shift+M)">${icon('mirror')} Mirror</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('copy')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
+    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button><button class="btn small g-mirror" title="Mirror them as a whole, left to right in the plan (Shift+M)">${icon('mirror')} Mirror</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('duplicate')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small p-copy" title="Copy, to paste here, on another floor or in another design (Ctrl+C)">${icon('copy')} Copy</button><button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
 }
 
 function renderProps(): string {
@@ -855,7 +860,7 @@ function renderProps(): string {
       ${w.rail ? '' : `<label class="field"><span>Renovation</span><select class="p-remove"><option value="">Keep this wall</option><option value="light" ${w.remove === 'light' ? 'selected' : ''}>Take it down (partition)</option><option value="bearing" ${w.remove === 'bearing' ? 'selected' : ''}>Open it up (load-bearing, needs a beam)</option></select></label>
       ${slopeBox(f, w)}`}
       <div class="btn-row"><button class="btn small add-door">+ ${w.rail ? 'Gate' : 'Door'}</button>${w.rail ? '' : '<button class="btn small add-window">+ Window</button>'}</div>
-      <div class="btn-row"><button class="btn small ghost danger p-del">Delete ${w.rail ? 'railing' : 'wall'}</button></div>
+      <div class="btn-row"><button class="btn small p-copy" title="Copy it with its doors and windows (Ctrl+C)">${icon('copy')} Copy</button><button class="btn small ghost danger p-del">Delete ${w.rail ? 'railing' : 'wall'}</button></div>
       <p class="muted small">Drag the wall to move it, drag its end points to reshape.</p></div>`;
   }
   if (sel.type === 'opening') {
@@ -935,7 +940,7 @@ function renderProps(): string {
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
     <div class="item-acts">
-      ${act('p-rotl', icon('rotl'), 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', icon('rotr'), 'Turn', '', 'Turn 90° right (E)')}${canMirror(fu) ? act('p-mirror', icon('mirror'), 'Mirror', '', 'Mirror: left becomes right (Shift+M)') : ''}${act('p-dup', icon('copy'), 'Copy', '', 'Duplicate (Ctrl+D)')}
+      ${act('p-rotl', icon('rotl'), 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', icon('rotr'), 'Turn', '', 'Turn 90° right (E)')}${canMirror(fu) ? act('p-mirror', icon('mirror'), 'Mirror', '', 'Mirror: left becomes right (Shift+M)') : ''}${act('p-dup', icon('duplicate'), 'Duplicate', '', 'Duplicate: another one beside it (Ctrl+D)')}${act('p-copy', icon('copy'), 'Copy', '', 'Copy, to paste here, on another floor or in another design (Ctrl+C)')}
       ${canFix ? act('p-fix', icon('lock'), fu.fixed ? 'Fixed' : 'Fix', fu.fixed ? ' on' : '', 'Fixed: part of the home as drawn on the plan. The designer keeps it and furnishes around it.') : ''}
       ${act('p-del', icon('trash'), 'Delete', ' danger', 'Delete (Del)')}
     </div>
@@ -1070,6 +1075,7 @@ function bindProps(side: HTMLElement) {
   const q = <T extends HTMLElement>(s: string) => side.querySelector(s) as T | null;
   q('.deselect')?.addEventListener('click', () => store.setUI({ selection: null }, 'select'));
   q('.p-del')?.addEventListener('click', deleteSelection);
+  q('.p-copy')?.addEventListener('click', copySelection);
   if (sel.type === 'many') {
     const keep = (fn: (t: string) => boolean) => store.setUI({ selection: selectionOf(sel.items.filter((r) => fn(r.type))) }, 'select');
     side.querySelectorAll<HTMLElement>('.g-only').forEach((b) => { b.onclick = () => keep((t) => t === b.dataset.type); });
@@ -1598,6 +1604,65 @@ function duplicateSelection() {
   });
 }
 
+// ------------------------------------------------------------------ copy and paste
+
+/** Where the pointer is over the plan, to paste there. */
+let pointer: { x: number; y: number } | null = null;
+const hereNow = () => `${store.project.id}/${store.floor.id}`;
+/** The bar that offers to paste; it stays until it is closed, also on another floor or in another design. */
+let clipShown = false;
+
+function copySelection() {
+  const sel = store.ui.selection;
+  if (!sel) return;
+  const clip = clipOf(store.floor, itemsOf(sel), hereNow(), sel.type === 'many' ? '' : selectionLabel());
+  if (!clip) { toast('To copy a room, hold Shift and drag a box around it: its walls and furniture come along.', 5000); return; }
+  const n = clip.walls.length + clip.loose.length + clip.rooms.length + clip.furniture.length;
+  clip.label ||= `${n} thing${n === 1 ? '' : 's'}`;
+  keepClip(clip);
+  clipShown = true;
+  renderClipBar();
+  if (store.ui.view !== 'plan') toast(`${clip.label} copied. Go to Plan to paste.`);
+}
+
+/** Paste at a point of the plan, or (null) in the place it was copied from. */
+function pasteCopied(at: { x: number; y: number } | null) {
+  const clip = clipNow();
+  if (!clip) { toast('Nothing copied yet. Select something and press Copy (Ctrl+C).'); return; }
+  if (store.ui.view !== 'plan') { toast('Go to Plan to paste.'); return; }
+  if (designerOpen()) { toast('Close the designer first.'); return; }
+  plan.cancelDraft();
+  let done!: ReturnType<typeof pasteClip>;
+  store.mutate(() => {
+    done = pasteClip(store.floor, clip, at, at ? 0.5 : 0.3);
+    if (!done.items.length) return;
+    store.ui.selection = selectionOf(done.items);
+    store.ui.tool = 'select';
+    // what is pasted has to be seen
+    if (clip.furniture.length) store.ui.showFurniture = true;
+  }, 'tool');
+  if (!done.items.length) store.undoDiscard();
+  if (done.noWall) toast(clip.loose.length === 1 ? 'No wall with room for it there. Point at a wall and press Ctrl+V.' : `${done.noWall} of the doors and windows found no wall with room for them.`, 4500);
+  else if (!done.items.length) toast('It is in that place already.');
+  else plan.reveal(boundsOf(store.floor, done.items));
+}
+/** Paste without a pointer to say where: in the middle of the screen, or a door or window on the wall it came from. */
+function pasteInView() {
+  const clip = clipNow(), onWall = clip && clip.loose.length > 0 && !clip.walls.length && !clip.furniture.length;
+  pasteCopied(onWall ? clip.mid : plan.middle());
+}
+
+function renderClipBar() {
+  const el = $('.clip-bar'), clip = clipShown && !store.readOnly && store.ui.view === 'plan' && store.ui.tool === 'select' && !designerOpen() ? clipNow() : null;
+  el.hidden = !clip;
+  if (!clip) return;
+  const away = clip.from !== hereNow();
+  el.innerHTML = `<span><b>${esc(clip.label)}</b> copied</span>${away ? '<button class="btn small primary c-same" title="Where it was on the floor it was copied from (Ctrl+Shift+V)">Paste in the same place</button>' : ''}<button class="btn small${away ? '' : ' primary'} c-paste" title="Ctrl+V pastes it at the pointer">Paste${away ? ' in view' : ''} <kbd>Ctrl V</kbd></button><button class="icon-btn c-close" title="Close" aria-label="Close">✕</button>`;
+  el.querySelector<HTMLElement>('.c-same')?.addEventListener('click', () => pasteCopied(null));
+  el.querySelector<HTMLElement>('.c-paste')!.onclick = pasteInView;
+  el.querySelector<HTMLElement>('.c-close')!.onclick = () => { clipShown = false; renderClipBar(); };
+}
+
 function download(url: string, name: string) {
   const a = document.createElement('a');
   a.href = url; a.download = name; a.click();
@@ -1758,6 +1823,13 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  // text that is selected on the page is copied as usual
+  if (mod && !e.altKey && e.key.toLowerCase() === 'c' && store.ui.selection && !getSelection()?.toString()) { e.preventDefault(); copySelection(); return; }
+  if (mod && !e.altKey && e.key.toLowerCase() === 'v' && clipNow()) {
+    e.preventDefault();
+    if (e.shiftKey) pasteCopied(null); else if (pointer) pasteCopied(plan.toWorld(pointer.x, pointer.y)); else pasteInView();
+    return;
+  }
   if (mod && e.key.toLowerCase() === 'a' && store.ui.view === 'plan') {
     e.preventDefault();
     const far = 1e6;
@@ -1770,6 +1842,7 @@ window.addEventListener('keydown', (e) => {
     // what is being drawn goes first; the tool stays for another try
     if (plan.steps) { plan.cancelDraft(); return; }
     plan.cancelDraft();
+    if (!store.ui.selection && store.ui.tool === 'select') clipShown = false;
     store.setUI({ selection: null, tool: store.ui.tool === 'select' ? 'select' : store.ui.tool }, 'select');
     if (store.ui.tool !== 'select') store.setUI({ tool: 'select' }, 'tool');
     return;
@@ -1845,6 +1918,7 @@ function syncAll(reason: string) {
   }
   if (reason === 'tool') plan.setTool(ui.tool);
   renderToolBar();
+  renderClipBar();
   if (isPlan) {
     three?.setActive(false);
     built3d = '';
