@@ -18,7 +18,7 @@ import { store, type ViewMode } from './store';
 import { pathsFrom, pushOut, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
-import { isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
+import { isBeam, isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
 import { bake, lampsAt } from './furn/kit';
 import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
@@ -612,7 +612,7 @@ export class ThreeView {
     g.position.y = e;
     const H = f.height;
     // moving furniture leaves the walls as they are: only build them again when something about them changed
-    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover], i ? 0 : raisedOf(p)]);
+    const key = JSON.stringify([{ ...f, furniture: 0, underlay: 0 }, f.rooms.map((r) => (ceilingOf(r) ? boardsAlong(f, r) : 0)), e, mode, store.project.facade, this.roomLights.length, wells.map((w) => [w.poly, w.stairs.stairs?.guard]), above.map((w) => w.poly), attic, attic && [p.roofInside, p.roofCover], i ? 0 : raisedOf(p)]);
     const shell = this.shells.get(key) ?? this.buildShell(f, e, mode, wells, above, attic);
     this.shells.delete(key); this.shells.set(key, shell); // the last used ones stay
     g.add(shell.g);
@@ -733,7 +733,7 @@ export class ThreeView {
           const cg = new THREE.ShapeGeometry(shapeFromPoly(r.poly, false));
           cg.rotateX(Math.PI / 2);
           cg.translate(0, H - 0.001, 0);
-          const own = ceilingOf(r), along = own ? alongRoom(r.poly) : null;
+          const own = ceilingOf(r), along = own ? boardsAlong(f, r) : null;
           if (along) { const at = cg.attributes.position, uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) * along.x + at.getZ(i) * along.y, at.getZ(i) * along.x - at.getX(i) * along.y); }
           const ceil = new THREE.Mesh(attic ? underRoof(cg, attic) : cutWells(cg, above), own ? paintMat(own) : attic && store.project.roofInside === 'wood' ? liningMat() : this.ceiling);
           this.blocksSun(ceil);
@@ -1649,6 +1649,17 @@ function alongRoom(poly: Pt[]): Pt {
   let best = { x: 1, y: 0 }, len = 0;
   poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], l = Math.hypot(b.x - a.x, b.y - a.y); if (l > len + 0.01) { len = l; best = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; } });
   return best;
+}
+
+/** The boards of a ceiling lie along the room, but where beams carry them, across those. */
+function boardsAlong(f: Floor, r: Room): Pt {
+  const u = alongRoom(r.poly);
+  let across = 0;
+  for (const b of f.furniture) if (isBeam(b.kind) && pointInPoly(b, r.poly)) {
+    const a = (b.rot * Math.PI) / 180, k = Math.abs(Math.cos(a) * u.x + Math.sin(a) * u.y);
+    across += b.w * (k > 0.7 ? -1 : 1);
+  }
+  return across < 0 ? { x: -u.y, y: u.x } : u;
 }
 
 /** The part of a sloped ceiling over one room, a hair under the slope itself, its boards along the wall it rises from. */

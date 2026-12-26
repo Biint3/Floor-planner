@@ -59,6 +59,7 @@ export const PBR: Record<string, PbrSet> = {
   'logs-light': { size: 4.4, tall: 2.2, shape: 'logs' }, // the same for inside, by scripts/make-logs-light.py
   roof: { size: 3 },
   spruce: { size: 4.48, tall: 0.56, turn: true, normal: 0.6, rough: 0.8, mean: 0.58 }, // to be tinted, made by scripts/make-boards.py
+  log: { size: 4.48, tall: 0.75, turn: true, normal: 0.8, mean: 0.58 }, // a peeled log, to be tinted, made by scripts/make-log-beam.py
   shingles: { size: 1.92, rough: 1 }, // made by scripts/make-shingles.py
   grass: { size: 2 },
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },

@@ -17,6 +17,7 @@ const hammock = { id: 'h', kind: SUNSET_ARC, x: 6, y: 1.05, w: 0.86, d: 0.7, rot
 test('it hangs from the deepest beam right over its middle', () => {
   assert.equal(hookDrop(floor(beam({ h: 0.22 })), hammock), 0.22);
   assert.equal(hookDrop(floor(beam({})), hammock), DEF.beam.h);
+  assert.equal(hookDrop(floor(beam({ kind: 'beam-log' })), hammock), DEF['beam-log'].h);
   assert.equal(hookDrop(floor(beam({ h: 0.1 }), beam({ h: 0.3, x: 6, rot: 90 })), hammock), 0.3);
 });
 test('beside a beam it hangs from the ceiling', () => {

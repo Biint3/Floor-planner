@@ -11,7 +11,7 @@ export const isHammock = (kind: string) => kind === HAMMOCK_CHAIR || kind === SU
 /** The striped cotton of the Sunset Arc, in the order the stripes repeat. */
 export const SUNSET_STRIPES = ['#c96a34', '#b3323a', '#45202e', '#5b4684', '#7d8f74', '#dcb458'];
 
-const BEAM = STRUCTURE.find((s) => isBeam(s.kind))!;
+const beamHeight = (kind: string) => STRUCTURE.find((s) => s.kind === kind)!.h;
 /** How far under the ceiling the hook is: the height of the deepest beam right over it, 0 without one. */
 export function hookDrop(f: Floor, fu: Pick<Furniture, 'x' | 'y'>): number {
   let drop = 0;
@@ -19,7 +19,7 @@ export function hookDrop(f: Floor, fu: Pick<Furniture, 'x' | 'y'>): number {
     if (!isBeam(b.kind)) continue;
     const a = (-b.rot * Math.PI) / 180, dx = fu.x - b.x, dy = fu.y - b.y;
     const x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a);
-    if (Math.abs(x) <= b.w / 2 && Math.abs(y) <= b.d / 2) drop = Math.max(drop, b.h ?? BEAM.h);
+    if (Math.abs(x) <= b.w / 2 && Math.abs(y) <= b.d / 2) drop = Math.max(drop, b.h ?? beamHeight(b.kind));
   }
   return drop;
 }
