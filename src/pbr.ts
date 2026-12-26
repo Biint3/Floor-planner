@@ -47,12 +47,14 @@ export const PBR: Record<string, PbrSet> = {
   // and walls
   'wall-tile': { size: 1.2, normal: 0.6 }, 'wall-tile-dark': { size: 1.2, normal: 0.6 }, 'wall-metro': { size: 1.2, normal: 0.7 }, 'wall-grey': { size: 1.8, normal: 0.6 }, 'wall-slate': { size: 1.8, normal: 0.6 },
   limewash: { size: 3, normal: 0.5 }, wallpaper: { size: 0.8, normal: 0.8 }, slats: { size: 0.64, normal: 1.5 }, panel: { size: 1.6 }, 'panel-dark': { size: 1.6 },
+  'panel-white': { size: 4.48, tall: 2.24, normal: 0.6 }, // made by scripts/make-boards.py
   plaster: { size: 2, normal: 0.35 },
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },
   boards: { size: 1.6 },
   logs: { size: 4.4, tall: 2.2, gain: [1.25, 1.5, 1.9] }, // made by scripts/make-logs.py
   roof: { size: 3 },
+  spruce: { size: 4.48, tall: 0.56, turn: true, normal: 0.6, rough: 0.8, mean: 0.58 }, // to be tinted, made by scripts/make-boards.py
   shingles: { size: 1.92, rough: 1 }, // made by scripts/make-shingles.py
   grass: { size: 2 },
   'veneer-oak': { size: 1.83, normal: 0.5, rough: 0.75, gain: [1.3, 1.5, 1.72] },

@@ -12,6 +12,7 @@ import { pbrReady } from './pbr';
 import { baseKind } from './shops';
 import { buildModel, pieceKey } from './three-furniture';
 import { isUpper } from './units';
+import { isBeam } from './structure';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
 const REV = import.meta.env.DEV ? `dev${Date.now()}` : '6';
@@ -39,9 +40,10 @@ export const onSprites = (fn: () => void) => { listener = fn; };
 export const spritesIdle = () => !busy && !queue.size;
 
 /** Photo items have no model to look at from above: they keep their picture symbol. */
-function drawable(f: Furniture): boolean {
+function drawable(f: Furniture, front = false): boolean {
   // wall cabinets stay an outline, so the worktop under them can be seen
   if (isUpper(f.kind)) return false;
+  if (isBeam(f.kind) && !front) return false; // over everything: in the plan only its outline
   const it = myItem(f.kind);
   if (!f.kind.startsWith('c-')) return f.kind in DEF;
   return !!it && (!!(it.like && DEF[it.like]) || !!modelInfo(f.kind));
@@ -62,13 +64,13 @@ void modelsRead.then(() => { modelsKnown = true; listener?.(); });
 
 /** The picture of this item is on its way: leave its place empty rather than draw the symbol first. */
 export function spriteComing(f: Furniture, o: { small?: boolean; front?: boolean } = {}): boolean {
-  if (dead || !drawable(f)) return false;
+  if (dead || !drawable(f, o.front)) return false;
   return !modelsKnown || !failed.has(keyOf(f, o));
 }
 
 /** The picture of an item turned by `f.rot`, or null (and it is queued, unless `peek`) when there is none yet. */
 export function sprite(f: Furniture, o: { small?: boolean; front?: boolean; peek?: boolean } = {}): Sprite | null {
-  if (dead || !modelsKnown || !drawable(f)) return null;
+  if (dead || !modelsKnown || !drawable(f, o.front)) return null;
   const quarter = quarterOf(f), key = keyOf(f, o);
   const s = ready.get(key), who = o.small ? key : f.id;
   if (s) { last.set(who, s); queue.delete(who); return s; }

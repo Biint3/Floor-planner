@@ -152,6 +152,8 @@ body[data-view]:not([data-view='plan']) .north { display: none; }
 .plan-svg .fu:not(.rug):not(.lifted):not(.bike) { filter: drop-shadow(0.012px 0.03px 0.025px rgba(42, 29, 16, .28)); }
 .plan-svg .fu > * + *, .fu-thumb .fu > * + * { fill: color-mix(in srgb, var(--c, #fff) 82%, #fff); }
 .fu .m-c { fill: var(--c); }
+.fu .m-beam { fill: color-mix(in srgb, var(--c) 78%, #fff); }
+.plan-svg .fu .m-beam { fill-opacity: .16; stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 1.1; }
 .fu .m-cd { fill: color-mix(in srgb, var(--c) 78%, #000); }
 .fu .m-cl { fill: color-mix(in srgb, var(--c) 86%, #fff); }
 .fu .m-wood { fill: #c69462; }

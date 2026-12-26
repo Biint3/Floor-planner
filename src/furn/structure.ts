@@ -1,4 +1,4 @@
-// 3D models of the structural elements: columns and stairs (steps and outlines from ../structure.ts).
+// 3D models of the structural elements: columns, beams and stairs (steps and outlines from ../structure.ts).
 
 import * as THREE from 'three';
 import type { Pt } from '../model';
@@ -25,6 +25,12 @@ export function column({ g, f, w, d, floorHeight }: Piece) {
   const k = Math.min(0.14, Math.max(0.05, Math.min(w, d) * 0.4));
   slab(g, outline(k), 0.1, m, 0, 0.004); slab(g, outline(k * 0.5), 0.05, m, 0.1, 0.004);
   slab(g, outline(k), 0.06, m, H - 0.06, 0.004); slab(g, outline(k * 0.5), 0.05, m, H - 0.11, 0.004);
+}
+
+/** A beam under the ceiling, along x. */
+export function beam({ g, f, w, d, h, floorHeight }: Piece) {
+  const deep = f.h ?? h;
+  add(g, boxGeo(w, deep, d, { r: 0.004, grain: 'x' }), skin(() => wood('oak')), 0, floorHeight - deep / 2, 0);
 }
 
 /** The board along the side of a flight from a to b (x, y, z), cut upright at both ends and flat on the floor. */

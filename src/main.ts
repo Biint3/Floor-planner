@@ -19,7 +19,7 @@ import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteSha
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
 import { SLAB } from './model';
 import { wellsIn } from './stairwells';
-import { COLUMN_TYPES, flightWidth, hasCorner, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
+import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isStairs, isStructure, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { goesInCorner, isCornerBench, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
@@ -955,12 +955,12 @@ function renderProps(): string {
   </div>
   <div class="panel">
     ${extra}
-    ${isStructure(fu.kind) ? structureTypeRow(fu) : ''}
+    ${isStructure(fu.kind) && !isBeam(fu.kind) ? structureTypeRow(fu) : ''}
     ${colorRow}
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
       <label class="unit-input"><small>${cornered ? 'Left side' : sofaShapeOf(fu.kind) ? 'Chaise' : 'Depth'}</small><input class="p-fd" type="number" step="0.05" min="0.1" value="${fu.d}"><i>m</i></label>
-      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="0.2" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
+      <label class="unit-input${tall ? '' : ' ro'}"><small>Height</small>${tall ? `<input class="p-fh" type="number" step="0.05" min="${isBeam(fu.kind) ? 0.05 : 0.2}" max="8" value="${+(fu.h ?? (isStructure(fu.kind) ? reachOf(fu, f) : def.h)).toFixed(2)}">` : `<input disabled value="${isTvMount(fu.kind) ? tvHeight(fu.w).toFixed(2) : def?.h ? def.h.toFixed(2) : '–'}">`}<i>m</i></label>
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
@@ -972,7 +972,7 @@ function renderProps(): string {
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     ${wallish || linesUp(fu.kind) ? `<div class="btn-row"><button class="btn small p-snap">${isTvMount(fu.kind) ? 'Hang on the nearest post or wall' : 'Snap to wall'}</button></div>` : ''}
-    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
   ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
@@ -1002,12 +1002,14 @@ function structureTypeRow(fu: Furniture): string {
 /** The floor above the one shown. */
 const floorAbove = () => store.project.floors[store.ui.floorIndex + 1];
 /** How high a column or stairs go when they have no height of their own. */
-const reachOf = (fu: Furniture, f: Floor) => (isStairs(fu.kind) && floorAbove() ? f.height + SLAB : f.height);
+/** (A beam only goes down, by its own height.) */
+const reachOf = (fu: Furniture, f: Floor) => (isBeam(fu.kind) ? DEF.beam.h : isStairs(fu.kind) && floorAbove() ? f.height + SLAB : f.height);
 
 /** The options of a column or stairs. */
 function structureRows(fu: Furniture, floorHeight: number): string {
   const seg = (label: string, key: string, now: string, opts: [string, string][]) => `<div class="field"><span>${label}</span><div class="seg p-st" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${v === now ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
   const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">${isStairs(fu.kind) && floorAbove() ? 'To the floor above' : 'To the ceiling'}</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
+  if (isBeam(fu.kind)) return '<p class="muted small">Width is how long the beam is, height how far it comes down from the ceiling.</p>';
   if (isColumn(fu.kind)) {
     const size = (v: number) => Math.abs(fu.w - v) < 0.002 && Math.abs(fu.d - v) < 0.002;
     return `${reach}<div class="field"><span>Usual sizes (cm)</span><div class="btn-row">${[0.1, 0.15, 0.2, 0.25, 0.3, 0.4].map((v) => `<button class="btn small p-col-size${size(v) ? ' on' : ''}" data-v="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>
@@ -1046,7 +1048,7 @@ function bindStructure(side: HTMLElement, fu: Furniture, floorHeight: number) {
   all('.p-st button', (b) => set({ [b.parentElement!.dataset.key!]: b.dataset.v }));
   all('.p-st-full button', (b) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= isColumn(fu.kind) ? Math.max(0.2, +(floorHeight - 0.2).toFixed(2)) : floorHeight; });
   all('.p-col-size', (b) => { fu.w = fu.d = +b.dataset.v!; });
-  num('.p-fh', 0.2, 8, (v) => { if (Math.abs(v - floorHeight) < 0.001) delete fu.h; else fu.h = v; });
+  num('.p-fh', isBeam(fu.kind) ? 0.05 : 0.2, isBeam(fu.kind) ? 1 : 8, (v) => { if (Math.abs(v - floorHeight) < 0.001) delete fu.h; else fu.h = v; });
   num('.p-st-steps', STEPS.min, STEPS.max, (v) => set({ steps: Math.round(v) }));
   num('.p-st-flight', 0.4, 3, (v) => set({ flight: v }));
   side.querySelector('.p-trim')?.addEventListener('change', (e) => store.mutate(() => { if ((e.target as HTMLInputElement).checked) fu.trim = true; else delete fu.trim; }));
