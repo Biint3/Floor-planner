@@ -10,16 +10,16 @@ import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders 
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
 import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, mirroredSvg, symbol2D } from './furniture';
-import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
+import { areaFloor, FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import { nextWay, bindOpeningPanel, openingPanel, openingTitle } from './opening-ui';
 import { planStyle, setPlanStyle } from './planstyle';
 import { onSprites, sprite, spriteComing, spritesIdle, spritesChanged, spriteShadowSvg, spritesReady, spriteSvg, storedSpritesReady, facesFront } from './topview';
 import { clearModels, importModelFiles, initModels, modelCount, modelInfo, removeModel, setModel, setModelYaw } from './models';
-import { SLAB } from './model';
+import { SLAB, bboxOf, polyMiddle } from './model';
 import { wellsIn } from './stairwells';
-import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isStairs, isStructure, isTerraceSteps, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
+import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isFloorArea, isStairs, isStructure, isTerraceSteps, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
 import { goesInCorner, isCornerBench, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
@@ -477,7 +477,7 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'floor' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
@@ -883,7 +883,7 @@ function renderProps(): string {
       ${isOutdoor(r) ? railBox(railingOf(f, r), 'Railing', 'Goes on every outer side; the walls of the house stay. To change one side, select that side.') : ''}
       ${roomPaintBox(r)}
       <div class="field"><span>Floor · ${FLOOR[floorOf(r)].label} <span class="muted">(${FLOOR[floorOf(r)].da})</span></span>${floorPicker(floorOf(r), true)}</div>
-      <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button></div>
+      <div class="btn-row"><button class="btn small p-floor-all">Use this floor in every room</button><button class="btn small p-floor-part" title="Tiles around a stove, for example">Other floor in a part…</button></div>
       <div class="btn-row"><button class="btn small primary p-furnish" title="Furnish this room in a style you choose">✦ Furnish room…</button><button class="btn small ghost danger p-del">Delete room</button></div>
       <p class="muted small">Drag the square handles on the corners to reshape only the floor, without its walls.</p></div>`;
   }
@@ -924,7 +924,7 @@ function renderProps(): string {
       <p class="muted small">${post ? `Hangs on the ${esc((DEF[post.kind]?.label ?? 'post').toLowerCase())} and moves with it. Drag it around the post, or press Turn for the next side.` : 'Drag it near a post (a column) or a wall, and it hangs itself on it. Shift leaves it free.'}</p>`;
   }
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
-  const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind)) || hasOwnHeight(fu.kind);
+  const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind)) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
@@ -937,7 +937,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, floor: fu.floor, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -957,7 +957,7 @@ function renderProps(): string {
   </div>
   <div class="panel">
     ${extra}
-    ${isStructure(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) ? structureTypeRow(fu) : ''}
+    ${isStructure(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind) ? structureTypeRow(fu) : ''}
     ${colorRow}
     <div class="field"><span>Size</span><div class="grid3">
       <label class="unit-input"><small>${cornered ? 'Right side' : 'Width'}</small><input class="p-fw" type="number" step="0.05" min="0.1" value="${fu.w}"><i>m</i></label>
@@ -974,7 +974,7 @@ function renderProps(): string {
     </div></div>
     ${hasChairs(fu.kind) ? chairRow(fu) : ''}
     ${wallish || linesUp(fu.kind) ? `<div class="btn-row"><button class="btn small p-snap">${isTvMount(fu.kind) ? 'Hang on the nearest post or wall' : 'Snap to wall'}</button></div>` : ''}
-    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isTerraceSteps(fu.kind) ? '. Shift or Alt leaves it free of the terrace. It stays when you hide or clear the furniture.' : isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
+    <p class="muted small item-help">Drag to move · handles resize · the round knob turns (Shift = fine)${isStructure(fu.kind) ? isTerraceSteps(fu.kind) ? '. Shift or Alt leaves it free of the terrace. It stays when you hide or clear the furniture.' : isFloorArea(fu.kind) ? '. It lies on the floor of the room, under rugs and furniture, and stays when you hide or clear the furniture.' : isBeam(fu.kind) ? '. It lies under the ceiling, over everything else, and stays when you hide or clear the furniture.' : '. It can stand in a wall, and stays when you hide or clear the furniture.' : ' · walls stop it; drag on into the next room and it hops over. Alt ignores walls.'}</p>
   </div>
   ${thingsPanel(f, fu, (o) => thumb(o.kind, o.w, o.d, undefined, o.color, { mat: o.mat, style: o.style }))}
   <details class="panel model-panel"${model ? ' open' : ''}><summary>3D model <span class="muted">· ${model ? esc(model.name) : 'built-in'}</span></summary>
@@ -1012,6 +1012,7 @@ function structureRows(fu: Furniture, floorHeight: number): string {
   const seg = (label: string, key: string, now: string, opts: [string, string][]) => `<div class="field"><span>${label}</span><div class="seg p-st" data-key="${key}">${opts.map(([v, n]) => `<button data-v="${v}" class="${v === now ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
   const reach = `<div class="field"><span>Goes up</span><div class="seg p-st-full"><button data-v="1" class="${fu.h ? '' : 'on'}">${isStairs(fu.kind) && floorAbove() ? 'To the floor above' : 'To the ceiling'}</button><button data-v="0" class="${fu.h ? 'on' : ''}">Own height</button></div></div>`;
   if (isTerraceSteps(fu.kind)) return '<p class="muted small">Goes from the terrace down to the ground: drag it near the edge of a terrace and it turns to it. More depth gives more steps. How high the house stands is set in the Exterior view.</p>';
+  if (isFloorArea(fu.kind)) return `<div class="field"><span>Floor · ${FLOOR[areaFloor(fu)].label} <span class="muted">(${FLOOR[areaFloor(fu)].da})</span></span>${floorPicker(areaFloor(fu), true)}</div>`;
   if (isBeam(fu.kind)) return '<p class="muted small">Width is how long the beam is, height how far it comes down from the ceiling.</p>';
   if (isColumn(fu.kind)) {
     const size = (v: number) => Math.abs(fu.w - v) < 0.002 && Math.abs(fu.d - v) < 0.002;
@@ -1050,6 +1051,7 @@ function bindStructure(side: HTMLElement, fu: Furniture, floorHeight: number) {
   });
   all('.p-st button', (b) => set({ [b.parentElement!.dataset.key!]: b.dataset.v }));
   all('.p-st-full button', (b) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= isColumn(fu.kind) ? Math.max(0.2, +(floorHeight - 0.2).toFixed(2)) : floorHeight; });
+  all('.fl', (b) => { fu.floor = b.dataset.floor as FloorKind; });
   all('.p-col-size', (b) => { fu.w = fu.d = +b.dataset.v!; });
   num('.p-fh', isBeam(fu.kind) ? 0.05 : 0.2, isBeam(fu.kind) ? 1 : 8, (v) => { if (Math.abs(v - floorHeight) < 0.001) delete fu.h; else fu.h = v; });
   num('.p-st-steps', STEPS.min, STEPS.max, (v) => set({ steps: Math.round(v) }));
@@ -1171,6 +1173,11 @@ function bindProps(side: HTMLElement) {
     });
     bindRoomPaint(side, r);
     bindSizeBox(side, r, plan, renderSide);
+    q('.p-floor-part')!.addEventListener('click', () => store.mutate(() => {
+      const b = bboxOf(r.poly), c = polyMiddle(r.poly), side = (len: number) => +Math.max(0.3, Math.min(2.4, len / 2)).toFixed(2);
+      const fu: Furniture = { id: uid('f'), kind: 'floor-area', x: +c.x.toFixed(3), y: +c.y.toFixed(3), w: side(b.maxX - b.minX), d: side(b.maxY - b.minY), rot: 0 };
+      f.furniture.push(fu); store.ui.selection = { type: 'furniture', id: fu.id };
+    }));
     q('.p-floor-all')!.addEventListener('click', () => store.mutate(() => { const k = floorOf(r); for (const o of f.rooms) if (o.type !== 'deck') o.floor = k; }));
     q<HTMLInputElement>('.p-listed')!.onchange = (e) => store.mutate(() => { const v = +(e.target as HTMLInputElement).value; r.listedArea = v > 0 ? v : undefined; });
     q('.p-furnish')!.addEventListener('click', () => {

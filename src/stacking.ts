@@ -5,7 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
-import { isBeam, isStairs, isTerraceSteps } from './structure';
+import { isBeam, isFloorArea, isStairs, isTerraceSteps } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
@@ -18,10 +18,11 @@ const OPEN = new Set(['bike-shelter', 'shower']);
 /** Cover height of what hangs from the ceiling. */
 export const OVERHEAD = 10;
 
-/** Height (m) at which a piece covers what is below it. Rugs are 0; higher pieces are drawn over lower ones. */
+/** Height (m) at which a piece covers what is below it. Rugs are 0, the floor itself is below them; higher pieces are drawn over lower ones. */
 export function coverHeight(f: Furniture): number {
   const mine = myItem(f.kind), kind = mine?.like ?? shopItem(f.kind)?.like ?? f.kind;
   const def = DEF[f.kind], h = def?.h ?? 0.8, z = f.z ?? def?.z ?? 0;
+  if (isFloorArea(kind)) return -1;
   if (kind.startsWith('rug')) return 0;
   if (isBeam(kind)) return 0.02; // drawn as an outline over the rest, but what stands under it is what one clicks
   if (def?.ceiling || DEF[kind]?.ceiling || f.mount === 'ceiling') return OVERHEAD;

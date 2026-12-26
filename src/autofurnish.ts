@@ -197,7 +197,7 @@ function buildCtx(room: Room, f: Floor, o: FurnishOptions, v = 0): Ctx {
   }
   // what stays in the room takes its floor, plus the space to use it
   // (and so does the opening of stairs that come up from the floor below)
-  const fixed = [...f.furniture.filter((fu) => keepOnRefurnish(fu)), ...wellsOf(f).map((w) => w.stairs), ...flues(f)].filter((fu) => pointInPoly(fu, room.poly));
+  const fixed = [...f.furniture.filter((fu) => keepOnRefurnish(fu) && fu.kind !== 'floor-area'), ...wellsOf(f).map((w) => w.stairs), ...flues(f)].filter((fu) => pointInPoly(fu, room.poly));
   const placed: BBox[] = [];
   const FRONT: Record<string, number> = { 'kitchen-run': 1.0, wardrobe: 0.8, toilet: 0.55, vanity: 0.55, bathtub: 0.6, shower: 0.6, washer: 0.6, dryer: 0.6, 'utility-counter': 0.8 };
   for (const fu of fixed) {
@@ -1387,7 +1387,7 @@ export function roomFrame(room: Room, f: Floor): RoomFrame {
 /** Pieces that hang on a wall or from the ceiling, or lie flat: they don't take floor from others. */
 const offFloor = (fu: Furniture) => {
   const d = DEF[fu.kind];
-  return !!d?.wall || !!d?.ceiling || !!d?.onTop || fu.kind === 'rug' || fu.kind === 'rug-round' || fu.mount === 'wall-horizontal' || fu.mount === 'ceiling';
+  return !!d?.wall || !!d?.ceiling || !!d?.onTop || fu.kind === 'rug' || fu.kind === 'rug-round' || fu.kind === 'floor-area' || fu.mount === 'wall-horizontal' || fu.mount === 'ceiling';
 };
 
 /**

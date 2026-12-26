@@ -1,7 +1,9 @@
 // 3D models of the structural elements: columns, beams and stairs (steps and outlines from ../structure.ts).
 
 import * as THREE from 'three';
+import { areaFloor, FLOOR, type FloorKind } from '../floors';
 import type { Pt } from '../model';
+import { applyPbr } from '../pbr';
 import { hSection, octagon, railSide, stairLayout, treadCount } from '../structure';
 import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, rod, roundRect, skin, slab, stained, wf, wood, type Mat } from './kit';
 import type { Piece } from './piece';
@@ -31,6 +33,16 @@ export function column({ g, f, w, d, floorHeight }: Piece) {
 export function beam({ g, f, w, d, h, floorHeight }: Piece) {
   const deep = f.h ?? h;
   add(g, boxGeo(w, deep, d, { r: 0.004, grain: 'x' }), skin(() => wood('oak')), 0, floorHeight - deep / 2, 0);
+}
+
+const laid = new Map<FloorKind, THREE.MeshStandardMaterial>();
+/** A part of the floor in another finish, just over the floor of the room. Its first tile starts in the back left corner. */
+export function floorArea({ g, f, w, d }: Piece) {
+  const kind = areaFloor(f), geo = new THREE.PlaneGeometry(w, d), uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, (uv.getY(i) - 1) * d);
+  let m = laid.get(kind);
+  if (!m) laid.set(kind, m = applyPbr(Object.assign(new THREE.MeshStandardMaterial({ color: FLOOR[kind].color, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { userData: { noShadow: true } }), kind));
+  add(g, geo, m, 0, 0.007, 0, -Math.PI / 2);
 }
 
 /** Steps of boards from a terrace down to the ground; `floorHeight` is how high the terrace lies. The terrace is at 0. */

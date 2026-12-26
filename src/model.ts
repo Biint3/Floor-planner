@@ -120,6 +120,8 @@ export interface Furniture {
   /** Shown as its mirror image: what is on its left is on its right. Pieces with a left and a right version of their own
    *  (corner pieces, sofas with a chaise, stairs) change to that instead; see src/mirror.ts. */
   mirrored?: boolean;
+  /** Floor area: what it is laid with (floors.ts); unset: rock tiles. */
+  floor?: import('./floors').FloorKind;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
   /** A TV on a post: the post as the TV sees it. Worked out for drawing (tvmount.ts), never saved. */

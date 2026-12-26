@@ -12,7 +12,7 @@ import { pbrReady } from './pbr';
 import { baseKind } from './shops';
 import { buildModel, pieceKey } from './three-furniture';
 import { isUpper } from './units';
-import { isBeam } from './structure';
+import { isBeam, isFloorArea } from './structure';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
 const REV = import.meta.env.DEV ? `dev${Date.now()}` : '6';
@@ -43,6 +43,7 @@ export const spritesIdle = () => !busy && !queue.size;
 function drawable(f: Furniture, front = false): boolean {
   // wall cabinets stay an outline, so the worktop under them can be seen
   if (isUpper(f.kind)) return false;
+  if (isFloorArea(f.kind)) return false; // drawn with the pattern of its floor
   if (isBeam(f.kind) && !front) return false; // over everything: in the plan only its outline
   const it = myItem(f.kind);
   if (!f.kind.startsWith('c-')) return f.kind in DEF;

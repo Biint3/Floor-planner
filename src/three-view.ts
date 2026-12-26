@@ -18,7 +18,7 @@ import { store, type ViewMode } from './store';
 import { pathsFrom, pushOut, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
-import { isStairs, isStructure, isTerraceSteps } from './structure';
+import { isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
 import { bake, lampsAt } from './furn/kit';
 import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
@@ -1536,7 +1536,7 @@ export class ThreeView {
     if (this.climbing) { const path = this.paths.find((k) => k.stairs.id === this.climbing!.path.stairs.id); if (path) this.climbing.path = path; else { this.climbing = null; this.walkY = EYE + this.walkElev; } }
     this.colliders = [...wallBars(f), ...this.paths.flatMap((k) => (k.i === at ? k.under() : k.edges())), ...chimneysIn(store.project, at).map((c) => ({ a: c.at, b: c.at, r: FLUE }))];
     for (const fu of f.furniture) {
-      if (fu.kind.startsWith('rug') || isStairs(fu.kind) || standsOn(fu.kind)) continue;
+      if (fu.kind.startsWith('rug') || isFloorArea(fu.kind) || isStairs(fu.kind) || standsOn(fu.kind)) continue;
       const r = Math.min(fu.w, fu.d) / 2;
       const a = (fu.rot * Math.PI) / 180;
       const along = Math.max(fu.w, fu.d) / 2 - r;
