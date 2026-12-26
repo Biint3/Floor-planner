@@ -32,6 +32,7 @@ export const FINISHES: WallFinish[] = [
   { id: 'panel', label: 'Wood panelling', da: 'Træpanel', color: '#d6c1a0', tex: 'panel', rough: 0.6, sample: 0.4, boards: 'light' },
   { id: 'panel-dark', label: 'Dark wood panelling', da: 'Mørkt træpanel', color: '#7a5239', tex: 'panel-dark', rough: 0.6, sample: 0.4, boards: 'walnut' },
   { id: 'panel-white', label: 'Whitewashed boards', da: 'Hvidpigmenteret gran', color: '#e6dac6', tex: 'panel-white', rough: 0.7, sample: 0.56, boards: 'white-oak' },
+  { id: 'panel-pure', label: 'White boards', da: 'Hvidmalede brædder', color: '#f3f4f3', tex: 'panel-pure', rough: 0.6, sample: 0.56, boards: 'stained' },
   { id: 'logs', label: 'Log wall', da: 'Bjælkevæg', color: '#ab7f5b', tex: 'logs-light', rough: 0.65, sample: 0.6, boards: 'stained', wallOnly: true },
 ];
 /** What a ceiling can be covered with. */

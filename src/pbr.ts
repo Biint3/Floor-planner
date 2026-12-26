@@ -50,6 +50,7 @@ export const PBR: Record<string, PbrSet> = {
   'wall-tile': { size: 1.2, normal: 0.6 }, 'wall-tile-dark': { size: 1.2, normal: 0.6 }, 'wall-metro': { size: 1.2, normal: 0.7 }, 'wall-grey': { size: 1.8, normal: 0.6 }, 'wall-slate': { size: 1.8, normal: 0.6 },
   limewash: { size: 3, normal: 0.5 }, wallpaper: { size: 0.8, normal: 0.8 }, slats: { size: 0.64, normal: 1.5 }, panel: { size: 1.6 }, 'panel-dark': { size: 1.6 },
   'panel-white': { size: 4.48, tall: 2.24, normal: 0.6 }, // made by scripts/make-boards.py
+  'panel-pure': { size: 4.48, tall: 2.24, normal: 0.6, shape: 'panel-white' }, // the same painted white, by scripts/make-boards-white.py
   plaster: { size: 2, normal: 0.35 },
   'brick-red': { size: 0.95 },
   'brick-yellow': { size: 0.95 },

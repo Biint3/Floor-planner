@@ -114,7 +114,7 @@ test('a wall can have a finish instead of a colour', () => {
 test('a ceiling takes a colour or boards, and nothing else', async () => {
   const { ceilingOf } = await vite.ssrLoadModule('/src/paint.ts'), r = house().rooms[0];
   assert.equal(ceilingOf(r), null);
-  for (const c of ['panel', 'panel-dark', 'panel-white', '#aabbcc']) assert.equal(ceilingOf({ ...r, ceiling: c }), c);
+  for (const c of ['panel', 'panel-dark', 'panel-white', 'panel-pure', '#aabbcc']) assert.equal(ceilingOf({ ...r, ceiling: c }), c);
   assert.equal(ceilingOf({ ...r, ceiling: 'logs' }), null, 'only for walls');
   for (const c of ['brick', 'none', 'red', 3]) assert.equal(ceilingOf({ ...r, ceiling: c }), null);
 });
