@@ -1,3 +1,4 @@
+import { DARK_STONE, hasDarkTop, hobZones } from '../units';
 import * as THREE from 'three';
 import { chairSpots } from '../chairs';
 import { chairGapOf } from '../furniture';
@@ -161,18 +162,20 @@ export function tap(g: Parent, x: number, y: number, z: number, h = 0.3, reach =
   rod(g, [x + 0.018, y + 0.05, z], [x + 0.075, y + 0.075, z + 0.005], 0.0055, m);
 }
 /** Counter with a real hole for the sink. */
-export function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0) {
+export function counter(g: Parent, w: number, d: number, y: number, m: Mat, sink: { x: number; z: number; w: number; d: number } | null, x0 = 0, st: Mat = steel('#b4b8bc')) {
   const s = roundRect(w, d, 0.004, x0);
   if (sink) s.holes.push(roundRect(sink.w, sink.d, 0.035, sink.x, sink.z, new THREE.Path()));
   slab(g, s, 0.03, m, y, 0.0025);
   if (!sink) return;
-  const st = steel('#b4b8bc');
   loft(g, [{ y: -0.17, w: 0.05, d: 0.05 }, { y: -0.172, w: sink.w * 0.88, d: sink.d * 0.86 }, { y: -0.155, w: sink.w * 0.97, d: sink.d * 0.965 }, { y: 0.004, w: sink.w + 0.006, d: sink.d + 0.006 }], st, sink.x, y, sink.z, { n: 9, seg: 64, top: false }).scale.x = 1;
   // inside faces: the same bowl turned inside out
   const inner = g.children[g.children.length - 1] as THREE.Mesh; const ix = inner.geometry.index!.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
   const n = inner.geometry.getAttribute('normal'); for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   disc(g, 0.04, 0.004, chrome(), sink.x, y - 0.17, sink.z, 32); disc(g, 0.018, 0.006, metal('#55595d', 0.4), sink.x, y - 0.17, sink.z, 24);
 }
+/** Sink and tap that go with the worktop: black ones in a dark top. */
+export const sinkOf = (f: { mat?: string; color?: string }): Mat | undefined => (hasDarkTop(f) ? paint('#2b2c2f', 0.5) : undefined);
+export const tapOf = (f: { mat?: string; color?: string }): Mat | undefined => (hasDarkTop(f) ? blackMetal() : undefined);
 const zones = () => picture('hob', 512, 440, (c) => {
   c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 512, 440);
   c.strokeStyle = 'rgba(214,218,224,.62)'; c.lineWidth = 2.4;
@@ -182,6 +185,41 @@ const zones = () => picture('hob', 512, 440, (c) => {
 export function hob(g: Parent, x: number, y: number, z: number, w = 0.59, d = 0.51) {
   board(g, w, 0.006, d, glassDark(), x, y, z, 'x', 0.002);
   const p = add(g, new THREE.PlaneGeometry(w - 0.01, d - 0.01), zones(), x, y + 0.0064, z, -Math.PI / 2); p.castShadow = false;
+}
+/** What is printed on the glass of an induction hob: corners and a cross for each zone, and a slider with touch keys. */
+const printed = (w: number, d: number) => {
+  const K = 1700, W = Math.round(w * K), H = Math.round(d * K);
+  return picture(`induction${W}x${H}`, W, H, (c) => {
+    c.fillStyle = '#08090b'; c.fillRect(0, 0, W, H);
+    c.translate(W / 2, H / 2); c.lineCap = c.lineJoin = 'round';
+    const line = (...p: number[]) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i] * K, p[i + 1] * K); c.stroke(); };
+    const arc = (x: number, y: number, r: number, a = 0, b = Math.PI * 2) => { c.beginPath(); c.arc(x * K, y * K, r * K, a, b); c.stroke(); };
+    c.strokeStyle = 'rgba(206,211,218,.8)'; c.lineWidth = 0.0017 * K;
+    const zs = hobZones(w, d);
+    for (const z of zs) {
+      const h = z.size / 2;
+      line(z.x - 0.011, z.y, z.x + 0.011, z.y); line(z.x, z.y - 0.011, z.x, z.y + 0.011);
+      if (z.round) for (let i = 0; i < 4; i++) arc(z.x, z.y, h, (i * Math.PI) / 2 + 0.13, ((i + 1) * Math.PI) / 2 - 0.13);
+      else for (const sx of [-1, 1]) for (const sy of [-1, 1]) line(z.x + sx * (h - 0.034), z.y + sy * h, z.x + sx * h, z.y + sy * h, z.x + sx * h, z.y + sy * (h - 0.034));
+    }
+    // the two square zones on a side can be used as one
+    const sq = zs.filter((z) => !z.round);
+    for (let i = 0; i + 1 < sq.length; i += 2) { const m = (sq[i].y + sq[i + 1].y) / 2; for (const k of [-0.012, 0, 0.012]) line(sq[i].x + k, m - 0.0015, sq[i].x + k, m + 0.0015); }
+    // controls at the front
+    const y = d / 2 - 0.036;
+    c.strokeStyle = c.fillStyle = 'rgba(222,226,232,.92)'; c.lineWidth = 0.0013 * K;
+    arc(-0.19, y, 0.0062, -1.05, Math.PI + 1.05); line(-0.19, y - 0.0085, -0.19, y - 0.001);
+    line(-0.128, y, -0.116, y); line(0.116, y, 0.128, y); line(0.122, y - 0.006, 0.122, y + 0.006);
+    for (let i = 0; i <= 18; i++) { const t = i % 6 ? 0.0028 : 0.006; line(-0.099 + i * 0.011, y - t, -0.099 + i * 0.011, y + t); }
+    c.strokeRect(0.1845 * K, (y - 0.001) * K, 0.011 * K, 0.008 * K); arc(0.19, y - 0.0015, 0.0036, Math.PI, Math.PI * 2);
+  }, { roughness: 0.07 });
+};
+/** Induction hob let into a worktop: black glass with a fine steel edge, the controls towards +z. */
+export function induction(g: Parent, x: number, y: number, z: number, w: number, d: number) {
+  const s = sub(g, x, y, z);
+  slab(s, roundRect(w, d, 0.01), 0.0032, steel(), 0, 0.0008);
+  slab(s, roundRect(w - 0.005, d - 0.005, 0.0085), 0.0052, glassDark(), 0, 0.0012);
+  const p = add(s, new THREE.PlaneGeometry(w - 0.016, d - 0.016), printed(w - 0.016, d - 0.016), 0, 0.0056, 0, -Math.PI / 2); p.castShadow = false;
 }
 /** Built-in oven front. */
 export function oven(g: Parent, x: number, y: number, zf: number, w = 0.595, h = 0.59) {
@@ -217,6 +255,7 @@ export function kettle(g: Parent, x: number, y: number, z: number) {
 
 /** The worktop that goes with the fronts (looks.ts names them): it is most of what the plan shows of a kitchen. */
 export const worktop = (f: { mat?: string; color?: string }): Mat => {
+  if (hasDarkTop(f)) return surface('stone', DARK_STONE);
   if (f.mat === 'oak') return concrete();
   if (f.mat === 'paint' && f.color === '#97a38c') return wood('oak');
   if (f.mat === 'paint' && f.color === '#cdc1af') return surface('stone', '#c9bba6');
@@ -234,8 +273,8 @@ function kitchen({ g, w, d, f, floorHeight }: Piece, utility: boolean) {
   const ov = cooks ? [Math.max(0, Math.min(n - 1, Math.round((hx + w / 2) / u - 0.5)))] : [];
   units(g, w, d - 0.03, 0.77, 0.1, front, zc, { drop: wet ? 0.18 : 0, skip: ov, drawers: n > 2 ? [Math.max(0, ov[0] - 1)] : [] });
   if (cooks) { const ox = -w / 2 + u * (ov[0] + 0.5); oven(g, ox, 0.275, d / 2 - 0.028, u - 0.004); board(g, u - 0.004, 0.17, 0.019, front, ox, 0.102, d / 2 - 0.0345, 'x', 0.0018); }
-  counter(g, w + 0.004, d, 0.87, top, wet ? { x: sx, z: 0.015, w: utility ? 0.44 : 0.48, d: 0.37 } : null);
-  if (wet) tap(g, sx, 0.9, -d / 2 + 0.075, 0.33, 0.2);
+  counter(g, w + 0.004, d, 0.87, top, wet ? { x: sx, z: 0.015, w: utility ? 0.44 : 0.48, d: 0.37 } : null, 0, sinkOf(f));
+  if (wet) tap(g, sx, 0.9, -d / 2 + 0.075, 0.33, 0.2, tapOf(f));
   if (cooks) {
     hob(g, hx, 0.9, hz);
     const mid = (sx + hx) / 2;

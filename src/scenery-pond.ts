@@ -23,6 +23,15 @@ const BROOK = smooth(pts([[0.5, 43], [7, 45.6], [13.7, 44.2], [23.4, 38.9], [34.
 const ISLAND = { x: -8.3, y: 15.6, r: 1.5 };
 const YARD = pts([[-8, -11.9], [-3.9, -11.9], [-2.8, -9.2], [-2.8, -5.2], [-1.9, -5.2], [-1.9, 4.6], [-0.6, 4.6], [-0.6, 7.8], [-8.7, 7.8], [-9.2, 3.2], [-7.1, 2.6]]);
 const BRIDGE = pts([[-7, -11.8], [-8.6, -20.8]]), LANE = smooth(pts([[-8.6, -20.4], [-9.3, -23.8], [-12.6, -28], [-22.6, -33.5], [-38.5, -40.7], [-45, -47], [-55, -55], [-90, -69], [-150, -90], [-260, -130]]), false);
+/** The gravel yard across the bridge, where cars turn around a small round bed. */
+const GRAVEL = pts([[-7.4, -37.7], [-6.8, -38.6], [-3.7, -39.1], [-2.0, -38.7], [0.9, -39.8], [3.7, -40.1], [3.8, -34.2], [0.2, -33.8], [0.5, -30.5], [0.7, -27.0], [0.3, -22.0], [-2.9, -21.0], [-4.2, -22.5], [-6.6, -22.0], [-7.0, -20.3], [-9.8, -20.3], [-9.1, -22.6], [-10.6, -24.4], [-13.5, -26.4], [-14.1, -28.0], [-11.4, -32.0], [-8.1, -33.1], [-7.3, -33.8]]);
+const BED = smooth(pts([[-9.3, -26.8], [-7.7, -28.0], [-2.9, -27.8], [-1.8, -26.0], [-2.2, -23.6], [-5.0, -22.9], [-7.4, -22.7], [-9.1, -24.0]]), true);
+/** Distance into the gravel (m), below 0 outside it. */
+function gravel(x: number, z: number): number {
+  if (x < -18 || x > 8 || z < -44 || z > -16) return -9;
+  const to = (l: Pt[]) => { const p = { x, y: z }, d = Math.min(toLine(x, z, l), projectOnSegment(p, l[l.length - 1], l[0]).d); return pointInPoly(p, l) ? d : -d; };
+  return Math.min(to(GRAVEL), -to(BED));
+}
 const WOODS = [
   pts([[-75, -46], [-14, -42], [4, -40], [4, -78], [-75, -78]]),
   pts([[-75, -48], [-13, -48], [-13, -18], [-22, -18.5], [-36, -20], [-50, -25], [-75, -32]]),
@@ -74,6 +83,7 @@ export function pond(s: Site) {
   /** A patch of sand at the head of the pond. */
   const beach = (x: number, z: number) => 1 - step(0.8, 1.15, Math.hypot((x + 9.6) / 1.9, (z - 10.3) / 1.05) + noise(x, z, 1.5, 2) * 0.12);
   const wooded = (x: number, z: number) => {
+    if (gravel(x, z) > -1.4 || pointInPoly({ x, y: z }, BED)) return false;
     const p = { x: x + noise(x, z, 8, 7) * 2, y: z + noise(x, z, 8, 9) * 2 };
     if (WOODS.some((w) => pointInPoly(p, w))) return true;
     return Math.hypot(x, z - 12) > 66 && fbm(x, z, 58, 4) > (x < 0 && Math.abs(z) < 60 ? 0.12 : -0.22); // rough meadows to the left
@@ -83,11 +93,13 @@ export function pond(s: Site) {
     look: (x, z, h) => {
       const m = map(x, z), mown = lawn(...m), wood = wooded(...m) ? 1 : 0, bank = 1 - step(0.02, 0.2, h - wy), t = meadow(x, z, mix(0.86, 1, mown));
       const lane = m[1] < -19 ? 1 - step(1.1, 1.9, toLine(m[0], m[1], LANE)) : 0;
+      const stones = step(-0.35, 0.35, gravel(...m) + noise(x, z, 1.7, 8) * 0.3), pale = 1.42 + noise(x, z, 3.2, 5) * 0.12 + noise(x, z, 11, 6) * 0.1;
+      if (stones > 0.02) return { tint: [mix(t[0], pale, stones), mix(t[1], pale, stones), mix(t[2], pale, stones)] as Spot['tint'], sand: stones };
       return { tint: [t[0] * mix(1.08, 0.94, mown) * (1 - wood * 0.38), t[1] * (1 - wood * 0.32), t[2] * mix(0.8, 1, mown) * (1 - wood * 0.35)] as Spot['tint'], soil: Math.max(bank * 0.85 * (1 - spit(...m)), wood * 0.35), sand: Math.max(lane, beach(...m), spit(...m)) };
     },
   };
   const dry = (x: number, z: number, m = 0.35) => height(x, z) > wy + m;
-  const lane = (x: number, z: number) => z < -9 && Math.min(toLine(x, z, LANE), toLine(x, z, BRIDGE)) < 3.2;
+  const lane = (x: number, z: number) => gravel(x, z) > -0.5 || (z < -9 && Math.min(toLine(x, z, LANE), toLine(x, z, BRIDGE)) < 3.2);
   const put = (kind: Parameters<Plants['add']>[0], x: number, z: number, h: number, tint?: string) => s.plants.add(kind, X(x), height(X(x), Z(z)), Z(z), h, tint, true);
 
   // trees that stand by themselves: the birch grove, the birches and spruces behind the home, and the old willow over the pond
@@ -97,6 +109,10 @@ export function pond(s: Site) {
   for (const [x, z, h] of [[10.2, -10.2, 13], [8, -14.6, 11], [-4.6, -14.6, 14], [-4.8, -18.6, 13], [0.6, -11.2, 9], [18, -2.6, 14], [26.7, 2.4, 9], [31.2, -1, 14], [24.9, -9, 15], [19.5, 49.5, 12]] as const) put('spruce', x, z, h);
   for (const [x, z, h] of [[4.6, 3.4, 1.1], [5.6, 4.8, 1.3], [4.3, 5.2, 0.8], [-15.2, 10.6, 0.9], [-14.2, 10, 0.8], [-16, 11.1, 0.8], [-24.6, 5.4, 1.6], [-29, 9.4, 1.8], [-31.2, 0.4, 2], [-27.6, 21.4, 1.4], [32.6, 24.2, 1.6], [29.8, 23.8, 1.2], [35.4, 27, 1.8], [16.4, 35.4, 1.2], [13, 43, 1.4]] as const) put('bush', x, z, h, h < 1.4 && x < 6 && x > 0 ? '#ffe9e4' : '#dbe8c6');
   for (const [x, z] of [[-8.6, 15.4], [-7.8, 16.2], [-8.9, 16.3]] as const) put('bush', x, z, 0.8, '#dce6c4');
+
+  // the bed in the middle of the gravel yard, with stones around it
+  for (const [x, z, h] of [[-6.2, -26.4, 1.1], [-4.4, -25.2, 0.9], [-7.4, -25.2, 0.8], [-3.6, -26.6, 0.7], [-5.4, -24.2, 0.8]] as const) put('bush', x, z, h, '#cfd8c0');
+  BED.forEach((q, i) => { if (i % 2) rock(s.solid, X(q.x), height(X(q.x), Z(q.y)), Z(q.y), 0.17 + (i % 5) * 0.025, s.r, '#a39c8e'); });
 
   const inWoods = (x: number, z: number) => { const m = map(x, z); return wooded(...m) && !lane(...m) && dry(x, z); };
   // spruces behind, more and more birches to the front

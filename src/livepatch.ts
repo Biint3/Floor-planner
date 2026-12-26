@@ -2,7 +2,7 @@
 // changed values of each wall, opening, room and piece of furniture. The others only draw it over their own copy of
 // the plan; the change itself arrives with the sync.
 
-import type { Floor, Project } from './model';
+import { allFloors, type Floor, type Project } from './model';
 import { same } from './merge';
 
 const LISTS = ['walls', 'openings', 'rooms', 'furniture'] as const;
@@ -17,21 +17,22 @@ const entries = (f: Floor, l: List) => f[l] as unknown as Entry[];
 /** What `to` has different from `from`. */
 export function planDiff(from: Project, to: Project): Patch {
   const out: Patch = {};
-  for (const f of to.floors) {
-    const g = from.floors.find((x) => x.id === f.id);
+  const was = allFloors(from);
+  for (const f of allFloors(to)) {
+    const g = was.find((x) => x.id === f.id);
     if (!g) continue; // a new floor comes with the sync
     for (const l of LISTS) {
-      const was = new Map(entries(g, l).map((x) => [x.id, x]));
+      const old = new Map(entries(g, l).map((x) => [x.id, x]));
       const put = (id: string, v: Values | null) => { ((out[f.id] ??= {})[l] ??= {})[id] = v; };
       for (const x of entries(f, l)) {
-        const w = was.get(x.id);
-        was.delete(x.id);
+        const w = old.get(x.id);
+        old.delete(x.id);
         if (!w) { put(x.id, x); continue; }
         const v: Values = {};
         for (const k of new Set([...Object.keys(w), ...Object.keys(x)])) if (!same(w[k], x[k])) v[k] = x[k] ?? null;
         if (Object.keys(v).length) put(x.id, v);
       }
-      for (const id of was.keys()) put(id, null);
+      for (const id of old.keys()) put(id, null);
     }
   }
   return out;
@@ -44,9 +45,7 @@ export const patchedIds = (p: Patch) => new Set(Object.values(p).flatMap((f) => 
  *  changing themselves) stay, and so does what `ok` refuses. */
 export function patched(p: Project, patch: Patch, not: Set<string>, ok: (list: List, x: Entry) => boolean = () => true): Project {
   if (isEmpty(patch)) return p;
-  return {
-    ...p,
-    floors: p.floors.map((f) => {
+  const draw = (floors: Floor[]) => floors.map((f) => {
       const lists = patch[f.id];
       if (!lists) return f;
       const out = { ...f } as unknown as Record<List, Entry[]>;
@@ -67,6 +66,6 @@ export function patched(p: Project, patch: Patch, not: Set<string>, ok: (list: L
       const walls = new Set(out.walls.map((w) => w.id));
       out.openings = out.openings.filter((o) => walls.has(o.wallId as string));
       return out as unknown as Floor;
-    }),
-  };
+    });
+  return { ...p, floors: draw(p.floors), ...(p.buildings ? { buildings: p.buildings.map((b) => ({ ...b, floors: draw(b.floors) })) } : {}) };
 }

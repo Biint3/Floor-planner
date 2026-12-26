@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CATALOG, DEF, FURNITURE_COLORS, type FurnitureCat } from './furniture';
 import { isBike } from './bikes';
-import { uid } from './model';
+import { allFloors, uid } from './model';
 import { removeModel, setModel } from './models';
 import { deleteMyItem, guessLike, imageToDataUrl, isMyItem, myItem, pickProductImage, productPhoto, parseDimensions, parseProductPage, proxyFetch, saveMyItem, type MyItem } from './myitems';
 import { confirmBox } from './dialogs';
@@ -223,7 +223,7 @@ export function openMyItemDialog(edit?: string, files?: File[]) {
     }
     saveMyItem(it);
     // placed copies follow a corrected size
-    if (prev && (prev.w !== it.w || prev.d !== it.d)) store.mutate((p) => { for (const fl of p.floors) for (const fu of fl.furniture) if (fu.kind === it.kind) { fu.w = it.w; fu.d = it.d; } });
+    if (prev && (prev.w !== it.w || prev.d !== it.d)) store.mutate(() => { for (const fl of allFloors(store.whole)) for (const fu of fl.furniture) if (fu.kind === it.kind) { fu.w = it.w; fu.d = it.d; } });
     store.setUI({ tool: 'furniture', furnitureKind: it.kind, furnitureBikeId: null }, 'furniture-kind');
     store.setUI({}, 'models');
     toast(`“${it.label}” is under My items. Click in the plan to place it.`);

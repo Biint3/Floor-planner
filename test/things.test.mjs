@@ -9,6 +9,9 @@ after(() => vite.close());
 const { boardsOf, freeSpot, hostOf, Riders, settle, surfacesOf, thingsOn } = await vite.ssrLoadModule('/src/surfaces.ts');
 const { aimAt } = await vite.ssrLoadModule('/src/arrange.ts');
 const { DEF } = await vite.ssrLoadModule('/src/furniture.ts');
+const { letIn, putNew, wantsHob } = await vite.ssrLoadModule('/src/hob.ts');
+const { local } = await vite.ssrLoadModule('/src/surfaces.ts');
+const { putDown } = await vite.ssrLoadModule('/src/unpack.ts');
 const { OBJECTS } = await vite.ssrLoadModule('/src/objects.ts');
 
 const item = (kind, more = {}) => ({ id: kind, kind, x: 0, y: 0, rot: 0, w: DEF[kind].w, d: DEF[kind].d, ...more });
@@ -62,4 +65,33 @@ test('dragging past the edge keeps a thing on its board', () => {
   const table = item('sideboard'), bowl = item('bowl', { z: 0.75 }), f = floor(table, bowl);
   const p = aimAt(f, bowl, look([0, 3, 1.8], [table.w / 2 + 0.05, 0, 0.75]), middle, 0.08);
   assert.ok(p.on === table && p.x <= table.w / 2 - bowl.w / 2 + 0.006);
+});
+const inside = (base, h) => { const q = local(base, h), b = [base.w - h.w, base.d - h.d].map((v) => v / 2 + 1e-3); return Math.abs(q.x) <= b[0] && Math.abs(q.y) <= b[1]; };
+test('an induction hob goes into an island: at the cooking side, nothing under it, and along with it', () => {
+  for (const rot of [0, 90]) {
+    const base = item('island', { x: 1, y: 1, rot, bare: true }), vase = item('vase', { x: 1, y: 1, z: 0.9 }), hob = item('unit-hob'), f = floor(base, vase, hob);
+    assert.ok(wantsHob(base));
+    letIn(f, base, hob);
+    assert.ok(hostOf(f, hob) === base && hob.rot === rot + 180 && inside(base, hob));
+    assert.ok(local(base, hob).y < 0, 'where the cabinets open');
+    const v = local(base, vase), h = local(base, hob);
+    assert.ok(hostOf(f, vase) === base && (Math.abs(v.x - h.x) >= (vase.w + hob.w) / 2 || Math.abs(v.y - h.y) >= (vase.d + hob.d) / 2), 'the vase is beside it');
+    const r = new Riders(f, base);
+    Object.assign(base, { x: 2, rot: 180 }); r.follow();
+    assert.ok(hostOf(f, hob) === base && inside(base, hob));
+  }
+});
+test('a hob dropped or moved over the edge of a worktop stays in it', () => {
+  const base = item('island', { bare: true }), hob = item('unit-hob', { x: 0.95, y: 0.4 }), f = floor(base, hob);
+  putNew(f, hob);
+  assert.ok(hostOf(f, hob) === base && hob.rot === 180 && inside(base, hob));
+  hob.x = -0.98; putDown(f, hob);
+  assert.ok(hob.z === 0.9 && inside(base, hob));
+});
+test('a hob in a counter faces the front, and is not offered where there is one', () => {
+  const base = item('unit-drawers', { rot: 90 }), hob = item('unit-hob'), f = floor(base, hob);
+  letIn(f, base, hob);
+  assert.ok(hob.rot === 90 && inside(base, hob));
+  assert.ok(wantsHob(item('unit-oven-only')), 'an oven without a hob can get one');
+  assert.ok(!wantsHob(item('unit-oven')) && !wantsHob(item('kitchen-run')) && !wantsHob(item('coffee-table')));
 });

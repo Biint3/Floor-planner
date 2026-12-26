@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import type { Furniture } from '../model';
 import { armOf, doorsOf } from '../units';
-import { counter, fridge, hob, jar, oven, plates, tall, tap, units, withColor, worktop } from './dining';
+import { counter, fridge, hob, induction, jar, oven, plates, sinkOf, tall, tap, tapOf, units, withColor, worktop } from './dining';
 import { bowl, handle } from './decor';
-import { board, drum, enamel, glass, glassDark, glow, marble, metal, own, paint, picture, plastic, skin, slab, steel, sub, type Mat, type Parent } from './kit';
+import { add, board, drum, enamel, glass, glassDark, glow, marble, metal, own, paint, picture, plastic, skin, slab, steel, sub, type Mat, type Parent } from './kit';
 import { elevation, PLAN, type Piece } from './piece';
 
 const frontOf = (f: Furniture) => skin(() => paint(f.color ?? '#efece5', 0.42));
@@ -16,13 +16,15 @@ function plinth(g: Parent, w: number, d: number) {
   board(g, w, 0.1, 0.018, paint('#26272a', 0.7), 0, 0, d / 2 - 0.07);
   board(g, w - 0.01, 0.1, d - 0.1, paint('#3a3b3e'), 0, 0, -0.04);
 }
-type Look = 'doors' | 'drawers' | 'sink' | 'oven' | 'dishwasher' | 'fridge' | 'open';
+type Look = 'doors' | 'drawers' | 'sink' | 'oven' | 'oven-only' | 'dishwasher' | 'fridge' | 'open';
 const base = (look: Look) => (p: Piece) => withColor(p.f, () => {
   const { g, w, d, f } = p, front = frontOf(f), zf = d / 2 - 0.025, zc = -0.01, n = look === 'doors' || look === 'sink' ? doorsOf(w) : 1;
   plinth(g, w, d);
   if (look === 'open') { shelves(g, f, w, 0.77, d - 0.03, 0.1, zc, 3); }
-  else units(g, w, d - 0.03, 0.77, 0.1, front, zc, { n, drop: look === 'sink' ? 0.18 : 0, drawers: look === 'drawers' ? [0] : [], skip: look === 'oven' || look === 'dishwasher' || look === 'fridge' ? [0] : [] });
-  if (look === 'oven') { oven(g, 0, 0.275, d / 2 - 0.028, w - 0.004); board(g, w - 0.004, 0.17, 0.019, front, 0, 0.102, zf - 0.0095, 'x', 0.0018); }
+  else units(g, w, d - 0.03, 0.77, 0.1, front, zc, { n, drop: look === 'sink' ? 0.18 : 0, drawers: look === 'drawers' ? [0] : [], skip: look === 'oven' || look === 'oven-only' || look === 'dishwasher' || look === 'fridge' ? [0] : [] });
+  if (look === 'oven') oven(g, 0, 0.275, d / 2 - 0.028, w - 0.004);
+  if (look === 'oven-only') blackOven(g, 0.275, d / 2 - 0.028, w - 0.004);
+  if (look === 'oven' || look === 'oven-only') board(g, w - 0.004, 0.17, 0.019, front, 0, 0.102, zf - 0.0095, 'x', 0.0018);
   if (look === 'dishwasher') { board(g, w - 0.004, 0.766, 0.019, front, 0, 0.102, zf - 0.0095, 'y', 0.0018); handle(g, w * 0.7, 0, 0.8, zf, 'x'); }
   if (look === 'fridge') {
     // one door, and the air grille in the plinth that tells it from a cupboard
@@ -30,10 +32,54 @@ const base = (look: Look) => (p: Piece) => withColor(p.f, () => {
     for (let i = 0; i < 3; i++) board(g, w * 0.72, 0.009, 0.004, steel(), 0, 0.025 + i * 0.022, d / 2 - 0.0595);
   }
   const sw = Math.min(0.48, w - 0.1);
-  counter(g, w, d, 0.87, worktop(f), look === 'sink' ? { x: 0, z: 0.015, w: sw, d: 0.37 } : null);
-  if (look === 'sink') tap(g, 0, 0.9, -d / 2 + 0.075, 0.33, 0.2);
+  counter(g, w, d, 0.87, worktop(f), look === 'sink' ? { x: 0, z: 0.015, w: sw, d: 0.37 } : null, 0, sinkOf(f));
+  if (look === 'sink') tap(g, 0, 0.9, -d / 2 + 0.075, 0.33, 0.2, tapOf(f));
   if (look === 'oven') hob(g, 0, 0.9, 0.005, Math.min(0.59, w - 0.01));
 });
+
+/** Built-in oven in black glass: two knobs beside a display, a thick bar handle, and racks behind the window of the door. */
+function blackOven(g: Parent, y: number, zf: number, w: number, h = 0.59) {
+  const satin = enamel('#17181a', 0.38), rim = metal('#6d7074', 0.28), panel = 0.112, door = h - panel - 0.004, z = zf + 0.002;
+  board(g, w - 0.01, h - 0.004, 0.012, plastic('#0a0a0b'), 0, y + 0.002, zf - 0.014);
+  board(g, w, door, 0.02, glassDark(), 0, y, zf - 0.008, 'x', 0.003);
+  board(g, w, panel, 0.02, glassDark(), 0, y + h - panel, zf - 0.008, 'x', 0.003);
+  const ky = y + h - panel / 2;
+  for (const s of [-1, 1]) {
+    const x = s * w * 0.34;
+    drum(g, 0.0265, 0.004, rim, x, ky, z + 0.002); drum(g, 0.0225, 0.026, satin, x, ky, z + 0.015); drum(g, 0.0232, 0.002, rim, x, ky, z + 0.027);
+    board(g, 0.0022, 0.013, 0.001, paint('#e9ebee', 0.4), x, ky + 0.006, z + 0.0285);
+  }
+  const face = add(g, new THREE.PlaneGeometry(0.17, 0.06), picture('oven-panel', 510, 180, (c) => {
+    c.fillStyle = '#08090b'; c.fillRect(0, 0, 510, 180);
+    c.fillStyle = '#eaf3fb'; c.font = '500 62px sans-serif'; c.textAlign = 'center'; c.fillText('18:30', 255, 82);
+    c.strokeStyle = c.fillStyle = 'rgba(200,206,214,.75)'; c.lineWidth = 4;
+    for (let i = 0; i < 6; i++) { const x = 90 + i * 66; c.beginPath(); if (i % 3 === 0) c.arc(x, 138, 11, 0, 7); else if (i % 3 === 1) { c.moveTo(x - 12, 138); c.lineTo(x + 12, 138); } else { c.moveTo(x - 10, 132); c.lineTo(x, 144); c.lineTo(x + 10, 132); } c.stroke(); }
+  }, { emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.08 }), 0, ky, z + 0.0004);
+  face.castShadow = false;
+  const ww = w * 0.8, wh = door - 0.155, window = add(g, new THREE.PlaneGeometry(ww, wh), picture('oven-window', 960, 640, (c) => {
+    // the smoked cavity: enamel walls that run back, with side rails and two wire racks
+    const X = 960, Y = 640, bx = 150, by = 90;
+    c.fillStyle = '#0c0b0a'; c.fillRect(0, 0, X, Y);
+    const side = (from: string, to: string, x0: number, y0: number, x1: number, y1: number, p: number[]) => { const q = c.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, from); q.addColorStop(1, to); c.fillStyle = q; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.fill(); };
+    side('#15120f', '#2a231d', 0, 0, bx, 0, [0, 0, bx, by, bx, Y - by, 0, Y]); side('#15120f', '#2a231d', X, 0, X - bx, 0, [X, 0, X - bx, by, X - bx, Y - by, X, Y]);
+    side('#100e0c', '#211b16', 0, 0, 0, by, [0, 0, X, 0, X - bx, by, bx, by]); side('#1b1612', '#352b23', 0, Y, 0, Y - by, [0, Y, X, Y, X - bx, Y - by, bx, Y - by]);
+    side('#3a3027', '#241d18', 0, by, 0, Y - by, [bx, by, X - bx, by, X - bx, Y - by, bx, Y - by]);
+    c.strokeStyle = 'rgba(12,10,9,.8)'; c.lineWidth = 5; for (const r of [92, 70, 24]) { c.beginPath(); c.arc(X / 2, Y / 2, r, 0, 7); c.stroke(); }
+    c.strokeStyle = 'rgba(150,140,128,.5)'; c.lineWidth = 4;
+    for (let i = 1; i < 6; i++) { const k = i / 6; for (const s of [0, 1]) { c.beginPath(); c.moveTo(s ? X - 14 : 14, Y * k); c.lineTo(s ? X - bx : bx, by + (Y - 2 * by) * k); c.stroke(); } }
+    for (const k of [2 / 6, 4 / 6]) {
+      const y0 = Y * k, y1 = by + (Y - 2 * by) * k;
+      c.strokeStyle = 'rgba(190,184,174,.45)'; c.lineWidth = 3; for (let i = 0; i <= 16; i++) { const u = i / 16; c.beginPath(); c.moveTo(20 + (X - 40) * u, y0); c.lineTo(bx + (X - 2 * bx) * u, y1); c.stroke(); }
+      c.strokeStyle = 'rgba(214,208,198,.75)'; c.lineWidth = 7; c.beginPath(); c.moveTo(16, y0); c.lineTo(X - 16, y0); c.stroke(); c.lineWidth = 3; c.beginPath(); c.moveTo(bx, y1); c.lineTo(X - bx, y1); c.stroke();
+    }
+    // the dark print around the window fades into the glass
+    c.strokeStyle = '#0b0c0e'; for (let i = 0; i < 12; i++) { c.globalAlpha = 0.22; c.lineWidth = 4 + i * 5; c.strokeRect(0, 0, X, Y); } c.globalAlpha = 1;
+  }, { roughness: 0.07 }), 0, y + 0.05 + wh / 2, z + 0.0004);
+  window.castShadow = false;
+  const hy = y + door - 0.045;
+  board(g, w * 0.88, 0.024, 0.016, satin, 0, hy - 0.012, z + 0.042, 'x', 0.006);
+  for (const s of [-1, 1]) board(g, 0.022, 0.02, 0.036, satin, s * w * 0.39, hy - 0.01, z + 0.017, 'x', 0.003);
+}
 
 /** Open carcass with things on its shelves. */
 function shelves(g: Parent, f: Furniture, w: number, h: number, d: number, y: number, z: number, n: number) {
@@ -138,10 +184,10 @@ function microwave({ g, w, d, h, f }: Piece) {
 }
 
 export const UNIT_BUILD: Record<string, (p: Piece) => void> = {
-  'unit-base': base('doors'), 'unit-drawers': base('drawers'), 'unit-sink': base('sink'), 'unit-oven': base('oven'), 'unit-dishwasher': base('dishwasher'), 'unit-fridge': base('fridge'), 'unit-open': base('open'),
+  'unit-base': base('doors'), 'unit-drawers': base('drawers'), 'unit-sink': base('sink'), 'unit-oven': base('oven'), 'unit-oven-only': base('oven-only'), 'unit-dishwasher': base('dishwasher'), 'unit-fridge': base('fridge'), 'unit-open': base('open'),
   'unit-corner': corner(false), 'unit-wall-corner': corner(true),
   'unit-worktop': ({ g, w, d }) => counter(g, w, d, 0.87, skin(marble), null),
   'unit-wall': wall('doors'), 'unit-wall-glass': wall('glass'), 'unit-wall-open': wall('open'), 'unit-hood': hood,
   'unit-larder': larder, 'unit-tall-oven': tallOven, 'unit-tall-fridge': tallFridge,
-  'unit-hob': ({ g, w, d, f }) => hob(g, 0, elevation(f), 0, w, d), 'unit-microwave': microwave,
+  'unit-hob': ({ g, w, d, f }) => induction(g, 0, elevation(f), 0, w, d), 'unit-microwave': microwave,
 };
