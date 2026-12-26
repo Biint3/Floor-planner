@@ -1482,7 +1482,7 @@ function renderViewPanel(): string {
     ${p.roof !== 'gable' ? '' : `<label class="check"><input type="checkbox" class="roof-attic" ${under ? 'checked' : ''}> Rooms right under the roof (${esc(p.floors[p.floors.length - 1].name)})</label>`}
     ${under ? `<div class="grid2">
       <label class="field"><span>Low walls (m)</span><input class="roof-knee" type="number" min="0" max="${topFloor.height - 0.1}" step="0.05" value="${topFloor.walls.find((w) => w.slope)?.slope?.knee ?? 1}"></label>
-      <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">White</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
+      <label class="field"><span>Inside of the roof</span><select class="roof-inside"><option value="">No rafters</option><option value="wood" ${p.roofInside === 'wood' ? 'selected' : ''}>Wood and rafters</option></select></label>
     </div>` : ''}
   </div>`;
   const light = `<div class="panel light-panel">
