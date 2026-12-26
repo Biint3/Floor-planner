@@ -132,8 +132,8 @@ export function atticRoof(a: Attic, o: RoofLook): THREE.Group {
       pipe([x, gy, gz], [x, gy - 0.14, gz], 0.038); pipe([x, gy - 0.12, gz], [x, gy - 0.42, z], 0.038); pipe([x, gy - 0.4, z], [x, o.clear(spot) ? -o.e : 0.02, z], 0.038);
     }
   });
-  // the ridge beam comes out through the gables
-  board(wood, x1 - x0 - 0.1, 0.2, 0.13, timber, (x0 + x1) / 2, r.y - 0.23, r.t, 'x', 0.006);
+  // the ridge beam comes out through the gables; without rafters in the rooms only its ends are there
+  for (const [f, g] of o.open ? [[x0 + 0.05, x1 - 0.05]] : [[x0 + 0.05, a.s[0] + 0.06], [a.s[1] - 0.06, x1 - 0.05]]) board(wood, g - f, 0.2, 0.13, timber, (f + g) / 2, r.y - 0.23, r.t, 'x', 0.006);
   if (!shingled) R.add(new THREE.CylinderGeometry(0.11, 0.11, x1 - x0, 10), tint, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition((x0 + x1) / 2, r.y + th - 0.02, r.t));
   // the gables above the walls, where the roof is higher than the room
   if (r.y > o.H + 0.001) {
