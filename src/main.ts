@@ -79,6 +79,11 @@ const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'exterior', label: 'Exterior' }, { id: 'walk', label: 'Walk' },
 ];
 
+const COARSE = window.matchMedia('(pointer: coarse)').matches;
+/** The hint about moving in the Interior view stays until it was done once. */
+let knowsMove = false;
+try { knowsMove = !!localStorage.getItem('fp.moved'); } catch { /* shown again next time */ }
+
 document.querySelector('#app')!.innerHTML = `
 <header class="topbar">
   <div class="brand">
@@ -130,6 +135,7 @@ document.querySelector('#app')!.innerHTML = `
     <div class="overlay clip-bar" role="status" hidden></div>
     <div class="overlay embed-zoom-hint">Pinch or Ctrl + scroll to zoom</div>
     <div class="overlay walk-help" hidden><b>Walk</b> · W A S D / arrows to move · drag to look · Shift to run<span class="walk-stairs"> · walk onto stairs to change floor</span></div>
+    <div class="overlay walk-help move-help" hidden>${COARSE ? 'Double-tap' : 'Double-click'} the floor to move there</div>
     <div class="overlay empty-hint" hidden>
       <h3>Start your floor plan</h3>
       <p>Import a plan from a brochure, or draw the walls yourself.</p>
@@ -144,7 +150,6 @@ document.querySelector('#app')!.innerHTML = `
 <div class="tool-tip" hidden></div>
 `;
 
-const COARSE = window.matchMedia('(pointer: coarse)').matches;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const plan = new PlanView($('#plan'));
 if (!SHARED) loadMyItems();
@@ -154,6 +159,15 @@ let built3d = '';
 const getThree = () => {
   if (!three) {
     three = new ThreeView($('#three'));
+    three.onGo = (at) => {
+      if (!knowsMove) { knowsMove = true; try { localStorage.setItem('fp.moved', '1'); } catch { /* full */ } }
+      $('.move-help').hidden = true;
+      const wrap = $('.canvas-wrap'), r = wrap.getBoundingClientRect(), ring = document.createElement('i');
+      ring.className = 'go-ring';
+      ring.style.left = `${at.clientX - r.left}px`; ring.style.top = `${at.clientY - r.top}px`;
+      ring.onanimationend = () => ring.remove();
+      wrap.append(ring);
+    };
     three.onItemAction = (a) => {
       const sel = store.ui.selection;
       const door = sel?.type === 'opening' ? store.floor.openings.find((x) => x.id === sel.id) : undefined;
@@ -410,7 +424,7 @@ function renderSide() {
   if (ui.view !== 'plan') {
     // in 3D, an item clicked in the scene shows its properties above the view settings
     const item = ui.view !== 'walk' && (sel?.type === 'furniture' ? f.furniture : sel?.type === 'opening' && ui.view !== 'exterior' ? f.openings : []).some((x) => x.id === sel!.id);
-    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? 'Drag to look around' : COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
+    side.innerHTML = (item ? `<div class="side-body">${renderProps()}</div>` : ui.view === 'walk' ? '' : `<p class="muted small hint-3d">${ui.view === 'interior' ? `Drag to look around · ${COARSE ? 'double-tap' : 'double-click'} the floor to move there` : COARSE ? 'Drag to orbit · pinch to zoom' : 'Drag to orbit · scroll to zoom'}. Furniture stays put while you do. Click a piece, a door or a window to select it; then drag it to move it, or its round handles to resize it. Walls stop it; drag on into the next room and it hops over.</p>`) + renderViewPanel();
     if (item) bindProps(side);
     bindViewPanel(side);
     return;
@@ -1955,11 +1969,12 @@ function syncAll(reason: string) {
     const rooms = f.rooms.filter((r) => r.type !== 'deck' && polyArea(r.poly) > 2);
     const cur = ui.interiorRoomId ?? [...rooms].sort((a, b) => polyArea(b.poly) - polyArea(a.poly))[0]?.id;
     chips.innerHTML = rooms.map((r) => `<button data-room="${r.id}" class="${r.id === cur ? 'on' : ''}">${esc(r.name)}</button>`).join('');
-    chips.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => store.setUI({ interiorRoomId: b.dataset.room! }, 'interior')));
+    chips.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => { if (b.dataset.room === cur) three?.frame(); else store.setUI({ interiorRoomId: b.dataset.room! }, 'interior'); }));
     const on = chips.querySelector<HTMLElement>('.on');
     if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; // on a phone they are one row to swipe through
   }
   $('.walk-help').hidden = ui.view !== 'walk';
+  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint';
   $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();

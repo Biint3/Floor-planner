@@ -15,7 +15,7 @@ import {
 } from './model';
 import { footprintPolygon } from './rooms';
 import { store, type ViewMode } from './store';
-import { pathsFrom, pushOut, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
+import { pathsFrom, pushOut, standNear, wallBars, type Bar, type OnStairs, type StairPath } from './stairwalk';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
 import { isBeam, isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
@@ -332,7 +332,9 @@ export class ThreeView {
     this.veil.hidden = true;
     this.veil.innerHTML = '<span role="status">Preparing the 3D view…</span>';
     el.append(this.veil);
+    const tapped = this.bindGoTo();
     this.bindEdit();
+    this.renderer.domElement.addEventListener('pointerup', tapped); // after the selection has had its turn
     // looking around needs no more than the camera's own movement; a held piece moves with its shadow
     this.renderer.domElement.addEventListener('pointermove', () => { if (this.drag?.moved) { this.lastMotion = performance.now(); this.invalidate(true); } });
   }
@@ -380,7 +382,7 @@ export class ThreeView {
     const dt = Math.min(0.05, (now - this.lastT) / 1000);
     this.lastT = now;
     // walking: move while a key is held or the view is being turned
-    if (this.mode === 'walk') { if (this.keys.size || this.dragLook || this.walkY !== null) { this.stepWalk(dt); this.lastMotion = now; } } else this.controls.update();
+    if (this.mode === 'walk') { if (this.keys.size || this.dragLook || this.walkY !== null) { this.stepWalk(dt); this.lastMotion = now; } } else { if (this.going) this.go(now); this.controls.update(); }
     if (this.held) return;
     // while something moves, draw plain frames without the costly passes; then one with ambient occlusion and
     // glow; then, as long as nothing changes, build up the picture with real soft shadows (accumulate.ts)
@@ -1017,6 +1019,7 @@ export class ThreeView {
   // ------------------------------------------------------------ cameras
 
   frame() {
+    this.going = null;
     this.invalidate();
     const b = this.bounds;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
@@ -1167,6 +1170,75 @@ export class ThreeView {
   /** The door or window under the pointer, unless furniture is in front of it. */
   private openingAt(e: PointerEvent, piece: { point: THREE.Vector3 } | null): string | null {
     return this.openings.pick(this.rayAt(e), piece ? piece.point.distanceTo(this.camera.position) : Infinity);
+  }
+
+  // ------------------------------------------------------------ going somewhere in the Interior view
+
+  /** On the way to a spot: from where, how far, and how much of it is done. */
+  private going: { by: Pt; t0: number; ms: number; done: number } | null = null;
+  /** Called when a double tap took the camera somewhere, with where it was on screen. */
+  onGo: ((at: { clientX: number; clientY: number }) => void) | null = null;
+
+  /** Watches for two quick taps on the floor. Returns what is to be done when a pointer lifts. */
+  private bindGoTo(): (e: PointerEvent) => void {
+    const canvas = this.renderer.domElement;
+    let down: { x: number; y: number; id: number } | null = null, last: { x: number; y: number; at: number; sel: typeof store.ui.selection } | null = null, before = store.ui.selection;
+    canvas.addEventListener('pointerdown', (e) => {
+      // more fingers: no tap
+      if (!e.isPrimary) { down = last = null; return; }
+      if (this.toCamera || e.button !== 0) return;
+      down = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      before = store.ui.selection;
+    }, { capture: true });
+    return (e) => {
+      const d = down, near = e.pointerType === 'touch' ? 30 : 8;
+      if (!d || e.pointerId !== d.id) return;
+      down = null;
+      if (this.mode !== 'interior' || store.ui.tool === 'paint' || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'touch' ? 10 : 4)) { last = null; return; }
+      const first = last;
+      last = { x: e.clientX, y: e.clientY, at: e.timeStamp, sel: before };
+      if (!first || e.timeStamp - first.at > 400 || Math.hypot(e.clientX - first.x, e.clientY - first.y) > near) return;
+      last = null;
+      if (!this.goTo(e)) return;
+      // the first tap may have selected the rug or door it was on
+      if (store.ui.selection !== first.sel) store.setUI({ selection: first.sel }, 'select');
+      this.onGo?.(e);
+    };
+  }
+
+  /** Move to the floor under a screen point (or up to the wall there), looking the same way. Furniture is for selecting. */
+  private goTo(e: PointerEvent): boolean {
+    const f = store.floor, elev = this.elev(), piece = this.target(e.clientX, e.clientY), fu = piece && f.furniture.find((x) => x.id === piece.id);
+    if (fu && !fu.kind.startsWith('rug') && !isFloorArea(fu.kind)) return false;
+    const op = f.openings.find((x) => x.id === this.openingAt(e, piece));
+    if (op?.kind === 'window') return false;
+    const eye = this.camera.position, wall = this.rayAt(e).intersectObjects(this.faces, false)[0];
+    const floor = this.floorPoint(e.clientX, e.clientY, new THREE.Plane(new THREE.Vector3(0, 1, 0), -elev));
+    const to = floor && (!wall || floor.distanceTo(eye) < wall.distance + 0.05) ? floor : wall?.point;
+    if (!to) return false;
+    this.buildColliders(f);
+    const roomAt = (p: Pt) => f.rooms.find((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+    const from = { x: eye.x, y: eye.z }, spot = standNear(from, { x: to.x, y: to.z }, this.colliders, (p) => !!roomAt(p));
+    if (!spot) return false;
+    const by = { x: spot.x - from.x, y: spot.y - from.y }, far = Math.hypot(by.x, by.y);
+    if (far < 0.05) return false;
+    this.going = { by, t0: performance.now(), ms: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1000, 350 + far * 110), done: 0 };
+    // the button of the room one comes to lights up; the view is not framed anew for it
+    const room = roomAt(spot)!;
+    if (room.type !== 'deck' && room.id !== store.ui.interiorRoomId) {
+      store.ui.interiorRoomId = room.id;
+      this.framedKey = this.viewKey(store.ui.floorIndex);
+      store.setUI({}, 'select');
+    }
+    return true;
+  }
+  private go(now: number) {
+    const g = this.going!, k = Math.min(1, Math.max(0, (now - g.t0) / g.ms)), q = k * k * (3 - 2 * k), step = new THREE.Vector3(g.by.x, 0, g.by.y).multiplyScalar(q - g.done);
+    // where one looks may be turned on the way
+    this.camera.position.add(step); this.controls.target.add(step);
+    g.done = q;
+    this.lastMotion = now;
+    if (k === 1) { this.going = null; this.invalidate(); }
   }
 
   private floorPoint(cx: number, cy: number, plane: THREE.Plane): THREE.Vector3 | null {
