@@ -113,7 +113,7 @@ export function buildWall(f: Floor, w: Wall, H: number, foot: Pt[] | null, mats:
     for (const x of faces) if (x.side === side) { const m = look(x), last = parts[parts.length - 1]; if (last?.m === m) last.s1 = x.s1; else parts.push({ s0: x.s0, s1: x.s1, m }); }
     for (const { s0, s1, m } of parts) {
       const face = solid(new THREE.Mesh(faceGeometry(f, w, H, side, ...faceSpan(f, { w, side, s0, s1 })), m));
-      if (m === mats.facade) carryOn(face.geometry, w);
+      if (m === mats.facade || m.userData.runsOn) carryOn(face.geometry, w);
       face.userData.face = { wall: w.id, side };
       out.add(face);
     }

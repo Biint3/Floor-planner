@@ -1695,6 +1695,8 @@ function paintMat(color: string) {
     let m = texMats.get('wall-' + f.id);
     // the colour only stands in until the photo has loaded: the photo has its own
     if (!m) texMats.set('wall-' + f.id, m = applyPbr(new THREE.MeshStandardMaterial({ color: f.color, roughness: f.rough }), f.tex));
+    // long logs run on over a wall that was drawn in pieces
+    m.userData.runsOn = f.id === 'logs';
     return m;
   }
   let m = paints.get(color);
