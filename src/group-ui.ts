@@ -116,7 +116,7 @@ export function groupProps(f: Floor, list: Furniture[], host: GroupHost): string
   rows.push(`<div class="field"><span>${every(lifted) ? 'Height above the floor and angle' : 'Angle of each'}</span><div class="grid3">${every(lifted) ? number('g-z', 'Above floor', 'm', shared(list, (fu) => fu.z ?? DEF[fu.kind].z ?? 0), 0.05, 0) : ''}${number('g-rot', 'Angle', '°', shared(list, (fu) => +((((fu.rot % 360) + 360) % 360).toFixed(1))), 1)}</div>
     <div class="turn-row">${[-90, -45, -15, 15, 45, 90].map((v) => `<button class="btn small g-by" data-v="${v}" title="Turn each piece ${Math.abs(v)}° ${v < 0 ? 'left' : 'right'}, where it stands">${v < 0 ? `↺ ${-v}°` : `${v}° ↻`}</button>`).join('')}</div></div>`);
   if (every(canFix)) rows.push(check('g-fix', 'Fixed: part of the home, the designer furnishes around it', list.filter((fu) => fu.fixed).length, n));
-  return `<div class="panel group-props"><h4>Change all ${n} together</h4>${rows.join('')}</div>`;
+  return `<div class="panel group-props"><h4>${n === 2 ? 'Change both together' : `Change all ${n} together`}</h4>${rows.join('')}</div>`;
 }
 
 export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], host: GroupHost) {
