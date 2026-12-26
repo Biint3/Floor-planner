@@ -65,6 +65,28 @@ export const MOUNT_LABEL: Record<BikeMount, { en: string; da: string }> = {
   ceiling: { en: 'Hoisted to the ceiling', da: 'Hejst op under loftet' },
 };
 
+/** What holds a stored bike: the shape of the holder and what it is made of. */
+export type HolderShape = 'kickstand' | 'arms' | 'shelf' | 'pegs' | 'loop' | 'pole' | 'hook' | 'plank' | 'wire' | 'block' | 'hoist' | 'beam';
+export interface Holder { id: string; label: string; shape: HolderShape; tone: 'steel' | 'black' | 'white' | 'oak' | 'walnut' | 'brass' | 'concrete' }
+const holder = (id: string, label: string, shape: HolderShape, tone: Holder['tone']): Holder => ({ id, label, shape, tone });
+const BLOCKS = [holder('block-oak', 'Oak block', 'block', 'oak'), holder('block-walnut', 'Walnut block', 'block', 'walnut'), holder('block-concrete', 'Concrete block', 'block', 'concrete')];
+const POLE = holder('pole', 'Pole, floor to ceiling', 'pole', 'black');
+/** The holders to choose from for each way of storing a bike; the first is the usual one. */
+export const HOLDERS: Record<BikeMount, Holder[]> = {
+  floor: [holder('kickstand', 'None', 'kickstand', 'steel'), holder('wire', 'Steel stand', 'wire', 'steel'), holder('wire-black', 'Black stand', 'wire', 'black'), ...BLOCKS],
+  rack: [holder('wire', 'Steel stand', 'wire', 'steel'), holder('wire-black', 'Black stand', 'wire', 'black'), ...BLOCKS],
+  'wall-horizontal': [holder('arms', 'Black steel arms', 'arms', 'black'), holder('arms-white', 'White steel arms', 'arms', 'white'), holder('shelf-oak', 'Oak shelf', 'shelf', 'oak'), holder('shelf-walnut', 'Walnut shelf', 'shelf', 'walnut'),
+    holder('pegs-oak', 'Oak pegs', 'pegs', 'oak'), holder('pegs-walnut', 'Walnut pegs', 'pegs', 'walnut'), holder('loop-brass', 'Brass and leather', 'loop', 'brass'), POLE],
+  'wall-vertical': [holder('hook', 'Black steel hook', 'hook', 'black'), holder('hook-white', 'White steel hook', 'hook', 'white'), holder('hook-brass', 'Brass and leather', 'hook', 'brass'),
+    holder('plank-oak', 'Oak board', 'plank', 'oak'), holder('plank-walnut', 'Walnut board', 'plank', 'walnut'), POLE],
+  ceiling: [holder('hoist', 'Hoist with ropes', 'hoist', 'steel'), holder('hooks-black', 'Black hooks', 'hook', 'black'), holder('hooks-white', 'White hooks', 'hook', 'white'), holder('beam-oak', 'Oak beam', 'beam', 'oak'), holder('beam-walnut', 'Walnut beam', 'beam', 'walnut')],
+};
+/** Holders that are pieces of their own, without a bike, and the way of storing they are for. */
+export const HOLDER_KIND: Record<string, BikeMount> = { 'bike-bracket-wall': 'wall-horizontal', 'bike-hook-wall': 'wall-vertical', 'bike-stand': 'rack', 'bike-hoist': 'ceiling' };
+export const holdersOf = (kind: string, mount?: BikeMount): Holder[] => (isBike(kind) ? HOLDERS[mount ?? 'floor'].filter((h) => BIKE[kind].mounts.length > 2 || (mount ?? 'floor') !== 'floor' || h.shape === 'kickstand') : HOLDER_KIND[kind] ? HOLDERS[HOLDER_KIND[kind]] : []);
+/** The holder of a piece: the one picked, or the usual one where that isn't made for this way of storing. */
+export const holderOf = (f: { kind: string; mount?: BikeMount; holder?: string }): Holder | undefined => { const all = holdersOf(f.kind, f.mount); return all.find((h) => h.id === f.holder) ?? all[0]; };
+
 /** Frame colours offered in the properties panel. */
 export const BIKE_COLORS: [string, string][] = [
   ['#1d1e20', 'Black'], ['#f1efe9', 'White'], ['#d9d6cf', 'Cream'], ['#2f4f46', 'Forest'], ['#9fd3c7', 'Mint'], ['#2c3e57', 'Navy'],

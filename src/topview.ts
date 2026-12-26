@@ -17,7 +17,7 @@ import { isUpper } from './units';
 import { isBeam, isFloorArea } from './structure';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
-const REV = import.meta.env.DEV ? `dev${Date.now()}` : '8';
+const REV = import.meta.env.DEV ? `dev${Date.now()}` : '9';
 const SAMPLES = 16;
 const H = 2.5;
 

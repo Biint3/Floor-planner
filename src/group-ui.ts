@@ -2,13 +2,13 @@
 // (groupprops.ts). A property they don't agree on says "Mixed" until a value is picked.
 
 import { KEEP_KINDS } from './autofurnish';
-import { BIKE, BIKE_COLORS, isBike, MOUNT_LABEL } from './bikes';
+import { BIKE, BIKE_COLORS, holderOf, holdersOf, isBike, MOUNT_LABEL } from './bikes';
 import { chairsAlong } from './chairs';
 import { goesInCorner } from './corners';
 import { closedOf, DRESSINGS, hasSlats, HEADINGS, headingOf, isDressing, isLong, onTrack, opensSideways, setDrape, sideOfDrape, TILTS } from './curtains';
 import { areaFloor, FLOOR, type FloorKind } from './floors';
 import { CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor } from './furniture';
-import { allBikes, changeStructure, hasLook, lookGroups, remount, setAngle, setHeights, setLift, setLook, setSize, shared, turnEach } from './groupprops';
+import { allBikes, changeStructure, hasLook, lookGroups, remount, setAngle, setHeights, setHolder, setLift, setLook, setSize, shared, turnEach } from './groupprops';
 import { hasMotif, hasOwnHeight, MOTIFS } from './homeware';
 import { FRAMES, hasFrame, looksFor, sampleCss } from './looks';
 import type { BikeMount, DrapeOpts, Floor, Furniture, Surface, WoodFinish } from './model';
@@ -85,6 +85,8 @@ export function groupProps(f: Floor, list: Furniture[], host: GroupHost): string
     const colour = shared(list, (fu) => fu.color ?? BIKE[fu.kind].color), mount = shared(list, (fu) => fu.mount ?? 'floor'), mounts = mountsOf(list);
     rows.push(`<div class="field"><span>Frame colour${colour ? '' : ` · ${MIXED}`}</span><div class="swatches">${BIKE_COLORS.map(([c, name]) => `<button class="sw g-sw ${colour === c ? 'on' : ''}" data-c="${c}" title="${name}" style="background:${c}"></button>`).join('')}<input type="color" class="g-color" value="${colour ?? '#888888'}" title="Custom colour"></div></div>`);
     if (mounts.length > 1) rows.push(`<label class="field"><span>Storage</span><select class="g-mount">${mount && mounts.includes(mount) ? '' : '<option value="" selected disabled>Mixed</option>'}${mounts.map((m) => `<option value="${m}" ${m === mount ? 'selected' : ''}>${MOUNT_LABEL[m].en} · ${MOUNT_LABEL[m].da}</option>`).join('')}</select></label>`);
+    const held = mount ? list.map((fu) => holdersOf(fu.kind, mount)).reduce((a, b) => (b.length < a.length ? b : a)) : [], now = shared(list, (fu) => holderOf(fu)?.id);
+    if (held.length > 1) rows.push(`<label class="field"><span>Holder</span><select class="g-holder">${now ? '' : '<option value="" selected disabled>Mixed</option>'}${held.map((h) => `<option value="${h.id}" ${h.id === now ? 'selected' : ''}>${h.label}</option>`).join('')}</select></label>`);
   } else if (every(ownColour)) {
     const colour = shared(list, (fu) => fu.color ?? defaultColor(fu.kind));
     rows.push(`<div class="field"><span>Colour${colour ? '' : ` · ${MIXED}`}</span><div class="swatches"><input type="color" class="g-color" value="${colour ?? '#888888'}" title="Colour"></div></div>`);
@@ -135,6 +137,7 @@ export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], h
   click('.g-sw', (b) => paint(b.dataset.c!));
   change('.g-color', (i) => paint(i.value));
   change('.g-mount', (i) => each((fu) => remount(f, fu, i.value as BikeMount)));
+  change('.g-holder', (i) => each((fu) => setHolder(fu, i.value)));
   click('.group-props .fl', (b) => each((fu) => { fu.floor = b.dataset.floor as FloorKind; }));
   change('.g-column', (i) => each((fu) => changeStructure(fu, i.value)));
   click('.g-full button', (b) => each((fu) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= Math.max(0.2, +(host.reach(fu, f) - 0.2).toFixed(2)); }));

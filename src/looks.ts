@@ -120,7 +120,7 @@ const LOOKS: Record<string, Look[]> = {
   pram: [L('Navy canvas', 'linen', '#3b4a5a'), L('Grey canvas', 'linen', '#85888b'), L('Sand canvas', 'linen', '#c8b99f'), L('Olive canvas', 'linen', '#67704e')],
   'balcony-bbq': [L('Black enamel', 'gloss', '#2c2d30'), STEEL, L('Red enamel', 'gloss', '#8f2a22'), L('Green enamel', 'gloss', '#3b5243')],
   car: [L('Blue', 'gloss', '#3f6c9a'), L('White', 'gloss', '#f1f1ef'), L('Silver', 'gloss', '#a9adb1'), L('Black', 'gloss', '#202124'), L('Red', 'gloss', '#9c2a25')],
-  'bike-rack-floor': RACK, 'bike-stand': RACK, 'bike-hook-wall': RACK, 'bike-rail-wall': RACK, 'bike-bracket-wall': RACK,
+  'bike-rack-floor': RACK, 'bike-rail-wall': RACK, 'bike-stand': [], 'bike-hook-wall': [], 'bike-bracket-wall': [],
   'gear-locker': [L('Slate', 'gloss', '#5f6b7a'), GLOSS_BLACK, L('Sage', 'gloss', '#8f9c86'), GLOSS_WHITE],
   'wall-shelf': WOODS.slice(0, 4), pegboard: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, BLACK_OAK],
 };
