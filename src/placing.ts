@@ -89,3 +89,12 @@ function keepClear(f: Floor, item: Furniture, mid: Pt | null) {
     return;
   }
 }
+
+interface Spot { x: number; y: number; z: number }
+
+/** The spot (y up) a piece is held by when it is dragged in 3D from `eye`: at or under the point it was taken hold of, low enough to be
+ *  looked down on, and not so close to the eye that the piece would hardly follow. */
+export function holdPoint(eye: Spot, hit: Spot, floor: number): Spot {
+  const x = hit.x - eye.x, z = hit.z - eye.z, dist = Math.hypot(x, z), far = Math.max(dist, 1), k = dist > 1e-3 ? far / dist : 1;
+  return { x: eye.x + x * k, y: Math.max(floor, Math.min(hit.y, eye.y - far * 0.35)), z: eye.z + z * k };
+}

@@ -10,7 +10,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { DEF, symbol2D } = await vite.ssrLoadModule('/src/furniture.ts');
-const { addPiece, newPiece, pieceAt } = await vite.ssrLoadModule('/src/placing.ts');
+const { addPiece, holdPoint, newPiece, pieceAt } = await vite.ssrLoadModule('/src/placing.ts');
 const { WallStop } = await vite.ssrLoadModule('/src/collide.ts');
 
 const wall = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.2, exterior: true });
@@ -72,4 +72,19 @@ test('a dryer goes on the washer whose top is aimed at', () => {
   near(a.z, h); near(a.x, washer.x); near(a.y, washer.y);
   addPiece(f, a);
   near(f.furniture.at(-1).z, h);
+});
+
+test('a piece is held by a spot one looks down on, however high it is taken', () => {
+  const eye = { x: 0, y: 1.45, z: 0 }, down = (p) => (eye.y - p.y) / Math.hypot(p.x, p.z);
+  // the top of a wardrobe and a bike on the wall, both above the eye: the spot is right under, where the pointer can go over it
+  for (const y of [1.44, 1.9, 2.4]) {
+    const p = holdPoint(eye, { x: 2, y, z: 1 }, 0);
+    assert.deepEqual([p.x, p.z], [2, 1]);
+    assert.ok(down(p) > 0.3, `${y}: ${down(p)}`);
+  }
+  // low things are held where they are taken, and nothing below the floor
+  assert.equal(holdPoint(eye, { x: 2, y: 0.4, z: 0 }, 0).y, 0.4);
+  assert.equal(holdPoint(eye, { x: 9, y: 2, z: 0 }, 0).y, 0);
+  // what is right before the eye still follows
+  assert.equal(holdPoint(eye, { x: 0.1, y: 1.4, z: 0 }, 0).x, 1);
 });
