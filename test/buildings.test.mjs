@@ -15,6 +15,8 @@ const B = await vite.ssrLoadModule('/src/buildings.ts');
 const { allFloors } = await vite.ssrLoadModule('/src/model.ts');
 const { mergePlans } = await vite.ssrLoadModule('/src/merge.ts');
 const { planDiff, patched, isEmpty } = await vite.ssrLoadModule('/src/livepatch.ts');
+const { roomNames } = await vite.ssrLoadModule('/src/roomnames.ts');
+const { shoppingList } = await vite.ssrLoadModule('/src/shopping.ts');
 const { Store } = await vite.ssrLoadModule('/src/store.ts');
 
 const home = (o = {}) => {
@@ -118,4 +120,12 @@ test('undoing a new building goes back to the home', () => {
   s.undo();
   assert.equal(s.building, null);
   assert.equal(s.floor.id, 'f1');
+});
+
+test('what stands in another building is on the shopping list, under its own room', () => {
+  const p = home(), b = B.addBuilding(p, 'Guest house', kind('guest'), { at: { x: 20, y: 0 }, turn: 0 });
+  p.floors[0].rooms[0].name = 'Bath';
+  assert.deepEqual([...roomNames(p, 'Other').values()], ['Bath', 'Guest room (Guest house)', 'Bath (Guest house)']);
+  assert.ok(JSON.stringify(shoppingList(p, { have: [], prices: {} }, 'dk')).includes('Guest room (Guest house)'));
+  assert.equal(b.name, 'Guest house');
 });

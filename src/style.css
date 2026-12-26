@@ -888,12 +888,22 @@ body.sizing-side { cursor: col-resize; user-select: none; }
 .sun-table td small { color: var(--muted, #777); font-size: 10px; }
 .sun-table td.none { color: #aaa; }
 .reno-jobs { list-style: none; margin: 6px 0; padding: 0; }
-.reno-jobs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid #0001; font-size: 13px; }
-.reno-jobs li .check { grid-column: 1 / -1; margin: 0; }
-.reno-jobs li:not(.on) { color: var(--muted, #777); }
+.reno-jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.reno-jobs li .check { margin: 0; min-width: 0; }
+.reno-jobs li:not(.on), .reno-jobs li:not(.on) .check { color: var(--muted); }
+.reno-room .reno-jobs .check { grid-column: 1 / -1; }
 .rj-q { font-size: 12px; } .rj-q input { width: 64px; padding: 2px 4px; }
-.rj-p { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
-.reno-jobs li.on .rj-p { font-weight: 600; color: var(--ink, #222); }
+.rj-p { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.reno-jobs li.on .rj-p { font-weight: 600; color: var(--text); }
+.reno-by { font-size: 12.5px; margin: 14px 0 2px; }
+.side details.reno-room { margin-top: 6px; }
+.side details.reno-room > summary { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--chip); color: var(--text); font-size: 13px; list-style: none; }
+.side details.reno-room > summary::-webkit-details-marker { display: none; }
+.side details.reno-room > summary::before { content: '›'; flex: none; width: 8px; text-align: center; color: var(--muted); transition: transform .12s; }
+.side details.reno-room[open] > summary::before { transform: rotate(90deg); }
+.rr-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rr-sum { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.reno-room .reno-jobs, .reno-extra { margin: 2px 9px 6px; }
 .reno-extra .rx { display: grid; grid-template-columns: 1fr 70px 70px auto; gap: 4px; margin: 4px 0; }
 .reno-extra .rx input { min-width: 0; padding: 3px 5px; font-size: 12px; }
 .reno-total { font-size: 15px; margin: 8px 0 0; }
@@ -1233,6 +1243,13 @@ body.embed .variants, body.embed .case-link { display: none; }
 .sl-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .sl-total { display: flex; flex-direction: column; gap: 2px; margin: 14px 0 6px; padding: 14px 16px; border-radius: 12px; background: var(--chip); }
 .sl-total b { font-size: 22px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.sl-room { margin-top: 14px; }
+.sl-room > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; padding: 9px 12px; border-radius: 9px; background: var(--chip); cursor: pointer; font-size: 14px; list-style: none; color: var(--text); }
+.sl-room > summary::-webkit-details-marker { display: none; }
+.sl-room-name { min-width: 0; overflow-wrap: anywhere; }
+.sl-room-name::before { content: '›'; display: inline-block; width: 10px; margin-right: 6px; text-align: center; color: var(--muted); transition: transform .12s; }
+.sl-room[open] .sl-room-name::before { transform: rotate(90deg); }
+.sl-room-sum { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sl-list { list-style: none; margin: 0; padding: 0; }
 .sl-list li { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto 150px; gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .sl-pic { width: 60px; height: 60px; border-radius: 9px; background: #f7f6f3; display: grid; place-items: center; }
@@ -1262,6 +1279,8 @@ body.embed .variants, body.embed .case-link { display: none; }
   .sl-what { grid-column: 2 / -1; }
   .sl-ctl { grid-column: 2; grid-row: 2; align-self: center; }
   .sl-price { grid-column: 3; grid-row: 2; }
+  .sl-room > summary { font-size: 13px; padding: 10px; }
+  .sl-room-name .small { display: block; margin-left: 16px; }
   .sl-have select { font-size: 16px; }
 }
 
