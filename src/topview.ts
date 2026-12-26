@@ -8,6 +8,8 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { fittedModel, modelInfo, modelsRead } from './models';
 import { myItem } from './myitems';
+import { isBike, specFor } from './bikes';
+import { whenShapes } from './furn/bike-parts';
 import { pbrReady } from './pbr';
 import { baseKind } from './shops';
 import { buildModel, pieceKey } from './three-furniture';
@@ -15,7 +17,7 @@ import { isUpper } from './units';
 import { isBeam, isFloorArea } from './structure';
 
 /** Raise when models, materials or the light below change, so stored pictures are made again. */
-const REV = import.meta.env.DEV ? `dev${Date.now()}` : '7';
+const REV = import.meta.env.DEV ? `dev${Date.now()}` : '8';
 const SAMPLES = 16;
 const H = 2.5;
 
@@ -225,6 +227,7 @@ class Studio {
 
   async shoot(job: Job): Promise<Pic | null> {
     const { f } = job;
+    if (isBike(f.kind) && specFor(f.kind, f.bikeId).look) await whenShapes();
     let m = buildModel({ ...f, x: 0, y: 0, rot: 0 }, H, true);
     if (modelInfo(f.kind) && !fittedModel(f.kind, f.w, f.d, DEF[f.kind]?.h ?? 0.8)) {
       // a custom 3D file that is still being read
