@@ -1,6 +1,7 @@
 import { cloneProject, emptyProject, type Floor, type Project } from './model';
 import { EMBED, embedId, SHARED } from './embed';
 import { caseKey } from './cases';
+import { keepSide } from './locations';
 import { mergePlans, thin } from './merge';
 import { sampleProject } from './sample';
 import { itemsOf, selectionOf, stillThere, type Ref } from './selection';
@@ -116,6 +117,7 @@ export class Store {
 
   /** Snapshot before a mutation so it can be undone. */
   checkpoint() {
+    keepSide(this.project);
     this.undoStack.push(this.step());
     if (this.undoStack.length > 120) this.undoStack.shift();
     this.redoStack = [];

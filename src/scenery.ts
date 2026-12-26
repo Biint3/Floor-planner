@@ -2,7 +2,7 @@
 // home, and kept until one of them changes: editing furniture costs nothing here.
 
 import * as THREE from 'three';
-import { entrances, Frame, placeOf, viewSide, type Place } from './locations';
+import { entrances, facing, Frame, placeOf, type Place } from './locations';
 import { bboxOf, pointInPoly, type Project, type Pt } from './model';
 import { roofOf } from './roof-covers';
 import { footprintPolygon } from './rooms';
@@ -33,9 +33,7 @@ export class Scenery {
     this.clear();
     const foot = footprintPolygon(f) ?? [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }, { x: 0, y: 6 }];
     const doors = entrances(f, foot);
-    // a villa has its front door to the street, the other places their windows to the view
-    const first = place === 'garden' ? (doors[0]?.side ?? (viewSide(f) + 2) % 4) : viewSide(f);
-    const fr = (this.frame = new Frame(foot, first + (p.location?.turn ?? 0)));
+    const fr = (this.frame = new Frame(foot, facing(p)));
     const box = bboxOf(foot.map((q) => fr.in(q))), decks = f.rooms.filter((r) => r.type === 'deck' && r.poly.length > 2).map((r) => r.poly);
     const s = (this.site = block ? blockSite(p, foot, fr, doors, roofOf(p).color) : siteFor(place, fr, box.maxX, box.maxY, doors, decks));
     this.homes = [foot, ...decks];
