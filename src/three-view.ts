@@ -20,6 +20,7 @@ import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
 import { isStairs, isStructure } from './structure';
 import { bake, lampsAt } from './furn/kit';
+import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { placeOf } from './locations';
@@ -35,7 +36,7 @@ import { isTvMount, mountSnap, resizeTv, withPost } from './tvmount';
 import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
-import { baseOf, canMirror, hostOf, Riders, standsOn, thingsOn } from './surfaces';
+import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
 import { selectShown } from './things-ui';
 import { putDown, shownAt, shownOn, tall } from './unpack';
@@ -317,7 +318,7 @@ export class ThreeView {
     this.bar.innerHTML =
       `<button data-a="left" title="Turn left (Shift+E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>` +
       `<button data-a="right" title="Turn right (E)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>` +
-      `<button data-a="mirror" title="Mirror, left to right in the plan">${icon('mirror')}</button>` +
+      `<button data-a="mirror" title="Mirror: left becomes right (Shift+M)">${icon('mirror')}</button>` +
       `<button data-a="dup" title="Duplicate (Ctrl+D)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>` +
       `<button data-a="flip" title="Change the way it opens"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M14 4l3 3-3 3"/><path d="M20 17H7M10 14l-3 3 3 3"/></svg></button>` +
       `<button data-a="del" class="del" title="Delete (Del)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`;
@@ -1223,7 +1224,7 @@ export class ThreeView {
       if (!handle && hit.chair && hasChairs(fu.kind)) {
         const c = hit.chair.userData.chair as { ax: number; az: number };
         const gap = chairGapOf(fu);
-        this.drag.chairs = { axis: new THREE.Vector3(c.ax, 0, c.az), grab: hit.g.worldToLocal(p.clone()), gap0: gap, gap };
+        this.drag.chairs = { axis: new THREE.Vector3(fu.mirrored ? -c.ax : c.ax, 0, c.az), grab: hit.g.worldToLocal(p.clone()), gap0: gap, gap };
       }
       canvas.style.cursor = handle ? 'nwse-resize' : 'grabbing';
       this.controls.enabled = false;

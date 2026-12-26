@@ -9,7 +9,7 @@ export type FloorKind =
   | 'oak' | 'light-oak' | 'walnut' | 'parquet' | 'white-tile' | 'grey-tile'
   | 'terrazzo' | 'concrete' | 'carpet' | 'vinyl' | 'lino' | 'deck'
   | 'travertine' | 'limestone'
-  | 'pine' | 'pine-light' | 'strip-oak' | 'strip-dark' | 'herringbone' | 'dark-tile' | 'hex-tile' | 'terracotta'
+  | 'pine' | 'pine-light' | 'strip-oak' | 'strip-dark' | 'herringbone' | 'dark-tile' | 'rock-tile' | 'hex-tile' | 'terracotta'
   | 'mosaic-white' | 'mosaic-blue' | 'pebble' | 'mat' | 'hardwood-deck' | 'grey-deck';
 
 export interface FloorDef { kind: FloorKind; label: string; da: string; color: string }
@@ -29,6 +29,7 @@ export const FLOORS: FloorDef[] = [
   { kind: 'travertine', label: 'Travertine', da: 'Travertin', color: '#d6c9b6' },
   { kind: 'limestone', label: 'Limestone', da: 'Kalksten', color: '#cfc8bb' },
   { kind: 'dark-tile', label: 'Dark tiles', da: 'Mørke klinker', color: '#4b4e52' },
+  { kind: 'rock-tile', label: 'Rock tiles', da: 'Skiferklinker med rust', color: '#797873' },
   { kind: 'hex-tile', label: 'Marble hexagons', da: 'Sekskantede marmorfliser', color: '#e9e8e5' },
   { kind: 'terracotta', label: 'Terracotta tiles', da: 'Terrakottaklinker', color: '#bd9067' },
   { kind: 'mosaic-white', label: 'White mosaic', da: 'Hvid mosaik', color: '#dad9d6' },
@@ -102,6 +103,19 @@ function tiles(id: string, base: string, size: number, grout: string, seed: numb
   const g = Math.max(0.003, size * 0.012);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) s += R(i * size + g / 2, j * size + g / 2, size - g, size - g, shade(base, (r() - 0.5) * var_));
   return `<pattern id="${id}" width="${W}" height="${W}" patternUnits="userSpaceOnUse">${s}</pattern>`;
+}
+
+/** Slate tiles of 120 × 60 cm with rust along the edge of some. */
+function rock(id: string): string {
+  const r = rng(63), w = 1.2, h = 0.6, g = 0.006, n = 4;
+  let s = R(0, 0, w * 2, h * n, '#8b8a84');
+  for (let j = 0; j < n; j++) for (let i = 0; i < 2; i++) {
+    const x = i * w + g / 2, y = j * h + g / 2, W = w - g, H = h - g, at = (u: number, v: number) => `${(x + u * W).toFixed(3)} ${(y + v * H).toFixed(3)}`;
+    s += R(x, y, W, H, shade('#525552', (r() - 0.5) * 18));
+    if ((i + j) % 2) { const a = r() * 0.3, b = 0.6 + r() * 0.35; s += `<path d="M${at(a, 1)}C${at(a + 0.05, 0.6)} ${at(a + 0.2, 0.75)} ${at((a + b) / 2, 0.55)}S${at(b - 0.1, 0.8)} ${at(b, 1)}Z" fill="#94754a"/>`; }
+    s += `<path d="M${at(0, r())}L${at(0.3, r())}L${at(0.55, r())}L${at(1, r())}" fill="none" stroke="rgba(205,208,204,.35)" stroke-width=".006"/>`;
+  }
+  return `<pattern id="${id}" width="${w * 2}" height="${h * n}" patternUnits="userSpaceOnUse">${s}</pattern>`;
 }
 
 function speckle(id: string, base: string, size: number, dots: number, colors: string[], rad: [number, number], seed: number): string {
@@ -178,6 +192,7 @@ export function floorPatternDefs(): string {
     planks('fl-strip-dark', '#a5704a', 0.07, 0.45, 8, 33, 'rgba(60,30,10,.3)'),
     herringbone('fl-herringbone', '#c9ad8c'),
     tiles('fl-dark-tile', '#4b4e52', 0.6, '#36383a', 35, 10),
+    rock('fl-rock-tile'),
     hexagons('fl-hex-tile', '#e9e8e5', 0.2, '#c4c2bd'),
     tiles('fl-terracotta', '#bd9067', 0.15, '#a89a87', 37, 18),
     tiles('fl-mosaic-white', '#dedddb', 0.05, '#bdbab4', 39, 10),
@@ -251,7 +266,7 @@ function photoFloor(kind: FloorKind) {
 
 /** A small square preview of a floor finish, for pickers. */
 export function floorSwatch(kind: FloorKind, size = 26): string {
-  const s = kind === 'concrete' || kind === 'lino' ? 1.2 : kind === 'grey-tile' || kind === 'dark-tile' ? 1.4 : kind.startsWith('mosaic') || kind === 'pebble' ? 0.4 : 0.8;
+  const s = kind === 'concrete' || kind === 'lino' ? 1.2 : kind === 'grey-tile' || kind === 'dark-tile' ? 1.4 : kind === 'rock-tile' ? 1.8 : kind.startsWith('mosaic') || kind === 'pebble' ? 0.4 : 0.8;
   return `<svg class="floor-sw" width="${size}" height="${size}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${floorFill(kind)}"/></svg>`;
 }
 

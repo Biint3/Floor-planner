@@ -5,10 +5,11 @@ import { ROOM_TYPE_LABEL, roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { BIKE, BIKE_COLORS, BIKE_PRESETS, BIKES, bikeFootprint, defaultBikeZ, isBike, isWallMount, MOUNT_LABEL, myBike, myBikes, reloadMyBikes, saveMyBikes, showMyBikes, specFor, type MyBike } from './bikes';
 import { hasMotif, hasOwnHeight, isCurtain, MOTIFS } from './homeware';
-import { canMirror, carried, mirror, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
+import { canMirror, mirror, mirrorGroup } from './mirror';
+import { carried, placesFor, Riders, setSecretary, standsOn, toRoom, withRiders } from './surfaces';
 import { bindThings, thingsPanel } from './things-ui';
 import { duplicateThing, putDown } from './unpack';
-import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, symbol2D } from './furniture';
+import { CATALOG, CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor, hasChairs, mirroredSvg, symbol2D } from './furniture';
 import { FLOOR, FLOORS, floorOf, floorsReady, floorSwatch, type FloorKind } from './floors';
 import { pbrReady } from './pbr';
 import { currentLook, FRAMES, hasFrame, looksFor, sampleCss } from './looks';
@@ -119,7 +120,7 @@ document.querySelector('#app')!.innerHTML = `
     </div>
     <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
     <div class="overlay item-bar" hidden>
-      <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="mirror" title="Mirror, left to right">${icon('mirror')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
+      <button data-a="left" title="Turn left (Shift+E)">${icon('rotl')}</button><button data-a="right" title="Turn right (E)">${icon('rotr')}</button><button data-a="mirror" title="Mirror: left becomes right (Shift+M)">${icon('mirror')}</button><button data-a="dup" title="Duplicate (Ctrl+D)">${icon('copy')}</button><button data-a="fix" title="Fixed: part of the home, the designer keeps it">${icon('lock')}</button><button data-a="del" class="danger" title="Delete (Del)">${icon('trash')}</button>
     </div>
     <div class="overlay tool-bar" hidden></div>
     <div class="overlay place-hint" hidden><span></span><button>Cancel</button></div>
@@ -329,6 +330,7 @@ function placeGroupBar(items: Ref[]) {
   itemBar.querySelector<HTMLElement>('[data-a=fix]')!.hidden = true;
   const fus = items.filter((r) => r.type === 'furniture').length;
   itemBar.querySelectorAll<HTMLElement>('[data-a=left], [data-a=right]').forEach((x) => { x.hidden = fus < items.length; });
+  itemBar.querySelector<HTMLElement>('[data-a=mirror]')!.hidden = fus < items.length;
   itemBar.querySelector<HTMLElement>('[data-a=dup]')!.hidden = !fus;
   const h = itemBar.offsetHeight, half = itemBar.offsetWidth / 2, wrap = $('.canvas-wrap').getBoundingClientRect();
   let y = plan.ty + b.y0 * plan.s - 14 - h;
@@ -365,7 +367,7 @@ itemBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
   b.onclick = () => {
     const sel = store.ui.selection;
     const a = b.dataset.a;
-    if (sel?.type === 'many') { if (a === 'del') deleteSelection(); else if (a === 'dup') duplicateSelection(); else turnSelection(a === 'right'); return; }
+    if (sel?.type === 'many') { if (a === 'del') deleteSelection(); else if (a === 'dup') duplicateSelection(); else if (a === 'mirror') mirrorSelection(); else turnSelection(a === 'right'); return; }
     const fu = sel?.type === 'furniture' ? store.floor.furniture.find((x) => x.id === sel.id) : undefined;
     if (!fu) return;
     if (a === 'del') deleteSelection();
@@ -468,9 +470,9 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down' | 'style'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'motif' | 'down' | 'style' | 'mirrored'> = {}): string {
   const front = unitFront(kind, w, d);
-  if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${front.svg}</g></svg>`;
+  if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
   const want = planStyle() === 'photo' ? ` data-photo="${esc(JSON.stringify({ kind, w, d, bikeId, color, ...own, front: facesFront(kind) }))}"` : '';
   return `<svg viewBox="${-w / 2 - pad} ${-d / 2 - pad} ${w + pad * 2} ${d + pad * 2}" class="fu-thumb"${want}><g class="fu${isBike(kind) ? ' bike' : ''}" style="--c:${color ?? defaultColor(kind)}">${symbol2D(kind, w, d, 'floor', bikeId, undefined, { ...own, kind, w, d } as Furniture)}</g></svg>`;
@@ -831,7 +833,7 @@ function renderGroup(items: Ref[]): string {
   return `<div class="panel group-panel"><div class="panel-head"><h4>${items.length} selected</h4><button class="icon-btn deselect" title="Close">✕</button></div>
     <ul class="group-kinds">${rows.map((t) => `<li>${icon(t.ic)}<span><b>${t.n}</b> ${t.n === 1 ? t.one : t.more}</span>${rows.length > 1 ? `<button class="btn small g-only" data-type="${t.type}">Only these</button><button class="icon-btn g-out" data-type="${t.type}" title="Leave out" aria-label="Leave out the ${t.more}">✕</button>` : ''}</li>`).join('')}</ul>
     <p class="muted small">Drag any of them in the plan to move them all, or use the arrow keys. Shift + click adds one more or leaves one out.</p>
-    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('copy')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
+    <div class="btn-row">${fus === items.length ? `<button class="btn small g-turn">${icon('rotr')} Turn</button><button class="btn small g-mirror" title="Mirror them as a whole, left to right in the plan (Shift+M)">${icon('mirror')} Mirror</button>` : ''}${fus ? `<button class="btn small g-dup">${icon('copy')} ${fus < items.length ? 'Duplicate furniture' : 'Duplicate'}</button>` : ''}<button class="btn small danger p-del">${icon('trash')} Delete</button></div></div>`;
 }
 
 function renderProps(): string {
@@ -920,7 +922,7 @@ function renderProps(): string {
   const wallish = def?.wall || def?.against || (bike && isWallMount(fu.mount));
   const color = fu.color ?? defaultColor(fu.kind);
   const shop = shopItem(fu.kind);
-  const sold = shop && soldSize(shop, fu.w, fu.d), resized = shop && !sold;
+  const sold = shop && soldSize(shop, fu.w, fu.d), resized = shop && !sold, otherWay = resized && cornered && !!soldSize(shop, fu.d, fu.w);
   const colorRow = bike || shop ? '' : finishRow(fu);
   const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: fu.x, y: fu.y }, r.poly));
   const canFix = !bike && !KEEP_KINDS.has(fu.kind);
@@ -928,17 +930,18 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down, style: fu.style })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, motif: fu.motif, down: fu.down, style: fu.style, mirrored: fu.mirrored })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
     <div class="item-acts">
-      ${act('p-rotl', icon('rotl'), 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', icon('rotr'), 'Turn', '', 'Turn 90° right (E)')}${canMirror(fu) ? act('p-mirror', icon('mirror'), 'Mirror', '', 'Mirror, left to right') : ''}${act('p-dup', icon('copy'), 'Copy', '', 'Duplicate (Ctrl+D)')}
+      ${act('p-rotl', icon('rotl'), 'Turn', '', 'Turn 90° left (Shift+E)')}${act('p-rotr', icon('rotr'), 'Turn', '', 'Turn 90° right (E)')}${canMirror(fu) ? act('p-mirror', icon('mirror'), 'Mirror', '', 'Mirror: left becomes right (Shift+M)') : ''}${act('p-dup', icon('copy'), 'Copy', '', 'Duplicate (Ctrl+D)')}
       ${canFix ? act('p-fix', icon('lock'), fu.fixed ? 'Fixed' : 'Fix', fu.fixed ? ' on' : '', 'Fixed: part of the home as drawn on the plan. The designer keeps it and furnishes around it.') : ''}
       ${act('p-del', icon('trash'), 'Delete', ' danger', 'Delete (Del)')}
     </div>
     ${shop ? `<p class="muted small">${esc(shop.finish)}. ${esc(shop.note ?? '')}</p>
-    ${resized ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
+    ${resized && !otherWay ? '<div class="headroom-warn"><b>Not the size it is sold in.</b></div>' : ''}
+    ${otherWay || fu.mirrored ? `<div class="headroom-warn"><b>Mirrored.</b> Check that ${esc(shop.shop)} sells it this way round.</div>` : ''}
     ${shop.positions ? `<div class="field"><span>Position (${shop.opensToFront ? 'depth' : 'length'} in cm)</span><div class="seg p-position">${shop.positions.map((p, i) => { const on = sold?.w === p.w && sold.d === p.d; return `<button data-i="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span>${esc(p.name)}<br>${Math.round((shop.opensToFront ? p.d : p.w) * 100)}</span></button>`; }).join('')}</div></div>` : ''}
     <div class="btn-row shop-row"><a class="btn small" href="${esc((sold ?? shop).url)}" target="_blank" rel="noopener">See it at ${esc(shop.shop)} ↗</a>${resized ? '<button class="btn small p-shop-size">Back to real size</button>' : ''}</div>` : ''}
     ${shoppingRow(fu)}
@@ -1072,6 +1075,7 @@ function bindProps(side: HTMLElement) {
     side.querySelectorAll<HTMLElement>('.g-only').forEach((b) => { b.onclick = () => keep((t) => t === b.dataset.type); });
     side.querySelectorAll<HTMLElement>('.g-out').forEach((b) => { b.onclick = () => keep((t) => t !== b.dataset.type); });
     q('.g-turn')?.addEventListener('click', () => turnSelection(true));
+    q('.g-mirror')?.addEventListener('click', mirrorSelection);
     q('.g-dup')?.addEventListener('click', duplicateSelection);
     return;
   }
@@ -1562,6 +1566,12 @@ function turnSelection(right: boolean) {
   if (items.length && items.every((r) => r.type === 'furniture')) store.mutate(() => turnGroup(store.floor, items, right));
 }
 
+/** Mirror several pieces as a whole, left to right in the plan. */
+function mirrorSelection() {
+  const items = itemsOf(store.ui.selection);
+  if (items.length && items.every((r) => r.type === 'furniture')) store.mutate(() => mirrorGroup(store.floor, items));
+}
+
 function duplicateSelection() {
   const sel = store.ui.selection;
   if (sel?.type === 'many') {
@@ -1773,11 +1783,13 @@ window.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 0.25 : 0.05, by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (by) { e.preventDefault(); plan.nudge(by[0], by[1]); return; }
     if (e.key.toLowerCase() === 'e') { turnSelection(!e.shiftKey); return; }
+    if (e.shiftKey && e.key.toLowerCase() === 'm') { mirrorSelection(); return; }
   }
   if (sel?.type === 'furniture') {
     const fu = store.floor.furniture.find((x) => x.id === sel.id);
     if (fu) {
       if (e.key.toLowerCase() === 'e') { turnBy(fu, e.shiftKey ? -90 : 90); return; }
+      if (e.shiftKey && e.key.toLowerCase() === 'm' && canMirror(fu)) { store.mutate(() => mirror(store.floor, fu)); return; }
       const step = (e.shiftKey ? 0.25 : 0.05) * (standsOn(fu.kind) ? 0.2 : 1);
       const mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
       if (mv[e.key]) { e.preventDefault(); store.mutate(() => { withRiders(store.floor, fu, () => { fu.x += mv[e.key][0]; fu.y += mv[e.key][1]; }); putDown(store.floor, fu); }); return; }

@@ -2,7 +2,7 @@
 // piece with it when that is moved or turned.
 
 import { bedWallParts, DEF } from './furniture';
-import { footprint, goesInCorner } from './corners';
+import { footprint } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
@@ -68,7 +68,11 @@ const NICHE = [0.68, 1, 1.38, 1.76];
 
 /** A board things can stand on: where it is in the piece (its own frame, back at -y) and how high a thing fits there. */
 export interface Board { z: number; x0: number; x1: number; y0: number; y1: number; room: number }
-export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down'>): Board[] {
+export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down' | 'mirrored'>): Board[] {
+  const boards = boardsAsMade(f);
+  return f.mirrored ? boards.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0 })) : boards;
+}
+function boardsAsMade(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down'>): Board[] {
   const kind = kindOf(f.kind), zs = boardsOf(f), h = f.h ?? DEF[f.kind]?.h ?? 0, X = f.w / 2, Y = f.d / 2;
   const roomAt = (i: number) => (i + 1 < zs.length ? zs[i + 1] - zs[i] - 0.024 : Infinity);
   const tops = shopItem(f.kind)?.tops;
@@ -109,7 +113,7 @@ export const toRoom = (b: Pick<Furniture, 'x' | 'y' | 'rot'>, q: Pt): Pt => {
   return { x: b.x + q.x * c - q.y * s, y: b.y + q.x * s + q.y * c };
 };
 function under(b: Furniture, p: Pt): boolean {
-  const q = local(b, p), shape = footprint(b.kind, b.w, b.d);
+  const q = local(b, p), shape = footprint(b);
   return Math.abs(q.x) <= b.w / 2 + 0.001 && Math.abs(q.y) <= b.d / 2 + 0.001 && (!shape || pointInPoly(q, shape));
 }
 export const near = (a: number, b: number) => Math.abs(a - b) < 0.022;
@@ -158,7 +162,7 @@ export function settle(f: Floor, fu: Furniture): Furniture | null {
 
 /** A free spot for a thing on a piece: on `prefer` when that board has one, else on the best other board. */
 export function freeSpot(f: Floor, base: Furniture, thing: { w: number; d: number; h: number }, prefer?: number): { x: number; y: number; z: number } | null {
-  const shape = footprint(base.kind, base.w, base.d), there = thingsOn(f, base).map((o) => {
+  const shape = footprint(base), there = thingsOn(f, base).map((o) => {
     // its reach along the sides of the piece, also when it is turned
     const q = local(base, o), a = ((o.rot - base.rot) * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
     return { ...q, z: baseOf(o), w: o.w * c + o.d * s, d: o.w * s + o.d * c };
@@ -227,22 +231,4 @@ export function setSecretary(f: Floor, fu: Furniture, down: boolean) {
   foldSecretary(fu, down);
   for (const o of on) o.z = heightOf(fu); // off the desk, so that they are not in each other's way
   for (const o of on) { const at = freeSpot({ ...f, furniture: f.furniture.filter((x) => x !== o) }, fu, { w: o.w, d: o.d, h: heightOf(o) }); if (at) Object.assign(o, at); }
-}
-
-/** Whether a piece has a mirror image: one with a side along each of two walls. A shop's piece with two different sides is sold one way round. */
-export const canMirror = (fu: Pick<Furniture, 'kind' | 'w' | 'd'>) => goesInCorner(fu.kind) && (!shopItem(fu.kind) || Math.abs(fu.w - fu.d) < 0.002);
-
-/** Turns a corner piece into its mirror image, left to right as the plan shows it, on the floor it already covers, with
- *  what stands on it. The mirror image of an L is the same L turned a quarter, with its two sides swapped. */
-export function mirror(f: Floor, fu: Furniture) {
-  const lying = Math.abs(Math.sin((fu.rot * Math.PI) / 180)) > 0.7072, rot = fu.rot, deg = (a: number) => ((a % 360) + 360) % 360;
-  // along its own width when that runs across the plan, else along its depth
-  const on = thingsOn(f, fu).map((o) => { const p = local(fu, o); return { o, x: lying ? p.x : -p.x, y: lying ? -p.y : p.y }; });
-  const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-  for (const { o, x, y } of on) {
-    o.x = +(fu.x + x * c - y * s).toFixed(4); o.y = +(fu.y + x * s + y * c).toFixed(4);
-    o.rot = deg(2 * rot - o.rot + (lying ? 180 : 0));
-  }
-  [fu.w, fu.d] = [fu.d, fu.w];
-  fu.rot = deg(rot + (lying ? -90 : 90));
 }

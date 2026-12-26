@@ -117,6 +117,9 @@ export interface Furniture {
   bare?: boolean;
   /** A small thing that was drawn on a table or shelf before it became an object of its own: how it is drawn (furn/objects.ts). */
   style?: string;
+  /** Shown as its mirror image: what is on its left is on its right. Pieces with a left and a right version of their own
+   *  (corner pieces, sofas with a chaise, stairs) change to that instead; see src/mirror.ts. */
+  mirrored?: boolean;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
   /** A TV on a post: the post as the TV sees it. Worked out for drawing (tvmount.ts), never saved. */

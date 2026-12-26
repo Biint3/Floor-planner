@@ -201,6 +201,7 @@ export function floorTexture(kind: string): THREE.Texture {
     case 'strip-dark': return woodTexture('#a5704a');
     case 'herringbone': return woodTexture('#c9ad8c');
     case 'dark-tile': return tileTexture('#4b4e52', 0.6);
+    case 'rock-tile': return tileTexture('#797873', 0.6);
     case 'hex-tile': return tileTexture('#e9e8e5', 0.2);
     case 'terracotta': return tileTexture('#bd9067', 0.15);
     case 'mosaic-white': return tileTexture('#dedddb', 0.05);

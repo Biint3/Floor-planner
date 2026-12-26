@@ -48,7 +48,7 @@ function drawable(f: Furniture): boolean {
 }
 
 const quarterOf = (f: Furniture) => ((Math.round(f.rot / 90) % 4) + 4) % 4;
-const keyOf = (f: Furniture, o: { small?: boolean; front?: boolean }) => `${pieceKey(f, 0, true)}|${quarterOf(f)}${o.small ? '|s' : ''}${o.front ? '|f' : ''}`;
+const keyOf = (f: Furniture, o: { small?: boolean; front?: boolean }) => `${pieceKey(f, 0, true)}|${quarterOf(f)}${o.small ? '|s' : ''}${o.front ? '|f' : ''}${f.mirrored ? '|m' : ''}`;
 
 const SHOWN = /^(bookshelf|cube-shelf|shelf-system|trolley|plant|floor-lamp|secretary)/;
 /** Pieces that say little from above (lamps, shelves, plants, what hangs on a wall): the catalogue shows them from the front. */
