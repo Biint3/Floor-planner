@@ -1005,7 +1005,7 @@ function structureTypeRow(fu: Furniture): string {
 const floorAbove = () => store.project.floors[store.ui.floorIndex + 1];
 /** How high a column or stairs go when they have no height of their own. */
 /** (A beam only goes down, by its own height.) */
-const reachOf = (fu: Furniture, f: Floor) => (isBeam(fu.kind) ? DEF.beam.h : isStairs(fu.kind) && floorAbove() ? f.height + SLAB : f.height);
+const reachOf = (fu: Furniture, f: Floor) => (isBeam(fu.kind) ? DEF[fu.kind].h : isStairs(fu.kind) && floorAbove() ? f.height + SLAB : f.height);
 
 /** The options of a column or stairs. */
 function structureRows(fu: Furniture, floorHeight: number): string {

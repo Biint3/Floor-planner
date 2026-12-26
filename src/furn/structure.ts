@@ -5,7 +5,7 @@ import { areaFloor, FLOOR, type FloorKind } from '../floors';
 import type { Pt } from '../model';
 import { applyPbr } from '../pbr';
 import { hSection, octagon, railSide, stairLayout, treadCount } from '../structure';
-import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, rod, roundRect, skin, slab, stained, wf, wood, type Mat } from './kit';
+import { add, ball, blackMetal, board, boxGeo, disc, fabric, paint, peeled, rod, roundRect, skin, slab, stained, surfaceGeo, wf, wood, type Mat } from './kit';
 import type { Piece } from './piece';
 
 const shape = (p: Pt[]) => new THREE.Shape(p.map((q) => new THREE.Vector2(q.x, q.y)));
@@ -32,7 +32,31 @@ export function column({ g, f, w, d, floorHeight }: Piece) {
 /** A beam under the ceiling, along x. */
 export function beam({ g, f, w, d, h, floorHeight }: Piece) {
   const deep = f.h ?? h;
+  if (f.kind === 'beam-log') { logBeam(g, f.id ?? '', w, d, deep, floorHeight); return; }
   add(g, boxGeo(w, deep, d, { r: 0.004, grain: 'x' }), skin(() => wood('oak')), 0, floorHeight - deep / 2, 0);
+}
+
+/** A round log, not quite even, that lies with its flattened top against the ceiling. */
+function logBeam(g: Piece['g'], id: string, w: number, d: number, deep: number, H: number) {
+  // each log shows another part of the picture
+  const n = [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 9973, 7), at = (n % 97) * 0.31, seed = n % 13;
+  const m = skin(() => peeled('#d5bb98')), ry = Math.max(d, deep) / 2, y0 = H - deep + ry;
+  const R = (a: number, x: number) => 1 + 0.012 * Math.sin(x * 1.9 + seed) + 0.01 * Math.sin(2 * a + x * 0.8 + seed) + 0.006 * Math.sin(3 * a - x * 3.1) - 0.028;
+  const spot = (a: number, x: number, k: number): [number, number, number] => [x, Math.min(H, y0 - Math.cos(a) * ry * R(a, x) * k), -Math.sin(a) * (d / 2) * R(a, x) * k];
+  const turn = Math.PI * 2, bevel = 0.008, long = Math.max(8, Math.round(w / 0.14));
+  const skinGeo = surfaceGeo(40, long + 2, (u, v) => {
+    const j = Math.round(v * (long + 2)), end = j === 0 || j === long + 2;
+    return spot(u * turn + Math.PI, end ? (j ? w / 2 : -w / 2) : -w / 2 + bevel + ((w - 2 * bevel) * (j - 1)) / long, end ? 1 - bevel / (d / 2) : 1);
+  }, [0.75, w]);
+  const uv = skinGeo.getAttribute('uv') as THREE.BufferAttribute, p = skinGeo.getAttribute('position');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + seed * 0.11, p.getX(i) + at);
+  add(g, skinGeo, m, 0, 0, 0);
+  // the sawn ends show the rings around the middle
+  for (const s of [-1, 1]) {
+    const face = surfaceGeo(40, 1, (u, v) => spot(-s * u * turn + Math.PI, (s * w) / 2, Math.max(0.001, v * (1 - bevel / (d / 2)))), [0.02, d / 2]), q = face.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < q.count; i++) q.setXY(i, q.getY(i), q.getX(i) + at + s);
+    add(g, face, m, 0, 0, 0);
+  }
 }
 
 const laid = new Map<FloorKind, THREE.MeshStandardMaterial>();

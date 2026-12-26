@@ -17,6 +17,7 @@ export const STRUCTURE: FurnitureDef[] = [
   col('column-oct', 'Octagonal column', 'Søjle, ottekantet'),
   col('column-steel', 'Steel H-column', 'Stålsøjle (HEB)', 0.16),
   { kind: 'beam', label: 'Ceiling beam', da: 'Loftsbjælke', w: 3, d: 0.2, h: 0.2, cat: STRUCTURE_CAT, ceiling: true },
+  { kind: 'beam-log', label: 'Log beam', da: 'Rundtømmerbjælke', w: 3, d: 0.24, h: 0.22, cat: STRUCTURE_CAT, ceiling: true },
   stair('stairs', 'Straight stairs', 'Ligeløbstrappe', 1.0, 2.8),
   stair('stairs-l', 'L-shaped stairs', 'Kvartsvingstrappe', 2.4, 2.4),
   stair('stairs-u', 'U-shaped stairs', 'U-trappe', 2.0, 2.5),
@@ -26,7 +27,7 @@ export const STRUCTURE: FurnitureDef[] = [
 ];
 export const isColumn = (kind: string) => kind === 'column' || kind.startsWith('column-');
 /** Lies against the ceiling, as long as its width; its own height `h` is how far it comes down. */
-export const isBeam = (kind: string) => kind === 'beam';
+export const isBeam = (kind: string) => kind === 'beam' || kind === 'beam-log';
 export const isStairs = (kind: string) => kind === 'stairs' || kind.startsWith('stairs-');
 /** Wide steps from a terrace down to the ground (terrace.ts): their back lies against its edge. */
 export const isTerraceSteps = (kind: string) => kind === 'terrace-steps';

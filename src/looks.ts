@@ -71,6 +71,7 @@ const LOOKS: Record<string, Look[]> = {
   desk: [L('Light ash', 'light', '#d9bd95'), OAK, WALNUT, WHITE, BLACK_OAK, L('Green linoleum', 'linoleum', '#66705a')],
   secretary: [WALNUT, TEAK, OAK, PALE, BLACK_OAK, WHITE],
   column: COLUMN, beam: [OAK, WALNUT, PALE, REDWOOD, BLACK_OAK, L('White', 'paint', '#f0ede6')], 'column-round': COLUMN, 'column-oct': COLUMN, 'column-steel': [BLACK_METAL, L('Galvanised', 'galvanised', '#b4b9bd'), L('White', 'paint', '#f0efeb'), L('Oxide red', 'paint', '#7d3b2e')],
+  'beam-log': [L('Honey pine', 'log', '#d5bb98'), L('Pale pine', 'log', '#ddd0bb'), L('Red-brown stain', 'log', '#7d553f'), L('Weathered grey', 'log', '#9b958b')],
   'terrace-steps': [L('Red-brown boards', 'stained', '#96543a'), L('Pine boards', 'stained', '#a98a66'), L('Weathered boards', 'stained', '#8e8a84')],
   'stairs-l': WOODS_TEAK, 'stairs-u': WOODS_TEAK, 'stairs-spiral': [...WOODS, BLACK_METAL],
   chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
@@ -119,7 +120,7 @@ const baseKind = (kind: string) => { const like = myItem(kind)?.like; return lik
 export const looksFor = (kind: string): Look[] => (isBike(kind) ? [] : LOOKS[baseKind(kind)] ?? []);
 
 const byFinish: Record<WoodFinish, Surface> = { oak: 'oak', light: 'light', walnut: 'walnut', 'white-oak': 'white-oak', black: 'black-oak', white: 'paint' };
-const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak', 'teak', 'stained']);
+const WOODY = new Set<Surface>(['oak', 'light', 'walnut', 'white-oak', 'black-oak', 'teak', 'stained', 'log']);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The finish an item has now; null for a colour of its own, from an older design or an interior style. */
@@ -136,7 +137,7 @@ export function currentLook(f: Furniture): Look | null {
 }
 
 const TEX: Partial<Record<Surface, string>> = {
-  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', stained: 'spruce', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
+  oak: 'veneer-oak', light: 'veneer-light', walnut: 'veneer-walnut', 'white-oak': 'veneer-white-oak', 'black-oak': 'veneer-walnut', teak: 'veneer-teak', stained: 'spruce', log: 'log', leather: 'leather', linen: 'linen', shade: 'linen', wool: 'wool', boucle: 'boucle',
   knit: 'knit', jute: 'wicker', marble: 'marble', steel: 'steel', concrete: 'concrete', wicker: 'wicker',
 };
 const SHINY = new Set<Surface>(['chrome', 'brass', 'steel', 'galvanised', 'metal', 'velvet', 'gloss', 'ceramic', 'glass', 'black-metal']);
