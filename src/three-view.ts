@@ -26,6 +26,8 @@ import { floorOf } from './floors';
 import { placeOf } from './locations';
 import { raisedOf, stepsSnap } from './terrace';
 import { buildBase } from './three-terrace';
+import { lowRoofAt, lowRoofOf } from './lowroof';
+import { buildLowRoof } from './three-lowroof';
 import { boardTexture, logTexture, brickTexture, floorTexture } from './textures';
 import { ceilingAt, slopeZones, type SlopeZone } from './slopes';
 import { atticOf, type Attic } from './attic';
@@ -483,6 +485,8 @@ export class ThreeView {
       this.shells.delete(k);
     }
     if (mode === 'exterior' && placeOf(p) !== 'block') this.buildRoofs(p, elev);
+    // indoors its eaves show through the windows of its own floor, and the whole roof from the floor above
+    if (mode === 'interior' || mode === 'walk') for (const i of [visible[0] - 1, visible[0]]) this.buildLow(p, i, elev, false);
     this.bounds = pts.length ? bboxOf(pts) : { minX: 0, minY: 0, maxX: 10, maxY: 8 };
     const top = visible[visible.length - 1];
     this.maxElev = elev[top] + p.floors[top].height;
@@ -591,7 +595,15 @@ export class ThreeView {
     const last = i === p.floors.length - 1, H = p.floors[i].height, up = chimneysIn(p, i), own = last && mode !== '3d' ? startingOn(p, i) : [];
     if (!up.length && !own.length) return;
     const foot = footprintPolygon(p.floors[i]), box = foot && bboxOf(foot), out = mode !== '3d' && placeOf(p) !== 'block';
+    const low = out && i > 0 ? lowRoofOf(p, i - 1) : null;
     for (const c of [...up, ...own]) {
+      const over = low && !own.includes(c) ? lowRoofAt(low, c.at) : null;
+      if (over !== null) {
+        // out through the low roof below: from the ceiling of that floor to well above it
+        const y = over - SLAB;
+        g.add(buildChimney(c.at, -SLAB, y + 1.7, { cap: true, collars: [{ y, slant: low!.k }] }));
+        continue;
+      }
       const from = own.includes(c) ? H : 0, collars = from ? [] : [{ y: 0.01, slant: 0 }];
       let top = last ? H : H + SLAB, cap = false;
       if (last && foot && !pointInPoly(c.at, foot)) { top = H + 0.1; cap = true; } // a terrace: up over the heads of those who sit there
@@ -858,6 +870,17 @@ export class ThreeView {
     }
   }
 
+  /** The low roof on floor `i`, if there is one. */
+  private buildLow(p: Project, i: number, elev: number[], outside: boolean) {
+    const r = placeOf(p) === 'block' ? null : lowRoofOf(p, i);
+    if (!r) return null;
+    const g = buildLowRoof(r, p.floors[i].height, 0.02);
+    g.matrix.elements[13] += elev[i];
+    if (!outside) g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) this.blocksSun(m); });
+    this.root.add(g);
+    return r;
+  }
+
   private buildRoofs(p: Project, elev: number[]) {
     const pitch = (p.roofPitch * Math.PI) / 180;
     const facade = this.facadeMaterial();
@@ -873,6 +896,11 @@ export class ThreeView {
       else if (isTop) this.root.add(parapet(foot, top, facade, f.height));
       else {
         // where the storey above is smaller
+        const low = this.buildLow(p, i, elev, true);
+        if (low) {
+          for (const q of low.flat) { const m = new THREE.Mesh(new THREE.BoxGeometry(q.x1 - q.x0, SLAB, q.y1 - q.y0), mat('#4a4c4f', 0.9)); m.position.set((q.x0 + q.x1) / 2, top + SLAB / 2, (q.y0 + q.y1) / 2); m.castShadow = m.receiveShadow = true; this.root.add(m); }
+          return;
+        }
         const geo = new THREE.ExtrudeGeometry(shapeFromPoly(foot, false), { depth: SLAB - 0.002, bevelEnabled: false });
         geo.rotateX(Math.PI / 2);
         const m = new THREE.Mesh(cutWells(geo, wellsIn(p, i + 1)), mat('#4a4c4f', 0.9));
