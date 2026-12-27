@@ -62,6 +62,12 @@ test('the OSKARSHAMN wing chair is 82 x 86 cm, 99 high, and is sat on like an ar
   assert.deepEqual([...new Set(surfacesOf({ kind, w: chair.w, d: chair.d }).map((t) => t.z))], [0.44]);
 });
 
+test('the VARMING lounge chair is 110 x 80 cm, 147 high, sat on at 47 cm, and stands with the armchairs and outdoors', () => {
+  const kind = 's-jysk-varming-lounge-chair-natural', chair = shopItem(kind);
+  assert.deepEqual([chair.w, chair.d, chair.h, chair.like], [1.1, 0.8, 1.47, 'lounge-chair']);
+  assert.deepEqual(surfacesOf({ kind, w: chair.w, d: chair.d }).map((t) => t.z), [0.47]);
+});
+
 test('bar stools: found as bar stools and high chairs, sat on at the height the shop gives', () => {
   const seats = { 's-sklum-jolie-stool-75-wheat': 0.75, 's-sklum-jolie-stool-65-wheat': 0.65, 's-ikea-syntorp-stool-white': 0.66, 's-ikea-bergmund-stool-oak-beige': 0.63, 's-ikea-skogsta-stool-black': 0.62 };
   for (const [kind, z] of Object.entries(seats)) {
