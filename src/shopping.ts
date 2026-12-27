@@ -14,11 +14,13 @@ import { chairsWith, DEF } from './furniture';
 import { currentLook } from './looks';
 import { pointInPoly, standing, type Furniture, type Project } from './model';
 import { isMyItem, myItem } from './myitems';
-import { roughPrice } from './prices';
+import { hasRoughPrice, roughPrice } from './prices';
 import { shopItem, soldSize, type Country, type Offer } from './shops';
 import { isAddress } from './flat';
 import { roomNames } from './roomnames';
 import { isStructure } from './structure';
+import { tvWidth } from './tvmount';
+import { isTvStand, screenOn } from './tvstand';
 import { isUnit } from './units';
 
 export const COUNTRIES: { id: Country; name: string }[] = [{ id: 'dk', name: 'Denmark' }, { id: 'es', name: 'Spain' }, { id: 'ee', name: 'Estonia' }];
@@ -141,7 +143,7 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     // an extendable table is one product in every position it stands in
     const s = shop?.positions ? shop : f.kind === 'secretary' ? { w: f.w, d: caseDepth(f) } : f;
     for (const x of [l, share]) { add(x.sizes, `${cm(s.w)} × ${cm(s.d)} cm`); add(x.finishes, shop ? shop.finish : currentLook(f)?.name); }
-    const like = shop?.like ?? (mine?.like && DEF[mine.like] ? mine.like : f.kind);
+    const like = hasRoughPrice(f.kind) ? f.kind : shop?.like ?? (mine?.like && DEF[mine.like] ? mine.like : f.kind);
     for (let i = 0; i < n; i++) share.costs.push(DEF[like] ? roughPrice(like, s, DEF[like], country) : null);
   };
   const names = roomNames(p, NO_ROOM);
@@ -150,6 +152,8 @@ export function shoppingList(p: Project, st: ShoppingState, country: Country) {
     const r = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(fu, r.poly)), room = (r && names.get(r.id)) ?? NO_ROOM;
     put(fu, room);
     // a table and a desk are drawn with their chairs, and those are bought apart
+    // the stand is sold without the television it is drawn with
+    if (isTvStand(fu.kind) && screenOn(fu)) put({ id: `${fu.id}-tv`, kind: 'tv', x: fu.x, y: fu.y, rot: 0, w: tvWidth(screenOn(fu)), d: DEF.tv.d }, room);
     const c = fu.loose ? null : chairsWith(fu.kind, fu.w);
     if (c) put({ id: `${fu.id}-chairs`, kind: c.kind, x: fu.x, y: fu.y, rot: 0, w: DEF[c.kind].w, d: DEF[c.kind].d }, room, c.n);
   }

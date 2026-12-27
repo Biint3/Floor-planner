@@ -7,12 +7,14 @@ import { bergmund, jolie, skogsta, syntorp } from './furn/bar-stools';
 import { STYLING } from './furn/decor';
 import { feroStand, feroTable } from './furn/fero';
 import { paxCorner } from './furn/corner-wardrobe';
+import { tvStand } from './furn/tv-stand';
 import { oskarshamn } from './furn/wing-chair';
 import { defaultColor } from './furniture';
 import type { Furniture } from './model';
 import { applyPbr } from './pbr';
 import { BRYTNING_UNIT, FOLD_DESK, GULLABERG, lewisLeaves, LUND_FRAME, MITTZON_MODULE, unfolded } from './shops';
 import { buildShopHome } from './three-shop-home';
+import { TV_STAND } from './tvstand';
 
 type Size = { w: number; d: number; h: number };
 
@@ -466,7 +468,7 @@ function lewisTable(g: THREE.Group, { w, d, h }: Size) {
   if (open) for (const z of [-1, 1]) block(g, half * 2 + 0.1, 0.035, 0.014, steel(), 0, under - 0.045, z * R * 0.62);
 }
 
-const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
+const BUILD: Record<string, (g: THREE.Group, size: Size, f: Furniture) => void> = {
   's-ikea-mittzon-desk-120x60-oak-white': mittzonDesk,
   's-foreverhome-lund-desk-100-oak-white': lundDesk,
   's-kodustaar-fold-desk-70-green': foldDesk,
@@ -482,6 +484,7 @@ const BUILD: Record<string, (g: THREE.Group, size: Size) => void> = {
   's-nimara-lewis-table-round-100-oak': lewisTable,
   's-homary-fero-tv-stand-walnut': feroStand,
   's-homary-fero-coffee-table-120-walnut': feroTable,
+  [TV_STAND]: tvStand,
   's-ikea-pax-corner-grimo-white': paxCorner(true),
   's-ikea-pax-corner-gullaberg-white': paxCorner(false),
 };
@@ -492,7 +495,7 @@ export function buildShopItem(f: Furniture, size: Size, floorHeight: number): TH
   if (!make && !home) return null;
   const g = new THREE.Group();
   STYLING.on = !f.bare;
-  try { if (home) home({ g, f, ...size, col: defaultColor(f.kind), floorHeight }); else make(g, size); } finally { STYLING.on = true; }
+  try { if (home) home({ g, f, ...size, col: defaultColor(f.kind), floorHeight }); else make(g, size, f); } finally { STYLING.on = true; }
   // in a group of its own, so a model may scale itself to the size asked for
   return new THREE.Group().add(g);
 }

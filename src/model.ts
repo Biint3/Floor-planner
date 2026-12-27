@@ -128,6 +128,8 @@ export interface Furniture {
   mirrored?: boolean;
   /** Floor area: what it is laid with (floors.ts); unset: rock tiles. */
   floor?: import('./floors').FloorKind;
+  /** TV floor stand: the television on it, in inches; 0 is none, unset 55 (tvstand.ts). */
+  screen?: number;
   /** Pictures: which one hangs in the frame. */
   motif?: number;
   /** A TV on a post: the post as the TV sees it. Worked out for drawing (tvmount.ts), never saved. */

@@ -13,6 +13,7 @@ import { whenShapes } from './furn/bike-parts';
 import { pbrReady } from './pbr';
 import { baseKind } from './shops';
 import { buildModel, pieceKey } from './three-furniture';
+import { isTvStand } from './tvstand';
 import { isUpper } from './units';
 import { isBeam, isFloorArea } from './structure';
 
@@ -59,7 +60,7 @@ const SHOWN = /^(bookshelf|cube-shelf|shelf-system|trolley|plant|floor-lamp|secr
 /** Pieces that say little from above (lamps, shelves, plants, what hangs on a wall): the catalogue shows them from the front. */
 export function facesFront(kind: string): boolean {
   const d = DEF[kind];
-  return !!d && !isUpper(kind) && (!!d.wall || !!d.ceiling || !!d.onTop || d.cat === 'Lighting' || SHOWN.test(baseKind(kind)));
+  return !!d && !isUpper(kind) && (!!d.wall || !!d.ceiling || !!d.onTop || d.cat === 'Lighting' || SHOWN.test(baseKind(kind)) || isTvStand(kind));
 }
 
 // which pieces have a 3D file of their own is read at start-up: no pictures are asked for before that

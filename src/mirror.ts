@@ -8,9 +8,10 @@ import type { Floor, Furniture } from './model';
 import { boundsOf, type Ref } from './selection';
 import { railSide, isBeam, isColumn, isFloorArea, isStairs, isTerraceSteps, turns } from './structure';
 import { allOn, local, Riders, toRoom } from './surfaces';
+import { TV_STAND } from './tvstand';
 
 /** The same from both sides, so there is nothing to mirror; and a clock would run backwards. */
-const EVEN = new Set(['rug', 'rug-round', 'coffee-round', 'pouf', 'stool', 'ceiling-lamp', 'ceiling-spot', 'pendant-globe', 'led-strip', 'projector-screen', 'tv-mount', 'mirror-round', 'mirror-tall', 'wall-clock', 'table-clock']);
+const EVEN = new Set(['rug', 'rug-round', 'coffee-round', 'pouf', 'stool', 'ceiling-lamp', 'ceiling-spot', 'pendant-globe', 'led-strip', 'projector-screen', 'tv-mount', TV_STAND, 'mirror-round', 'mirror-tall', 'wall-clock', 'table-clock']);
 export const canMirror = (fu: Pick<Furniture, 'kind'>) => !EVEN.has(fu.kind) && !isDressing(fu.kind) && !isColumn(fu.kind) && !isBeam(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind);
 
 const CHAISE: Record<string, string> = { 'sofa-chaise-left': 'sofa-chaise-right', 'sofa-chaise-right': 'sofa-chaise-left' };
