@@ -1,6 +1,7 @@
 import { between, hasPlot, HOME_NAME, outlineOf } from './buildings';
 import { addPiece, newPiece } from './placing';
-import { ask, askName } from './dialogs';
+import { askName } from './dialogs';
+import { askScale } from './scale';
 import { roomTypeFromName } from './danish';
 import { checkBikes } from './bikefit';
 import { bikeFootprint, isBike, myBike } from './bikes';
@@ -1639,7 +1640,7 @@ export class PlanView {
     } else if (tool === 'measure' && pts.length === 2) {
       this.measured = dist(pts[0], pts[1]);
     } else if (tool === 'calibrate' && pts.length === 2) {
-      void this.calibrate(pts[0], pts[1]);
+      void askScale(pts[0], pts[1]);
     }
     this.render();
     this.onStep?.();
@@ -1671,35 +1672,6 @@ export class PlanView {
       f.rooms.push(r);
       store.ui.selection = { type: 'room', id: r.id };
     });
-  }
-
-  private async calibrate(a: Pt, b: Pt) {
-    const id = store.floor.id;
-    const measured = dist(a, b);
-    const metres = (v: string) => parseFloat(v.replace(',', '.'));
-    const ans = await ask({
-      title: 'Set the scale', text: `The line measures ${measured.toFixed(3)} m now. How long is it really, for example by a dimension printed on the plan?`,
-      label: 'Real length', unit: 'm', value: measured.toFixed(2), valid: (v) => metres(v) > 0, ok: 'Set scale',
-      check: store.floor.walls.length ? { label: 'Also scale the walls, rooms and furniture positions', on: true } : undefined,
-    });
-    const f = store.project.floors.find((x) => x.id === id);
-    if (!ans || !f || !(measured > 0)) return;
-    const k = metres(ans.value) / measured;
-    const scaleGeometry = ans.checked;
-    store.mutate(() => {
-      const sp = (p: Pt) => ({ x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k });
-      if (f.underlay) {
-        const tl = sp({ x: f.underlay.x, y: f.underlay.y });
-        f.underlay.x = tl.x; f.underlay.y = tl.y; f.underlay.mpp *= k;
-      }
-      if (scaleGeometry) {
-        for (const w of f.walls) { w.a = sp(w.a); w.b = sp(w.b); }
-        for (const r of f.rooms) r.poly = r.poly.map(sp);
-        for (const fu of f.furniture) { const q = sp(fu); fu.x = q.x; fu.y = q.y; }
-      }
-    });
-    toast(`Scale calibrated (×${k.toFixed(3)}).`);
-    store.setUI({ tool: 'select' }, 'tool');
   }
 
   setTool() {

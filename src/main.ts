@@ -56,7 +56,7 @@ import { changeStructure, remount, setHolder } from './groupprops';
 import { boundsOf, inBox, itemsOf, selectionOf, type Ref, type RefType } from './selection';
 import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
-import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
+import { draft, initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
 import { pointAt, withOthers, type Spot } from './live';
@@ -135,6 +135,7 @@ document.querySelector('#app')!.innerHTML = `
       <label class="toggle plan-only"><input type="checkbox" data-ui="showDimensions"><span>Dimensions</span></label>
       <label class="toggle plan-only underlay-toggle"><input type="checkbox" data-ui="showUnderlay"><span>Original plan</span></label>
       <label class="toggle three-only"><input type="checkbox" data-ui="bothFloors"><span>All floors</span></label>
+      <button class="three-only set-scale" title="Set scale: give a wall or room its real length (K)">Set scale</button>
       <button class="plan-only plan-style" title="Switch between a calm drawing and full-colour floors"></button>
     </div>
     <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
@@ -170,6 +171,7 @@ let built3d = '';
 const getThree = () => {
   if (!three) {
     three = new ThreeView($('#three'));
+    three.line.onStep = renderToolBar;
     three.onGo = (at) => {
       if (!knowsMove) { knowsMove = true; try { localStorage.setItem('fp.moved', '1'); } catch { /* full */ } }
       $('.move-help').hidden = true;
@@ -281,6 +283,7 @@ function renderFloors() {
 
 initToolbar({
   plan,
+  line: () => three?.line,
   shelf: () => shelfOpen,
   openShelf: (id) => {
     shelfOpen = id; catQuery = ''; catScroll = $('.side').scrollTop = 0;
@@ -311,6 +314,9 @@ function applyPlanStyle() {
   document.body.classList.toggle('plan-drawing', planStyle() === 'drawing');
   $('.plan-style').textContent = planStyle() === 'drawing' ? 'Drawing' : 'Photo';
 }
+/** Set scale in the 3D views, or put it away again. */
+const scaleIn3d = () => store.setUI(store.ui.tool === 'calibrate' ? { tool: 'select' } : { tool: 'calibrate', selection: null }, 'tool');
+$('.set-scale').onclick = scaleIn3d;
 $('.plan-style').onclick = () => {
   setPlanStyle(planStyle() === 'drawing' ? 'photo' : 'drawing');
   applyPlanStyle();
@@ -1997,6 +2003,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mod) return;
+  if (store.ui.view !== 'plan') {
+    if (e.key.toLowerCase() === 'k') { scaleIn3d(); return; }
+    if (store.ui.tool === 'calibrate' && draft()?.steps && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); draft()!.cancelDraft(); return; }
+    if (store.ui.view === 'walk' && store.ui.tool === 'calibrate' && e.key === 'Escape') { scaleIn3d(); return; }
+  }
   if (store.ui.view === 'walk') return;
   if (e.key === 'Escape') {
     // what is being drawn goes first; the tool stays for another try
@@ -2080,6 +2091,8 @@ function syncAll(reason: string) {
   }
   renderPhone();
   if (reason === 'tool' || reason === 'building' || reason === 'place' || (reason === 'furniture-kind' && !isPlan)) plan.setTool();
+  if (three?.line.steps && (ui.tool !== 'calibrate' || /^(view|floor|building|open|undo|redo)$/.test(reason))) three.line.cancelDraft();
+  $('.set-scale').classList.toggle('on', ui.tool === 'calibrate');
   renderToolBar();
   renderClipBar();
   if (isPlan) {
@@ -2107,8 +2120,8 @@ function syncAll(reason: string) {
     const on = chips.querySelector<HTMLElement>('.on');
     if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; // on a phone they are one row to swipe through
   }
-  $('.walk-help').hidden = ui.view !== 'walk';
-  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint' || ui.tool === 'furniture';
+  $('.walk-help').hidden = ui.view !== 'walk' || ui.tool === 'calibrate';
+  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint' || ui.tool === 'furniture' || ui.tool === 'calibrate';
   $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();
