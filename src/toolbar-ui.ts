@@ -9,6 +9,7 @@ import { paintName, plainColor } from './paint';
 import { bindPaints, paintPicker } from './paint-ui';
 import type { PlanView } from './plan';
 import { itemsOf } from './selection';
+import { lineTool } from './scaleline';
 import { store, type Tool } from './store';
 import { setWallThickness, toolOptions as opt, WALL_THICKNESS, wallThickness, type WallKind } from './tooloptions';
 
@@ -35,7 +36,7 @@ export const toolbarHtml = () => BUTTONS.map((b, i) =>
   + `<button class="tools-slim">${icon('chevron')}<span>Hide names</span></button>`;
 
 /** What is being drawn from point to point. */
-interface Draft { readonly steps: number; dropPoint(): void; cancelDraft(): void }
+interface Draft { readonly steps: number; /** The last length that was measured (m). */ readonly measured: number | null; dropPoint(): void; cancelDraft(): void }
 interface Host {
   plan: PlanView;
   /** The line of Set scale in the views other than the plan. */
@@ -168,11 +169,11 @@ function content(): { title: string; step: string; options?: string; canFinish?:
         options: `${seg('paint-what', [['wall', 'One wall'], ['room', 'Whole room']], opt.paintRoom ? 'room' : 'wall')}<span class="paint-now"><i style="background:${plainColor(opt.paint)}"></i>${paintName(opt.paint)}</span>${paintPicker(opt.paint)}`,
       };
     case 'measure': {
-      const last = host.plan.measured;
-      return { title: 'Measure', step: n ? 'Click the second point.' : last === null ? 'Click the first point.' : `<b class="measured">${last.toFixed(2)} m</b> Click a point to measure again.` };
+      const last = draft()?.measured ?? null, up = store.ui.view === 'plan' ? '' : ' Lines go level, or straight up and down.';
+      return { title: 'Measure', step: n ? 'Click the second point.' : last === null ? `Click the first point.${up}` : `<b class="measured">${last.toFixed(2)} m</b> Click a point to measure again.` };
     }
     case 'calibrate':
-      return { title: 'Set scale', step: n ? 'Click the other end of the line.' : store.ui.view === 'plan' ? 'Click one end of a line whose real length you know.' : 'Click one end of a wall or room whose real length you know. Drag to look around.' };
+      return { title: 'Set scale', step: n ? 'Click the other end of the line.' : store.ui.view === 'plan' ? 'Click one end of a line whose real length you know.' : 'Click one end of a wall, room or height whose real length you know.' };
     default: return null;
   }
 }
@@ -188,12 +189,12 @@ export function renderToolBar() {
     b.setAttribute('aria-pressed', String(b.dataset.tool === now));
   });
   const el = document.querySelector<HTMLElement>('.tool-bar')!;
-  // walls can be painted in 3D too, and the scale can be set in every view
-  const inPlan = store.ui.view === 'plan', in3d = store.ui.tool === 'calibrate' || (store.ui.tool === 'paint' && (store.ui.view === '3d' || store.ui.view === 'interior'));
+  // walls can be painted in 3D too, and lengths can be measured and set in every view
+  const inPlan = store.ui.view === 'plan', in3d = lineTool() || (store.ui.tool === 'paint' && (store.ui.view === '3d' || store.ui.view === 'interior'));
   const c = (inPlan || in3d) && !store.readOnly ? content() : null;
   el.hidden = !c;
   document.body.classList.toggle('has-tool-bar', !!c);
-  document.body.classList.toggle('scaling', !!c && store.ui.tool === 'calibrate');
+  document.body.classList.toggle('scaling', !!c && lineTool());
   document.body.classList.toggle('painting', !!c && store.ui.tool === 'paint');
   if (!c) {
     shown = '';

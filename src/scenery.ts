@@ -58,7 +58,7 @@ export class Scenery {
     this.build(p, others, s);
     const g = this.group;
     g.position.set(fr.c.x, 0, fr.c.y); g.rotation.y = fr.angle;
-    g.add(groundMesh(s.ground, s.plants.shade));
+    g.add((this.soil = groundMesh(s.ground, s.plants.shade)));
     if (s.water) g.add(waterMesh(s.ground, s.water.y, s.water.deep, s.water.shallow));
     s.solid.place(0, 0, 0);
     s.plants.build(g, s.solid);
@@ -96,6 +96,9 @@ export class Scenery {
     };
     s.plants.refit((x, z, h, small) => pads.every((k) => { const room = small ? 0.35 : 0.7 + Math.min(1.6, h * 0.11); return Math.hypot(x - k.c.x, z - k.c.y) > k.r + room || off(k, x, z) > room; }), (x, z) => s.ground.height(x, z) - natural(x, z));
   }
+
+  /** The ground itself, for finding the spot under the pointer. */
+  soil: THREE.Mesh | null = null;
 
   /** How high the ground lies at a spot in the plan of a building, over the floor of that building (so mostly below 0). */
   groundAt(id: string | null, q: Pt): number {

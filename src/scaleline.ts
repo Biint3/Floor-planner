@@ -1,12 +1,14 @@
-// Set scale in 3D, Interior, Exterior and Walk: two clicks on the walls or floors of the home make a line, which is then
-// given its real length (scale.ts). The line lies level at the height of the first click, as lengths in the plan do.
+// Measure and Set scale in 3D, Interior, Exterior and Walk: two clicks on the walls or floors of the home, or on the
+// ground, make a line. It lies level at the height of the first click, as lengths in the plan do, or goes straight up or
+// down when the second click is mostly above or below. Set scale then asks for its real length (scale.ts).
 // It is drawn over the picture, not in it, so that aiming doesn't start the picture anew.
 
 import * as THREE from 'three';
-import { dist, pointInPoly, wallDir, wallLen, type Pt } from './model';
+import { openingSpan } from './joinery';
+import { dist, pointInPoly, projectOnSegment, SLAB, wallDir, wallLen, type Pt } from './model';
 import { toast } from './plan';
 import { footprintPolygon } from './rooms';
-import { askScale } from './scale';
+import { askHeight, askScale } from './scale';
 import { store } from './store';
 
 interface Host {
@@ -17,18 +19,32 @@ interface Host {
   /** What was built for the home, and the frame of its plan in the scene. */
   root(): THREE.Object3D;
   stage(): THREE.Object3D;
+  /** The land around it, as far as it is shown. */
+  ground(): THREE.Object3D[];
   /** The home is about to be scaled around a point in the scene. */
   scaling(about: THREE.Vector3, k: number): void;
+  /** The open floor came this much higher. */
+  raised(up: number): void;
 }
 interface Pointer { clientX: number; clientY: number; shiftKey: boolean; touch?: boolean }
-interface Aim { at: THREE.Vector3; corner: boolean }
+interface Aim { at: THREE.Vector3; corner: boolean; /** Aimed at from a point above, so the line goes down to its height. */ below?: boolean }
 
-const on = () => store.ui.tool === 'calibrate' && store.ui.view !== 'plan' && !store.readOnly;
+/** The tools that draw a line on the home. */
+export const lineTool = () => store.ui.tool === 'calibrate' || store.ui.tool === 'measure';
+const on = () => lineTool() && store.ui.view !== 'plan' && !store.readOnly;
+
+/** Where a line from `a` to a click at `b` ends: level with `a`, or right above or below it. */
+function lineTo(a: THREE.Vector3, b: THREE.Vector3, below = false): { end: THREE.Vector3; long: number; up: boolean } {
+  const flat = Math.hypot(b.x - a.x, b.z - a.z), high = Math.abs(b.y - a.y);
+  return below || high > flat ? { end: new THREE.Vector3(a.x, b.y, a.z), long: high, up: true } : { end: new THREE.Vector3(b.x, a.y, b.z), long: flat, up: false };
+}
 
 export class ScaleLine {
   /** In the frame of the plan: x and z are those of the plan, y is up. */
   private from: THREE.Vector3 | null = null;
   private to: Aim | null = null;
+  /** The line that was measured last: it stays until the next click. */
+  private done: { a: THREE.Vector3; b: THREE.Vector3 } | null = null;
   private down: { x: number; y: number; touch: boolean; slack: number } | null = null;
   private last: PointerEvent | null = null;
   private frame = 0;
@@ -60,25 +76,24 @@ export class ScaleLine {
   }
 
   get steps() { return this.from ? 1 : 0; }
-  cancelDraft() { this.from = this.to = this.last = null; this.draw(); this.onStep?.(); }
+  get measured() { return this.done ? lineTo(this.done.a, this.done.b).long : null; }
+  cancelDraft() { this.from = this.to = this.last = this.done = null; this.draw(); this.onStep?.(); }
   dropPoint() { this.cancelDraft(); }
 
   private click(e: Pointer) {
     const hit = this.aim(e);
-    if (!hit) { toast('Click on a wall or a floor of the home.'); return; }
+    if (!hit) { toast('Click on a wall, a floor or the ground.'); return; }
     const a = this.from;
-    if (!a) { this.from = hit.at; this.to = null; this.draw(); this.onStep?.(); return; }
-    const flat = dist({ x: a.x, y: a.z }, { x: hit.at.x, y: hit.at.z });
-    if (flat < 0.1 || Math.abs(hit.at.y - a.y) > flat * 1.5) {
-      toast(flat < 0.1 && Math.abs(hit.at.y - a.y) < 0.1 ? 'The two ends are too close together.' : 'Set the scale along a wall or across the floor. The ceiling height is set in the plan, in the Rooms tab.');
-      return;
-    }
-    const b = { x: hit.at.x, y: hit.at.z };
+    if (!a) { this.from = hit.at; this.to = this.done = null; this.draw(); this.onStep?.(); return; }
+    const { end, long, up } = lineTo(a, hit.at, hit.below);
+    if (long < (store.ui.tool === 'measure' ? 0.01 : 0.1)) { toast('The two ends are too close together.'); return; }
     this.cancelDraft();
-    void askScale({ x: a.x, y: a.z }, b, (about, k) => this.host.scaling(this.host.stage().localToWorld(new THREE.Vector3(about.x, a.y, about.y)), k));
+    if (store.ui.tool === 'measure') { this.done = { a, b: end }; this.draw(); this.onStep?.(); return; }
+    if (up) void askHeight(long, (by) => this.host.raised(by));
+    else void askScale({ x: a.x, y: a.z }, { x: end.x, y: end.z }, (about, k) => this.host.scaling(this.host.stage().localToWorld(new THREE.Vector3(about.x, a.y, about.y)), k));
   }
 
-  /** The spot on a wall or floor under the pointer, pulled to a corner nearby. Furniture does not get in the way. */
+  /** The spot on a wall, floor or the ground under the pointer, pulled to a corner or an edge nearby. Furniture does not get in the way. */
   private aim(e: Pointer): Aim | null {
     const stage = this.host.stage(), ray = this.host.ray(e), root = this.host.root();
     const solid: THREE.Object3D[] = [];
@@ -88,22 +103,47 @@ export class ScaleLine {
       o.children.forEach(look);
     };
     look(root);
-    const hit = ray.intersectObjects(solid, false)[0];
+    const land = this.host.ground(), hit = ray.intersectObjects([...solid, ...land], false)[0];
     if (!hit) return null;
     const at = stage.worldToLocal(hit.point.clone()), p = { x: at.x, y: at.z };
     const r = this.host.canvas.getBoundingClientRect(), near = e.touch ? 24 : 14;
     if (!e.shiftKey) {
+      const level = (land.includes(hit.object) ? [] : this.levels(p, at.y)).map((y) => ({ y, s: this.screen(new THREE.Vector3(at.x, y, at.z)) })).filter((q) => q.s && Math.hypot(q.s.x - (e.clientX - r.left), q.s.y - (e.clientY - r.top)) < near * 0.7).sort((q, w) => Math.abs(q.y - at.y) - Math.abs(w.y - at.y))[0];
+      if (level) at.y = level.y;
       let best: Pt | null = null, least = near;
       for (const q of this.corners(p, hit)) {
         if (dist(q, p) > 0.6) continue;
         const s = this.screen(new THREE.Vector3(q.x, at.y, q.y)), d = s ? Math.hypot(s.x - (e.clientX - r.left), s.y - (e.clientY - r.top)) : Infinity;
         if (d < least) { least = d; best = q; }
       }
+      // the ground or a terrace right under the first point on screen, though it lies further out: straight down to it
+      const a = this.from, top = a && this.screen(a), n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (a && top && n && Math.abs(n.y) > 0.7 && a.y - at.y > 0.25) {
+        const dx = e.clientX - r.left - top.x, dy = e.clientY - r.top - top.y;
+        if (dy > 0 && Math.abs(dx) < dy * 0.2) return { at, corner: false, below: true };
+      }
       if (best) return { at: new THREE.Vector3(best.x, at.y, best.y), corner: true };
-      const s = this.from && this.straight({ x: this.from.x, y: this.from.z }, p);
+      const s = this.from && !lineTo(this.from, at).up && this.straight({ x: this.from.x, y: this.from.z }, p);
       if (s) { at.x = s.x; at.z = s.y; }
     }
     return { at, corner: false };
+  }
+
+  /** Heights worth hitting near a spot: the floors and ceilings, and the lower and upper edge of a door or window there. */
+  private levels(p: Pt, y: number): number[] {
+    const out: number[] = [];
+    let e = 0;
+    for (const f of store.project.floors) {
+      out.push(e, e + f.height);
+      for (const o of f.openings) {
+        const w = f.walls.find((x) => x.id === o.wallId);
+        if (!w) continue;
+        const q = projectOnSegment(p, w.a, w.b);
+        if (q.d < w.thickness / 2 + 0.2 && Math.abs(q.t - o.t) * wallLen(w) < o.width / 2 + 0.12) out.push(...openingSpan(o, f.height).map((h) => e + h));
+      }
+      e += f.height + SLAB;
+    }
+    return out.filter((h) => Math.abs(h - y) < 0.15);
   }
 
   /** The corners of the room one points into; from outside, those of the building. */
@@ -149,20 +189,20 @@ export class ScaleLine {
   draw() {
     let s = '';
     if (on()) {
-      const { from: a, to } = this, b = to?.at;
+      const { to, done } = this, a = this.from ?? done?.a, b = this.from ? to?.at : done?.b;
       const dot = (q: THREE.Vector3, corner = false) => { const p = this.screen(q); return p ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${corner ? 8 : 5}" class="${corner ? 'corner' : ''}"/>` : ''; };
       if (a && b) {
-        const end = new THREE.Vector3(b.x, a.y, b.z), stage = this.host.stage(), eye = this.host.camera.matrixWorldInverse;
+        const { end, long, up } = lineTo(a, b, !!this.from && to?.below), stage = this.host.stage(), eye = this.host.camera.matrixWorldInverse;
         const u = stage.localToWorld(a.clone()).applyMatrix4(eye), v = stage.localToWorld(end.clone()).applyMatrix4(eye);
         if (u.z < -NEAR || v.z < -NEAR) {
           // one end can be behind the camera: up to there it is seen
           if (u.z > -NEAR) u.lerp(v, (-NEAR - u.z) / (v.z - u.z)); else if (v.z > -NEAR) v.lerp(u, (-NEAR - v.z) / (u.z - v.z));
           const p = this.project(u), q = this.project(v), x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, line = `x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}"`;
-          s += `<line class="under" ${line}/><line ${line}/>${dot(end)}<text x="${x.toFixed(1)}" y="${(y - 12).toFixed(1)}">${dist({ x: a.x, y: a.z }, { x: b.x, y: b.z }).toFixed(2)} m</text>`;
+          s += `<line class="under" ${line}/><line ${line}/>${dot(end)}<text x="${(up ? x + 12 : x).toFixed(1)}" y="${(up ? y + 5 : y - 12).toFixed(1)}"${up ? ' class="up"' : ''}>${long.toFixed(2)} m</text>`;
         }
       }
       if (a) s += dot(a);
-      if (b) s += dot(b, to.corner);
+      if (to) s += dot(to.at, to.corner);
     }
     if (s !== this.shown) this.svg.innerHTML = this.shown = s;
   }
