@@ -10,7 +10,7 @@ import { isMyItem, loadMyItems, myItem, showForeignItems } from './myitems';
 import { myBike, reloadMyBikes, showForeignBikes } from './bikes';
 import { clean } from './clean';
 import { messageCame, typingCame } from './chat';
-import { agreedNow, connectLive, liveOn, startLive } from './live';
+import { agreedNow, connectLive, liveOn, startLive, type Spot } from './live';
 import { mergePlans, samePlan, thin } from './merge';
 import { forgetShares, lookNow, refreshShares, shareOf, startShares } from './shares';
 import { filingStored, mergeFiling, storeFiling } from './folders';
@@ -75,7 +75,7 @@ function showForeign(): boolean {
 }
 
 /** `hold` says when the open plan must not be replaced (something is being dragged or typed). */
-export function startSync(host: HTMLElement, changed: (what: string) => void, live?: { hold: () => boolean; shares: () => void; draw: (plan: boolean) => void }) {
+export function startSync(host: HTMLElement, changed: (what: string) => void, live?: { hold: () => boolean; shares: () => void; draw: (plan: boolean) => void; spot: () => Spot }) {
   const hold = live?.hold ?? (() => false);
   let retry = 0;
   /** Not now, but soon. */
@@ -213,7 +213,7 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
     addEventListener('focus', () => void refreshShares());
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     startLive({
-      email: () => sync.state.email, agreed: agreedOn, draw: live.draw, people: live.shares, chat: messageCame, typing: typingCame,
+      email: () => sync.state.email, agreed: agreedOn, draw: live.draw, spot: live.spot, people: live.shares, chat: messageCame, typing: typingCame,
       // a sync under way may have looked before the change was there, and one while something is held skips the plans
       async fetch() {
         for (const until = Date.now() + 60000; Date.now() < until;) {

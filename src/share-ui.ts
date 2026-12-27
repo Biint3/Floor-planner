@@ -1,14 +1,14 @@
 // Sharing a case with other people: the button beside the variants with who is in the case right now, the window
 // with who has access, and the invitations on the My cases page.
 
-import { caseOf, casesOf, variantLabel, type Case } from './cases';
+import { caseOf, casesOf, type Case } from './cases';
 import { confirmBox } from './dialogs';
 import { unreadIn } from './chat';
 import { icon } from './icons';
 import { joinAfterSignIn, joining } from './join-ui';
 import type { Project } from './model';
 import { esc, toast } from './plan';
-import { livePeers } from './live';
+import { facesOf, markedFace, statusOf } from './people-ui';
 import { answerInvite, invite, invites, me, removePerson, stopSharing, type Person } from './shares';
 import { store } from './store';
 
@@ -39,13 +39,12 @@ export function sharedLine(c: Case): string {
   return c.share.mine ? `Shared with ${n === 1 ? c.share.people.find((p) => p.state !== 'owner')!.email : `${n} people`}` : `Shared by ${c.share.owner}`;
 }
 
+/** In a line under a case: the faces of who is online. */
+export const onlineLine = (c: Case) => facesOf(c, 3, true);
+
 /** The button beside the variants tabs. */
 export function shareButton(c: Case): string {
-  // the live connection knows best; without it, who asked the server lately
-  const live = c.variants.some((v) => v.id === store.whole.id) ? livePeers() : [];
-  const here = (c.share?.people ?? []).flatMap((p) => { const x = live.find((q) => q.email === p.email); return x ? [{ ...p, here: true, open: x.project }] : p.here ? [p] : []; });
-  const where = (p: Person) => { const v = c.variants.find((x) => x.id === p.open); return `${p.email} is here now${v && c.variants.length > 1 ? `, in “${variantLabel(v, c)}”` : ''}`; };
-  return `<button class="vshare" title="${esc(c.share ? sharedLine(c) : 'Work on this case together with other people')}">${here.slice(0, 4).map((p) => face(p, where(p))).join('')}${icon('people')}<span>${c.share ? 'Shared' : 'Share'}</span></button>`;
+  return `<button class="vshare" title="${esc(c.share ? sharedLine(c) : 'Work on this case together with other people')}">${icon('people')}<span>${c.share ? 'Shared' : 'Share'}</span></button>`;
 }
 
 /** How many messages are waiting, as a red number. */
@@ -106,8 +105,8 @@ export function openShare(of: Case) {
     $('#share-title').textContent = s ? `Who has “${c.name}”` : `Share “${c.name}”`;
     const may = !!acc.email && (!s || s.mine);
     $('.share-add').hidden = !may;
-    $('.share-list').innerHTML = (s?.people ?? []).map((p) => `<li>${face(p)}<span class="share-who"><b>${esc(p.email)}${p.email === me() ? ' (you)' : ''}</b>
-      <span class="muted small">${p.state === 'owner' ? 'Owner' : p.state === 'invited' ? 'Invited, has not joined yet' : 'Can edit'}${p.here ? ' · <span class="share-here">here now</span>' : ''}</span></span>
+    $('.share-list').innerHTML = (s?.people ?? []).map((p) => `<li>${markedFace(p, c)}<span class="share-who"><b>${esc(p.email)}${p.email === me() ? ' (you)' : ''}</b>
+      <span class="muted small">${p.state === 'owner' ? 'Owner' : p.state === 'invited' ? 'Invited, has not joined yet' : 'Can edit'}${statusOf(p, c) === 'here' ? ' · <span class="share-here">here now</span>' : statusOf(p, c) === 'online' ? ' · <span class="share-here">online</span>' : ''}</span></span>
       ${s!.mine && p.state !== 'owner' ? `<button class="btn small ghost" data-out="${esc(p.email)}">${p.state === 'invited' ? 'Withdraw' : 'Remove'}</button>` : ''}</li>`).join('');
     root.querySelectorAll<HTMLButtonElement>('[data-out]').forEach((b) => {
       b.onclick = async () => {

@@ -41,7 +41,7 @@ import { matches, placeWords, recentItems, searchText, stocked } from './shelves
 import { initSideWidth } from './sidewidth';
 import { DEFAULT_MODEL } from './import/defaults';
 import {
-  type BikeMount, type Furniture, type Floor, type Wall, allFloors, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, ROOM_TYPES,
+  type BikeMount, type Furniture, type Floor, type Wall, allFloors, wallDir, cloneProject, emptyFloor, emptyProject, fmtArea, pointInPoly, polyArea, projectStats, standing, ROOM_TYPES,
   uid, wallLen, wallsBBox, type Facade, type Project, type Rail, type StairOpts, type RailColor, type RailStyle, type Surface, type WoodFinish } from './model';
 import { bindSizeBox, openSizePop, sizeBox } from './roomsize-ui';
 import { embedHint, esc, isTyping, PlanView, toast } from './plan';
@@ -59,7 +59,8 @@ import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox
 import { initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
 import { ThreeView } from './three-view';
 import { startSync } from './sync';
-import { pointAt, withOthers } from './live';
+import { pointAt, withOthers, type Spot } from './live';
+import { initPeople, refreshPeople } from './people-ui';
 import { livePointers } from './live-ui';
 import { chatLook, startChat } from './chat-ui';
 import { refreshShareWindow, tellInvites } from './share-ui';
@@ -2137,8 +2138,34 @@ const holding = () => {
   const typed = el instanceof HTMLInputElement && el.value !== el.defaultValue && !el.matches('.title'); // not taken over yet
   return Date.now() - touched < (typed ? 60000 : 8000);
 };
+/** Where one is, for the others in a shared case. */
+function spot(): Spot {
+  const { view, building } = store.ui, camera = view === 'plan' ? null : three?.stand() ?? null;
+  const room = view === 'interior' ? roomNow() : view === 'walk' && camera ? store.floor.rooms.find((r) => r.poly.length > 2 && pointInPoly({ x: camera[0], y: camera[2] }, r.poly)) : undefined;
+  return { view, building, room: room?.id ?? null, camera };
+}
+/** Go where someone else in the case is: their variant, building, floor and view, and in 3D the same spot. */
+function goTo(project: Project, floor: string | undefined, to: Spot | undefined): boolean {
+  if (designerOpen()) { toast('Close the designer first: keep the look or cancel it.'); return false; }
+  plan.cancelDraft();
+  const { ui } = store;
+  // walking takes a keyboard: with a finger one looks around from the same spot
+  const view = to?.view === 'walk' && COARSE ? 'interior' : to?.view ?? ui.view;
+  const stand = () => {
+    ui.view = view; ui.tool = 'select'; ui.selection = null;
+    if (to) { ui.building = standing(store.whole).some((b) => b.id === to.building) ? to.building : null; ui.interiorRoomId = to.room; }
+    const i = store.project.floors.findIndex((f) => f.id === floor);
+    ui.floorIndex = i < 0 ? 0 : i;
+  };
+  if (project.id !== store.whole.id) { if (!store.open(project, true, false, stand)) return false; } else { stand(); store.setUI({}, 'building'); }
+  plan.setTool();
+  if (PHONE.matches && sheetSize()) setSheet(0);
+  if (view === 'plan') plan.requestFit(); else if (to?.camera) three?.standAt(to.camera);
+  return true;
+}
+if (!EMBED && !SHARED) initPeople({ go: goTo, views: Object.fromEntries(VIEWS.map((v) => [v.id, v.label])) as Record<ViewMode, string> });
 function sharesChanged() {
-  renderVariants(); refreshCases(); refreshShareWindow(); tellInvites(); chatLook();
+  renderVariants(); refreshPeople(); refreshCases(); refreshShareWindow(); tellInvites(); chatLook();
   $('.projects-btn').classList.toggle('news', invites().length > 0);
 }
 if (!EMBED && !SHARED) startChat($('.canvas-wrap'), renderVariants);
@@ -2172,7 +2199,7 @@ void initModels(() => { spritesChanged(); store.setUI({}, 'models'); });
 const showEmbedded = () => { store.showEmbedded(); const all = store.listProjects(); tellParent(all, all.some((p) => p.id === store.project.id) ? store.project.id : null); };
 const sync = SHARED ? null : EMBED
   ? startSync(document.createElement('span'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); showEmbedded(); })
-  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); }, { hold: holding, shares: sharesChanged, draw: drawLive });
+  : startSync($('.sync-host'), (what) => { store.setUI({}, what === 'catalog' ? 'models' : 'projects'); tellDeleted(); takeHash(); }, { hold: holding, shares: sharesChanged, draw: drawLive, spot });
 // the open project was deleted in another tab or on another device: say so, once
 let told = '';
 function tellDeleted() {
