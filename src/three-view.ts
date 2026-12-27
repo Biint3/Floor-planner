@@ -26,7 +26,7 @@ import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { boxOf, buildingOf, cornersOf, hasPlot, landOf, outlineOf, spots } from './buildings';
 import { PlotEdit } from './three-plot';
-import { ScaleLine } from './scaleline';
+import { lineTool, ScaleLine } from './scaleline';
 import { entrances, placeOf } from './locations';
 import { raisedOf, standsOutside, stepsSnap } from './terrace';
 import { buildBase } from './three-terrace';
@@ -72,7 +72,7 @@ import { parapet, pitchedRoof } from './roofs';
 
 const EYE = 1.62;
 /** A click paints, puts something down or marks the end of a line: it does not select. */
-const picking = () => store.ui.tool === 'paint' || store.ui.tool === 'furniture' || store.ui.tool === 'calibrate';
+const picking = () => store.ui.tool === 'paint' || store.ui.tool === 'furniture' || lineTool();
 /** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
 const SHELLS = 6;
 
@@ -211,7 +211,7 @@ export class ThreeView {
   private turned = 0;
   /** Moving and turning buildings in the outside view. */
   private plot: PlotEdit;
-  /** The line of Set scale. */
+  /** The line of Measure and Set scale. */
   readonly line: ScaleLine;
   private active = false;
   private raf = 0;
@@ -409,10 +409,15 @@ export class ThreeView {
     el.append(this.veil);
     const tapped = this.bindGoTo();
     this.bindEdit();
-    this.plot = new PlotEdit({ canvas: this.renderer.domElement, camera: this.camera, controls: this.controls, on: () => this.mode === 'exterior' && store.ui.tool !== 'calibrate', ray: (e) => this.rayAt(e), land: (q) => this.scenery.land(q), place: (b) => this.placeOnLand(b), redraw: () => { this.lastMotion = performance.now(); this.invalidate(true); } });
+    this.plot = new PlotEdit({ canvas: this.renderer.domElement, camera: this.camera, controls: this.controls, on: () => this.mode === 'exterior' && !lineTool(), ray: (e) => this.rayAt(e), land: (q) => this.scenery.land(q), place: (b) => this.placeOnLand(b), redraw: () => { this.lastMotion = performance.now(); this.invalidate(true); } });
     this.line = new ScaleLine({
       el, canvas: this.renderer.domElement, camera: this.camera, ray: (e) => this.rayAt(e), root: () => this.root, stage: () => this.stage,
+      ground: () => (this.mode === '3d' ? [this.ground] : this.scenery.group.visible && this.scenery.soil && placeOf(store.whole) !== 'block' ? [this.scenery.soil] : []),
       scaling: (about, k) => this.scaleAround(about, k),
+      raised: (up) => {
+        if (!up || this.mode === 'exterior') return;
+        this.camera.position.y += up; this.controls.target.y += up; this.walkPos.y += up; this.walkElev += up;
+      },
     });
     this.renderer.domElement.addEventListener('pointerup', tapped); // after the selection has had its turn
     // looking around needs no more than the camera's own movement; a held piece moves with its shadow
@@ -1564,7 +1569,7 @@ export class ThreeView {
         if (!e.buttons && e.pointerType !== 'touch') { this.aimPiece(e); canvas.style.cursor = this.ghost ? 'copy' : 'not-allowed'; }
         return;
       }
-      if (store.ui.tool === 'calibrate') { canvas.style.cursor = ''; return; }
+      if (lineTool()) { canvas.style.cursor = ''; return; }
       if (this.openings.dragging) {
         this.held3d = e;
         if (!this.openings.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < this.down.slack) return;
@@ -1637,7 +1642,7 @@ export class ThreeView {
         if (click) this.putPiece(e, { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined });
         return;
       }
-      if (store.ui.tool === 'calibrate') return;
+      if (lineTool()) return;
       if (this.openings.dragging) {
         // taken away by the system: back to where it was
         if (e.type === 'pointercancel') this.dropOpening();

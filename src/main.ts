@@ -58,6 +58,7 @@ import { store, type ViewMode } from './store';
 import { bindRoomPaint, bindWallPaint, roomPaintBox, startPainting, wallPaintBox } from './paint-ui';
 import { draft, initToolbar, renderToolBar, toolbarHtml, toolKey } from './toolbar-ui';
 import { ThreeView } from './three-view';
+import { lineTool } from './scaleline';
 import { startSync } from './sync';
 import { pointAt, withOthers, type Spot } from './live';
 import { initPeople, refreshPeople } from './people-ui';
@@ -135,7 +136,7 @@ document.querySelector('#app')!.innerHTML = `
       <label class="toggle plan-only"><input type="checkbox" data-ui="showDimensions"><span>Dimensions</span></label>
       <label class="toggle plan-only underlay-toggle"><input type="checkbox" data-ui="showUnderlay"><span>Original plan</span></label>
       <label class="toggle three-only"><input type="checkbox" data-ui="bothFloors"><span>All floors</span></label>
-      <button class="three-only set-scale" title="Set scale: give a wall or room its real length (K)">Set scale</button>
+      <span class="three-only line-tools"><button data-line="measure" title="Measure: the distance between two points, level or straight up (M)">Measure</button><button data-line="calibrate" title="Set scale: give a wall, room or height its real length (K)">Set scale</button></span>
       <button class="plan-only plan-style" title="Switch between a calm drawing and full-colour floors"></button>
     </div>
     <div class="overlay zoom plan-only"><button data-zoom="-" aria-label="Zoom out">−</button><span class="zoom-label">100%</span><button data-zoom="+" aria-label="Zoom in">+</button><button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">⤢</button></div>
@@ -314,9 +315,9 @@ function applyPlanStyle() {
   document.body.classList.toggle('plan-drawing', planStyle() === 'drawing');
   $('.plan-style').textContent = planStyle() === 'drawing' ? 'Drawing' : 'Photo';
 }
-/** Set scale in the 3D views, or put it away again. */
-const scaleIn3d = () => store.setUI(store.ui.tool === 'calibrate' ? { tool: 'select' } : { tool: 'calibrate', selection: null }, 'tool');
-$('.set-scale').onclick = scaleIn3d;
+/** Measure or Set scale in the 3D views, or put it away again. */
+const lineIn3d = (tool: 'measure' | 'calibrate') => store.setUI(store.ui.tool === tool ? { tool: 'select' } : { tool, selection: null }, 'tool');
+document.querySelectorAll<HTMLButtonElement>('[data-line]').forEach((b) => { b.onclick = () => lineIn3d(b.dataset.line as 'measure'); });
 $('.plan-style').onclick = () => {
   setPlanStyle(planStyle() === 'drawing' ? 'photo' : 'drawing');
   applyPlanStyle();
@@ -2004,9 +2005,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (mod) return;
   if (store.ui.view !== 'plan') {
-    if (e.key.toLowerCase() === 'k') { scaleIn3d(); return; }
-    if (store.ui.tool === 'calibrate' && draft()?.steps && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); draft()!.cancelDraft(); return; }
-    if (store.ui.view === 'walk' && store.ui.tool === 'calibrate' && e.key === 'Escape') { scaleIn3d(); return; }
+    if (e.key.toLowerCase() === 'k') { lineIn3d('calibrate'); return; }
+    if (e.key.toLowerCase() === 'm' && !e.shiftKey) { lineIn3d('measure'); return; }
+    if (lineTool() && draft()?.steps && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); draft()!.cancelDraft(); return; }
+    if (store.ui.view === 'walk' && lineTool() && e.key === 'Escape') { store.setUI({ tool: 'select' }, 'tool'); return; }
   }
   if (store.ui.view === 'walk') return;
   if (e.key === 'Escape') {
@@ -2091,8 +2093,8 @@ function syncAll(reason: string) {
   }
   renderPhone();
   if (reason === 'tool' || reason === 'building' || reason === 'place' || (reason === 'furniture-kind' && !isPlan)) plan.setTool();
-  if (three?.line.steps && (ui.tool !== 'calibrate' || /^(view|floor|building|open|undo|redo)$/.test(reason))) three.line.cancelDraft();
-  $('.set-scale').classList.toggle('on', ui.tool === 'calibrate');
+  if (three && (three.line.steps || three.line.measured !== null) && (!lineTool() || /^(tool|view|floor|building|open|undo|redo)$/.test(reason))) three.line.cancelDraft();
+  document.querySelectorAll<HTMLButtonElement>('[data-line]').forEach((b) => { b.classList.toggle('on', b.dataset.line === ui.tool); b.setAttribute('aria-pressed', String(b.dataset.line === ui.tool)); });
   renderToolBar();
   renderClipBar();
   if (isPlan) {
@@ -2120,8 +2122,8 @@ function syncAll(reason: string) {
     const on = chips.querySelector<HTMLElement>('.on');
     if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; // on a phone they are one row to swipe through
   }
-  $('.walk-help').hidden = ui.view !== 'walk' || ui.tool === 'calibrate';
-  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint' || ui.tool === 'furniture' || ui.tool === 'calibrate';
+  $('.walk-help').hidden = ui.view !== 'walk' || lineTool();
+  $('.move-help').hidden = ui.view !== 'interior' || knowsMove || ui.tool === 'paint' || ui.tool === 'furniture' || lineTool();
   $('.walk-stairs').hidden = !p.floors.some((_, i) => wellsIn(p, i).length);
   $('.scalebar').hidden = !isPlan;
   if (reason !== 'drag') renderSide();

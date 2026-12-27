@@ -1,10 +1,13 @@
 // Set scale: a line is given its real length, and the home grows or shrinks with it. The line is drawn in the plan
-// (plan.ts) or on the home itself in the other views (scaleline.ts).
+// (plan.ts) or on the home itself in the other views (scaleline.ts), where it can also go straight up: that scales heights.
 
 import { ask } from './dialogs';
-import { dist, type Floor, type Pt } from './model';
+import { dist, type Floor, type Project, type Pt } from './model';
 import { toast } from './plan';
 import { store } from './store';
+import { MAX_RAISED, raisedOf } from './terrace';
+
+const metres = (v: string) => parseFloat(v.replace(',', '.'));
 
 /** Everything on a floor moves away from (or towards) `about`; doors, windows and furniture keep their size. */
 function scaleFloor(f: Floor, about: Pt, k: number, geometry: boolean) {
@@ -24,7 +27,6 @@ export async function askScale(a: Pt, b: Pt, before?: (about: Pt, k: number) => 
   const { id } = store.floor, { view } = store.ui, many = store.project.floors.length > 1;
   const inPlan = view === 'plan', whole = view === 'exterior' || (view === '3d' && store.ui.bothFloors);
   const measured = dist(a, b);
-  const metres = (v: string) => parseFloat(v.replace(',', '.'));
   const ans = await ask({
     title: 'Set the scale',
     text: `The line measures ${measured.toFixed(inPlan ? 3 : 2)} m now. How long is it really${inPlan ? ', for example by a dimension printed on the plan' : ''}?${inPlan ? '' : ` ${whole && many ? 'All floors are' : 'The home is'} scaled to match. Doors, windows, furniture and ceiling heights keep their size.`}`,
@@ -41,5 +43,32 @@ export async function askScale(a: Pt, b: Pt, before?: (about: Pt, k: number) => 
     else for (const x of whole || ans.checked ? p.floors : [f]) scaleFloor(x, a, k, true);
   });
   toast(`Scale set (×${k.toFixed(3)}).`);
+  store.setUI({ tool: 'select' }, 'tool');
+}
+
+/** Ceilings, sloped walls and window sills go up or down with the scale; doors and windows keep their size and stay under the ceiling. */
+function scaleHeights(p: Project, floors: Floor[], k: number) {
+  for (const f of floors) {
+    f.height = +(f.height * k).toFixed(3);
+    for (const w of f.walls) if (w.slope) w.slope.knee = +(w.slope.knee * k).toFixed(3);
+    for (const o of f.openings) if (o.kind === 'window') o.sill = +Math.max(0, Math.min((o.sill ?? 0.9) * k, f.height - 0.05 - (o.height ?? 1.2))).toFixed(3);
+  }
+  if (floors.includes(p.floors[0]) && raisedOf(p)) p.raised = +Math.min(MAX_RAISED, raisedOf(p) * k).toFixed(3);
+}
+
+/** Ask how long a line that goes straight up really is, and scale the heights to that. `after` is told how much higher the open floor came. */
+export async function askHeight(measured: number, after?: (up: number) => void) {
+  const { id } = store.floor, { view } = store.ui, many = store.project.floors.length > 1, whole = view === 'exterior' || (view === '3d' && store.ui.bothFloors);
+  const ans = await ask({
+    title: 'Set the scale of the heights',
+    text: `This height measures ${measured.toFixed(2)} m now. What is it really? Ceilings and window sills${many && whole ? ' on all floors' : ''} are scaled to match. Doors, windows and furniture keep their size.`,
+    label: 'Real height', unit: 'm', value: measured.toFixed(2), valid: (v) => metres(v) > 0, ok: 'Set scale',
+    check: many && !whole ? { label: 'Also scale the heights of the other floors', on: true } : undefined,
+  });
+  const i = store.project.floors.findIndex((x) => x.id === id);
+  if (!ans || i < 0 || !(measured > 0)) return;
+  const k = metres(ans.value) / measured, below = () => store.project.floors.slice(0, i).reduce((n, f) => n + f.height, 0), was = below();
+  store.mutate((p) => { scaleHeights(p, whole || ans.checked ? p.floors : [p.floors[i]], k); after?.(below() - was); });
+  toast(`Heights scaled (×${k.toFixed(3)}).`);
   store.setUI({ tool: 'select' }, 'tool');
 }
