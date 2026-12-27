@@ -19,7 +19,7 @@ import { pathsFrom, pushOut, standNear, wallBars, type Bar, type OnStairs, type 
 import { isBike, isWallMount } from './bikes';
 import { climb, wellsIn, type Well } from './stairwells';
 import { buildWell, cutWells } from './three-stairwells';
-import { isBeam, isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
+import { isBeam, isColumn, isFloorArea, isStairs, isStructure, isTerraceSteps } from './structure';
 import { bake, lampsAt } from './furn/kit';
 import { canMirror } from './mirror';
 import { buildFurniture, mat } from './three-furniture';
@@ -27,7 +27,7 @@ import { floorOf } from './floors';
 import { boxOf, buildingOf, cornersOf, hasPlot, landOf, outlineOf, spots } from './buildings';
 import { PlotEdit } from './three-plot';
 import { entrances, placeOf } from './locations';
-import { raisedOf, stepsSnap } from './terrace';
+import { raisedOf, standsOutside, stepsSnap } from './terrace';
 import { buildBase } from './three-terrace';
 import { lowRoofAt, lowRoofOf } from './lowroof';
 import { buildLowRoof } from './three-lowroof';
@@ -284,7 +284,7 @@ export class ThreeView {
     /** how far (px) from the pointer the spot is that it is held by, and the middle of a piece that hangs on a wall */
     foot?: Pt; middle?: Pt;
     /** what stands on it and moves along */
-    riders: Riders; lift?: number;
+    riders: Riders; lift?: number; /** How much lower than the floor it stands now, and at first. */ low: number; low0: number;
     /** a small thing: where it was taken hold of, from the middle of its underside, and how high it is */
     grab?: { x: number; y: number; up: number; tall: number };
     /** set when a chair of the selected table or desk was grabbed: slide all its chairs */
@@ -535,7 +535,7 @@ export class ThreeView {
   /** The other buildings of the plot. Kept until one of them, or the building one is in, is changed. */
   private buildOthers(whole: Project, mode: ViewMode) {
     const ids = mode === '3d' || !hasPlot(whole) || !standing(whole).length ? [] : [null, ...standing(whole).map((b) => b.id)].filter((id) => id !== (store.building?.id ?? null));
-    const near = mode === 'exterior', key = ids.length ? JSON.stringify([near, store.ui.showFurniture, this.scenery.middle, this.scenery.angle, ids.map((id) => { const b = buildingOf(whole, id); return b ? { ...b, floors: b.floors.map((f) => ({ ...f, underlay: 0 })), level: this.scenery.levelOf(id) } : [whole.floors.map((f) => ({ ...f, underlay: 0 })), whole.facade, whole.roof, whole.roofPitch, whole.roofCover, whole.roofInside, whole.lowRoof, whole.raised, whole.location]; })]) : '';
+    const near = mode === 'exterior', key = ids.length ? JSON.stringify([near, store.ui.showFurniture, whole.location, this.scenery.middle, this.scenery.angle, ids.map((id) => { const b = buildingOf(whole, id); return b ? { ...b, floors: b.floors.map((f) => ({ ...f, underlay: 0 })), level: this.scenery.levelOf(id) } : [whole.floors.map((f) => ({ ...f, underlay: 0 })), whole.facade, whole.roof, whole.roofPitch, whole.roofCover, whole.roofInside, whole.lowRoof, whole.raised, whole.location]; })]) : '';
     if (key === this.othersKey) return;
     this.othersKey = key;
     for (const s of this.shells.values()) if (within(s.g, this.others)) s.g.removeFromParent(); // kept
@@ -786,9 +786,12 @@ export class ThreeView {
     this.buildChimneys(g, p, i, mode, attic);
 
     // Furniture
+    const low = this.lowIn(p, i, mode);
+    if (editable) this.low = low;
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
-      const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), this.roomFor(p, i, fu));
+      const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), this.roomFor(p, i, fu, low));
+      fg.position.y += low(fu);
       fg.userData.loose = !likeWall(fu); // for the light in the rooms
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
@@ -1338,7 +1341,7 @@ export class ThreeView {
       return !on || !g || sel === fu.id || at === on.id ? { ...hit, shown: -1 } : { ...hit, id: on.id, g, chair: undefined, shown: -1, whole: true };
     }
     const elev = this.elev();
-    return { ...hit, shown: at === fu.id && !store.readOnly ? shownAt(fu, f.height, { x: hit.point.x, y: hit.point.z, up: hit.point.y - elev }) : -1 };
+    return { ...hit, shown: at === fu.id && !store.readOnly ? shownAt(fu, f.height, { x: hit.point.x, y: hit.point.z, up: hit.point.y - elev - this.low(fu) }) : -1 };
   }
   private elev() { return elevations(store.project)[Math.min(store.ui.floorIndex, store.project.floors.length - 1)]; }
 
@@ -1352,7 +1355,7 @@ export class ThreeView {
     if (this.over) { this.over.o.removeFromParent(); disposeTree(this.over.o); this.over = null; }
     if (it) {
       const h = tall(it) + 0.012, o = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 0.016, h, it.d + 0.016)), new THREE.LineBasicMaterial({ color: '#2f6fed', depthTest: false, transparent: true, opacity: 0.55 }));
-      o.position.set(it.x, this.elev() + baseOf(it) + h / 2, it.y); o.rotation.y = (-it.rot * Math.PI) / 180;
+      o.position.set(it.x, this.elev() + this.low(fu!) + baseOf(it) + h / 2, it.y); o.rotation.y = (-it.rot * Math.PI) / 180;
       o.renderOrder = 10; o.raycast = () => {};
       this.root.add(o);
       this.over = { key, o };
@@ -1502,7 +1505,7 @@ export class ThreeView {
       // dragged over a level plane, keeping the grab offset: the floor for a handle, and for the piece the height it is taken by.
       // From inside a room that height is often at eye level or above, where the pointer never meets it. The plane then lies as much
       // lower as it takes to look down on it, and the spot below the pointer goes over it
-      const elev = this.elev(), eye = this.camera.position;
+      const low = this.low(fu), elev = this.elev() + low, eye = this.camera.position;
       const under = handle || !hit.point ? null : new THREE.Vector3().copy(holdPoint(eye, hit.point, elev));
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(under?.y ?? elev)), foot = under && this.onScreen(under);
       const p = foot ? under : this.floorPoint(e.clientX, e.clientY, plane);
@@ -1513,7 +1516,7 @@ export class ThreeView {
       const g = hit.g, pos = g.position.clone(), turn = g.rotation.y, size = g.scale.clone();
       const riders = new Riders(store.floor, fu), along = (handle && !handle.turn ? [] : riders.ids).flatMap((id) => this.items.get(id) ?? []).map((o) => ({ o, pos: o.position.clone(), turn: o.rotation.y }));
       this.drag = {
-        riders, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
+        riders, low, low0: low, at: e, undo: () => { for (const a of along) { a.o.position.copy(a.pos); a.o.rotation.y = a.turn; } g.position.copy(pos); g.rotation.y = turn; g.scale.copy(size); delete g.userData.to; },
         id: hit.id, g: hit.g, start: { x: fu.x, y: fu.y }, off: new THREE.Vector3(fu.x - p.x, 0, fu.y - p.z), plane, moved: false, rot: fu.rot,
         foot: foot ? { x: foot.x - e.clientX, y: foot.y - e.clientY } : undefined, middle: middle ? { x: middle.x - e.clientX, y: middle.y - e.clientY } : undefined,
         handle: handle ? { ...handle, orig: { x: fu.x, y: fu.y, w: fu.w, d: fu.d, rot: fu.rot } } : undefined,
@@ -1577,10 +1580,10 @@ export class ThreeView {
       if (d.grab && !d.handle) {
         // a small thing goes where the pointer aims: along its shelf, to another one, to another piece or the floor
         const { origin: o, direction: v } = this.rayAt(e).ray, elev = this.elev();
-        const s = aimAt(store.floor, fu, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, d.grab, d.grab.tall);
+        const s = aimAt(store.floor, fu, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y, low: this.low }, d.grab, d.grab.tall);
         if (!s) return;
         d.lift ??= d.g.position.y;
-        d.g.position.set(s.x, d.lift + s.z - baseOf(fu), s.y);
+        d.g.position.set(s.x, d.lift + s.z - baseOf(fu) + (s.on ? this.low(s.on) : 0) - d.low0, s.y);
         d.g.rotation.y = (-s.rot * Math.PI) / 180;
         d.g.userData.to = { x: s.x, y: s.y, rot: s.rot, z: s.z };
         return;
@@ -1695,13 +1698,17 @@ export class ThreeView {
     if (low) { ({ x, y, rot } = low); blocked = false; }
     this.showStop(d, fu, blocked);
     d.lift ??= d.g.position.y;
-    const height = isMachine(fu.kind) ? d.lift + (low ? machineHeight(low) : 0) - baseOf(fu) : d.g.position.y;
+    // over the edge of the terrace it goes down to the ground, with what stands on it
+    const down = this.low({ ...fu, x, y }), by = down - d.low;
+    d.low = down;
+    const height = isMachine(fu.kind) ? d.lift + (low ? machineHeight(low) : 0) - baseOf(fu) + down - d.low0 : d.g.position.y + by;
     d.g.position.set(x, height, y);
     d.g.rotation.y = (-rot * Math.PI) / 180;
     d.g.userData.to = { x, y, rot };
     // what stands on it comes along
     this.takeAlong(d, { x, y, rot });
     if (isMachine(fu.kind)) for (const id of d.riders.ids) { const o = this.items.get(id); if (o) o.position.y = height; }
+    else if (by) for (const id of d.riders.ids) { const o = this.items.get(id); if (o) o.position.y += by; }
   }
 
   /** Where a point in the scene is on screen, or null when it is not in front of the camera. */
@@ -1767,7 +1774,7 @@ export class ThreeView {
   /** The new piece as it would stand where a screen point is. */
   private pieceUnder(at: { clientX: number; clientY: number }, what: { kind: string; bikeId?: string }): Furniture | null {
     const { origin: o, direction: v } = this.rayAt(at).ray, elev = this.elev(), wall = this.wallUnder(at, isDressing(what.kind));
-    return pieceAt(store.floor, what.kind, what.bikeId, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y }, wall, this.mode === '3d');
+    return pieceAt(store.floor, what.kind, what.bikeId, { x: o.x, y: o.z, up: o.y - elev, dx: v.x, dy: v.z, du: v.y, low: this.low }, wall, this.mode === '3d');
   }
 
   /** Shows the picked piece where a click would put it; null takes it away. */
@@ -1777,7 +1784,7 @@ export class ThreeView {
       if (this.ghost) { this.scene.remove(this.ghost.g); disposeTree(this.ghost.g); this.ghost = null; this.invalidate(true); }
       return;
     }
-    const f = store.floor, p = store.project, small = standsOn(fu.kind), shown = withHook(f, withPost(f, fu)), high = this.roomFor(p, p.floors.indexOf(f), fu);
+    const f = store.floor, p = store.project, small = standsOn(fu.kind), shown = withHook(f, withPost(f, fu)), high = this.roomFor(p, p.floors.indexOf(f), fu, this.low);
     const { id: _i, x: _x, y: _y, rot: _r, z, ...look } = shown, key = JSON.stringify([look, small || z, +high.toFixed(1)]);
     if (key !== this.ghost?.key) {
       if (this.ghost) { this.scene.remove(this.ghost.g); disposeTree(this.ghost.g); }
@@ -1787,7 +1794,7 @@ export class ThreeView {
       this.ghost = { key, g, z: baseOf(fu) };
     }
     const { g, z: made } = this.ghost!;
-    g.position.set(fu.x, this.elev() + baseOf(fu) - made, fu.y);
+    g.position.set(fu.x, this.elev() + this.low(fu) + baseOf(fu) - made, fu.y);
     g.rotation.y = (-fu.rot * Math.PI) / 180;
     this.lastMotion = performance.now();
     this.invalidate(true);
@@ -1801,9 +1808,25 @@ export class ThreeView {
     store.mutate(() => { addPiece(store.floor, item); store.ui.selection = { type: 'furniture', id: item.id }; store.ui.tool = 'select'; store.ui.showFurniture = true; }, 'place');
   }
 
+  /** How much lower than the floor the pieces of the shown floor stand. */
+  private low: (fu: Furniture) => number = () => 0;
+  /** For the pieces of a floor: how far below (or over) that floor they stand, which is not 0 for those outside on the ground. */
+  private lowIn(p: Project, i: number, mode: ViewMode): (fu: Furniture) => number {
+    if (i > 0 || placeOf(p) === 'block') return () => 0;
+    const f = p.floors[i], id = store.building?.id ?? null, raised = raisedOf(p);
+    let out: Pt[] | null | undefined;
+    const foot = () => (out === undefined ? (out = footprintPolygon(f)) : out);
+    return (fu) => {
+      if (!standsOutside(f, fu, foot)) return 0;
+      const at = hostOf(f, fu) ?? fu;
+      return mode === '3d' ? -raised : this.scenery.groundAt(id, at);
+    };
+  }
+
   /** The height a piece is made for: that of the room over it, or what stairs climb. */
-  private roomFor(p: Project, i: number, fu: Furniture): number {
+  private roomFor(p: Project, i: number, fu: Furniture, low: (fu: Furniture) => number): number {
     const f = p.floors[i];
+    if (isColumn(fu.kind)) { const down = low(fu); if (down < 0) return f.height - down; } // from the ground to what it holds up
     return isTerraceSteps(fu.kind) ? raisedOf(p) : isStairs(fu.kind) ? climb(p, i) : atticOf(p, i) ? ceilingAt(f, fu) : f.height;
   }
 

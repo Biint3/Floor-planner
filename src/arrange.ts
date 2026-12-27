@@ -9,7 +9,7 @@ import { machineOver } from './laundry';
 import { baseOf, hostOf, local, near, standsOn, surfacesOf, toRoom, type Board } from './surfaces';
 
 /** The pointer's line of sight: from a point, in a direction (x and y as in the plan, `up` from the floor). */
-export interface Sight { x: number; y: number; up: number; dx: number; dy: number; du: number }
+export interface Sight { x: number; y: number; up: number; dx: number; dy: number; du: number; /** How much lower than the floor a piece stands: one outside, on the ground (terrace.ts). */ low?: (fu: Furniture) => number }
 export interface Spot { x: number; y: number; z: number; rot: number; on: Furniture | null }
 
 /** Round and oval tops. */
@@ -50,14 +50,15 @@ export function aimAt(f: Floor, fu: Furniture, sight: Sight, grab: { x: number; 
     if (host === fu || host.id === fu.id || standsOn(host.kind) || machineOver(f, host)) continue;
     const boards = surfacesOf(host);
     if (!boards.length) continue;
+    const low = sight.low?.(host) ?? 0;
     // the way it faces goes with the piece it stands on
     const rot = from && from.id !== host.id ? (((fu.rot + host.rot - from.rot) % 360) + 360) % 360 : fu.rot, a = ((rot - host.rot) * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
     for (const b of boards) {
       const here = from?.id === host.id && near(b.z, z0);
       if (!here && b.room < height - 0.01) continue;
-      const g = at(b.z + grab.up), q = within(b, host, local(host, { x: g.x - grab.x, y: g.y - grab.y }), fu.w * c + fu.d * s, fu.w * s + fu.d * c);
+      const g = at(b.z + low + grab.up), q = within(b, host, local(host, { x: g.x - grab.x, y: g.y - grab.y }), fu.w * c + fu.d * s, fu.w * s + fu.d * c);
       if (!q) continue;
-      const p = toRoom(host, { x: Math.round(q.x * 200) / 200, y: Math.round(q.y * 200) / 200 }), m = off(p.x + grab.x, p.y + grab.y, b.z + grab.up);
+      const p = toRoom(host, { x: Math.round(q.x * 200) / 200, y: Math.round(q.y * 200) / 200 }), m = off(p.x + grab.x, p.y + grab.y, b.z + low + grab.up);
       if (m.d > REACH + Math.min(fu.w, fu.d) / 2) continue;
       // the board it is on holds it a little, so it does not flicker between two
       const score = Math.max(0, m.d - 0.006) - (here ? 0.02 : 0);

@@ -65,8 +65,10 @@ export function pieceAt(f: Floor, kind: string, bikeId: string | undefined, sigh
   const hitsWall = wall && (!onFloor || wall.t < reach);
   if (!onFloor && !hitsWall) return null;
   // a step into the room from the face of the wall, so that it is clear which side is meant
-  const p = hitsWall ? { x: wall.p.x + wall.n.x * 0.02, y: wall.p.y + wall.n.y * 0.02 } : at(reach);
+  let p = hitsWall ? { x: wall.p.x + wall.n.x * 0.02, y: wall.p.y + wall.n.y * 0.02 } : at(reach);
   const room = f.rooms.find((r) => r.poly.length > 2 && pointInPoly(p, r.poly));
+  // outside the house it is the ground that is aimed at, which may lie lower than the floor
+  if (!room && !hitsWall && !level && sight.low) { const down = sight.low(newPiece(f, kind, bikeId, p)!); if (down) p = at((down - sight.up) / sight.du); }
   // the outline of a room may run a little way from its walls
   if (!room && !outside && f.rooms.length && !(hitsWall && f.rooms.some((r) => r.poly.length > 2 && pointInPoly({ x: wall.p.x + wall.n.x * 0.2, y: wall.p.y + wall.n.y * 0.2 }, r.poly)))) return null;
   const item = newPiece(f, kind, bikeId, p)!;

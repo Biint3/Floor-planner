@@ -6,7 +6,9 @@ import { createServer } from 'vite';
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
-const { openSides, raisedOf, stepsAt, stepsSnap } = await vite.ssrLoadModule('/src/terrace.ts');
+const { openSides, raisedOf, standsOutside, stepsAt, stepsSnap } = await vite.ssrLoadModule('/src/terrace.ts');
+const { aimAt } = await vite.ssrLoadModule('/src/arrange.ts');
+const { surfacesOf } = await vite.ssrLoadModule('/src/surfaces.ts');
 
 const pts = (l) => l.map(([x, y]) => ({ x, y }));
 const wall = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, thickness: 0.2, exterior: true });
@@ -45,4 +47,21 @@ test('steps turn to the edge, stay within it, and go down away from it', () => {
   const steps = [{ kind: 'terrace-steps', w: 2, d: 0.72, ...at }], y = (x) => stepsAt(steps, { x, y: 3 }, 0.45);
   near(y(8.1), -0.15, 1e-9); near(y(8.6), -0.3, 1e-9);
   assert.equal(y(9), null);
+});
+
+test('what stands away from the house and its terraces stands on the ground', () => {
+  const f = house([[5.1, 0], [8, 0], [8, 4], [5.1, 4]]), foot = () => pts([[-0.1, -0.1], [5.1, -0.1], [5.1, 4.1], [-0.1, 4.1]]);
+  const put = (kind, x, y, more) => { const fu = { id: `${kind}${x}`, kind, x, y, w: 1, d: 1, rot: 0, ...more }; f.furniture.push(fu); return standsOutside(f, fu, foot); };
+  assert.deepEqual([put('car', 2, 8), put('chair', 2, 2), put('chair', 7, 2), put('column', 5, 2)], [true, false, false, false]);
+  assert.deepEqual([put('dining-table', -3, 2), put('vase', -3, 2, { w: 0.1, d: 0.1, z: 0.74 })], [true, true], 'a table in the garden, and what is on it');
+  assert.deepEqual([put('radiator', 2, -0.3), put('pendant', 2, -3), put('terrace-steps', 8.5, 2), put('beam', 2, 6)], [false, false, false, false], 'part of the house');
+});
+
+test('aiming at a table on the ground, from a floor above it', () => {
+  const f = house(), table = { id: 't', kind: 'dining-table', x: -3, y: 2, w: 1.6, d: 0.9, rot: 0 }, vase = { id: 'v', kind: 'vase', x: 0, y: 0, w: 0.1, d: 0.1, rot: 0 };
+  f.furniture.push(table);
+  const top = surfacesOf(table)[0].z, sight = { x: -3, y: 2, up: 5, dx: 0.0001, dy: 0, du: -1 };
+  const slant = { x: -7, y: 2, up: 4 + top - 0.45, dx: 1, dy: 0, du: -1 }; // meets the table's middle when it stands 45 cm lower
+  assert.equal(aimAt(f, vase, sight, { x: 0, y: 0, up: 0 }, 0.3).on.id, 't');
+  near(aimAt(f, vase, { ...slant, low: () => -0.45 }, { x: 0, y: 0, up: 0 }, 0.3).x, -3, 0.02);
 });
