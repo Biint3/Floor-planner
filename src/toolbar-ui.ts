@@ -34,13 +34,19 @@ export const toolbarHtml = () => BUTTONS.map((b, i) =>
   `${b.group && b.group !== BUTTONS[i - 1]?.group ? `<span class="tool-group">${b.group}</span>` : ''}<button data-tool="${b.id}" aria-label="${b.label}" aria-keyshortcuts="${b.key}">${icon(b.id)}<span>${b.label}</span></button>`).join('')
   + `<button class="tools-slim">${icon('chevron')}<span>Hide names</span></button>`;
 
+/** What is being drawn from point to point. */
+interface Draft { readonly steps: number; dropPoint(): void; cancelDraft(): void }
 interface Host {
   plan: PlanView;
+  /** The line of Set scale in the views other than the plan. */
+  line: () => Draft | undefined;
   /** The open shelf of the furniture panel, and opening one. */
   shelf: () => string;
   openShelf: (id: string) => void;
 }
 let host: Host;
+/** What is being drawn in the view that is open. */
+export const draft = (): Draft | undefined => (store.ui.view === 'plan' ? host.plan : host.line());
 
 function use(id: string) {
   if (id === 'stairs') host.openShelf('structure');
@@ -116,7 +122,7 @@ const windowPic = (style: string) => frontPic({ id: '', wallId: '', t: 0.5, kind
 
 /** The name of the tool, what to do next, and its choices. */
 function content(): { title: string; step: string; options?: string; canFinish?: boolean } | null {
-  const n = host.plan.steps, walls = store.floor.walls.length;
+  const n = draft()?.steps ?? 0, walls = store.floor.walls.length;
   switch (store.ui.tool) {
     case 'wall': {
       const kind = opt.wall;
@@ -166,7 +172,7 @@ function content(): { title: string; step: string; options?: string; canFinish?:
       return { title: 'Measure', step: n ? 'Click the second point.' : last === null ? 'Click the first point.' : `<b class="measured">${last.toFixed(2)} m</b> Click a point to measure again.` };
     }
     case 'calibrate':
-      return { title: 'Set scale', step: n ? 'Click the other end of the line.' : 'Click one end of a line whose real length you know.' };
+      return { title: 'Set scale', step: n ? 'Click the other end of the line.' : store.ui.view === 'plan' ? 'Click one end of a line whose real length you know.' : 'Click one end of a wall or room whose real length you know. Drag to look around.' };
     default: return null;
   }
 }
@@ -182,18 +188,19 @@ export function renderToolBar() {
     b.setAttribute('aria-pressed', String(b.dataset.tool === now));
   });
   const el = document.querySelector<HTMLElement>('.tool-bar')!;
-  // walls can be painted in 3D too
-  const inPlan = store.ui.view === 'plan', in3d = store.ui.tool === 'paint' && (store.ui.view === '3d' || store.ui.view === 'interior');
+  // walls can be painted in 3D too, and the scale can be set in every view
+  const inPlan = store.ui.view === 'plan', in3d = store.ui.tool === 'calibrate' || (store.ui.tool === 'paint' && (store.ui.view === '3d' || store.ui.view === 'interior'));
   const c = (inPlan || in3d) && !store.readOnly ? content() : null;
   el.hidden = !c;
   document.body.classList.toggle('has-tool-bar', !!c);
+  document.body.classList.toggle('scaling', !!c && store.ui.tool === 'calibrate');
   document.body.classList.toggle('painting', !!c && store.ui.tool === 'paint');
   if (!c) {
     shown = '';
     if (roomFor) { roomFor = null; host.plan.cover(0); }
     return;
   }
-  const drawing = host.plan.steps > 0;
+  const drawing = (draft()?.steps ?? 0) > 0;
   const html = `<div class="tb-head"><b>${c.title}</b><span class="tb-step" aria-live="polite">${c.step}</span>${drawing ? '<button class="btn small ghost tb-back" title="Remove the last point (Backspace)">Undo point</button>' : ''}${drawing && c.canFinish !== undefined
     ? `<button class="btn small primary tb-finish" ${c.canFinish ? '' : 'disabled'}>Finish <kbd>Enter</kbd></button>` : '<button class="btn small tb-done">Done <kbd>Esc</kbd></button>'}</div>${c.options ? `<div class="tb-options">${c.options}</div>` : ''}`;
   if (`${inPlan}${html}` === shown) return;
@@ -221,7 +228,7 @@ export function renderToolBar() {
   on('win-w', (v) => { opt.windowWidth = +v; });
   on('paint-what', (v) => { opt.paintRoom = v === 'room'; });
   bindPaints(el, (c) => { opt.paint = c; renderToolBar(); host.plan.redraw(); });
-  el.querySelector<HTMLButtonElement>('.tb-back')?.addEventListener('click', () => host.plan.dropPoint());
+  el.querySelector<HTMLButtonElement>('.tb-back')?.addEventListener('click', () => draft()?.dropPoint());
   el.querySelector<HTMLButtonElement>('.tb-finish')?.addEventListener('click', () => host.plan.finishDraft());
   el.querySelector<HTMLButtonElement>('.tb-done')?.addEventListener('click', () => store.setUI({ tool: 'select' }, 'tool'));
 }

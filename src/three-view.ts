@@ -26,6 +26,7 @@ import { buildFurniture, mat } from './three-furniture';
 import { floorOf } from './floors';
 import { boxOf, buildingOf, cornersOf, hasPlot, landOf, outlineOf, spots } from './buildings';
 import { PlotEdit } from './three-plot';
+import { ScaleLine } from './scaleline';
 import { entrances, placeOf } from './locations';
 import { raisedOf, standsOutside, stepsSnap } from './terrace';
 import { buildBase } from './three-terrace';
@@ -70,8 +71,8 @@ import { roofOf } from './roof-covers';
 import { parapet, pitchedRoof } from './roofs';
 
 const EYE = 1.62;
-/** A click paints or puts something down: it does not select. */
-const picking = () => store.ui.tool === 'paint' || store.ui.tool === 'furniture';
+/** A click paints, puts something down or marks the end of a line: it does not select. */
+const picking = () => store.ui.tool === 'paint' || store.ui.tool === 'furniture' || store.ui.tool === 'calibrate';
 /** Walls and finishes of so many floors are kept, so that going back to a view does not build them again. */
 const SHELLS = 6;
 
@@ -210,6 +211,8 @@ export class ThreeView {
   private turned = 0;
   /** Moving and turning buildings in the outside view. */
   private plot: PlotEdit;
+  /** The line of Set scale. */
+  readonly line: ScaleLine;
   private active = false;
   private raf = 0;
   private composer: EffectComposer;
@@ -406,7 +409,11 @@ export class ThreeView {
     el.append(this.veil);
     const tapped = this.bindGoTo();
     this.bindEdit();
-    this.plot = new PlotEdit({ canvas: this.renderer.domElement, camera: this.camera, controls: this.controls, on: () => this.mode === 'exterior', ray: (e) => this.rayAt(e), land: (q) => this.scenery.land(q), place: (b) => this.placeOnLand(b), redraw: () => { this.lastMotion = performance.now(); this.invalidate(true); } });
+    this.plot = new PlotEdit({ canvas: this.renderer.domElement, camera: this.camera, controls: this.controls, on: () => this.mode === 'exterior' && store.ui.tool !== 'calibrate', ray: (e) => this.rayAt(e), land: (q) => this.scenery.land(q), place: (b) => this.placeOnLand(b), redraw: () => { this.lastMotion = performance.now(); this.invalidate(true); } });
+    this.line = new ScaleLine({
+      el, canvas: this.renderer.domElement, camera: this.camera, ray: (e) => this.rayAt(e), root: () => this.root, stage: () => this.stage,
+      scaling: (about, k) => this.scaleAround(about, k),
+    });
     this.renderer.domElement.addEventListener('pointerup', tapped); // after the selection has had its turn
     // looking around needs no more than the camera's own movement; a held piece moves with its shadow
     this.renderer.domElement.addEventListener('pointermove', () => { if (this.drag?.moved) { this.lastMotion = performance.now(); this.invalidate(true); } });
@@ -457,6 +464,7 @@ export class ThreeView {
     // walking: move while a key is held or the view is being turned
     if (this.mode === 'walk') { if (this.keys.size || this.dragLook || this.walkY !== null) { this.stepWalk(dt); this.lastMotion = now; } } else { if (this.going) this.go(now); this.controls.update(); }
     if (this.held) return;
+    this.line.draw();
     this.placeKnob();
     // while something moves, draw plain frames without the costly passes; then one with ambient occlusion and
     // glow; then, as long as nothing changes, build up the picture with real soft shadows (accumulate.ts)
@@ -1288,6 +1296,17 @@ export class ThreeView {
     this.invalidate();
   }
 
+  /** The home is scaled: the camera goes along, so that one sees the same as before. */
+  private scaleAround(about: THREE.Vector3, k: number) {
+    const far = (v: THREE.Vector3) => v.set(about.x + (v.x - about.x) * k, v.y, about.z + (v.z - about.z) * k);
+    this.going = null;
+    if (this.mode === 'walk') { far(this.walkPos); this.applyWalkCamera(); return; }
+    const c = this.camera.position, t = this.controls.target, off = c.clone().sub(t);
+    far(t);
+    c.copy(t).add(this.mode === 'interior' ? off : off.multiplyScalar(k));
+    this.controls.update();
+  }
+
   /** Another building is seen from the side its door is on, a little from the left. */
   private eyeOn(R: number): THREE.Vector3 | null {
     const b = hasPlot(store.whole) ? store.building : null;
@@ -1545,6 +1564,7 @@ export class ThreeView {
         if (!e.buttons && e.pointerType !== 'touch') { this.aimPiece(e); canvas.style.cursor = this.ghost ? 'copy' : 'not-allowed'; }
         return;
       }
+      if (store.ui.tool === 'calibrate') { canvas.style.cursor = ''; return; }
       if (this.openings.dragging) {
         this.held3d = e;
         if (!this.openings.moved && this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < this.down.slack) return;
@@ -1617,6 +1637,7 @@ export class ThreeView {
         if (click) this.putPiece(e, { kind: store.ui.furnitureKind ?? '', bikeId: store.ui.furnitureBikeId ?? undefined });
         return;
       }
+      if (store.ui.tool === 'calibrate') return;
       if (this.openings.dragging) {
         // taken away by the system: back to where it was
         if (e.type === 'pointercancel') this.dropOpening();
