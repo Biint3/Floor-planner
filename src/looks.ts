@@ -79,7 +79,7 @@ const LOOKS: Record<string, Look[]> = {
   'beam-log': [L('Honey pine', 'log', '#d5bb98'), L('Pale pine', 'log', '#ddd0bb'), L('Red-brown stain', 'log', '#7d553f'), L('Weathered grey', 'log', '#9b958b')],
   'terrace-steps': [L('Red-brown boards', 'stained', '#96543a'), L('Pine boards', 'stained', '#a98a66'), L('Weathered boards', 'stained', '#8e8a84')],
   'stairs-l': WOODS_TEAK, 'stairs-u': WOODS_TEAK, 'stairs-spiral': [...WOODS, BLACK_METAL],
-  chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
+  chair: WOODS_TEAK, 'dining-bench': WOODS.slice(0, 4), 'reading-bench': [L('Honey oak', 'oak', '#b68d5c'), ...WOODS_TEAK.slice(1)], nightstand: WOODS_TEAK, bookshelf: WOODS_TEAK, 'shoe-rack': WOODS_TEAK, 'coat-hooks': WOODS_TEAK, stairs: WOODS_TEAK,
   'tv-unit': [WALNUT, OAK, PALE, BLACK_OAK, WHITE, TEAK], sideboard: [WALNUT, OAK, PALE, BLACK_OAK, SAGE, TEAK],
   dresser: [OAK, WALNUT, PALE, WHITE, SAGE], wardrobe: ROBE, 'wardrobe-corner': ROBE, 'wardrobe-angled': ROBE, vanity: [OAK, WALNUT, BLACK_OAK, WHITE, SAGE],
   'kitchen-run': KITCHEN, 'kitchen-tall': COUNTER, island: KITCHEN, 'utility-counter': COUNTER,

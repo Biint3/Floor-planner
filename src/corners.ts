@@ -1,8 +1,9 @@
 // Pieces in the shape of an L or for a corner: which ones stand in a corner of the room, the floor they cover and
-// how they keep to their corner. Their shapes are in robeshape.ts and sofashape.ts.
+// how they keep to their corner. Their shapes are in robeshape.ts, sofashape.ts and readingbench.ts.
 
 import type { Furniture, Pt } from './model';
 import { myItem } from './myitems';
+import { readingOutline } from './readingbench';
 import { robeOutline } from './robeshape';
 import { benchOutline, isSaunaCorner } from './sauna';
 import { baseKind } from './shops';
@@ -14,8 +15,10 @@ export const sofaShapeOf = (kind: string) => sofaShape(myItem(kind)?.like || bas
 export const isCornerSofa = (kind: string) => sofaShapeOf(kind) === 'corner';
 /** A sauna bench along two walls, also one of the user's own. */
 export const isCornerBench = (kind: string) => isSaunaCorner(myItem(kind)?.like || baseKind(kind));
+/** The low reading bench with its slanted front, also one of the user's own. */
+export const isReadingBench = (kind: string) => (myItem(kind)?.like || baseKind(kind)) === 'reading-bench';
 /** Stands with its back left corner in a corner of the room, a side along each wall. */
-export const goesInCorner = (kind: string) => isCornerWardrobe(kind) || isCornerSofa(kind) || isCornerBench(kind);
+export const goesInCorner = (kind: string) => isCornerWardrobe(kind) || isCornerSofa(kind) || isCornerBench(kind) || isReadingBench(kind);
 
 /** The floor a piece covers when that is not its whole w × d box, in its own frame. */
 export function footprint({ kind, w, d, mirrored }: Pick<Furniture, 'kind' | 'w' | 'd' | 'mirrored'>): Pt[] | null {
@@ -25,6 +28,7 @@ export function footprint({ kind, w, d, mirrored }: Pick<Furniture, 'kind' | 'w'
 function outline(kind: string, w: number, d: number): Pt[] | null {
   if (isCornerWardrobe(kind)) return robeOutline(isAngled(kind), w, d);
   if (isCornerBench(kind)) return benchOutline(w, d);
+  if (isReadingBench(kind)) return readingOutline(w, d);
   const sofa = sofaShapeOf(kind);
   return sofa ? sofaOutline(sofa, w, d) : null;
 }

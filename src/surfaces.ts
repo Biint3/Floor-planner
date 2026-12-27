@@ -63,6 +63,7 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'> & Parti
     case 'nightstand': return up([0.168, h]);
     case 'unit-open': return up([0.118, 0.118 + 0.77 / 3, 0.118 + 1.54 / 3, h]);
     case 'unit-wall-open': case 'unit-wall-glass': return up([z + 0.018, z + h / 2 + 0.018, z + h]);
+    case 'reading-bench': return up([h]);
     case 'sauna-bench': case 'sauna-bench-corner': return up(benchSeats(h));
     case 'bed-wall': return [SEAT[kind], ...NICHE];
   }

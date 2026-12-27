@@ -13,6 +13,7 @@ import { secretarySymbol } from './secretary';
 import { SHOP_ITEMS, shopItem } from './shops';
 import { isStructure, STRUCTURE, structureSymbol } from './structure';
 import { isUnit, UNITS, unitSymbol } from './units';
+import { readingSymbol } from './readingbench';
 import { robeSymbol } from './robeshape';
 import { sofaShape, sofaSymbol } from './sofashape';
 
@@ -61,6 +62,7 @@ export const CATALOG: FurnitureDef[] = [
   { kind: 'projector-ceiling', label: 'Ceiling projector', da: 'Loftprojektor', w: 0.35, d: 0.3, h: 0.12, cat: 'Living', ceiling: true, z: 2.2 },
   { kind: 'tv-mount', label: 'TV on a post or wall', da: 'TV på søjle eller væg', w: 1.23, d: 0.1, h: 0.7, cat: 'Living', wall: true, z: 0.8 },
   { kind: 'projector-screen', label: 'Projector screen', da: 'Lærred', w: 2.0, d: 0.1, h: 1.3, cat: 'Living', wall: true, z: 2.25 },
+  { kind: 'reading-bench', label: 'Corner reading bench', da: 'Læsehjørne med skuffe', w: 1.0, d: 1.0, h: 0.35, cat: 'Living' },
   { kind: 'floor-lamp', label: 'Floor lamp', da: 'Gulvlampe', w: 0.4, d: 0.4, h: 1.6, cat: 'Living' },
   { kind: 'plant', label: 'Plant', da: 'Plante', w: 0.5, d: 0.5, h: 1.2, cat: 'Living' },
   { kind: 'dining-table', label: 'Dining table', da: 'Spisebord', w: 1.8, d: 0.9, h: 0.75, cat: 'Dining' },
@@ -350,6 +352,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
     case 'desk':
       // desk chair drawn first, so a tucked-in chair disappears under the top
       return (loose ? '' : r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03)) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
+    case 'reading-bench': return readingSymbol(w, d);
     case 'secretary': return secretarySymbol(w, d, own?.down);
     case 'toilet':
       return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +

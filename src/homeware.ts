@@ -70,7 +70,7 @@ export const HOMEWARE: FurnitureDef[] = [
 const BY_KIND = new Map(HOMEWARE.map((u) => [u.kind, u]));
 export const isHomeware = (kind: string) => BY_KIND.has(kind);
 /** Pieces whose height is set like their width: made to measure, or sold in many sizes. */
-const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', ...DRESSINGS.map((d) => d.kind), 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
+const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', 'reading-bench', ...DRESSINGS.map((d) => d.kind), 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
 export const hasOwnHeight = (kind: string) => OWN_HEIGHT.has(kind) || hasSaunaBack(kind);
 /** These reach up to the ceiling until a height is set. */
 export const toCeiling = (kind: string) => kind === 'slat-panel' || isLong(kind);
