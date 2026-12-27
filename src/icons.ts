@@ -24,6 +24,7 @@ const ICON: Record<string, string> = {
   camera: '<path d="M3 7h3l1.5-2h5L14 7h3v9H3z"/><circle cx="10" cy="11.5" r="2.8"/>',
   home: '<path d="M3 9.5L10 3.5l7 6"/><path d="M5 8.5V16.5h10V8.5"/><path d="M8.5 16.5v-4h3v4"/>',
   chat: '<path d="M4.5 3.5h11A1.5 1.5 0 0 1 17 5v7a1.5 1.5 0 0 1-1.5 1.5H9.5L6 16.7v-3.2H4.5A1.5 1.5 0 0 1 3 12V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M6.5 7h7M6.5 10h4.5"/>',
+  goto: '<path d="M10 17.5s5.5-5 5.5-9.3a5.5 5.5 0 0 0-11 0c0 4.3 5.5 9.3 5.5 9.3z" fill="currentColor" fill-opacity=".2"/><path d="M10 8h.01" stroke-width="3"/>',
   send: '<path d="M3.5 10L16.5 4l-4 12.5-3-5z" fill="currentColor" fill-opacity=".2"/><path d="M9.5 11.5l7-7.5"/>',
   people: '<circle cx="7.5" cy="7" r="2.7"/><path d="M2.5 16c0-3 2.2-4.8 5-4.8s5 1.8 5 4.8"/><path d="M12.5 4.6a2.6 2.6 0 0 1 0 4.8M14.5 11.7c1.9.6 3 2.1 3 4.3"/>',
   chevron: '<path d="M6 8l4 4 4-4"/>',

@@ -1126,8 +1126,6 @@ body.embed .variants, body.embed .case-link { display: none; }
 .vshare:hover { background: var(--chip); }
 .vshare .ic { width: 15px; height: 15px; }
 .face { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font: 600 10.5px/1 system-ui, sans-serif; letter-spacing: .02em; }
-.vshare .face { width: 22px; height: 22px; font-size: 9px; }
-.vshare .face + .face { margin-left: -9px; box-shadow: 0 0 0 2px #fff; }
 .projects-btn { position: relative; }
 .projects-btn.news::after { content: ''; position: absolute; top: 2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: #d64545; box-shadow: 0 0 0 2px #fff; }
 .share-box h2 { overflow-wrap: anywhere; }
@@ -1152,11 +1150,39 @@ body.embed .variants, body.embed .case-link { display: none; }
 .case-shared .ic { flex: none; width: 13px; height: 13px; }
 .case-shared span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .vshare { height: 34px; } .vshare > span { display: none; } .vshare { padding: 0 8px; } .share-add input { font-size: 16px; } }
+/* who is online in a shared case, and going where they are (people-ui.ts) */
+.who { position: relative; flex: none; display: inline-flex; }
+.who::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #fff; background: #2fa45f; }
+.who.online::after { background: #fff; border-color: #fff; box-shadow: inset 0 0 0 2.5px #2fa45f; }
+.who.off::after { display: none; }
+.who.off .face { opacity: .38; filter: grayscale(.7); }
+.faces { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.faces .face { width: 24px; height: 24px; font-size: 9.5px; }
+.faces .face.more { background: var(--chip); color: #45474c; }
+.vpeople { flex: none; display: inline-flex; align-items: center; height: 30px; margin-left: auto; padding: 0 5px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.vpeople:hover, .vpeople[aria-expanded='true'] { background: var(--chip); }
+.vhere { display: inline-flex; gap: 3px; margin: 0 10px 0 -5px; }
+.vhere i { width: 8px; height: 8px; border-radius: 50%; }
+.vtab.on .vhere { margin: 0 2px 0 3px; }
+.case-shared + .faces { margin-top: 2px; }
+.case-shared + .faces .face { width: 20px; height: 20px; font-size: 8px; }
+.people-pop { z-index: 150; width: min(340px, calc(100vw - 16px)); max-height: min(420px, 70vh); overflow-y: auto; padding: 12px 14px 6px; }
+.people-pop h3 { margin: 0 0 4px; font-size: 13px; }
+.people-pop ul { list-style: none; margin: 0; padding: 0; }
+.people-pop li { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-top: 1px solid var(--line); }
+.people-pop li:first-child { border-top: 0; }
+.who-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.who-text b { font-size: 13px; font-weight: 600; }
+.who-on { color: #2e7d4f; font-weight: 600; }
+.menu-pop.people-pop .btn { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; background: var(--accent); color: #fff; }
+.people-pop .btn .ic { width: 14px; height: 14px; }
+@media (max-width: 760px) { .vpeople { height: 34px; padding: 0 2px; } .vpeople .faces { gap: 0; } .vpeople .who + .who { margin-left: 1px; } .vpeople .face { width: 22px; height: 22px; } .menu-pop.people-pop .btn { padding: 10px 13px; } }
 /* the chat of a shared case (chat-ui.ts) */
 .vchat { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; margin-left: auto; padding: 0 10px 0 8px; border: 1px solid var(--line2); border-radius: 8px; background: #fff; color: #45474c; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .vchat:hover { background: var(--chip); }
 .vchat .ic { width: 15px; height: 15px; }
 .vchat + .vshare { margin-left: 0; }
+.vpeople ~ .vchat { margin-left: 0; }
 .chat-count { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: #d64545; color: #fff; font: 650 10.5px/17px system-ui, sans-serif; text-align: center; }
 .case-chat { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #c03b3b; }
 .case-chat .ic { width: 13px; height: 13px; }

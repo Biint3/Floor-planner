@@ -9,21 +9,35 @@ import { same } from './merge';
 import type { Project, Pt } from './model';
 import { refreshShares, shareOf } from './shares';
 import { itemsOf, listOf, selectionOf, type Ref } from './selection';
-import { store, type Selection } from './store';
+import { store, type Selection, type ViewMode } from './store';
 
+/** Where someone is, besides the variant and the floor. */
+export interface Spot {
+  view: ViewMode;
+  /** One of the other buildings on the plot, or null in the home. */
+  building: string | null;
+  /** The room they stand in, inside. */
+  room: string | null;
+  /** In 3D: from where and to where they look (three-view.ts, `stand`). */
+  camera: number[] | null;
+}
 export interface Peer {
   id: string;
   email: string;
   /** The variant and floor they are looking at. */
   project?: string;
   floor?: string;
+  /** Not told by a page that was opened before the app knew this. */
+  spot?: Spot;
+  /** When they last said where they are. */
+  heard: number;
   at: Pt | null;
   sel: Selection;
   /** Changes not saved yet, and saved ones that this browser is still fetching. */
   patch: Patch;
   settling: Patch[];
 }
-type Said = { k: 'at'; p: string; f: string; at: Pt | null; sel: Selection } | { k: 'edit'; p: string; saved: boolean; patch: Patch } | { k: 'typing' };
+type Said = { k: 'at'; p: string; f: string; at: Pt | null; sel: Selection; s?: Spot } | { k: 'edit'; p: string; saved: boolean; patch: Patch } | { k: 'typing' };
 
 interface Host {
   email(): string | null;
@@ -33,7 +47,9 @@ interface Host {
   fetch(): Promise<void>;
   /** Pointers or selections moved (false), or a plan looks different (true). */
   draw(plan: boolean): void;
-  /** Someone came or went. */
+  /** The view of this browser, and where in it one is. */
+  spot(): Spot;
+  /** Someone came or went, or is in another place now. */
   people(): void;
   /** There is a new chat message. */
   chat(): void;
@@ -54,13 +70,17 @@ const EVERY = 60; // ms between two messages of a kind
 let pointer: Pt | null = null, said = '', sent: Patch = {}, timer = 0, savedNow = false;
 const say = (m: Said) => { if (liveOn() && ws!.bufferedAmount < 200000) ws!.send(JSON.stringify(m)); };
 
+function tellWhere() {
+  const p = store.whole;
+  const at: Said = { k: 'at', p: p.id, f: store.floor.id, at: store.ui.view === 'plan' ? pointer : null, sel: store.ui.selection, s: host!.spot() };
+  const text = JSON.stringify(at);
+  if (text !== said) { said = text; say(at); }
+}
 function tell() {
   timer = 0;
   if (!liveOn() || !peers.size) return;
+  tellWhere();
   const p = store.whole;
-  const at: Said = { k: 'at', p: p.id, f: store.floor.id, at: store.ui.view === 'plan' ? pointer : null, sel: store.ui.selection };
-  const text = JSON.stringify(at);
-  if (text !== said) { said = text; say(at); }
   const base = host!.agreed(p.id), patch = base ? planDiff(base, p) : {};
   if (!same(patch, sent)) { sent = structuredClone(patch); say({ k: 'edit', p: p.id, saved: savedNow, patch }); }
   savedNow = false;
@@ -112,16 +132,27 @@ function selected(sel: Selection): Selection {
   return selectionOf(itemsOf(sel).filter((r: Ref) => r && typeof r.id === 'string' && !!listOf(store.floor, r.type)).slice(0, 500));
 }
 
+const VIEWS: ViewMode[] = ['plan', '3d', 'interior', 'exterior', 'walk'];
+function spotOf(s: Spot | undefined): Spot | undefined {
+  if (!s || !VIEWS.includes(s.view)) return undefined;
+  const id = (v: unknown) => (typeof v === 'string' ? v : null);
+  return { view: s.view, building: id(s.building), room: id(s.room), camera: Array.isArray(s.camera) && s.camera.length === 7 && s.camera.every((n) => num(n) && Math.abs(n) < 1e4) ? s.camera : null };
+}
+/** The place they are in, without where exactly they stand or point. */
+const placeOf = (x: Peer) => [x.project, x.floor, x.spot?.view, x.spot?.building, x.spot?.room].join();
+
 function heard(x: Peer, m: Said) {
   if (m.k === 'typing') { host!.typing(x.email); return; }
   if (m.k === 'at') {
-    const moved = x.project !== m.p;
+    const moved = x.project !== m.p, was = placeOf(x);
     if (moved) { x.patch = {}; x.settling = []; }
     x.project = String(m.p); x.floor = String(m.f);
+    x.spot = spotOf(m.s);
+    x.heard = Date.now();
     x.at = point(m.at) ? m.at : null;
     x.sel = selected(m.sel);
     host!.draw(moved);
-    if (moved) host!.people();
+    if (was !== placeOf(x)) host!.people();
     return;
   }
   if (m.k !== 'edit' || !m.patch || typeof m.patch !== 'object') return;
@@ -140,7 +171,7 @@ function receive(text: string) {
   if (text === 'pong') return;
   let m: { t: string; id: string; email: string; people: { id: string; email: string }[]; m: Said };
   try { m = clean(JSON.parse(text)); } catch { return; }
-  const add = (p: { id: string; email: string }) => peers.set(p.id, { id: p.id, email: String(p.email), at: null, sel: null, patch: {}, settling: [] });
+  const add = (p: { id: string; email: string }) => peers.set(p.id, { id: p.id, email: String(p.email), heard: 0, at: null, sel: null, patch: {}, settling: [] });
   if (m.t === 'people') { peers.clear(); m.people.forEach(add); again(); host!.people(); }
   else if (m.t === 'join') { add(m); again(); host!.people(); void refreshShares(); }
   else if (m.t === 'chat') host!.chat();
@@ -188,6 +219,8 @@ export function startLive(h: Host) {
   host = h;
   store.on(() => { connectLive(); soon(); });
   document.addEventListener('visibilitychange', connectLive);
+  // looking around in 3D changes nothing in the plan, so nothing else tells
+  setInterval(() => { if (liveOn() && peers.size && store.ui.view !== 'plan') tellWhere(); }, 700);
   // keeps the connection open through proxies that close quiet ones
   setInterval(() => { if (liveOn()) ws!.send('ping'); }, 30000);
   connectLive();

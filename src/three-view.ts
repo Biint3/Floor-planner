@@ -1252,6 +1252,39 @@ export class ThreeView {
     this.controls.update();
   }
 
+  /** Where one stands and looks right now, for the others in a shared case (live.ts): the point the view turns around or the
+   *  eye, the point looked from or to, and how wide the view is for its height. Null while the view is not there yet. */
+  stand(): number[] | null {
+    if (!this.active || this.mode !== store.ui.view || !this.framedKey) return null;
+    const c = this.camera.position, t = this.controls.target, inside = this.mode === 'interior' || this.mode === 'walk';
+    const a = this.mode === 'interior' ? t : inside ? this.walkPos : t;
+    const b = inside ? this.camera.getWorldDirection(new THREE.Vector3()) : c;
+    return [a.x, a.y, a.z, b.x, b.y, b.z, this.camera.aspect].map((n) => +n.toFixed(3));
+  }
+
+  /** Stand where someone else does (their `stand`), in the view and on the floor that are open. */
+  standAt(q: number[]) {
+    const a = new THREE.Vector3(q[0], q[1], q[2]), b = new THREE.Vector3(q[3], q[4], q[5]), mode = this.mode;
+    this.going = null;
+    if (mode === 'interior' || mode === 'walk') {
+      if (b.lengthSq() < 0.01) return;
+      b.normalize();
+      if (mode === 'interior') { this.controls.target.copy(a); this.camera.position.copy(a).addScaledVector(b, -0.015); } else {
+        this.walkPos.copy(a);
+        this.yaw = Math.atan2(-b.x, -b.z);
+        this.pitch = Math.max(-1.2, Math.min(1.2, Math.asin(b.y)));
+        this.applyWalkCamera();
+      }
+    } else {
+      // a narrower screen steps back, so that what they see fits here too
+      const far = Math.max(1, Math.min(1.8, q[6]) / Math.max(0.3, this.camera.aspect));
+      this.controls.target.copy(a);
+      this.camera.position.copy(b).sub(a).multiplyScalar(far).add(a);
+    }
+    if (mode !== 'walk') this.controls.update();
+    this.invalidate();
+  }
+
   /** Another building is seen from the side its door is on, a little from the left. */
   private eyeOn(R: number): THREE.Vector3 | null {
     const b = hasPlot(store.whole) ? store.building : null;

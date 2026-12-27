@@ -128,6 +128,21 @@ test('who is here: only for the others in the case', async () => {
   assert.deepEqual(p.map((x) => [x.email, x.state, x.here, x.open]), [['anna@example.com', 'owner', false, undefined], ['bo@example.com', 'in', true, 'a']]);
 });
 
+test('who is online: in any case, told only to people who share one, until the app is put away', async () => {
+  const online = async (who, email) => (await who.shares()).shares.flatMap((s) => s.people).find((p) => p.email === email)?.online;
+  await eve.shares();
+  await bo.call('share?away=1');
+  assert.equal(await online(anna, 'bo@example.com'), false);
+  await bo.shares();
+  const p = (await anna.shares()).shares[0].people.find((x) => x.email === 'bo@example.com');
+  assert.deepEqual([p.here, p.online, p.open], [false, true, undefined], 'which other case is open is not told');
+  assert.equal(await online(anna, 'eve@example.com'), undefined);
+  await anna.post('share', { caseId: 'a', name: 'Cabin', docs: ['a', 'a2'], email: 'eve@example.com' });
+  assert.equal(await online(anna, 'eve@example.com'), false, 'not told of someone who has not joined');
+  await anna.post('share/remove', { id: share, email: 'eve@example.com' });
+  await bo.call(`share?here=${share}&open=a`);
+});
+
 test('chat: only people in the case read and write it, and what is not read is counted', async () => {
   const say = (who, text, key) => who.post('share/chat', { id: share, text, key });
   const chat = async (who, q = '') => (await who.call(`share/chat?id=${share}${q}`)).j;
