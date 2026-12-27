@@ -18,7 +18,7 @@ const g = document.getElementById('g')!; g.style.gridTemplateColumns = `repeat($
 const items = CATALOG.filter((c) => !want || want.includes(c.kind)).flatMap((c) => (q.has('looks') ? looksFor(c.kind).map((look) => ({ ...c, look })) : [{ ...c, look: undefined }])), models: [string, THREE.Group][] = [];
 let ms = 0;
 for (const c of items) {
-  const f = { id: 'x', kind: c.kind, x: 0, y: 0, rot: 0, w: +(q.get('w') ?? c.w), d: +(q.get('d') ?? c.d), finish: q.get('finish') ?? undefined, color: c.look?.color ?? q.get('color') ?? undefined, mat: c.look?.mat, drape: q.has('drape') ? JSON.parse(q.get('drape')!) : undefined, down: q.has('down') || undefined } as unknown as Furniture;
+  const f = { id: 'x', kind: c.kind, x: 0, y: 0, rot: 0, w: +(q.get('w') ?? c.w), d: +(q.get('d') ?? c.d), finish: q.get('finish') ?? undefined, color: c.look?.color ?? q.get('color') ?? undefined, mat: c.look?.mat, drape: q.has('drape') ? JSON.parse(q.get('drape')!) : undefined, cushions: q.has('cushions') || undefined, down: q.has('down') || undefined } as unknown as Furniture;
   const t = performance.now(); try { models.push([c.look ? `${c.kind}: ${c.look.name}` : c.kind, buildModel(f, 2.5, top)]); } catch (e) { console.error(c.kind, (e as Error).stack); } const dt = performance.now() - t; ms += dt; if (dt > 150) console.log('slow', c.kind, dt | 0);
 }
 console.log('build ms', ms | 0);

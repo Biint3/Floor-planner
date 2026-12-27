@@ -6,6 +6,7 @@ import { footprint } from './corners';
 import type { Floor, Furniture, Pt } from './model';
 import { pointInPoly } from './model';
 import { myItem } from './myitems';
+import { benchSeat } from './readingbench';
 import { benchDepth, benchSeats, hasSaunaBack, isSaunaCorner } from './sauna';
 import { foldSecretary, SECRETARY, topDepth } from './secretary';
 import { baseKind, shopItem } from './shops';
@@ -34,7 +35,7 @@ export const goesOn = (kind: string) => standsOn(kind) || isMachine(kind);
 export const isHob = (kind: string) => kind === 'unit-hob';
 
 /** Heights (m above the floor) at which things can stand on or in a piece, from the bottom up. */
-export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'> & Partial<Pick<Furniture, 'w' | 'd'>>): number[] {
+export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down' | 'cushions'> & Partial<Pick<Furniture, 'w' | 'd'>>): number[] {
   const def = DEF[f.kind], kind = kindOf(f.kind), h = f.h ?? def?.h ?? 0, z = f.z ?? def?.z ?? 0, item = shopItem(f.kind);
   const own = item?.boards ?? (item?.tops && [...new Set(item.tops(f.w ?? item.w, f.d ?? item.d).map((t) => t.z))]);
   if (own) return own.map((v) => +(z + v).toFixed(3));
@@ -63,7 +64,7 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down'> & Parti
     case 'nightstand': return up([0.168, h]);
     case 'unit-open': return up([0.118, 0.118 + 0.77 / 3, 0.118 + 1.54 / 3, h]);
     case 'unit-wall-open': case 'unit-wall-glass': return up([z + 0.018, z + h / 2 + 0.018, z + h]);
-    case 'reading-bench': return up([h]);
+    case 'reading-bench': return up([benchSeat(h, f.cushions)]);
     case 'sauna-bench': case 'sauna-bench-corner': return up(benchSeats(h));
     case 'bed-wall': return [SEAT[kind], ...NICHE];
   }
@@ -75,11 +76,11 @@ const NICHE = [0.68, 1, 1.38, 1.76];
 
 /** A board things can stand on: where it is in the piece (its own frame, back at -y) and how high a thing fits there. */
 export interface Board { z: number; x0: number; x1: number; y0: number; y1: number; room: number }
-export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down' | 'mirrored'>): Board[] {
+export function surfacesOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down' | 'cushions' | 'mirrored'>): Board[] {
   const boards = boardsAsMade(f);
   return f.mirrored ? boards.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0 })) : boards;
 }
-function boardsAsMade(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down'>): Board[] {
+function boardsAsMade(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down' | 'cushions'>): Board[] {
   const kind = kindOf(f.kind), zs = boardsOf(f), h = f.h ?? DEF[f.kind]?.h ?? 0, X = f.w / 2, Y = f.d / 2;
   const roomAt = (i: number) => (i + 1 < zs.length ? zs[i + 1] - zs[i] - 0.024 : Infinity);
   const tops = shopItem(f.kind)?.tops;
