@@ -103,6 +103,13 @@ export class Tracer {
 
   private ceiling(x: number, z: number) { return Math.min(Infinity, ...(this.job.slopes ?? []).map((s) => s.c + s.a * x + s.b * z)); }
 
+  /** Solid nearly all the way from the skirting board to 1.9 m: a wall or a cupboard, not things that hang above each other. */
+  private unbroken(x: number, z: number): boolean {
+    let full = 0, n = 0;
+    for (let y = 0.35; y <= Math.min(1.9, this.ceiling(x, z) - this.job.min[1] - 0.45); y += VOXEL, n++) { const c = this.cell(x, this.job.min[1] + y, z); if (c >= 0 && this.solid[c] > 0) full++; }
+    return full > n * 0.8;
+  }
+
   /** Light is read between points, and those on the far side of a wall must have no say. So next to a wall it is read a
    *  whole step away from it. Walls are what is solid above the doors, or nearly all the way up. */
   private keepOff(): Float32Array {
@@ -115,8 +122,10 @@ export class Tracer {
     const wall = new Uint8Array(w * d), room = new Uint8Array(w * d);
     for (let k = 0, i = 0; k < d; k++) for (let l = 0; l < w; l++, i++) {
       const x = min[0] + (l + 0.5) * sx, z = min[2] + (k + 0.5) * sz, full = levels(x, z).map((y) => { const c = this.cell(x, y, z); return c >= 0 && this.solid[c] > 0; });
-      wall[i] = (full[0] && full[1]) || full.filter(Boolean).length > 2 ? 1 : 0;
-      room[i] = !wall[i] && rooms.some((p) => inside(p, x, z)) ? 1 : 0;
+      // a wall with a window in it has gaps too, but stands between the rooms, not in one
+      const within = rooms.some((p) => inside(p, x, z));
+      wall[i] = (full[0] && full[1]) || (full.filter(Boolean).length > 2 && (!within || this.unbroken(x, z))) ? 1 : 0;
+      room[i] = !wall[i] && within ? 1 : 0;
     }
     const near: [number, number, number][] = [];
     for (let k = -n; k <= n; k++) for (let l = -n; l <= n; l++) { const q = Math.hypot(l * sx, k * sz); if (q && q < far) near.push([l, k, q]); }
