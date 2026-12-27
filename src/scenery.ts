@@ -20,6 +20,8 @@ interface Stand {
   /** Outline and terraces in the plan of the home. */
   foot: Pt[] | null; decks: Pt[][];
   pieces: Furniture[]; to: (q: Pt) => Pt;
+  /** From the plan of the building to that of the home. */
+  out: (q: Pt) => Pt;
 }
 
 export class Scenery {
@@ -51,7 +53,7 @@ export class Scenery {
     const fr = (this.frame = landOf(p));
     const box = bboxOf(foot.map((q) => fr.in(q))), decks = own.decks;
     const s = (this.site = block ? blockSite(p, foot, fr, doors, roofOf(p).color) : siteFor(place, fr, box.maxX, box.maxY, doors, decks, raised));
-    this.stands = new Map([[null, { level: 0, up: raised, foot, decks, pieces: f.furniture, to: (q: Pt) => q }]]);
+    this.stands = new Map([[null, { level: 0, up: raised, foot, decks, pieces: f.furniture, to: (q: Pt) => q, out: (q: Pt) => q }]]);
     this.natural = s.ground.height;
     this.build(p, others, s);
     const g = this.group;
@@ -81,7 +83,7 @@ export class Scenery {
       // as high as the highest ground it stands on, and never in the water
       const y = Math.max(...[...all, c].map((q) => natural(q.x, q.y)), s.water ? s.water.y + 0.35 : -Infinity);
       const out = between(p, b.id, null);
-      this.stands.set(b.id, { level: y + up, up: raisedOf({ raised: b.raised } as Project), foot: foot && foot.map(out), decks: decks.map((d) => d.map(out)), pieces: b.floors[0]?.furniture ?? [], to: between(p, null, b.id) });
+      this.stands.set(b.id, { level: y + up, up: raisedOf({ raised: b.raised } as Project), foot: foot && foot.map(out), decks: decks.map((d) => d.map(out)), pieces: b.floors[0]?.furniture ?? [], to: between(p, null, b.id), out });
       const r = Math.max(...all.map((q) => Math.hypot(q.x - c.x, q.y - c.y)));
       this.reach = Math.max(this.reach, Math.min(75, Math.hypot(c.x, c.y) + r + 6));
       return { polys, y, c, r };
@@ -93,6 +95,14 @@ export class Scenery {
       return h;
     };
     s.plants.refit((x, z, h, small) => pads.every((k) => { const room = small ? 0.35 : 0.7 + Math.min(1.6, h * 0.11); return Math.hypot(x - k.c.x, z - k.c.y) > k.r + room || off(k, x, z) > room; }), (x, z) => s.ground.height(x, z) - natural(x, z));
+  }
+
+  /** How high the ground lies at a spot in the plan of a building, over the floor of that building (so mostly below 0). */
+  groundAt(id: string | null, q: Pt): number {
+    const b = this.stands.get(id);
+    if (!b || !this.site || !this.frame || this.place === 'block') return 0;
+    const l = this.frame.in(b.out(q)), board = this.site.boards.find((x) => pointInPoly(l, x.poly));
+    return (board ? board.y : this.site.ground.height(l.x, l.y)) - b.level;
   }
 
   /** How much higher the floor of a building is than that of the home. */

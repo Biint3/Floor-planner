@@ -2,9 +2,12 @@
 // (where boards close the space below) and the wide steps down from them. The 3D models are in three-terrace.ts.
 
 import { floorOf } from './floors';
+import { isBike } from './bikes';
+import { DEF } from './furniture';
 import { placeOf } from './locations';
 import { dist, lerp, pointInPoly, projectOnSegment, type Floor, type Furniture, type Project, type Pt, type Room } from './model';
-import { isTerraceSteps, treadCount } from './structure';
+import { isBeam, isStairs, isTerraceSteps, treadCount } from './structure';
+import { hostOf } from './surfaces';
 
 /** How far the ground lies below the floor when nothing is set: a doorstep. */
 export const DOORSTEP = 0.16;
@@ -66,6 +69,17 @@ export function stepsAt(list: Furniture[], p: Pt, up: number): number | null {
     return -((Math.min(n - 1, Math.floor((q.y / fu.d + 0.5) * n)) + 1) * up) / (n + 1);
   }
   return null;
+}
+
+/** Whether a piece of the ground floor stands outside, on the ground: away from the house and its terraces. What hangs on
+ *  a wall or from a ceiling keeps to the house, and so do stairs. `foot`: the outline of the house. */
+export function standsOutside(f: Floor, fu: Furniture, foot: () => Pt[] | null): boolean {
+  const def = DEF[fu.kind];
+  if (def?.wall || def?.ceiling || isTerraceSteps(fu.kind) || isStairs(fu.kind) || isBeam(fu.kind) || (isBike(fu.kind) && fu.mount && fu.mount !== 'floor')) return false;
+  const at = hostOf(f, fu) ?? fu;
+  if (f.rooms.some((r) => r.poly.length > 2 && pointInPoly(at, r.poly))) return false;
+  const out = foot();
+  return out ? !pointInPoly(at, out) : f.rooms.length > 0;
 }
 
 /** The colour of the boards of a terrace, for the boards along its edge. */
