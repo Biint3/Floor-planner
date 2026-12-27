@@ -279,11 +279,12 @@ export class Store {
    *  `updated` (else an old copy would win over newer work on another device). A new one is saved.
    *  False when it was not opened, to keep changes that could not be stored.
    *  `sameFloor`: stay on the floor of that name (another variant of the same home).
-   *  `lose`: open it even though the latest changes to the open one could not be stored. */
-  open(p: Project, sameFloor = false, lose = false): boolean {
+   *  `lose`: open it even though the latest changes to the open one could not be stored.
+   *  `stand`: choose the floor and the view in it, before it is shown. */
+  open(p: Project, sameFloor = false, lose = false, stand?: () => void): boolean {
     if (this.readOnly) return false;
     this.save();
-    if (this.dirty && !lose) { this.onUnsaved?.(() => this.open(p, sameFloor, true)); return false; }
+    if (this.dirty && !lose) { this.onUnsaved?.(() => this.open(p, sameFloor, true, stand)); return false; }
     const stored = this.listProjects().find((x) => x.id === p.id);
     const floor = this.floor.name;
     this.whole = stored ?? cloneProject(p);
@@ -294,6 +295,7 @@ export class Store {
     this.leaveGone();
     this.ui.floorIndex = sameFloor ? Math.max(0, this.project.floors.findIndex((f) => f.name === floor)) : 0;
     this.ui.selection = null; this.ui.interiorRoomId = null;
+    stand?.();
     if (!stored) { this.known = false; this.changed('open'); return true; }
     this.inStorage(stored);
     try { localStorage.setItem(LS_CURRENT, stored.id); } catch { /* full: only the choice of project is lost */ }

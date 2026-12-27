@@ -4,6 +4,7 @@
 //
 //   GET  /api/share?here=<share>&open=<project>   this account's shared cases, who is in them, and its invitations;
 //                                                 `here` says which case is open on the screen right now
+//   GET  /api/share?away=1                      the app was closed or put away on this device: not online any more
 //   GET  /api/share/live?id=<share>               a WebSocket to the others who have the case open (room.js)
 //   POST /api/share         { caseId, name, docs: [project ids], email }   the owner invites someone
 //   POST /api/share/answer  { id, join }          the invited account joins or declines
@@ -26,6 +27,7 @@ const MAX_TEXT = 4000; // characters in a chat message
 const MAX_MESSAGES_PER_HOUR = 500; // per account
 const PAGE = 50; // messages in one answer
 const HERE = 30 * 1000; // someone is "here" this long after their page last asked
+const ONLINE = 100 * 1000; // and "online", in whatever case: with an unshared one open a page asks once a minute
 
 let ready = null;
 function tables(db) {
@@ -38,6 +40,8 @@ function tables(db) {
       // state: owner, in (joined) or invited
       db.prepare('CREATE TABLE IF NOT EXISTS share_people (share TEXT, email TEXT, state TEXT, seen INTEGER, open TEXT, PRIMARY KEY (share, email))'),
       db.prepare('CREATE INDEX IF NOT EXISTS share_people_email ON share_people (email)'),
+      // when each account last had the app open, in any case
+      db.prepare('CREATE TABLE IF NOT EXISTS share_online (email TEXT PRIMARY KEY, seen INTEGER)'),
       // the chat of a case, and how far each person has read it
       db.prepare('CREATE TABLE IF NOT EXISTS share_chat (n INTEGER PRIMARY KEY AUTOINCREMENT, share TEXT, email TEXT, at INTEGER, text TEXT, key TEXT, UNIQUE (share, email, key))'),
       db.prepare('CREATE INDEX IF NOT EXISTS share_chat_share ON share_chat (share, n)'),
@@ -125,7 +129,7 @@ const pick = (c) => c && { last: c.last ?? 0, unread: c.unread };
 /** Everything an account may know about its shared cases. */
 async function overview(db, email, now) {
   const mine = "SELECT share FROM share_people WHERE email = ? AND state != 'invited'";
-  const [shares, people, docs, invites, chats] = (await db.batch([
+  const [shares, people, docs, invites, chats, online] = (await db.batch([
     db.prepare(`SELECT id, owner, case_id FROM shares WHERE id IN (${mine}) ORDER BY created, id`).bind(email),
     db.prepare(`SELECT share, email, state, seen, open FROM share_people WHERE share IN (${mine}) ORDER BY state = 'owner' DESC, email`).bind(email),
     db.prepare(`SELECT x.share, x.k, d.u, d.del FROM share_docs x JOIN docs d ON d.email = x.owner AND d.k = x.k WHERE x.share IN (${mine}) ORDER BY x.k`).bind(email),
@@ -135,6 +139,7 @@ async function overview(db, email, now) {
     db.prepare(`SELECT p.share, (SELECT MAX(c.n) FROM share_chat c WHERE c.share = p.share) AS last,
       (SELECT COUNT(*) FROM (SELECT 1 FROM share_chat c WHERE c.share = p.share AND c.n > COALESCE(r.n, 0) AND c.email != p.email LIMIT 100)) AS unread
       FROM share_people p LEFT JOIN share_read r ON r.share = p.share AND r.email = p.email WHERE p.email = ? AND p.state != 'invited'`).bind(email),
+    db.prepare(`SELECT email FROM share_online WHERE seen > ? AND email IN (SELECT email FROM share_people WHERE share IN (${mine}) AND state != 'invited')`).bind(now - ONLINE, email),
   ])).map((r) => r.results);
   return {
     email,
@@ -149,7 +154,9 @@ async function overview(db, email, now) {
         v: `${ds.length}:${Math.max(0, ...ds.map((d) => d.u))}`,
         people: people.filter((p) => p.share === s.id).map((p) => {
           const here = p.state !== 'invited' && p.email !== email && now - (p.seen || 0) < HERE;
-          return { email: p.email, state: p.state, here, ...(here && p.open ? { open: p.open } : {}) };
+          // of someone who has not joined, nothing is told
+          const on = here || (p.state !== 'invited' && p.email !== email && online.some((o) => o.email === p.email));
+          return { email: p.email, state: p.state, here, online: on, ...(here && p.open ? { open: p.open } : {}) };
         }),
       };
     }).filter((s) => s.docs.length),
@@ -244,6 +251,11 @@ export async function handleShare(request, env) {
       await db.prepare("UPDATE share_people SET seen = ?, open = ? WHERE share = ? AND email = ? AND state != 'invited' AND (COALESCE(seen, 0) < ? OR COALESCE(open, '') != ?)")
         .bind(now, open, here, email, now - HERE / 3, open).run();
     }
+    if (url.searchParams.get('away')) {
+      await db.batch([db.prepare('DELETE FROM share_online WHERE email = ?').bind(email), db.prepare('UPDATE share_people SET seen = 0 WHERE email = ? AND seen > ?').bind(email, now - HERE)]);
+      return json(200, { ok: true });
+    }
+    await db.prepare('INSERT INTO share_online (email, seen) VALUES (?1, ?2) ON CONFLICT (email) DO UPDATE SET seen = ?2 WHERE seen < ?3').bind(email, now, now - ONLINE / 3).run();
     return answer();
   }
   if (path === '/api/share/live' && request.method === 'GET') {

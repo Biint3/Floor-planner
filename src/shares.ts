@@ -10,6 +10,8 @@ export interface Person {
   state: 'owner' | 'in' | 'invited';
   /** Has the case open right now, and which of its variants (a project id). */
   here: boolean;
+  /** Has the app open, in this case or another one. */
+  online?: boolean;
   open?: string;
 }
 export interface Share {
@@ -122,7 +124,11 @@ function tick() {
 export function startShares(h: Host) {
   host = h;
   addEventListener('storage', (e) => { if (e.key === LS) { loadShares(); h.changed(); } });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshShares().then(tick); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshShares().then(tick);
+    // put away or closed: the others need not wait to see that
+    else if (state.shares.length && h.email()) void fetch(new URL('api/share?away=1', location.href).href, { credentials: 'same-origin', cache: 'no-store', keepalive: true }).catch(() => {});
+  });
   void refreshShares().then(tick);
 }
 /** Another case was opened: say so, and look at once. */
