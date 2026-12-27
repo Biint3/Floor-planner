@@ -239,6 +239,24 @@ export const SHOP_ITEMS: ShopItem[] = [
       return `<g transform="scale(${w / 0.82} ${d / 0.86})">${s}</g>`;
     },
   },
+  {
+    // jysk.ee gives 110 x 147 x 80; JYSK in Norway writes 149 high
+    kind: 's-jysk-varming-lounge-chair-natural', shop: 'JYSK', label: 'VARMING lounge chair', da: 'Loungestol til haven', finish: 'Natural rope, acacia, beige cushions',
+    url: 'https://www.jysk.ee/varming-puhketool-137077-ee.html',
+    buy: { ee: { price: 499, read: '2026-12-27', url: 'https://www.jysk.ee/varming-puhketool-137077-ee.html' } },
+    boards: [0.47],
+    w: 1.1, d: 0.8, h: 1.47, cat: 'From shops', like: 'lounge-chair', color: '#b5a88f',
+    note: 'An egg-shaped chair for outdoors, best kept inside in winter. The seat is 47 cm high; it holds 110 kg. With a JYSK friend card it cost €299 on 2026-12-27.',
+    symbol: (w, d) => {
+      // the stand's feet, the basket with its ribs, the cushions in it, and the rim that leans back over them
+      const ribs = [-0.45, -0.27, -0.09, 0.09, 0.27, 0.45].map((x) => `M${x} ${(-0.386 * Math.sqrt(1 - (x / 0.54) ** 2) + 0.01).toFixed(3)}L${(x * 0.16).toFixed(3)} 0.03`).join('');
+      const s = '<path d="M-0.55 0.2C-0.55 -0.2 -0.32 -0.4 0 -0.4S0.55 -0.2 0.55 0.2C0.5 0.33 0.25 0.4 0 0.4S-0.5 0.33 -0.55 0.2Z" class="m-c"/>' +
+        '<path d="M-0.43 0.2C-0.44 -0.12 -0.25 -0.3 0 -0.3S0.44 -0.12 0.43 0.2C0.38 0.31 0.2 0.36 0 0.36S-0.38 0.31 -0.43 0.2Z" class="m-cl"/>' +
+        '<rect x="-0.27" y="-0.31" width="0.54" height="0.17" rx="0.06" class="m-cl"/>' +
+        `<path d="${ribs}" fill="none"/><path d="M-0.55 0.2C-0.5 0.12 -0.25 0.05 0 0.04S0.5 0.12 0.55 0.2" fill="none"/>`;
+      return `<g transform="scale(${w / 1.1} ${d / 0.8})">${s}</g>`;
+    },
+  },
   // Sklum's Jolie comes in two heights, with a price and a page each
   ...([[75, 1, 119.95, 606466, 'a bar of about 105 cm'], [65, 0.89, 114.95, 606456, 'a worktop of about 90 cm']] as const).map(([seat, h, price, page, at]): ShopItem => ({
     kind: `s-sklum-jolie-stool-${seat}-wheat`, shop: 'Sklum', label: `Jolie bar stool, seat ${seat} cm`, da: 'Barstol', finish: 'Wheat brown chenille, dark wood look',
