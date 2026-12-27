@@ -16,6 +16,7 @@ const decor = (d: Omit<FurnitureDef, 'cat'>): FurnitureDef => ({ ...d, cat: 'Dec
 export const HOMEWARE: FurnitureDef[] = [
   living({ kind: 'cube-shelf', label: 'Cube shelf', da: 'Kubereol', w: 0.77, d: 0.39, h: 1.47 }),
   living({ kind: 'shelf-system', label: 'Shelving system', da: 'Vægreol på stiger', w: 1.2, d: 0.3, h: 2.0 }),
+  living({ kind: 'open-shelf', label: 'See-through bookshelf', da: 'Åben reol uden bagside', w: 0.9, d: 0.28, h: 1.9, lifts: true }),
   living({ kind: 'floating-shelf', label: 'Floating shelf', da: 'Svævehylde', w: 1.1, d: 0.26, h: 0.05, wall: true, z: 1.35 }),
   living({ kind: 'picture-ledge', label: 'Picture ledge', da: 'Billedhylde', w: 1.15, d: 0.12, h: 0.07, wall: true, z: 1.2 }),
   living({ kind: 'console-table', label: 'Console table', da: 'Konsolbord', w: 1.1, d: 0.34, h: 0.8, against: true }),
@@ -70,7 +71,7 @@ export const HOMEWARE: FurnitureDef[] = [
 const BY_KIND = new Map(HOMEWARE.map((u) => [u.kind, u]));
 export const isHomeware = (kind: string) => BY_KIND.has(kind);
 /** Pieces whose height is set like their width: made to measure, or sold in many sizes. */
-const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', 'reading-bench', ...DRESSINGS.map((d) => d.kind), 'shelf-system', 'cube-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
+const OWN_HEIGHT = new Set(['wall-art', 'gallery-wall', 'mirror-tall', 'slat-panel', 'reading-bench', ...DRESSINGS.map((d) => d.kind), 'shelf-system', 'cube-shelf', 'open-shelf', 'plant-palm', 'plant-strelitzia', 'plant-olive']);
 export const hasOwnHeight = (kind: string) => OWN_HEIGHT.has(kind) || hasSaunaBack(kind);
 /** These reach up to the ceiling until a height is set. */
 export const toCeiling = (kind: string) => kind === 'slat-panel' || isLong(kind);
@@ -97,8 +98,8 @@ export function homeSymbol(kind: string, w: number, d: number): string {
   const x0 = -w / 2, y0 = -d / 2, R = Math.min(w, d) / 2;
   const lamp = c(0, 0, R, 'class="m-lamp"') + c(0, 0, R * 0.35, 'class="m-steel-d"');
   switch (kind) {
-    case 'cube-shelf': case 'shelf-system': {
-      const n = Math.max(1, Math.round(w / (kind === 'cube-shelf' ? 0.37 : 0.6)));
+    case 'cube-shelf': case 'shelf-system': case 'open-shelf': {
+      const n = Math.max(1, Math.round(w / (kind === 'cube-shelf' ? 0.37 : kind === 'open-shelf' ? 0.95 : 0.6)));
       let s = r(x0, y0, w, d, 'class="m-wood-l"');
       for (let i = 1; i < n; i++) s += l(x0 + (w / n) * i, y0, x0 + (w / n) * i, -y0);
       return s;

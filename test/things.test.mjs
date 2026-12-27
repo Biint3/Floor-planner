@@ -25,7 +25,7 @@ test('every small object stands on something and fits in the hand', () => {
   for (const o of OBJECTS) assert.ok(DEF[o.kind].onTop && o.w > 0 && o.d > 0 && o.h > 0, o.kind);
 });
 test('the boards of a piece are its heights, and lie inside it', () => {
-  for (const kind of ['bookshelf', 'cube-shelf', 'shelf-system', 'sideboard', 'bed-wall', 'nightstand', 'unit-open', 'unit-wall-open', 'floating-shelf']) {
+  for (const kind of ['bookshelf', 'cube-shelf', 'shelf-system', 'open-shelf', 'sideboard', 'bed-wall', 'nightstand', 'unit-open', 'unit-wall-open', 'floating-shelf']) {
     const f = item(kind), b = surfacesOf(f);
     assert.deepEqual([...new Set(b.map((x) => x.z))].sort((p, q) => p - q), [...boardsOf(f)].sort((p, q) => p - q), kind);
     for (const s of b) assert.ok(s.x0 >= -f.w / 2 - 1e-6 && s.x1 <= f.w / 2 + 1e-6 && s.y0 >= -f.d / 2 - 1e-6 && s.y1 <= f.d / 2 + 1e-6 && s.room > 0.05, kind);

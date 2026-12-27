@@ -87,3 +87,8 @@ test('things follow the piece they stand on', () => {
   assert.equal(lamp.z, undefined);
   assert.ok(!f.furniture.some((o) => o.style), 'what the table was shown with went with it');
 });
+test('a see-through bookshelf can be put higher, with its boards and what stands on them', () => {
+  const low = boardsOf(piece('open-shelf')), high = boardsOf(piece('open-shelf', { z: 0.7, h: 1.6 }));
+  assert.ok(low[0] > 0.05 && low.at(-1) === DEF['open-shelf'].h);
+  assert.ok(high[0] > 0.7 && high[0] < 0.73 && Math.abs(high.at(-1) - 2.3) < 1e-6);
+});

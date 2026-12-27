@@ -22,7 +22,7 @@ const TOPS = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 
   'unit-base', 'unit-drawers', 'unit-sink', 'unit-oven', 'unit-oven-only', 'unit-dishwasher', 'unit-fridge', 'unit-corner', 'unit-open', 'unit-worktop', 'console-table', 'side-table', 'tray-table', 'radiator', 'dishwasher']);
 /** Pieces shown with things on them, that can also be shown empty. */
 const STYLED = new Set(['coffee-table', 'coffee-round', 'coffee-oval', 'tv-unit', 'sideboard', 'dining-table', 'dining-round', 'dining-wall', 'kitchen-run', 'island', 'utility-counter', 'nightstand', 'dresser', 'desk', 'secretary', 'bookshelf',
-  'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
+  'console-table', 'side-table', 'tray-table', 'wall-shelf', 'floating-shelf', 'picture-ledge', 'cube-shelf', 'shelf-system', 'open-shelf', 'trolley', 'bed-wall', 'unit-open', 'unit-wall-open', 'unit-wall-glass']);
 
 const kindOf = (kind: string) => { const like = myItem(kind)?.like; return like && DEF[like] ? like : baseKind(kind); };
 export const canBeBare = (kind: string) => STYLED.has(kindOf(kind));
@@ -52,6 +52,11 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down' | 'cushi
     case 'shelf-system': {
       const n = Math.max(2, Math.round((h - 0.6) / 0.34) + 1);
       return up([...Array(n).keys()].map((i) => 0.3 + ((h - 0.6) / (n - 1)) * i));
+    }
+    case 'open-shelf': {
+      // on the floor the lowest board is a little above it; put higher, it is the underside
+      const t = 0.022, low = (z ? 0 : 0.06) + t, rows = Math.max(1, Math.round((h - low) / 0.34));
+      return up([...Array(rows + 1).keys()].map((i) => z + low + ((h - low) / rows) * i));
     }
     case 'trolley': return up([0.1, 0.1 + (h - 0.19) / 2, h - 0.09]);
     case 'floating-shelf': return up([z + h]);
@@ -102,7 +107,7 @@ function boardsAsMade(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'w' | 'd' | 'down'
     return [B(lo, -X + u, X, -Y + u, -Y + a), B(lo, -X + u, -X + a, -Y + a, Y), B(hi, -X, X, -Y, -Y + u), B(hi, -X, -X + u, -Y + u, Y)];
   }
   // bookcases have uprights between their compartments
-  const bays = kind === 'bookshelf' ? Math.max(1, Math.round(f.w / 0.95)) : kind === 'cube-shelf' ? Math.max(1, Math.round((f.w - 0.04) / 0.36)) : 1, side = kind === 'cube-shelf' ? 0.038 : 0.022;
+  const bays = kind === 'bookshelf' || kind === 'open-shelf' ? Math.max(1, Math.round(f.w / 0.95)) : kind === 'cube-shelf' ? Math.max(1, Math.round((f.w - 0.04) / 0.36)) : 1, side = kind === 'cube-shelf' ? 0.038 : 0.022;
   return zs.flatMap((z, i): Board[] => {
     const top = i === zs.length - 1, room = kind === 'nightstand' && !top ? (h - 0.15) * 0.58 - 0.045 : roomAt(i);
     if (top || bays === 1) return [{ z, x0: -X, x1: X, y0: -Y, y1: Y, room }];

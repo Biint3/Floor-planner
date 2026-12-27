@@ -37,6 +37,8 @@ export interface FurnitureDef {
   ceiling?: boolean;
   /** Default height of the underside above the floor (wall items). */
   z?: number;
+  /** Stands on the floor, but can also be put higher, fixed between a post and a wall. */
+  lifts?: boolean;
   /** Stands on top of other furniture (a projector on a coffee table or shelf). */
   onTop?: boolean;
 }

@@ -95,7 +95,7 @@ const LOOKS: Record<string, Look[]> = {
   pendant: [L('Opal glass', 'opal', '#f4f1ea'), BRASS, L('Black', 'black-metal', '#2a2b2e'), L('Sage enamel', 'gloss', '#8f9c86')], 'floor-lamp': SHADE,
   radiator: [L('White', 'paint', '#f6f5f2'), L('Anthracite', 'paint', '#3c3f43'), L('Sand', 'paint', '#cdbfa9')], 'wood-stove': [L('Cast iron', 'iron', '#26272a'), L('Grey soapstone', 'stone', '#8b8c89'), L('White', 'gloss', '#efede8')],
   plant: [L('Sand clay', 'clay', '#c9b9a2'), L('Terracotta', 'clay', '#b5694a'), L('White glaze', 'ceramic', '#f3f1ec'), L('Concrete', 'concrete', '#b5b3ae'), L('Basket', 'wicker', '#b48a52')],
-  'cube-shelf': [WHITE, OAK, WALNUT, PALE, BLACK_OAK], 'shelf-system': WOODS_TEAK, 'floating-shelf': WOODS_TEAK, 'picture-ledge': [L('White', 'paint', '#f3f2ee'), L('Black', 'paint', '#26272a'), OAK, WALNUT],
+  'cube-shelf': [WHITE, OAK, WALNUT, PALE, BLACK_OAK], 'shelf-system': WOODS_TEAK, 'open-shelf': [OAK, WALNUT, PALE, REDWOOD, BLACK_OAK, WHITE], 'floating-shelf': WOODS_TEAK, 'picture-ledge': [L('White', 'paint', '#f3f2ee'), L('Black', 'paint', '#26272a'), OAK, WALNUT],
   'console-table': WOODS_TEAK, 'side-table': WOODS_TEAK, 'tray-table': [L('Dark green', 'paint', '#2c4438'), L('White', 'paint', '#f4f3f0'), L('Black', 'paint', '#26272a'), BRASS], trolley: [L('White', 'paint', '#f1f0ec'), L('Black', 'paint', '#26272a'), L('Sage', 'paint', '#97a38c')],
   pouf: [BOUCLE, OAT, GREY_WOOL, L('Rust velvet', 'velvet', '#a3522f'), COGNAC],
   'table-lamp': [L('Cream ceramic', 'ceramic', '#e4dccb'), L('Terracotta', 'clay', '#b5694a'), L('Sage glaze', 'ceramic', '#8f9c86'), L('Black', 'clay', '#2b2b2d'), BRASS], 'dome-lamp': PENDANTS, 'reading-lamp': [BLACK_METAL, BRASS, L('White', 'paint', '#f1f0ec')],

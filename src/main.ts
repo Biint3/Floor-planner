@@ -1077,7 +1077,7 @@ function renderProps(): string {
     if (mount === 'wall-vertical' || mount === 'wall-horizontal')
       extra += `<label class="field"><span>Lowest point above floor (m)</span><input class="p-z" type="number" step="0.05" min="0" value="${fu.z ?? defaultBikeZ(mount)}"></label>`;
     extra += holderRow(fu);
-  } else if (def?.wall || def?.ceiling || def?.onTop) {
+  } else if (def?.wall || def?.ceiling || def?.onTop || def?.lifts) {
     if (fu.kind === 'projector-screen') {
       const down = fu.down !== false;
       extra += `<div class="field"><span>Screen</span><div class="seg p-screen"><button data-down="1" class="${down ? 'on' : ''}">▼ Pulled down</button><button data-down="0" class="${down ? '' : 'on'}">▲ Rolled up</button></div></div>`;
