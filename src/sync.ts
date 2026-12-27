@@ -194,7 +194,9 @@ export function startSync(host: HTMLElement, changed: (what: string) => void, li
       if (!live) return;
       if (s.checked && s.configured && !s.email) forgetShares();
       else if (s.email && s.email !== signedIn) lookNow();
+      const other = s.email !== signedIn;
       signedIn = s.email;
+      if (other) dispatchEvent(new Event('fp:account'));
     },
   });
   update = mountSyncButton(host, sync, { appName: 'Floor planner', what: 'Your projects, My items, My bikes and favourites' });
