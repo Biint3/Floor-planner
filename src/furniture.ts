@@ -352,7 +352,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
     case 'desk':
       // desk chair drawn first, so a tucked-in chair disappears under the top
       return (loose ? '' : r(-0.22, -y0 + gap - 0.21, 0.44, 0.42, 'class="m-chair-d"', 0.08) + r(-0.17, -y0 + gap + 0.11, 0.34, 0.07, 'class="m-chair"', 0.03)) + r(x0, y0, w, d, 'class="m-wood-l"', 0.02) + r(-0.25, y0 + 0.06, 0.5, 0.05, 'class="m-screen"');
-    case 'reading-bench': return readingSymbol(w, d);
+    case 'reading-bench': return readingSymbol(w, d, own?.cushions);
     case 'secretary': return secretarySymbol(w, d, own?.down);
     case 'toilet':
       return r(x0 + 0.02, y0, w - 0.04, 0.18, 'class="m-ceramic"', 0.03) +

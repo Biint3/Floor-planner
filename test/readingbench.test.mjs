@@ -15,7 +15,7 @@ const { DEF, symbol2D } = await vite.ssrLoadModule('/src/furniture.ts');
 const { footprint, goesInCorner } = await vite.ssrLoadModule('/src/corners.ts');
 const { readingFront } = await vite.ssrLoadModule('/src/readingbench.ts');
 const { lineUp } = await vite.ssrLoadModule('/src/unitsnap.ts');
-const { settle } = await vite.ssrLoadModule('/src/surfaces.ts');
+const { settle, withRiders } = await vite.ssrLoadModule('/src/surfaces.ts');
 const def = DEF['reading-bench'], piece = (kind, more = {}) => ({ id: kind, kind, x: 1, y: 1, rot: 0, w: DEF[kind].w, d: DEF[kind].d, ...more });
 
 test('it has the measures asked for: 100 along the wall, 60 at the end, 102 from the corner to the front, 35 high', () => {
@@ -50,4 +50,15 @@ test('it has a symbol, and a model that keeps to its size at any height', () => 
     assert.ok(Math.abs(b.max.y - (more.h ?? 0.35)) < 0.005 && b.min.y > -0.001, JSON.stringify(b));
     assert.ok(Math.abs(b.max.x - b.min.x - f.w) < 0.005 && Math.abs(b.max.z - b.min.z - f.d) < 0.005, JSON.stringify(b));
   }
+});
+
+test('with cushions it is higher to sit on, and what stands on it goes along', () => {
+  const b = piece('reading-bench', { h: 0.5, w: 1.2, d: 1.4 }), c = piece('book-stack', { x: 0.9, y: 0.8, z: 0.5 }), f = { furniture: [b, c] };
+  withRiders(f, b, () => { b.cushions = true; });
+  assert.equal(c.z, 0.65);
+  const box = new THREE.Box3().setFromObject(buildPiece(b, 2.6));
+  assert.ok(box.min.y > -0.001 && box.min.x > -0.605 && box.min.z > -0.705 && box.max.y > 0.95 && box.max.y < 1.2, JSON.stringify(box));
+  assert.ok(!/NaN|undefined/.test(symbol2D('reading-bench', 1.2, 1.4, undefined, undefined, undefined, b)));
+  withRiders(f, b, () => { delete b.cushions; });
+  assert.equal(c.z, 0.5);
 });

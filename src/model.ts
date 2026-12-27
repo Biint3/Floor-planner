@@ -121,6 +121,8 @@ export interface Furniture {
   down?: boolean;
   /** Tables and shelves: without the lamps, books and vases they are shown with, so there is room for one's own. */
   bare?: boolean;
+  /** Corner reading bench: with a seat cushion, back cushions, pillows and a throw on it (bench-cushions.ts). */
+  cushions?: boolean;
   /** A small thing that was drawn on a table or shelf before it became an object of its own: how it is drawn (furn/objects.ts). */
   style?: string;
   /** Shown as its mirror image: what is on its left is on its right. Pieces with a left and a right version of their own

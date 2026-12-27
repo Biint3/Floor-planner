@@ -1097,6 +1097,7 @@ function renderProps(): string {
   }
   if (isTvStand(fu.kind)) extra += `<div class="field"><span>TV on it (inches)</span><div class="seg p-stand-tv">${STAND_SCREENS.map((v) => `<button data-v="${v}" class="${v === screenOn(fu) ? 'on' : ''}" aria-pressed="${v === screenOn(fu)}">${screenName(v)}</button>`).join('')}</div></div>`;
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
+  if (isReadingBench(fu.kind)) extra += `<div class="field"><span>Seat</span><div class="seg p-cushions"><button data-v="0" class="${fu.cushions ? '' : 'on'}" aria-pressed="${!fu.cushions}">Bare wood</button><button data-v="1" class="${fu.cushions ? 'on' : ''}" aria-pressed="${!!fu.cushions}">Cushions</button></div></div>`;
   if (isMachine(fu.kind)) extra += stackRow(f, fu);
   const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind)) || hasOwnHeight(fu.kind);
   const cornered = goesInCorner(fu.kind);
@@ -1422,6 +1423,7 @@ function bindProps(side: HTMLElement) {
       fu.w = p.w; fu.d = p.d;
     })));
     side.querySelectorAll<HTMLButtonElement>('.p-stand-tv button').forEach((b) => (b.onclick = () => store.mutate(() => setScreen(fu, +b.dataset.v!))));
+    side.querySelectorAll<HTMLButtonElement>('.p-cushions button').forEach((b) => (b.onclick = () => store.mutate(() => withRiders(f, fu, () => { if (b.dataset.v === '1') fu.cushions = true; else delete fu.cushions; }))));
     side.querySelectorAll<HTMLButtonElement>('.p-secretary button').forEach((b) => (b.onclick = () => store.mutate(() => setSecretary(f, fu, b.dataset.down === '1'))));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));
