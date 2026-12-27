@@ -21,7 +21,7 @@ function ideas(kind: string): string[] {
   if (k === 'desk' || k === 'secretary') return DESK;
   if (/shelf|ledge|trolley/.test(k)) return SHELF;
   if (/^dining-(table|round|wall)|^coffee|^tray/.test(k)) return TABLE;
-  if (/^(bed|sofa|armchair|pouf)/.test(k)) return BED;
+  if (/^(bed|sofa|armchair|pouf|reading-bench)/.test(k)) return BED;
   if (k === 'tv-unit') return ['tv', 'soundbar', 'speaker', ...TOP.slice(2, 7)];
   return TOP;
 }

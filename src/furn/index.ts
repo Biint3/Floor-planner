@@ -22,6 +22,7 @@ import * as lights from './lights';
 import * as living from './living';
 import { OBJECT_BUILD, styled } from './objects';
 import { elevation, type Piece } from './piece';
+import { readingBench } from './reading-bench';
 import * as sauna from './sauna';
 import { secretary } from './secretary';
 import * as shelving from './shelving';
@@ -34,7 +35,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   sofa: (p) => living.sofa(p), 'sofa-bed': (p) => living.sofa(p, 2, true), 'sofa-corner': sofaL('corner'), 'sofa-chaise-left': sofaL('left'), 'sofa-chaise-right': sofaL('right'), armchair: living.armchair, 'hammock-chair': hammockChair, 'coffee-table': living.coffeeTable, 'coffee-round': living.coffeeRound,
   rug: living.rug, 'rug-round': living.rugRound, 'tv-unit': living.tvUnit, 'tv-mount': tvMount, sideboard: living.sideboard, bookshelf: living.bookshelf, 'wood-stove': living.woodStove, radiator: living.radiator,
   projector: living.projector, 'projector-ceiling': living.projector, 'projector-screen': living.projectorScreen, 'floor-lamp': living.floorLamp, plant: living.plantPiece,
-  'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, pendant: dining.pendant, stool: dining.stool,
+  'dining-table': (p) => dining.diningTable(p), 'dining-wall': (p) => dining.diningTable(p, true), 'dining-round': dining.diningRound, chair: ({ g }) => { dining.chairAt(g, 0, 0, 0).userData = {}; }, 'dining-bench': dining.bench, 'reading-bench': readingBench, pendant: dining.pendant, stool: dining.stool,
   'kitchen-run': (p) => dining.kitchenRun(p), 'utility-counter': (p) => dining.kitchenRun(p, true), 'kitchen-tall': dining.kitchenTall, island: dining.island, fridge: dining.fridge, stove: dining.cooker, dishwasher: dining.dishwasher,
   'bed-double': (p) => bedroom.bed(p, true), 'bed-single': (p) => bedroom.bed(p, false), 'bunk-bed': bedroom.bunkBed, 'bed-wall': bedroom.bedWall, nightstand: bedroom.nightstand, wardrobe: bedroom.wardrobe,
   'wardrobe-corner': cornerWardrobe, 'wardrobe-angled': angledWardrobe, dresser: bedroom.dresser, desk: bedroom.desk, secretary, 'office-chair': bedroom.officeChair,

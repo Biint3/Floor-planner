@@ -27,7 +27,7 @@ import { wellsIn } from './stairwells';
 import { COLUMN_TYPES, flightWidth, hasCorner, isBeam, isColumn, isFloorArea, isStairs, isStructure, isTerraceSteps, railSide, STAIR_TYPES, stairFacts, STEPS, structureSymbol, turns } from './structure';
 import { isUnit, unitFront, unitWidths } from './units';
 import { lineUp, linesUp, nextTo, setWidth } from './unitsnap';
-import { goesInCorner, isCornerBench, isCornerSofa, resizeInCorner, sofaShapeOf } from './corners';
+import { goesInCorner, isCornerBench, isCornerSofa, isReadingBench, resizeInCorner, sofaShapeOf } from './corners';
 import { CHAISE_SIDES, sofaShape } from './sofashape';
 import { isAngled } from './wardrobes';
 import { isTvMount, mountSnap, picturedOn, postOf, resizeTv, turnOnPost, TV_INCHES, tvHeight, tvWidth } from './tvmount';
@@ -1126,7 +1126,7 @@ function renderProps(): string {
     </div></div>
     ${isStructure(fu.kind) ? structureRows(fu, reachOf(fu, f)) : ''}
     ${sofaShape(fu.kind) && !cornered ? `<div class="field"><span>Chaise, as you face the sofa</span><div class="seg p-chaise">${CHAISE_SIDES.map(([k, n]) => `<button data-kind="${k}" class="${k === fu.kind ? 'on' : ''}" aria-pressed="${k === fu.kind}">${n}</button>`).join('')}</div></div>` : ''}
-    ${cornered ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : isCornerBench(fu.kind) ? ' Each side can be as long as the wall allows. The height is that of the back rest: the upper seat is 50 cm below it.' : isCornerSofa(fu.kind) ? ' Each side can be as long as you like; seats are about 75 cm.' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
+    ${cornered ? `${Math.abs(fu.w - fu.d) > 0.001 ? '<div class="btn-row"><button class="btn small p-swap">⇄ Swap the sides</button></div>' : ''}<p class="muted small">Left and right as you face the corner.${isAngled(fu.kind) ? '' : isReadingBench(fu.kind) ? ' The left end comes 60 cm out from the wall and the right end 30 cm, in proportion when you change the sides.' : isCornerBench(fu.kind) ? ' Each side can be as long as the wall allows. The height is that of the back rest: the upper seat is 50 cm below it.' : isCornerSofa(fu.kind) ? ' Each side can be as long as you like; seats are about 75 cm.' : ' Each side can be as long as the wall allows; doors are about 50 cm.'}</p>` : ''}
     ${unitWidths(fu.kind).length > 1 ? `<div class="field"><span>Standard widths (cm)</span><div class="btn-row">${unitWidths(fu.kind).map((v) => `<button class="btn small p-unit-w${Math.abs(fu.w - v) < 0.002 ? ' on' : ''}" data-w="${v}">${Math.round(v * 100)}</button>`).join('')}</div></div>` : ''}
     <div class="field"><span>Angle</span><div class="rot-row">
       <label class="unit-input"><input class="p-rot" type="number" step="1" value="${+rot.toFixed(1)}" aria-label="Angle in degrees"><i>°</i></label>
