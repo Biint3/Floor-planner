@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { READING_BENCH, readingFront, readingOutline } from '../readingbench';
+import { benchCushions } from './bench-cushions';
 import { board, dyed, paint, slab, sub, wf } from './kit';
 import type { Piece } from './piece';
 
 /** Low oak platform for the corner of a room: a five-sided top on panels that go down to the floor, with a drawer in the slanted front. */
-export function readingBench({ g, f: { mat, finish }, w, d, h }: Piece) {
+export function readingBench({ g, f: { mat, finish, cushions }, w, d, h }: Piece) {
   // straight-grained veneer in a warm honey tone, after the photo of the real one
   const oak = finish || (mat && mat !== 'oak') ? wf('oak') : dyed('#b68d5c'), dark = paint('#1d1612', 0.95), { top, post } = READING_BENCH;
   const T = 0.019, GAP = 0.003, under = h - top, x0 = -w / 2, z0 = -d / 2;
@@ -35,4 +36,5 @@ export function readingBench({ g, f: { mat, finish }, w, d, h }: Piece) {
   slab(flat, front, T, oak, 0, 0.001);
   // the top edge of the drawer box behind the grip
   board(f, wide - 0.03, 0.012, 0.012, oak, length / 2, under - 0.045, -T - 0.012, 'x', 0.001);
+  if (cushions) benchCushions(g, w, d, h);
 }

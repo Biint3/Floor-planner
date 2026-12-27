@@ -4,7 +4,7 @@
 import { KEEP_KINDS } from './autofurnish';
 import { BIKE, BIKE_COLORS, holderOf, holdersOf, isBike, MOUNT_LABEL } from './bikes';
 import { chairsAlong } from './chairs';
-import { goesInCorner } from './corners';
+import { goesInCorner, isReadingBench } from './corners';
 import { closedOf, DRESSINGS, hasSlats, HEADINGS, headingOf, isDressing, isLong, onTrack, opensSideways, setDrape, sideOfDrape, TILTS } from './curtains';
 import { areaFloor, FLOOR, type FloorKind } from './floors';
 import { CHAIR_GAP, CHAIR_GAP_RANGE, chairGapOf, DEF, defaultColor } from './furniture';
@@ -39,6 +39,7 @@ const chairsAt = (fu: Furniture, i: number) => Math.abs(chairGapOf(fu) - CHAIRS[
 /** What can be up or down, open or closed, with the words for `down` false and true. */
 const DOWN: { is: (kind: string) => boolean; label: string; words: [string, string]; now: (fu: Furniture) => boolean }[] = [
   { is: (k) => k === 'projector-screen', label: 'Screens', words: ['▲ Rolled up', '▼ Pulled down'], now: (fu) => fu.down !== false },
+  { is: isReadingBench, label: 'Seats', words: ['Bare wood', 'Cushions'], now: (fu) => !!fu.cushions },
   { is: (k) => k === 'secretary', label: 'Writing surface', words: ['Closed', 'Folded down'], now: (fu) => !!fu.down },
 ];
 /** Options of curtains and blinds, each for the kinds that have it. */
@@ -144,7 +145,7 @@ export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], h
   change('.g-column', (i) => each((fu) => changeStructure(fu, i.value)));
   click('.g-full button', (b) => each((fu) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= Math.max(0.2, +(host.reach(fu, f) - 0.2).toFixed(2)); }));
   change('.g-trim', (i) => each((fu) => { if (i.checked) fu.trim = true; else delete fu.trim; }));
-  click('.g-down button', (b) => each((fu) => { const down = b.dataset.v === '1'; if (fu.kind === 'secretary') setSecretary(f, fu, down); else fu.down = down; }));
+  click('.g-down button', (b) => each((fu) => { const down = b.dataset.v === '1'; if (fu.kind === 'secretary') setSecretary(f, fu, down); else if (isReadingBench(fu.kind)) setHeights(f, [fu], () => { if (down) fu.cushions = true; else delete fu.cushions; }); else fu.down = down; }));
   click('.g-stand-tv button', (b) => each((fu) => setScreen(fu, +b.dataset.v!)));
   change('.g-dress', (i) => each((fu) => changeDressing(f, fu, i.value, (x) => !x.color || looksFor(x.kind).some((l) => l.color === x.color && l.mat === x.mat))));
   click('.g-closed', (b) => each((fu) => setDrape(fu, { closed: +b.dataset.v! })));
