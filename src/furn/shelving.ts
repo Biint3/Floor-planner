@@ -59,6 +59,31 @@ export function ladderShelf(g: Parent, w: number, d: number, h: number, heights:
   });
 }
 
+/** A bookcase without back or sides: boards between slim posts, so one looks through it. It is seen from both sides, and
+ *  things stand apart on it with room to look between them. */
+export function openShelf(p: Piece) {
+  const { w, d, h, f } = p, z = elevation(f), g = sub(p.g, 0, z, 0), m = skin(() => wf('oak')), t = 0.022, T = 0.024;
+  const ys = boardsOf(f).map((y) => y - z), bays = Math.max(1, Math.round(w / 0.95)), pitch = (w - 2 * t) / bays;
+  // the posts end under the top board, which lies over them
+  for (let b = 0; b <= bays; b++) for (const s of [-1, 1]) board(g, T, h - t, T, m, b === 0 ? -w / 2 + T / 2 : b === bays ? w / 2 - T / 2 : -w / 2 + t + pitch * b, 0, s * (d / 2 - T / 2), 'y');
+  ys.forEach((y, j) => {
+    const top = j === ys.length - 1;
+    if (top && PLAN.on) return; // the plan looks down into it
+    board(g, top ? w : w - 0.004, t, top ? d : d - 0.004, m, 0, y - t, 0);
+    if (f.bare || (PLAN.on && j < ys.length - 2)) return;
+    const room = top ? 0.34 : ys[j + 1] - y - t;
+    for (let b = 0; b < bays; b++) {
+      const x0 = -w / 2 + T + 0.012 + pitch * b, x1 = -w / 2 + pitch * (b + 1) - 0.012, at = (u: number) => x0 + (x1 - x0) * u, k = (j * 2 + b * 3) % 5;
+      if (top) { if (b % 2 === 0) { shelfPlant(g, at(0.78), y, 0, Math.min(0.06, d * 0.26), 9 + b, '#d8cdb9'); stack(g, at(0.3), y, 0, 2, 5 + b, Math.min(0.24, w * 0.4), Math.min(0.17, d - 0.03)); } }
+      else if (k === 0) { fill(g, at(0), at(0.55), y, 0, room, d, 8, false); fill(g, at(0.7), at(1), y, 0, room, d, 4, false); }
+      else if (k === 1) { fill(g, at(0.02), at(0.4), y, 0, room, d, 3, false); fill(g, at(0.55), at(1), y, 0, room, d, 16, false); }
+      else if (k === 2) { fill(g, at(0.05), at(0.42), y, 0, room, d, 2, false); fill(g, at(0.6), at(0.95), y, 0, room, d, 7, false); }
+      else if (k === 3) { books(g, at(0.45), at(1), y, 0, Math.min(room - 0.03, 0.27), d - 0.03, 44 + b); bowl(g, Math.min(0.07, d * 0.36), 0.07, ceramic('#51666f'), at(0.2), y, 0); }
+      else { fill(g, at(0), at(0.35), y, 0, room, d, 4, false); fill(g, at(0.5), at(0.95), y, 0, room, d, 10, false); }
+    }
+  });
+}
+
 export function floatingShelf(p: Piece) {
   const { w, d, h, f } = p, g = sub(p.g, 0, elevation(f), 0);
   board(g, w, h, d, skin(() => wf('oak')), 0, 0, 0, 'x', 0.003);

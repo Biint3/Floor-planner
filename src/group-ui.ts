@@ -31,7 +31,7 @@ const MIXED = '<em class="mixed">Mixed</em>';
 const tall = (fu: Furniture) => (isStructure(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind)) || hasOwnHeight(fu.kind);
 const frameOf = (fu: Furniture) => fu.finish ?? (fu.kind === 'bed-wall' ? 'white-oak' : 'oak');
 const ownColour = (fu: Furniture) => fu.kind.startsWith('c-') && !looksFor(fu.kind).length;
-const lifted = (fu: Furniture) => { const d = DEF[fu.kind]; return !isBike(fu.kind) && !!(d?.wall || d?.ceiling || d?.onTop) && !(d.ceiling && d.z === undefined && fu.z === undefined); };
+const lifted = (fu: Furniture) => { const d = DEF[fu.kind]; return !isBike(fu.kind) && !!(d?.wall || d?.ceiling || d?.onTop || d?.lifts) && !(d.ceiling && d.z === undefined && fu.z === undefined); };
 const canFix = (fu: Furniture) => !isBike(fu.kind) && !KEEP_KINDS.has(fu.kind);
 const heightNow = (fu: Furniture, f: Floor, host: GroupHost) => +(fu.h ?? (isStructure(fu.kind) ? host.reach(fu, f) : isLong(fu.kind) ? f.height - (fu.z ?? 0) : DEF[fu.kind].h)).toFixed(2);
 const CHAIRS: [string, (kind: string) => number][] = [['Tuck in', () => CHAIR_GAP_RANGE.min], ['Normal', (k) => CHAIR_GAP[k]], ['In use', () => 0.45]];

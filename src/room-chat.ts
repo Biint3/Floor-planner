@@ -144,7 +144,7 @@ export function parseRoomReply(text: string, room: Room, f: Floor, current: Furn
     Object.assign(fu, { x: +(fr.b.minX + num(o.x, 0)).toFixed(3), y: +(fr.b.minY + num(o.y, 0)).toFixed(3), w: +w.toFixed(3), d: +d.toFixed(3), rot });
     if (!keep) dress(fu, style);
     if (typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color)) fu.color = o.color;
-    if (typeof o.z === 'number' && isFinite(o.z) && (def.wall || def.ceiling || def.onTop)) fu.z = Math.max(0, Math.min(f.height, o.z));
+    if (typeof o.z === 'number' && isFinite(o.z) && (def.wall || def.ceiling || def.onTop || def.lifts)) fu.z = Math.max(0, Math.min(f.height, o.z));
     if (def.z !== undefined && fu.z === undefined) fu.z = def.z;
     if ((kind === 'projector-screen' || isDressing(kind)) && typeof o.down === 'boolean') fu.down = o.down;
     if (kind.startsWith('bike-') && kind in DEF) {

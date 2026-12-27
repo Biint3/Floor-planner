@@ -44,7 +44,7 @@ const BUILD: Record<string, (p: Piece) => void> = {
   'sauna-bucket': sauna.bucket, 'sauna-headrest': sauna.headrest, 'sauna-light': sauna.saunaLight, 'sauna-gauge': sauna.gauge, 'sauna-timer': sauna.sandTimer,
   'drying-rack': utility.dryingRack, 'shoe-rack': utility.shoeRack, 'coat-hooks': utility.coatHooks, pram: utility.pram, 'balcony-bbq': utility.bbq, car: utility.car,
   'coffee-oval': living.coffeeOval, 'lounge-chair': living.loungeChair,
-  'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,
+  'cube-shelf': shelving.cubeShelf, 'shelf-system': shelving.shelfSystem, 'open-shelf': shelving.openShelf, 'floating-shelf': shelving.floatingShelf, 'picture-ledge': shelving.pictureLedge, 'console-table': shelving.consoleTable, 'side-table': shelving.sideTable, 'tray-table': shelving.trayTable, trolley: shelving.trolley, pouf: shelving.pouf,
   'table-lamp': lights.tableLamp, 'dome-lamp': lights.domeLamp, 'reading-lamp': lights.readingLamp, 'wall-lamp': lights.wallLamp, 'pendant-globe': lights.globePendant, 'pendant-woven': lights.wovenPendant, 'pendant-linear': lights.linearPendant,
   'ceiling-lamp': lights.ceilingLamp, 'ceiling-spot': lights.ceilingSpot, 'spot-bar': lights.spotBar, 'led-strip': lights.ledStrip, 'ceiling-fan': lights.ceilingFan,
   'wall-art': wall.wallArt, 'gallery-wall': wall.galleryWall, 'mirror-round': wall.mirrorRound, 'mirror-tall': wall.mirrorTall, 'wall-clock': wall.wallClock, 'slat-panel': wall.slatPanel,

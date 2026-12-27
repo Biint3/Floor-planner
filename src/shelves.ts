@@ -19,7 +19,7 @@ export const SHELVES: Shelf[] = [
   { id: 'living', label: 'Living', icon: '🛋', groups: [
     ['Sofas & armchairs', ['sofa', 'sofa-corner', 'sofa-chaise-left', 'sofa-chaise-right', 'sofa-bed', 'armchair', 'lounge-chair', 'hammock-chair', 'reading-bench']],
     ['Coffee & side tables', ['coffee-table', 'coffee-round', 'coffee-oval', 'side-table', 'tray-table', 'console-table', 'pouf']],
-    ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
+    ['Shelves & storage', ['tv-unit', 'sideboard', 'bookshelf', 'cube-shelf', 'shelf-system', 'open-shelf', 'floating-shelf', 'picture-ledge', 'wall-shelf', 'trolley']],
     ['TV & music', ['tv', 'tv-mount', 'soundbar', 'speaker', 'record-player']],
     ['Projector', ['projector', 'projector-ceiling', 'projector-screen']],
     ['Heating', ['wood-stove', 'radiator']],
@@ -46,7 +46,7 @@ export const SHELVES: Shelf[] = [
   { id: 'office', label: 'Office', icon: '💻', groups: [
     ['Desks', ['desk', 'secretary']],
     ['Desk chairs', ['office-chair']],
-    ['Storage', ['bookshelf', 'cube-shelf', 'shelf-system', 'floating-shelf', 'wall-shelf', 'trolley']],
+    ['Storage', ['bookshelf', 'cube-shelf', 'shelf-system', 'open-shelf', 'floating-shelf', 'wall-shelf', 'trolley']],
     ['Desk lamps', ['desk-lamp', 'table-lamp', 'dome-lamp']],
     ['On the desk', ['monitor', 'keyboard', 'laptop', 'notebook', 'mug', 'photo-frame', 'globe']],
   ] },
@@ -121,7 +121,7 @@ const SYNONYMS: Record<string, string> = {
   'sauna-bench': 'seat tier steam aspen', 'sauna-bench-corner': 'seat tier steam l-shaped aspen', 'sauna-bench-low': 'stool step seat', 'sauna-heater': 'oven stove stones electric kiuas saunaovn', 'sauna-pillar': 'oven stove stones electric tower kiuas saunaovn', 'sauna-stove': 'oven heater stones fire kiuas saunaovn',
   'sauna-bucket': 'pail water løyly', 'sauna-headrest': 'pillow neck', 'sauna-light': 'light wall lamp', 'sauna-gauge': 'hygrometer temperature humidity', 'sauna-timer': 'hourglass clock',
   'coat-hooks': 'coat rack hanger',
-  'cube-shelf': 'bookcase kallax shelving room divider rumdeler', 'shelf-system': 'bookcase string ladder shelving wall unit reolsystem', 'floating-shelf': 'wall shelf væghylde lack', 'picture-ledge': 'photo shelf', 'console-table': 'hallway table entry sidebord',
+  'cube-shelf': 'bookcase kallax shelving room divider rumdeler', 'shelf-system': 'bookcase string ladder shelving wall unit reolsystem', 'open-shelf': 'open bookcase shelving transparent no back room divider between post column rumdeler estantería abierta', 'floating-shelf': 'wall shelf væghylde lack', 'picture-ledge': 'photo shelf', 'console-table': 'hallway table entry sidebord',
   'coffee-oval': 'fluted drum ellipse sofabord', 'lounge-chair': 'armchair easy chair leather lænestol hvilestol',
   'side-table': 'drum round table bedside sofabord', 'tray-table': 'round side table sofabord', trolley: 'cart bar', pouf: 'ottoman footstool stool skammel',
   'table-lamp': 'light bedside desk sengelampe', 'dome-lamp': 'light mushroom desk svampelampe', 'reading-lamp': 'light floor lamp gulvlampe', 'wall-lamp': 'light sconce', 'pendant-globe': 'light ceiling lamp ball glass loftlampe', 'pendant-woven': 'light ceiling lamp rattan bamboo wicker loftlampe', 'pendant-linear': 'light ceiling lamp bar dining led loftlampe',

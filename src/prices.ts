@@ -29,7 +29,7 @@ const PRICES: Record<string, [low: number, high: number, grows?: Grows]> = {
   'bike-rack-floor': [500, 1500], 'bike-stand': [100, 300], 'bike-hook-wall': [50, 200], 'bike-rail-wall': [300, 900], 'bike-bracket-wall': [200, 700], 'bike-hoist': [200, 700], 'repair-stand': [600, 2000],
   pegboard: [300, 900, 'w'], 'helmet-rail': [150, 500], 'wall-shelf': [100, 500, 'w'], 'charging-station': [500, 1500], 'floor-pump': [200, 600], 'gear-locker': [1000, 3000, 'w'], 'bike-shelter': [5000, 15000],
   'balcony-bbq': [1500, 6000],
-  'cube-shelf': [400, 1800, 'w'], 'shelf-system': [1500, 9000, 'w'], 'floating-shelf': [80, 500, 'w'], 'picture-ledge': [70, 350, 'w'], 'console-table': [500, 2500, 'w'], 'side-table': [300, 1800], 'tray-table': [100, 600], trolley: [200, 1200], pouf: [300, 1500],
+  'cube-shelf': [400, 1800, 'w'], 'shelf-system': [1500, 9000, 'w'], 'open-shelf': [700, 3500, 'w'], 'floating-shelf': [80, 500, 'w'], 'picture-ledge': [70, 350, 'w'], 'console-table': [500, 2500, 'w'], 'side-table': [300, 1800], 'tray-table': [100, 600], trolley: [200, 1200], pouf: [300, 1500],
   'table-lamp': [150, 1200], 'dome-lamp': [150, 2500], 'reading-lamp': [250, 1500], 'wall-lamp': [150, 1000], 'pendant-globe': [200, 1500], 'pendant-woven': [250, 1500], 'pendant-linear': [600, 4000, 'w'],
   'ceiling-lamp': [150, 1000], 'ceiling-spot': [100, 400], 'spot-bar': [250, 1200, 'w'], 'led-strip': [150, 600, 'w'], 'ceiling-fan': [800, 3000],
   'wall-art': [100, 800, 'w'], 'gallery-wall': [500, 3000, 'w'], 'mirror-round': [300, 1500, 'w'], 'mirror-tall': [400, 2000, 'w'], 'wall-clock': [80, 700], 'slat-panel': [500, 1500, 'w'], curtains: [300, 2000, 'w'], 'curtains-sheer': [150, 1000, 'w'], 'curtains-cafe': [80, 400, 'w'],
