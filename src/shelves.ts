@@ -85,7 +85,7 @@ export const SHELVES: Shelf[] = [
     ['Tools & gear', ['repair-stand', 'pegboard', 'helmet-rail', 'wall-shelf', 'charging-station', 'floor-pump', 'gear-locker']],
   ] },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳', groups: [
-    ['Balcony & terrace', ['balcony-bbq', 'hammock-chair']],
+    ['Balcony & terrace', ['s-jysk-varming-lounge-chair-natural', 'balcony-bbq', 'hammock-chair']],
     ['Driveway', ['car', 'bike-shelter']],
   ] },
   { id: 'structure', label: 'Stairs, columns & beams', icon: '🏛', groups: [['Stairs', []], ['Columns', []], ['Beams', ['beam', 'beam-log']], ['Floor in a part of a room', ['floor-area']]] },
@@ -104,6 +104,7 @@ const HOME: Record<FurnitureCat, [shelf: string, group: string]> = {
 /** Other words people look for an item with, next to its English and Danish name. */
 const SYNONYMS: Record<string, string> = {
   [TV_STAND]: 'floor standing mount tripod easel wooden legs gulvstativ gulvstander træben stativ golvstativ soporte pie trípode patas madera põrandastatiiv puitjalad',
+  's-jysk-varming-lounge-chair-natural': 'egg chair garden terrace outdoor rope wicker basket cocoon havestol ægstol terrasse sillón huevo jardín terraza puhketool aiatool munatool',
   tv: 'television screen telly', 'tv-mount': 'television screen telly column pillar pole mounted hanging bracket vægbeslag ophæng fjernsyn pilar columna televisor post teler', soundbar: 'speaker audio music', speaker: 'audio music hifi stereo', 'record-player': 'turntable vinyl music hifi grammofon', monitor: 'computer screen display pc', keyboard: 'computer pc mouse', laptop: 'computer notebook macbook pc', notebook: 'diary journal pad',
   'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
   cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',

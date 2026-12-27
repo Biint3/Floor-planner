@@ -6,6 +6,7 @@ import { board, fabric, paint, slab, steel } from './furn/kit';
 import { bergmund, jolie, skogsta, syntorp } from './furn/bar-stools';
 import { STYLING } from './furn/decor';
 import { feroStand, feroTable } from './furn/fero';
+import { varming } from './furn/egg-chair';
 import { paxCorner } from './furn/corner-wardrobe';
 import { tvStand } from './furn/tv-stand';
 import { oskarshamn } from './furn/wing-chair';
@@ -476,6 +477,7 @@ const BUILD: Record<string, (g: THREE.Group, size: Size, f: Furniture) => void> 
   's-ikea-brytning-desk-unit-green': brytningDesk,
   's-ikea-langfjall-chair-beige-white': langfjallChair,
   's-ikea-oskarshamn-wing-chair-grey': oskarshamn,
+  's-jysk-varming-lounge-chair-natural': varming,
   's-sklum-jolie-stool-75-wheat': jolie,
   's-sklum-jolie-stool-65-wheat': jolie,
   's-ikea-syntorp-stool-white': syntorp,
