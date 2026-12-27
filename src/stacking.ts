@@ -5,7 +5,7 @@ import { DEF } from './furniture';
 import type { Furniture } from './model';
 import { myItem } from './myitems';
 import { shopItem } from './shops';
-import { isBeam, isFloorArea, isStairs, isTerraceSteps } from './structure';
+import { isBeam, isColumn, isFloorArea, isStairs, isTerraceSteps } from './structure';
 import { isBase } from './units';
 
 /** Pieces to sit on count by their seat, not their back: they slide under a table top. */
@@ -34,6 +34,13 @@ export function coverHeight(f: Furniture): number {
   // a small item of one's own (a lamp, a printer) is more likely to stand on the table than under it
   if (mine && !mine.like && f.w * f.d < 0.3) return Math.max(3, z + h);
   return z + h;
+}
+
+/** What keeps the light of one side from the other, as a wall does: posts and stairs. Furniture never does, however tall
+ *  or stacked: behind it is a wall of its own, and the narrow gaps beside it would get light from outside. */
+export function likeWall(f: Furniture): boolean {
+  const kind = myItem(f.kind)?.like ?? shopItem(f.kind)?.like ?? f.kind;
+  return isColumn(kind) || isStairs(kind);
 }
 
 /** The pieces from the lowest to the highest; equal ones in the order they were placed. */

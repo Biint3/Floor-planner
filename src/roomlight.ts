@@ -115,8 +115,9 @@ function pointsOf(g: THREE.BufferGeometry): Points {
 export function survey(root: THREE.Object3D, lampPower: number): { clouds: Cloud[]; lamps: Lamp[] } {
   const clouds: Cloud[] = [], lamps: Lamp[] = [], v = new THREE.Vector3();
   root.updateMatrixWorld(true);
-  const walk = (o: THREE.Object3D) => {
+  const walk = (o: THREE.Object3D, loose: boolean) => {
     if (!o.visible || o.userData.helper) return;
+    loose ||= !!o.userData.loose;
     const mesh = o as THREE.Mesh, m = mesh.material as THREE.MeshStandardMaterial;
     if (mesh.isMesh && m && !Array.isArray(m) && !(m.transparent && !o.userData.lid)) {
       const { pts, area } = pointsOf(mesh.geometry), c = new THREE.Color(1, 1, 1), avg = average(m.map);
@@ -124,7 +125,7 @@ export function survey(root: THREE.Object3D, lampPower: number): { clouds: Cloud
       if (avg) c.multiply(avg);
       const lamp = !!m.userData.lamp || !!o.userData.lamp, cap = (x: number) => Math.max(0.02, Math.min(0.88, x));
       const e = mesh.matrixWorld.elements;
-      clouds.push({ pts, m: Array.from(e), rgb: [cap(c.r), cap(c.g), cap(c.b)], lamp });
+      clouds.push({ pts, m: Array.from(e), rgb: [cap(c.r), cap(c.g), cap(c.b)], lamp, loose });
       if (lamp && lampPower > 0) {
         // one light for each half metre or so of it (a strip under a row of cabinets is many)
         const cells = new Map<string, { s: THREE.Vector3; n: number; r: number; first: THREE.Vector3 }>();
@@ -142,9 +143,9 @@ export function survey(root: THREE.Object3D, lampPower: number): { clouds: Cloud
         }
       }
     }
-    for (const c of o.children) walk(c);
+    for (const c of o.children) walk(c, loose);
   };
-  walk(root);
+  walk(root, false);
   lamps.sort((a, b) => b.rgb[0] - a.rgb[0]);
   return { clouds, lamps: lamps.slice(0, 48) };
 }

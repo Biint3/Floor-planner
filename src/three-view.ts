@@ -49,6 +49,7 @@ import { backToWall, wallSnap } from './wallsnap';
 import { WallStop, wallsStop } from './collide';
 import { icon } from './icons';
 import { toast } from './plan';
+import { likeWall } from './stacking';
 import { baseOf, hostOf, Riders, standsOn, thingsOn } from './surfaces';
 import { aimAt } from './arrange';
 import { addPiece, pieceAt, type OnWall, holdPoint } from './placing';
@@ -570,6 +571,8 @@ export class ThreeView {
     const p = store.project;
     const ui = store.ui;
     this.mode = ui.view;
+    // indoors the outer side of the walls stops the sun too: the inner side alone lets a thin line of it into the corners
+    this.facadeMaterial().shadowSide = this.mode === 'exterior' ? null : THREE.DoubleSide;
     for (const s of this.shells.values()) if (within(s.g, this.root)) s.g.removeFromParent(); // kept
     disposeTree(this.root);
     this.root.clear();
@@ -786,6 +789,7 @@ export class ThreeView {
     for (const fu of f.furniture) {
       if ((!store.ui.showFurniture && !isStructure(fu.kind)) || (only && !only(fu))) continue;
       const fg = buildFurniture(withMachine(f, withHook(f, withPost(f, fu))), this.roomFor(p, i, fu));
+      fg.userData.loose = !likeWall(fu); // for the light in the rooms
       if (editable && mode !== 'exterior') {
         fg.userData.fid = fu.id;
         this.items.set(fu.id, fg);
@@ -930,6 +934,7 @@ export class ThreeView {
     const facade = this.facadeMaterial();
     const inner = innerMat();
     const cap = mat(mode === 'exterior' ? '#26272a' : '#d9d5cd', 0.9);
+    if (mode !== 'exterior') cap.shadowSide = THREE.DoubleSide; // as the outer side, see rebuild
     for (const w of f.walls) {
       const wg = buildWall(f, w, H, foot, { facade, inner, cap, glass: glassMat(), paint: paintMat }, mode === 'walk' ? 88 : mode === 'exterior' && (w.exterior || outerSide(w, foot)) ? 0 : 72);
       if (!wg) continue;

@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
-const { stacked } = await vite.ssrLoadModule('/src/stacking.ts');
+const { likeWall, stacked } = await vite.ssrLoadModule('/src/stacking.ts');
 
 const item = (kind, more = {}) => ({ id: kind, kind, x: 0, y: 0, rot: 0, w: 1, d: 1, ...more });
 /** Below is drawn under above, whichever was placed first. */
@@ -37,4 +37,9 @@ test('stairs and shelters do not hide what stands under them', () => {
 });
 test('a built-in dishwasher keeps its order on the counter', () => {
   assert.deepEqual(stacked([item('kitchen-run'), item('dishwasher')]).map((f) => f.id), ['kitchen-run', 'dishwasher']);
+});
+test('only posts and stairs keep light back as a wall does', () => {
+  for (const k of ['column', 'stairs']) assert.ok(likeWall(item(k)), k);
+  for (const k of ['wardrobe', 'bookshelf', 'fridge', 's-ikea-pax-corner-gullaberg-white', 'bike-hoist', 'curtains', 'pendant', 'beam', 'plant', 'shower']) assert.ok(!likeWall(item(k)), k);
+  for (const mount of ['wall-vertical', 'wall-horizontal', 'ceiling', 'rack']) assert.ok(!likeWall(item('bike-gravel', { mount, h: 2.2 })), mount);
 });

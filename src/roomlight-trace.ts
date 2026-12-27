@@ -5,7 +5,7 @@
 
 export type V3 = [number, number, number];
 /** Points on the surface of something, in its own frame, and where it stands. */
-export interface Cloud { pts: Float32Array; m: ArrayLike<number>; rgb: V3; /** A lamp: rays pass it by, as its light is counted by `Lamp`. */ lamp?: boolean }
+export interface Cloud { pts: Float32Array; m: ArrayLike<number>; rgb: V3; /** A lamp: rays pass it by, as its light is counted by `Lamp`. */ lamp?: boolean; /** Never taken for a wall, however tall or stacked: furniture. */ loose?: boolean }
 export interface Lamp { at: V3; /** Brightness: light arriving at 1 m. */ rgb: V3; /** Its size; nothing this near blocks it. */ r: number }
 export interface TraceJob {
   id: number;
@@ -71,6 +71,8 @@ export class Tracer {
   private n: V3; private o: V3;
   /** Per voxel: 0 for air, else 1 + its place in `rgb`; lamps are -1. */
   private solid: Int32Array;
+  /** The voxels of walls, posts and stairs, without the furniture. */
+  private tall: Uint8Array;
   private rgb: number[] = [];
   readonly sh: Float32Array;
   private count: number;
@@ -85,6 +87,7 @@ export class Tracer {
     this.o = [min[0] - pad * VOXEL, min[1] - 0.15 - pad * VOXEL, min[2] - pad * VOXEL];
     this.n = [0, 1, 2].map((k) => Math.ceil((max[k] + (k === 1 ? 0.15 : 0) - this.o[k]) / VOXEL) + pad) as V3;
     this.solid = new Int32Array(this.n[0] * this.n[1] * this.n[2]);
+    this.tall = new Uint8Array(this.solid.length);
     for (const c of job.clouds) this.fill(c);
     this.count = res[0] * res[1] * res[2];
     this.sh = new Float32Array(this.count * 27);
@@ -103,15 +106,8 @@ export class Tracer {
 
   private ceiling(x: number, z: number) { return Math.min(Infinity, ...(this.job.slopes ?? []).map((s) => s.c + s.a * x + s.b * z)); }
 
-  /** Solid nearly all the way from the skirting board to 1.9 m: a wall or a cupboard, not things that hang above each other. */
-  private unbroken(x: number, z: number): boolean {
-    let full = 0, n = 0;
-    for (let y = 0.35; y <= Math.min(1.9, this.ceiling(x, z) - this.job.min[1] - 0.45); y += VOXEL, n++) { const c = this.cell(x, this.job.min[1] + y, z); if (c >= 0 && this.solid[c] > 0) full++; }
-    return full > n * 0.8;
-  }
-
   /** Light is read between points, and those on the far side of a wall must have no say. So next to a wall it is read a
-   *  whole step away from it. Walls are what is solid above the doors, or nearly all the way up. */
+   *  whole step away from it. Walls are what is solid above the doors, or nearly all the way up, without the loose things in front of them. */
   private keepOff(): Float32Array {
     const { min, max, res, rooms } = this.job, [w, d] = this.across, out = new Float32Array(w * d * 2);
     if (!rooms) return out;
@@ -121,11 +117,9 @@ export class Tracer {
     const far = Math.max((max[0] - min[0]) / res[0], (max[2] - min[2]) / res[2]), n = Math.ceil(far / VOXEL) + 1;
     const wall = new Uint8Array(w * d), room = new Uint8Array(w * d);
     for (let k = 0, i = 0; k < d; k++) for (let l = 0; l < w; l++, i++) {
-      const x = min[0] + (l + 0.5) * sx, z = min[2] + (k + 0.5) * sz, full = levels(x, z).map((y) => { const c = this.cell(x, y, z); return c >= 0 && this.solid[c] > 0; });
-      // a wall with a window in it has gaps too, but stands between the rooms, not in one
-      const within = rooms.some((p) => inside(p, x, z));
-      wall[i] = (full[0] && full[1]) || (full.filter(Boolean).length > 2 && (!within || this.unbroken(x, z))) ? 1 : 0;
-      room[i] = !wall[i] && within ? 1 : 0;
+      const x = min[0] + (l + 0.5) * sx, z = min[2] + (k + 0.5) * sz, full = levels(x, z).map((y) => { const c = this.cell(x, y, z); return c >= 0 && !!this.tall[c]; });
+      wall[i] = (full[0] && full[1]) || full.filter(Boolean).length > 2 ? 1 : 0;
+      room[i] = !wall[i] && rooms.some((p) => inside(p, x, z)) ? 1 : 0;
     }
     const near: [number, number, number][] = [];
     for (let k = -n; k <= n; k++) for (let l = -n; l <= n; l++) { const q = Math.hypot(l * sx, k * sz); if (q && q < far) near.push([l, k, q]); }
@@ -165,13 +159,15 @@ export class Tracer {
     return i < 0 || j < 0 || k < 0 || i >= this.n[0] || j >= this.n[1] || k >= this.n[2] ? -1 : i + this.n[0] * (j + this.n[1] * k);
   }
 
-  private fill({ pts, m, rgb, lamp }: Cloud) {
+  private fill({ pts, m, rgb, lamp, loose }: Cloud) {
     let id = -1;
     if (!lamp) { id = this.rgb.length / 3 + 1; this.rgb.push(...rgb); }
     for (let i = 0; i < pts.length; i += 3) {
       const x = pts[i], y = pts[i + 1], z = pts[i + 2];
       const c = this.cell(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
-      if (c >= 0 && this.solid[c] <= 0) this.solid[c] = id;
+      if (c < 0) continue;
+      if (this.solid[c] <= 0) this.solid[c] = id;
+      if (!lamp && !loose) this.tall[c] = 1;
     }
   }
 
