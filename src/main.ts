@@ -38,6 +38,7 @@ import { openMyItemDialog } from './myitems-ui';
 import { shopItem, soldSize } from './shops';
 import { isTvStand, screenName, screenOn, setScreen, STAND_SCREENS } from './tvstand';
 import { favKey, favourites, toggleFavourite } from './favourites';
+import { askPiece, initRequests, openQueue, openRequest, requestMenu } from './requests-ui';
 import { matches, placeWords, recentItems, searchText, stocked } from './shelves';
 import { initSideWidth } from './sidewidth';
 import { DEFAULT_MODEL } from './import/defaults';
@@ -112,6 +113,7 @@ document.querySelector('#app')!.innerHTML = `
       <button class="icon-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${icon('undo')}</button>
       <button class="icon-btn" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">${icon('redo')}</button>
     </div>
+    <button class="btn requests-btn" hidden></button>
     <span class="sync-host"></span>
     <button class="btn import-btn">${icon('import')}<span>Import plan</span></button>
     <button class="btn primary furnish-top" title="Furnish rooms in a style you choose (Nordic, Cozy, Modern…)">${icon('sparkle')}<span>Furnish &amp; style</span></button>
@@ -664,6 +666,7 @@ function renderCatalog(): string {
   }).join('');
   return `<div class="panel cat-panel">
     <label class="search">${icon('search').replace('class="ic"', 'class="ic search-ic"')}<input class="cat-search" type="search" placeholder="Search all furniture: sofa, seng, cykel…" value="${esc(catQuery)}"></label>
+    ${askPiece()}
     <div class="cat-body">
       <nav class="shelves" aria-label="Kinds of furniture">${[{ id: 'all', label: 'All', icon: '✦' }, { id: 'fav', label: 'Favourites', icon: '★' }, ...shelves.map((s) => s.shelf)].map((s) => `<button data-shelf="${s.id}"><i>${s.icon}</i><span>${esc(s.label)}</span></button>`).join('')}</nav>
       <div class="cat-list">
@@ -671,7 +674,7 @@ function renderCatalog(): string {
         <section class="cat-fav">${favSection()}</section>
         ${recent.length ? `<section class="cat-recent"><div class="cat"><span>🕘 Recently used</span></div><div class="fu-grid">${recent.join('')}</div></section>` : ''}
         ${sections}
-        <p class="no-results muted" hidden>Nothing matches “<span></span>”.</p>
+        <div class="no-results muted" hidden><p>Nothing matches “<span></span>”.</p><button class="btn small ask-this">Request this piece</button></div>
       </div>
     </div>
   </div>
@@ -777,6 +780,7 @@ function bindCatalog(side: HTMLElement) {
   search.oninput = () => { catQuery = search.value; applyCatalogFilter(side); side.scrollTop = 0; };
   bindTiles(side, side);
   showStars(side);
+  side.querySelector<HTMLElement>('.cat-panel')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('.ask-piece, .ask-this'); if (b) openRequest(b.matches('.ask-this') ? catQuery.trim() : ''); });
   side.querySelector('.my-bikes')?.addEventListener('click', openMyBikes);
   side.querySelector('.add-my-item')?.addEventListener('click', () => openMyItemDialog());
   const inp = side.querySelector<HTMLInputElement>('.m-import')!;
@@ -1851,6 +1855,7 @@ function openMenu() {
     ${isAddress(store.project.name) ? `<a href="${esc(caseUrl(store.project))}" target="_blank" rel="noopener">Open the flat's financial case ↗</a>` : ''}
     <hr>
     <button data-m="shopping">Shopping list…</button>
+    ${requestMenu()}
     <button data-m="import">Import floor plan (PDF / image)…</button>
     <button data-m="json-in">Open plan file (.json)…</button>
     <button data-m="json-out">Save plan file (.json)</button>
@@ -1870,6 +1875,8 @@ document.addEventListener('pointerdown', (e) => {
 function menuAction(m: string) {
   switch (m) {
     case 'new': void newCase(); break;
+    case 'request': openRequest(); break;
+    case 'requests': openQueue(); break;
     case 'sample': store.open(sampleProject()); plan.requestFit(); break;
     case 'projects': openCases(); break;
     case 'shopping': openShopping(); break;
@@ -2299,6 +2306,7 @@ if (!EMBED) {
     sendCode: (email) => sync.start(email), verify: (email, code) => sync.verify(email, code),
     show: (p) => { const ok = store.open(p); if (ok) { store.setUI({ view: 'plan' }, 'view'); plan.requestFit(); } return ok; },
   });
+  if (sync) initRequests({ account: () => ({ configured: sync.state.configured, email: sync.state.email }), signIn: () => $('.sync-host .syncx-btn').click() }, $<HTMLButtonElement>('.requests-btn'), $('.menu-btn'));
   takeInvitedHash();
   addEventListener('hashchange', takeInvitedHash);
 }

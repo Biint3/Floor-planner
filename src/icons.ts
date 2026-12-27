@@ -26,6 +26,7 @@ const ICON: Record<string, string> = {
   chat: '<path d="M4.5 3.5h11A1.5 1.5 0 0 1 17 5v7a1.5 1.5 0 0 1-1.5 1.5H9.5L6 16.7v-3.2H4.5A1.5 1.5 0 0 1 3 12V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M6.5 7h7M6.5 10h4.5"/>',
   goto: '<path d="M10 17.5s5.5-5 5.5-9.3a5.5 5.5 0 0 0-11 0c0 4.3 5.5 9.3 5.5 9.3z" fill="currentColor" fill-opacity=".2"/><path d="M10 8h.01" stroke-width="3"/>',
   send: '<path d="M3.5 10L16.5 4l-4 12.5-3-5z" fill="currentColor" fill-opacity=".2"/><path d="M9.5 11.5l7-7.5"/>',
+  inbox: '<path d="M3 11.5L5.2 4.5h9.6L17 11.5v4H3z"/><path d="M3 11.5h4l1 2h4l1-2h4"/>',
   people: '<circle cx="7.5" cy="7" r="2.7"/><path d="M2.5 16c0-3 2.2-4.8 5-4.8s5 1.8 5 4.8"/><path d="M12.5 4.6a2.6 2.6 0 0 1 0 4.8M14.5 11.7c1.9.6 3 2.1 3 4.3"/>',
   chevron: '<path d="M6 8l4 4 4-4"/>',
   sparkle: '<path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
