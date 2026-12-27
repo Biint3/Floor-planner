@@ -7,6 +7,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}
 const vite = await createServer({ server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 after(() => vite.close());
 const { shopItem, soldSize } = await vite.ssrLoadModule('/src/shops.ts');
+const { screenOn, setScreen } = await vite.ssrLoadModule('/src/tvstand.ts');
 const { surfacesOf } = await vite.ssrLoadModule('/src/surfaces.ts');
 
 test('the MITTZON desk is 140 x 80 cm as standard, and its other sizes are real too', () => {
@@ -86,4 +87,18 @@ test('the Fero coffee table is 120 x 60 cm, 35 high', () => {
   const kind = 's-homary-fero-coffee-table-120-walnut', t = shopItem(kind);
   assert.deepEqual([t.w, t.d, t.h, t.like], [1.2, 0.6, 0.35, 'coffee-table']);
   assert.deepEqual(surfacesOf({ kind, w: t.w, d: t.d }).map((b) => b.z), [0.35]);
+});
+
+test('the Champion TV stand is 85.5 x 46.5 cm, 137 high, holds nothing on top, and shows the TV that was picked', () => {
+  const kind = 's-champion-tv-stand-wooden-legs', s = shopItem(kind);
+  assert.deepEqual([s.w, s.d, s.h, s.like], [0.855, 0.465, 1.37, 'tv-mount']);
+  assert.deepEqual(surfacesOf({ kind, w: s.w, d: s.d }), []);
+  const f = { kind };
+  assert.equal(screenOn(f), 55);
+  setScreen(f, 0);
+  assert.equal(screenOn(f), 0);
+  assert.doesNotMatch(s.symbol(s.w, s.d, f), /m-screen/);
+  assert.match(s.symbol(s.w, s.d), /m-screen/);
+  setScreen(f, 55);
+  assert.ok(!('screen' in f));
 });

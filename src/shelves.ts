@@ -10,6 +10,7 @@ import { CATALOG, type FurnitureCat, type FurnitureDef } from './furniture';
 import { isBike } from './bikes';
 import { isMyItem } from './myitems';
 import { baseKind, SHOP_ITEMS, shopItem } from './shops';
+import { TV_STAND } from './tvstand';
 import { isStairs, isStructure, isTerraceSteps } from './structure';
 
 export interface Shelf { id: string; label: string; icon: string; groups: [label: string, kinds: string[]][] }
@@ -102,6 +103,7 @@ const HOME: Record<FurnitureCat, [shelf: string, group: string]> = {
 
 /** Other words people look for an item with, next to its English and Danish name. */
 const SYNONYMS: Record<string, string> = {
+  [TV_STAND]: 'floor standing mount tripod easel wooden legs gulvstativ gulvstander træben stativ golvstativ soporte pie trípode patas madera põrandastatiiv puitjalad',
   tv: 'television screen telly', 'tv-mount': 'television screen telly column pillar pole mounted hanging bracket vægbeslag ophæng fjernsyn pilar columna televisor post teler', soundbar: 'speaker audio music', speaker: 'audio music hifi stereo', 'record-player': 'turntable vinyl music hifi grammofon', monitor: 'computer screen display pc', keyboard: 'computer pc mouse', laptop: 'computer notebook macbook pc', notebook: 'diary journal pad',
   'desk-lamp': 'light table arkitektlampe', 'photo-frame': 'picture portrait billede', 'storage-basket': 'shelf wicker', 'storage-box': 'shelf archive kasse', magazines: 'journals papers blade', 'table-clock': 'alarm vækkeur', globe: 'world earth jordklode', teddy: 'toy kids bear legetøj',
   cactus: 'plant succulent', 'plant-trailing': 'pothos ivy hanging', towels: 'bath linen', candle: 'candlestick light lysestage', mug: 'cup coffee tea kop', bowl: 'dish', kettle: 'boiler tea', 'coffee-maker': 'coffee machine', toaster: 'bread', teapot: 'tea', carafe: 'water jug decanter glasses drinks kande', bottle: 'wine vin', plates: 'dishes crockery service', jar: 'glass container pantry', loaf: 'food', soap: 'dispenser hand lotion',
@@ -166,7 +168,7 @@ export const fold = (s: string) => s.toLowerCase().replace(/æ/g, 'ae').replace(
 
 /** The words an item is found by. The `names` match in part; the shelf and group only as whole words, or "bed" would bring up the whole bedroom. */
 export const searchText = (d: { kind: string; label: string; da: string }, more = '') =>
-  fold(`${d.label} ${d.da} ${more} ${SYNONYMS[baseKind(d.kind)] ?? ''}`);
+  fold(`${d.label} ${d.da} ${more} ${SYNONYMS[d.kind] ?? ''} ${SYNONYMS[baseKind(d.kind)] ?? ''}`);
 export const placeWords = (shelf: Shelf, group: string) => fold(`${shelf.label} ${group}`).split(/[^a-z0-9]+/).filter(Boolean).join(' ');
 export function matches(query: string, names: string, place: string): boolean {
   const where = place.split(' ');

@@ -17,6 +17,7 @@ import { shopItem } from './shops';
 import { store } from './store';
 import { COLUMN_TYPES, isBeam, isColumn, isFloorArea, isStructure, isTerraceSteps } from './structure';
 import { setSecretary } from './surfaces';
+import { isTvStand, screenName, screenOn, setScreen, STAND_SCREENS } from './tvstand';
 import { unitWidths } from './units';
 import { changeDressing } from './windowfit';
 
@@ -99,6 +100,7 @@ export function groupProps(f: Floor, list: Furniture[], host: GroupHost): string
       check('g-trim', 'With a base and a top', list.filter((fu) => fu.trim).length, n));
   }
   for (const d of DOWN) if (every((fu) => d.is(fu.kind))) { const now = shared(list, d.now); rows.push(seg('g-down', d.label, d.words.map((name, i) => ({ v: String(i), name, on: now === !!i })))); }
+  if (every((fu) => isTvStand(fu.kind))) { const now = shared(list, screenOn); rows.push(seg('g-stand-tv', 'TV on it (inches)', STAND_SCREENS.map((v) => ({ v: String(v), name: screenName(v), on: v === now })))); }
   if (every((fu) => isDressing(fu.kind))) {
     const kind = shared(list, (fu) => fu.kind), sideways = every((fu) => opensSideways(fu.kind)), closed = shared(list, closedOf);
     rows.push(`<label class="field"><span>Type</span><select class="g-dress">${kind ? '' : '<option value="" selected disabled>Mixed</option>'}${DRESSINGS.map((d) => `<option value="${d.kind}" ${d.kind === kind ? 'selected' : ''}>${d.label} · ${d.da}</option>`).join('')}</select></label>`,
@@ -143,6 +145,7 @@ export function bindGroupProps(side: HTMLElement, f: Floor, list: Furniture[], h
   click('.g-full button', (b) => each((fu) => { if (b.dataset.v === '1') delete fu.h; else fu.h ??= Math.max(0.2, +(host.reach(fu, f) - 0.2).toFixed(2)); }));
   change('.g-trim', (i) => each((fu) => { if (i.checked) fu.trim = true; else delete fu.trim; }));
   click('.g-down button', (b) => each((fu) => { const down = b.dataset.v === '1'; if (fu.kind === 'secretary') setSecretary(f, fu, down); else fu.down = down; }));
+  click('.g-stand-tv button', (b) => each((fu) => setScreen(fu, +b.dataset.v!)));
   change('.g-dress', (i) => each((fu) => changeDressing(f, fu, i.value, (x) => !x.color || looksFor(x.kind).some((l) => l.color === x.color && l.mat === x.mat))));
   click('.g-closed', (b) => each((fu) => setDrape(fu, { closed: +b.dataset.v! })));
   click('.g-drape button', (b) => each((fu) => setDrape(fu, { [b.parentElement!.dataset.key!]: b.dataset.v })));

@@ -163,3 +163,12 @@ test('rooms share the boxes that are bought for the whole home', () => {
     assert.deepEqual([l.low, l.rooms.map((r) => r.low)], [3790, [1263, 2527]]);
   } finally { delete item.pack; }
 });
+
+test('the TV stand is bought without its TV, which is a line of its own', () => {
+  const kind = 's-champion-tv-stand-wooden-legs', dk = shoppingList(plan([piece(kind)]), {}, 'dk');
+  assert.equal(line(dk, kind).offer.price, 739);
+  assert.equal(line(dk, 'tv').qty, 1);
+  assert.equal(line(shoppingList(plan([piece(kind, { screen: 0 })]), {}, 'dk'), 'tv'), undefined);
+  // no price read in Spain: a rough one of a stand, not of a television
+  assert.ok(line(shoppingList(plan([piece(kind)]), {}, 'es'), kind).cost.high < 300);
+});

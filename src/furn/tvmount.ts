@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import { octagon } from '../structure';
 import { tvHeight } from '../tvmount';
 import { screen } from './decor';
-import { add, blackMetal, board, boxGeo, plastic, rod, roundRect, slab, steel, sub, wood } from './kit';
+import { add, blackMetal, board, boxGeo, plastic, type Parent, rod, roundRect, slab, steel, sub, wood } from './kit';
 import { elevation, type Piece } from './piece';
 
-export function tvMount({ g: root, f, w, d }: Piece) {
-  const g = sub(root, 0, elevation(f), 0), H = tvHeight(w), mid = H / 2, back = -d / 2, m = blackMetal(), on = f.on;
-  const front = d / 2 - 0.0125;
+/** A flat television `w` wide without a foot: the front of its screen is at z = `front`, its underside at y = 0. */
+export function flatTv(g: Parent, w: number, front: number) {
+  const H = tvHeight(w);
   screen(g, w, H, 0, 0, front, 'tv');
   // the thin metal frame round it
   const edge = steel('#5a5d62'), e = 0.004;
@@ -23,6 +23,12 @@ export function tvMount({ g: root, f, w, d }: Piece) {
   for (let i = 0; i < 5; i++) board(g, w * 0.4, 0.003, 0.002, plastic('#0c0d0e'), 0, H * 0.14 + i * 0.012, front - 0.0385, 'x', 0.0005);
   // a small light under the screen
   board(g, 0.03, 0.006, 0.012, plastic('#0c0d0e'), 0, -0.005, front, 'x', 0.002);
+}
+
+export function tvMount({ g: root, f, w, d }: Piece) {
+  const g = sub(root, 0, elevation(f), 0), H = tvHeight(w), mid = H / 2, back = -d / 2, m = blackMetal(), on = f.on;
+  const front = d / 2 - 0.0125;
+  flatTv(g, w, front);
   // the plate against the post: no wider than the post, so that it does not show from the front
   const side = on ? Math.min(0.14, Math.max(0.05, Math.min(on.w, on.d) * 0.7)) : 0.24, tall = Math.min(0.42, H * 0.7), t = 0.005;
   board(g, side, tall, t, m, 0, mid - tall / 2, back + t / 2, 'y', 0.002);

@@ -36,6 +36,7 @@ import { loadMyItems, showMyItems, type MyItem } from './myitems';
 import { DEFAULT_SLOPE, defaultSlopeSide, headroom, lowArea } from './slopes';
 import { openMyItemDialog } from './myitems-ui';
 import { shopItem, soldSize } from './shops';
+import { isTvStand, screenName, screenOn, setScreen, STAND_SCREENS } from './tvstand';
 import { favKey, favourites, toggleFavourite } from './favourites';
 import { matches, placeWords, recentItems, searchText, stocked } from './shelves';
 import { initSideWidth } from './sidewidth';
@@ -569,7 +570,7 @@ function finishRow(fu: Furniture): string {
 }
 
 /** Catalogue thumbnail of an item, in its default colours. */
-function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'down' | 'drape' | 'style' | 'mirrored' | 'holder'> = {}): string {
+function thumb(kind: string, w: number, d: number, bikeId?: string, color?: string, own: Pick<Furniture, 'mat' | 'finish' | 'accent' | 'stairs' | 'trim' | 'h' | 'bare' | 'loose' | 'floor' | 'motif' | 'screen' | 'down' | 'drape' | 'style' | 'mirrored' | 'holder'> = {}): string {
   const front = unitFront(kind, w, d);
   if (front) return `<svg viewBox="${front.box}" class="fu-thumb"><g class="fu" style="--c:${color ?? defaultColor(kind)}">${own.mirrored ? mirroredSvg(front.svg) : front.svg}</g></svg>`;
   const pad = Math.max(w, d) * 0.08 + 0.06;
@@ -1090,6 +1091,7 @@ function renderProps(): string {
     extra += `<div class="field"><span>Screen (inches)</span><div class="btn-row">${TV_INCHES.map((v) => `<button class="btn small p-tv-in${Math.abs(fu.w - tvWidth(v)) < 0.006 ? ' on' : ''}" data-w="${tvWidth(v)}">${v}″</button>`).join('')}</div></div>
       <p class="muted small">${post ? `Hangs on the ${esc((DEF[post.kind]?.label ?? 'post').toLowerCase())} and moves with it. Drag it around the post, or press Turn for the next side.` : 'Drag it near a post (a column) or a wall, and it hangs itself on it. Shift leaves it free.'}</p>`;
   }
+  if (isTvStand(fu.kind)) extra += `<div class="field"><span>TV on it (inches)</span><div class="seg p-stand-tv">${STAND_SCREENS.map((v) => `<button data-v="${v}" class="${v === screenOn(fu) ? 'on' : ''}" aria-pressed="${v === screenOn(fu)}">${screenName(v)}</button>`).join('')}</div></div>`;
   if (fu.kind === 'secretary') extra += `<div class="field"><span>Writing surface</span><div class="seg p-secretary"><button data-down="0" class="${fu.down ? '' : 'on'}" aria-pressed="${!fu.down}">Closed</button><button data-down="1" class="${fu.down ? 'on' : ''}" aria-pressed="${!!fu.down}">Folded down</button></div></div>`;
   if (isMachine(fu.kind)) extra += stackRow(f, fu);
   const tall = (isStructure(fu.kind) && !isTerraceSteps(fu.kind) && !isFloorArea(fu.kind)) || hasOwnHeight(fu.kind);
@@ -1105,7 +1107,7 @@ function renderProps(): string {
   const rot = ((fu.rot % 360) + 360) % 360;
   return `<div class="panel item-panel">
     <div class="item-head" style="--tint:${color}">
-      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, loose: fu.loose, floor: fu.floor, motif: fu.motif, down: fu.down, drape: fu.drape, style: fu.style, mirrored: fu.mirrored })}</div>
+      <div class="item-thumb">${thumb(fu.kind, fu.w, fu.d, fu.bikeId, fu.color, { mat: fu.mat, finish: fu.finish, accent: fu.accent, stairs: fu.stairs, trim: fu.trim, h: fu.h, bare: fu.bare, loose: fu.loose, floor: fu.floor, motif: fu.motif, screen: fu.screen, down: fu.down, drape: fu.drape, style: fu.style, mirrored: fu.mirrored })}</div>
       <div class="item-title"><h4>${esc(fu.name ?? def?.label ?? fu.kind)}</h4><span>${def && !fu.name ? `${esc(def.da)} · ` : ''}${room ? `in ${esc(room.name)} · ` : ''}${fu.w.toFixed(2)} × ${fu.d.toFixed(2)} m</span></div>
       <button class="icon-btn deselect" title="Close (Esc)">✕</button>
     </div>
@@ -1415,6 +1417,7 @@ function bindProps(side: HTMLElement) {
       if (s.opensToFront) { const back = toRoom(fu, { x: 0, y: (p.d - fu.d) / 2 }); fu.x = +back.x.toFixed(4); fu.y = +back.y.toFixed(4); }
       fu.w = p.w; fu.d = p.d;
     })));
+    side.querySelectorAll<HTMLButtonElement>('.p-stand-tv button').forEach((b) => (b.onclick = () => store.mutate(() => setScreen(fu, +b.dataset.v!))));
     side.querySelectorAll<HTMLButtonElement>('.p-secretary button').forEach((b) => (b.onclick = () => store.mutate(() => setSecretary(f, fu, b.dataset.down === '1'))));
     q('.p-dup')!.addEventListener('click', duplicateSelection);
     q<HTMLInputElement>('.p-name')?.addEventListener('change', (e) => store.mutate(() => { fu.name = (e.target as HTMLInputElement).value.trim() || undefined; }));

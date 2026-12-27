@@ -224,7 +224,7 @@ function symbolAsMade(kind: string, w: number, d: number, mount?: BikeMount, bik
   const x0 = -w / 2, y0 = -d / 2;
   if (isBike(kind)) return bikeSymbol(kind, w, d, mount ?? 'floor', bikeId);
   const shop = shopItem(kind);
-  if (shop) return shop.symbol(w, d);
+  if (shop) return shop.symbol(w, d, own);
   if (isStructure(kind)) return structureSymbol({ ...own, kind, w, d });
   if (isUnit(kind)) return unitSymbol(kind, w, d);
   if (isHomeware(kind)) return isDressing(kind) ? dressSymbol(kind, w, d, own) : homeSymbol(kind, w, d);

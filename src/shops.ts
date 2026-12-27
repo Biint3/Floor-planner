@@ -6,9 +6,11 @@
 // and a model under the same kind in three-shops.ts. Never rename a kind: saved designs refer to it.
 
 import type { FurnitureDef } from './furniture';
+import type { Furniture } from './model';
 import { hammockSymbol, SUNSET_ARC, SUNSET_STRIPES } from './hammock';
 import { robeSymbol } from './robeshape';
 import { SHOP_HOME } from './shop-home';
+import { screenOn, TV_STAND } from './tvstand';
 
 /** The countries that prices are kept for. */
 export type Country = 'dk' | 'es' | 'ee';
@@ -53,7 +55,7 @@ export interface ShopItem extends FurnitureDef {
   /** Main colour, for the catalogue tile. */
   color: string;
   /** Drawing in the plan, in the frame described in furniture.ts. */
-  symbol: (w: number, d: number) => string;
+  symbol: (w: number, d: number, own?: Pick<Furniture, 'screen'>) => string;
 }
 
 /** Depth of the white plug-in module along the back of a MITTZON desk (its table top is the rest). */
@@ -343,6 +345,21 @@ export const SHOP_ITEMS: ShopItem[] = [
     w: 1.2, d: 0.6, h: 0.35, cat: 'From shops', like: 'coffee-table', color: '#76503c',
     note: 'Four drawers, two on each long side. Holds 30 kg. On 2026-12-26 the shop gave 21 to 22 weeks for delivery in Spain, and not to every address.',
     symbol: (w, d) => `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" class="m-wood-d"/><rect x="${-w / 2 + 0.015}" y="${-d / 2 + 0.015}" width="${w - 0.03}" height="${d - 0.03}" class="m-wood-d"/>`,
+  },
+  {
+    kind: TV_STAND, shop: 'Champion', label: 'TV floor stand, wooden legs', da: 'TV-gulvstativ med træben', finish: 'Light wood, white steel',
+    url: 'https://champion.se/se/en/floor-standing-tv-mount-wooden-legs/',
+    buy: { dk: { price: 739, read: '2026-12-27', shop: 'avXperten', url: 'https://www.avxperten.dk/tv-stander/champion-tv-stander-65tm-32kg.asp' } },
+    boards: [],
+    w: 0.855, d: 0.465, h: 1.37, cat: 'From shops', like: 'tv-mount', color: '#d9b98c',
+    note: 'For a TV of up to 65 inches and 32 kg (VESA 200 x 200 to 400 x 400). The TV turns 70° to each side on it, and its cables go down behind the back leg. The TV is not included.',
+    symbol: (w, d, own) => {
+      // the legs from the pole to their feet, and the TV in front of the pole, wider than the stand
+      const inches = own ? screenOn(own) : 55, tv = inches * 0.0222, X = w / 2 - 0.02, Y = d / 2 - 0.02;
+      const leg = (x: number, y: number, c: string) => `<path d="M${-0.016 * Math.sign(x || 1)} 0L${x - 0.013} ${y}H${x + 0.013}L${0.016 * Math.sign(x || 1)} 0Z" class="${c}"/>`;
+      return leg(0, -Y, '') + leg(-X, Y, 'm-wood-l') + leg(X, Y, 'm-wood-l') + '<circle cx="0" cy="0" r="0.022"/>' +
+        (inches ? `<rect x="${-tv / 2}" y="0.035" width="${tv}" height="0.05" rx="0.01" class="m-screen"/>` : '<rect x="-0.23" y="0.018" width="0.46" height="0.012"/>');
+    },
   },
   {
     // IKEA's drawing: a 100 x 58 frame along one wall, starting 10 cm from the corner, and the 53 x 58 corner unit beside it
