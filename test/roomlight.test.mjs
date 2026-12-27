@@ -64,12 +64,14 @@ test('even light gives the same on every side', () => {
   assert.ok(Math.abs(o[0] * 0.282095 * 4 * Math.PI - Math.PI) < 0.01);
 });
 
-test('things that hang above each other in front of a wall are not taken for a wall', () => {
-  const wallLight = (hung) => {
+test('bikes and other loose things are never taken for a wall, however they fill the space in front of one', () => {
+  const away = (loose) => {
     const job = flat(), pts = [];
-    for (const y of hung) for (let a = -0.12; a <= 0.12; a += S) for (let b = -0.09; b <= 0.09; b += S) pts.push(MID - 0.2, y + a, 2 + b);
-    if (pts.length) job.clouds.push({ pts: new Float32Array(pts), m: ID, rgb: [0.2, 0.2, 0.2] });
-    return new Tracer(job).away;
+    for (let y = 0; y <= H; y += S) for (let b = -0.09; b <= 0.09; b += S) pts.push(MID - 0.2, y, 2 + b);
+    job.clouds.push({ pts: new Float32Array(pts), m: ID, rgb: [0.2, 0.2, 0.2], loose });
+    return [...new Tracer(job).away];
   };
-  assert.deepEqual([...wallLight([0.35, 1.2, 1.9])], [...wallLight([])]);
+  const bare = [...new Tracer(flat()).away];
+  assert.deepEqual(away(true), bare);
+  assert.notDeepEqual(away(false), bare, 'a column there does count');
 });
