@@ -54,8 +54,8 @@ export function boardsOf(f: Pick<Furniture, 'kind' | 'h' | 'z' | 'down' | 'cushi
       return up([...Array(n).keys()].map((i) => 0.3 + ((h - 0.6) / (n - 1)) * i));
     }
     case 'open-shelf': {
-      // on the floor the lowest board is a little above it; put higher, it is the underside
-      const t = 0.022, low = (z ? 0 : 0.06) + t, rows = Math.max(1, Math.round((h - low) / 0.34));
+      // the lowest board lies on cleats: they reach down to the feet, or on the floor end a little above it
+      const low = 0.063 + (z ? 0 : 0.019), rows = Math.max(1, Math.round((h - low) / 0.34));
       return up([...Array(rows + 1).keys()].map((i) => z + low + ((h - low) / rows) * i));
     }
     case 'trolley': return up([0.1, 0.1 + (h - 0.19) / 2, h - 0.09]);
