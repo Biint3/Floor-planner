@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { boardsOf } from '../surfaces';
 import { elevation, PLAN, type Piece } from './piece';
-import { add, bar, blackMetal, board, brass, ceramic, clay, disc, fabric, own, paint, rng, rod, roundRect, skin, slab, sub, surfaceGeo, tint, turned, wf, type Mat, type Parent } from './kit';
+import { add, bar, blackMetal, board, brass, ceramic, clay, disc, fabric, own, paint, rng, rod, roundRect, skin, slab, slabGeo, sub, surfaceGeo, tint, turned, wf, type Mat, type Parent } from './kit';
 import { books, bowl, candle, shelfPlant, stack, vase } from './decor';
 import { basket } from './living';
 import { framed } from './wallpieces';
@@ -59,17 +59,23 @@ export function ladderShelf(g: Parent, w: number, d: number, h: number, heights:
   });
 }
 
-/** A bookcase without back or sides: boards between slim posts, so one looks through it. It is seen from both sides, and
- *  things stand apart on it with room to look between them. */
+/** A bookcase without back or sides, as one builds it by hand: boards lie on cleats between slim uprights, so one looks
+ *  through it. It is seen from both sides, and things stand apart on it with room to look between them. */
 export function openShelf(p: Piece) {
-  const { w, d, h, f } = p, z = elevation(f), g = sub(p.g, 0, z, 0), m = skin(() => wf('oak')), t = 0.022, T = 0.024;
-  const ys = boardsOf(f).map((y) => y - z), bays = Math.max(1, Math.round(w / 0.95)), pitch = (w - 2 * t) / bays;
-  // the posts end under the top board, which lies over them
-  for (let b = 0; b <= bays; b++) for (const s of [-1, 1]) board(g, T, h - t, T, m, b === 0 ? -w / 2 + T / 2 : b === bays ? w / 2 - T / 2 : -w / 2 + t + pitch * b, 0, s * (d / 2 - T / 2), 'y');
+  const { w, d, h, f } = p, z = elevation(f), g = sub(p.g, 0, z, 0), m = skin(() => wf('oak')), t = 0.018, T = 0.021, B = Math.min(0.045, d * 0.3);
+  const ys = boardsOf(f).map((y) => y - z), bays = Math.max(1, Math.round(w / 0.95)), pitch = (w - T) / bays;
+  // the uprights end under the top board, which lies over them
+  for (let b = 0; b <= bays; b++) for (const s of [-1, 1]) board(g, T, h - t, B, m, -w / 2 + T / 2 + pitch * b, 0, s * (d / 2 - B / 2), 'y', 0.002);
+  // a cleat under both ends of every board, its lower corners cut off
+  if (!PLAN.on) {
+    const c = 0.045, e = 0.022, D = d / 2, side = new THREE.Shape([[-c, -D], [-c, D], [-e, D], [0, D - e], [0, e - D], [-e, -D]].map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const y of ys) for (let b = 0; b < bays; b++) for (const x of [-w / 2 + T + pitch * b, -w / 2 + pitch * (b + 1) - T]) add(g, slabGeo(side, T, 0.0015, { grain: 'z' }), m, x, y - t - c, 0, 0, 0, -Math.PI / 2);
+  }
   ys.forEach((y, j) => {
     const top = j === ys.length - 1;
     if (top && PLAN.on) return; // the plan looks down into it
-    board(g, top ? w : w - 0.004, t, top ? d : d - 0.004, m, 0, y - t, 0);
+    if (top) board(g, w, t, d, m, 0, y - t, 0);
+    else for (let b = 0; b < bays; b++) board(g, pitch - T, t, d, m, -w / 2 + T / 2 + pitch * (b + 0.5), y - t, 0);
     if (f.bare || (PLAN.on && j < ys.length - 2)) return;
     const room = top ? 0.34 : ys[j + 1] - y - t;
     for (let b = 0; b < bays; b++) {
